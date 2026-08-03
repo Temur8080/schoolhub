@@ -1,0 +1,468 @@
+import { Injectable, NotFoundException, BadRequestException, } from '@nestjs/common';
+import { PaymentProvider, PaymentStatus } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { PlatformSettingsService } from '../platform/platform-settings.service';
+import { CreatePaymentDto, CreateInstallmentPlanDto, InitiateStudentPaymentDto, } from './payments.dto';
+import { ClickPaymentService } from './providers/click.service';
+import { PaymePaymentService } from './providers/payme.service';
+import { UzumCheckoutService } from './providers/uzum-checkout.service';
+import { UzumNasiyaService } from './providers/uzum-nasiya.service';
+const GATEWAY_PROVIDERS: PaymentProvider[] = [
+    PaymentProvider.PAYME,
+    PaymentProvider.CLICK,
+    PaymentProvider.UZUM,
+    PaymentProvider.UZUM_NASIYA,
+];
+@Injectable()
+export class PaymentsService {
+    constructor(private prisma: PrismaService, private settings: PlatformSettingsService, private click: ClickPaymentService, private payme: PaymePaymentService, private uzum: UzumCheckoutService, private nasiya: UzumNasiyaService) { }
+    async create(organizationId: string, dto: CreatePaymentDto) {
+        const student = await this.prisma.student.findFirst({
+            where: { id: dto.studentId, organizationId },
+        });
+        if (!student)
+            throw new NotFoundException("O'quvchi topilmadi");
+        return this.createPaymentRecord(organizationId, dto.studentId, dto.amount, dto.provider, dto.description, student.phone);
+    }
+    async initiateForStudent(organizationId: string, studentId: string, dto: InitiateStudentPaymentDto) {
+        if (!GATEWAY_PROVIDERS.includes(dto.provider)) {
+            throw new BadRequestException('Faqat Click, Payme, Uzum yoki Uzum Nasiya orqali onlayn to‘lov mumkin');
+        }
+        const student = await this.prisma.student.findFirst({
+            where: { id: studentId, organizationId },
+            select: { id: true, totalFee: true, paidAmount: true, phone: true },
+        });
+        if (!student)
+            throw new NotFoundException("O'quvchi topilmadi");
+        const debt = Math.max(0, Number(student.totalFee) - Number(student.paidAmount));
+        if (debt <= 0)
+            throw new BadRequestException("Qarz yo'q");
+        const pending = await this.prisma.payment.aggregate({
+            where: {
+                studentId,
+                status: PaymentStatus.PENDING,
+                provider: { in: GATEWAY_PROVIDERS },
+            },
+            _sum: { amount: true },
+        });
+        const pendingSum = Number(pending._sum.amount || 0);
+        const available = Math.max(0, debt - pendingSum);
+        if (available <= 0) {
+            throw new BadRequestException('Jarayondagi onlayn to‘lovlar bor. Avval ularni yakunlang yoki bekor qiling.');
+        }
+        const amount = dto.amount != null ? Number(dto.amount) : available;
+        if (!Number.isFinite(amount) || amount <= 0) {
+            throw new BadRequestException("Summa noto'g'ri");
+        }
+        if (amount > available + 0.01) {
+            throw new BadRequestException(`Maksimal summa ${available.toLocaleString()} so‘m (qarz minus kutilayotgan to‘lovlar)`);
+        }
+        return this.createPaymentRecord(organizationId, studentId, amount, dto.provider, dto.description ??
+            (dto.provider === PaymentProvider.UZUM_NASIYA
+                ? 'Uzum Nasiya — bo‘lib to‘lash'
+                : 'Onlayn to‘lov'), student.phone, dto.nasiyaPeriodMonths);
+    }
+    private async createPaymentRecord(organizationId: string, studentId: string, amount: number, provider: PaymentProvider, description?: string, phone?: string | null, nasiyaPeriodMonths?: number) {
+        const offline = provider === PaymentProvider.CASH || provider === PaymentProvider.CARD;
+        const payment = await this.prisma.payment.create({
+            data: {
+                organizationId,
+                studentId,
+                amount,
+                provider,
+                description,
+                status: offline ? PaymentStatus.COMPLETED : PaymentStatus.PENDING,
+                paidAt: offline ? new Date() : null,
+            },
+        });
+        if (payment.status === PaymentStatus.COMPLETED) {
+            await this.updateStudentPaidAmount(studentId);
+            return payment;
+        }
+        if (GATEWAY_PROVIDERS.includes(provider)) {
+            try {
+                const checkout = await this.buildCheckout(organizationId, provider, payment.id, Number(payment.amount), studentId, description, phone, nasiyaPeriodMonths);
+                return { ...payment, ...checkout };
+            }
+            catch (e) {
+                await this.prisma.payment.update({
+                    where: { id: payment.id },
+                    data: { status: PaymentStatus.FAILED },
+                });
+                if (e instanceof BadRequestException)
+                    throw e;
+                const msg = e instanceof Error ? e.message : 'To‘lov boshlanmadi';
+                if (msg === 'UZUM_NOT_CONFIGURED') {
+                    throw new BadRequestException('Uzum Checkout sozlanmagan. Platformada terminal/API key kiriting.');
+                }
+                throw new BadRequestException(msg);
+            }
+        }
+        if (provider === PaymentProvider.APELSIN) {
+            throw new BadRequestException('Apelsin hali ulanmagan');
+        }
+        return payment;
+    }
+    private async buildCheckout(organizationId: string, provider: PaymentProvider, paymentId: string, amountSom: number, studentId: string, description?: string, phone?: string | null, nasiyaPeriodMonths?: number) {
+        const org = await this.prisma.organization.findUniqueOrThrow({
+            where: { id: organizationId },
+            select: { slug: true, name: true },
+        });
+        const publicUrl = ((await this.settings.get('APP_PUBLIC_URL')) || '').replace(/\/$/, '');
+        const returnUrl = publicUrl
+            ? `${publicUrl}/api/v1/payments/return?paymentId=${paymentId}`
+            : undefined;
+        if (provider === PaymentProvider.CLICK) {
+            const creds = await this.click.resolveOrg(org.slug);
+            if (!creds) {
+                throw new BadRequestException('Click sozlanmagan. Platformada Click merchant ma’lumotlarini kiriting.');
+            }
+            return {
+                paymentUrl: this.click.buildCheckoutUrl(creds, paymentId, amountSom, returnUrl),
+            };
+        }
+        if (provider === PaymentProvider.PAYME) {
+            const creds = await this.payme.resolveOrg(org.slug);
+            if (!creds) {
+                throw new BadRequestException('Payme sozlanmagan. Platformada Payme merchant ma’lumotlarini kiriting.');
+            }
+            return {
+                paymentUrl: this.payme.buildCheckoutUrl(creds, paymentId, amountSom),
+            };
+        }
+        if (provider === PaymentProvider.UZUM) {
+            const registered = await this.uzum.registerPayment({
+                slug: org.slug,
+                paymentId,
+                studentId,
+                amountSom,
+                description,
+                successUrl: returnUrl,
+                failureUrl: returnUrl,
+            });
+            return {
+                paymentUrl: registered.paymentUrl,
+                uzumOrderId: registered.uzumOrderId,
+            };
+        }
+        if (provider === PaymentProvider.UZUM_NASIYA) {
+            if (!phone) {
+                throw new BadRequestException('Nasiya uchun o‘quvchi telefoni kerak');
+            }
+            const started = await this.nasiya.startInstallment({
+                slug: org.slug,
+                paymentId,
+                phone,
+                amountSom,
+                productName: `${org.name} — kurs to‘lovi`,
+                preferredPeriodMonths: nasiyaPeriodMonths,
+                returnUrl,
+            });
+            return {
+                paymentUrl: started.paymentUrl,
+                contractId: started.contractId,
+                needsRegistration: started.needsRegistration,
+                plans: started.plans,
+            };
+        }
+        throw new BadRequestException('Provider qo‘llab-quvvatlanmaydi');
+    }
+    async confirmNasiya(organizationId: string, paymentId: string, studentId?: string) {
+        const payment = await this.prisma.payment.findFirst({
+            where: {
+                id: paymentId,
+                organizationId,
+                provider: PaymentProvider.UZUM_NASIYA,
+                ...(studentId ? { studentId } : {}),
+            },
+        });
+        if (!payment)
+            throw new NotFoundException("To'lov topilmadi");
+        return this.nasiya.confirmAndComplete(paymentId);
+    }
+    async syncUzum(organizationId: string, paymentId: string, studentId?: string) {
+        const payment = await this.prisma.payment.findFirst({
+            where: {
+                id: paymentId,
+                organizationId,
+                provider: PaymentProvider.UZUM,
+                ...(studentId ? { studentId } : {}),
+            },
+        });
+        if (!payment)
+            throw new NotFoundException("To'lov topilmadi");
+        return this.uzum.syncStatus(paymentId);
+    }
+    async createInstallmentPlan(dto: CreateInstallmentPlanDto) {
+        const student = await this.prisma.student.findUnique({ where: { id: dto.studentId } });
+        if (!student)
+            throw new NotFoundException("O'quvchi topilmadi");
+        const installmentAmount = dto.totalAmount / dto.installments;
+        const records = [];
+        for (let i = 0; i < dto.installments; i++) {
+            const dueDate = new Date(dto.startDate);
+            dueDate.setMonth(dueDate.getMonth() + i);
+            records.push(await this.prisma.paymentInstallment.create({
+                data: {
+                    studentId: dto.studentId,
+                    amount: installmentAmount,
+                    dueDate,
+                    status: PaymentStatus.PENDING,
+                },
+            }));
+        }
+        await this.prisma.student.update({
+            where: { id: dto.studentId },
+            data: { totalFee: dto.totalAmount },
+        });
+        return records;
+    }
+    async findByOrg(organizationId: string, page = 1, limit = 20, opts?: {
+        status?: string;
+        provider?: string;
+        from?: string;
+        to?: string;
+        q?: string;
+        branchId?: string;
+    }) {
+        const skip = (page - 1) * limit;
+        const from = opts?.from ? this.parseDay(opts.from) : undefined;
+        const to = opts?.to ? this.parseDay(opts.to, true) : undefined;
+        const q = opts?.q?.trim();
+        const studentWhere: Record<string, unknown> = {};
+        if (opts?.branchId) {
+            studentWhere.OR = [{ branchId: opts.branchId }, { branchId: null }];
+        }
+        if (q) {
+            const nameOrPhone = [
+                { firstName: { contains: q, mode: 'insensitive' } },
+                { lastName: { contains: q, mode: 'insensitive' } },
+                { phone: { contains: q } },
+            ];
+            if (studentWhere.OR) {
+                studentWhere.AND = [{ OR: studentWhere.OR }, { OR: nameOrPhone }];
+                delete studentWhere.OR;
+            }
+            else {
+                studentWhere.OR = nameOrPhone;
+            }
+        }
+        const dateFilter = from || to
+            ? {
+                OR: [
+                    { paidAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } },
+                    { createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } },
+                ],
+            }
+            : {};
+        const where: Record<string, unknown> = {
+            organizationId,
+            ...(opts?.status ? { status: opts.status as PaymentStatus } : {}),
+            ...(opts?.provider ? { provider: opts.provider as PaymentProvider } : {}),
+            ...dateFilter,
+            ...(Object.keys(studentWhere).length ? { student: studentWhere } : {}),
+        };
+        if (page === 1 && !opts?.status && !opts?.provider && !opts?.q) {
+            await this.syncBalanceGaps(organizationId);
+        }
+        const [data, total] = await Promise.all([
+            this.prisma.payment.findMany({
+                where,
+                skip,
+                take: limit,
+                include: {
+                    student: {
+                        select: {
+                            id: true,
+                            firstName: true,
+                            lastName: true,
+                            phone: true,
+                            group: { select: { name: true } },
+                        },
+                    },
+                },
+                orderBy: [{ createdAt: 'desc' }],
+            }),
+            this.prisma.payment.count({ where }),
+        ]);
+        return { data, total, page, limit, totalPages: Math.ceil(total / limit) || 1 };
+    }
+
+    private async syncBalanceGaps(organizationId: string) {
+        const students = await this.prisma.student.findMany({
+            where: { organizationId, paidAmount: { gt: 0 } },
+            select: { id: true, paidAmount: true },
+        });
+        let created = 0;
+        for (const s of students) {
+            const agg = await this.prisma.payment.aggregate({
+                where: { studentId: s.id, status: PaymentStatus.COMPLETED },
+                _sum: { amount: true },
+            });
+            const recorded = Number(agg._sum.amount || 0);
+            const target = Number(s.paidAmount);
+            const gap = Math.round((target - recorded) * 100) / 100;
+            if (gap > 0) {
+                await this.prisma.payment.create({
+                    data: {
+                        organizationId,
+                        studentId: s.id,
+                        amount: gap,
+                        provider: PaymentProvider.CASH,
+                        status: PaymentStatus.COMPLETED,
+                        paidAt: new Date(),
+                        description: 'Balansdan sinxronlash',
+                    },
+                });
+                created += 1;
+            }
+        }
+        return created;
+    }
+
+    async getSummary(organizationId: string, fromStr?: string, toStr?: string, branchId?: string) {
+        const from = fromStr ? this.parseDay(fromStr) : undefined;
+        const to = toStr ? this.parseDay(toStr, true) : undefined;
+        const dateFilter = from || to
+            ? {
+                OR: [
+                    { paidAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } },
+                    { createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } },
+                ],
+            }
+            : {};
+        const studentFilter = branchId
+            ? { student: { OR: [{ branchId }, { branchId: null }] } }
+            : {};
+        const baseWhere = { organizationId, ...dateFilter, ...studentFilter };
+
+        const [completedAgg, byStatus, byProvider, debtors, pendingCount] = await Promise.all([
+            this.prisma.payment.aggregate({
+                where: { ...baseWhere, status: PaymentStatus.COMPLETED },
+                _sum: { amount: true },
+                _count: true,
+            }),
+            this.prisma.payment.groupBy({
+                by: ['status'],
+                where: baseWhere,
+                _count: { _all: true },
+                _sum: { amount: true },
+            }),
+            this.prisma.payment.groupBy({
+                by: ['provider'],
+                where: { ...baseWhere, status: PaymentStatus.COMPLETED },
+                _count: { _all: true },
+                _sum: { amount: true },
+            }),
+            this.getDebtors(organizationId, branchId),
+            this.prisma.payment.count({
+                where: { organizationId, status: PaymentStatus.PENDING, ...studentFilter },
+            }),
+        ]);
+
+        const totalDebt = debtors.reduce((s, d) => s + d.debt, 0);
+        return {
+            period: {
+                from: fromStr ?? null,
+                to: toStr ?? null,
+            },
+            completedAmount: Number(completedAgg._sum.amount || 0),
+            completedCount: completedAgg._count,
+            pendingCount,
+            debtorsCount: debtors.length,
+            totalDebt,
+            byStatus: byStatus.map((r) => ({
+                status: r.status,
+                count: r._count._all,
+                amount: Number(r._sum.amount || 0),
+            })),
+            byProvider: byProvider.map((r) => ({
+                provider: r.provider,
+                count: r._count._all,
+                amount: Number(r._sum.amount || 0),
+            })),
+            generatedAt: new Date().toISOString(),
+        };
+    }
+
+    async getDebtors(organizationId: string, branchId?: string) {
+        return this.prisma.student
+            .findMany({
+            where: {
+                organizationId,
+                status: { in: ['ENROLLED', 'ACTIVE'] },
+                ...(branchId ? { branchId } : {}),
+            },
+            select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                phone: true,
+                totalFee: true,
+                paidAmount: true,
+                group: { select: { name: true } },
+            },
+        })
+            .then((students) => students
+            .map((s) => ({
+            ...s,
+            totalFee: Number(s.totalFee),
+            paidAmount: Number(s.paidAmount),
+            debt: Number(s.totalFee) - Number(s.paidAmount),
+        }))
+            .filter((s) => s.debt > 0)
+            .sort((a, b) => b.debt - a.debt));
+    }
+
+    private parseDay(dateStr: string, endOfDay = false): Date {
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+        const d = m
+            ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+            : (() => {
+                const parsed = new Date(dateStr);
+                return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+            })();
+        if (endOfDay)
+            d.setHours(23, 59, 59, 999);
+        else
+            d.setHours(0, 0, 0, 0);
+        return d;
+    }
+
+    async getAvailableProviders(organizationId: string) {
+        const org = await this.prisma.organization.findUniqueOrThrow({
+            where: { id: organizationId },
+            select: { slug: true },
+        });
+        const [click, payme, uzum, nasiya] = await Promise.all([
+            this.click.resolveOrg(org.slug),
+            this.payme.resolveOrg(org.slug),
+            this.uzum.resolveOrg(org.slug),
+            this.nasiya.resolveOrg(org.slug),
+        ]);
+        const mockUzum = await this.settings.getBool('UZUM_MOCK', false);
+        const mockNasiya = (await this.settings.getBool('UZUM_NASIYA_MOCK', false)) || mockUzum;
+        return {
+            click: Boolean(click),
+            payme: Boolean(payme),
+            uzum: Boolean(uzum) || mockUzum,
+            nasiya: Boolean(nasiya) || mockNasiya,
+            providers: [
+                ...(click ? [PaymentProvider.CLICK] : []),
+                ...(payme ? [PaymentProvider.PAYME] : []),
+                ...(uzum || mockUzum ? [PaymentProvider.UZUM] : []),
+                ...(nasiya || mockNasiya ? [PaymentProvider.UZUM_NASIYA] : []),
+            ],
+        };
+    }
+    private async updateStudentPaidAmount(studentId: string) {
+        const result = await this.prisma.payment.aggregate({
+            where: { studentId, status: PaymentStatus.COMPLETED },
+            _sum: { amount: true },
+        });
+        await this.prisma.student.update({
+            where: { id: studentId },
+            data: { paidAmount: result._sum.amount || 0 },
+        });
+    }
+}

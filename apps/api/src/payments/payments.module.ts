@@ -1,0 +1,21 @@
+import { Module } from '@nestjs/common';
+import { PaymentsService } from './payments.service';
+import { PaymentsController } from './payments.controller';
+import { PaymentGatewayController } from './providers/payment-gateway.controller';
+import { ClickPaymentService } from './providers/click.service';
+import { PaymePaymentService } from './providers/payme.service';
+import { UzumCheckoutService } from './providers/uzum-checkout.service';
+import { UzumNasiyaService } from './providers/uzum-nasiya.service';
+@Module({
+    controllers: [PaymentsController, PaymentGatewayController],
+    providers: [
+        PaymentsService,
+        ClickPaymentService,
+        PaymePaymentService,
+        UzumCheckoutService,
+        UzumNasiyaService,
+    ],
+    exports: [PaymentsService],
+})
+export class PaymentsModule {
+}

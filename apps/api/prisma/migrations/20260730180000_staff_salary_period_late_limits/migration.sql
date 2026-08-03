@@ -1,0 +1,11 @@
+-- CreateEnum
+DO $$ BEGIN
+  CREATE TYPE "StaffSalaryPeriod" AS ENUM ('HOUR', 'DAY', 'WEEK', 'MONTH');
+EXCEPTION
+  WHEN duplicate_object THEN null;
+END $$;
+
+-- AlterTable
+ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "salaryPeriod" "StaffSalaryPeriod" NOT NULL DEFAULT 'MONTH';
+ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "lateGraceMinutes" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "maxLatePenalty" DECIMAL(12,2) NOT NULL DEFAULT 0;

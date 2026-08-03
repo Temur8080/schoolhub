@@ -1,0 +1,106 @@
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { UserRole } from '@prisma/client';
+import { STAFF_ROLES } from '@avtomaktab/shared';
+import { Roles } from '../common/decorators';
+import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
+import { PayrollService } from './payroll.service';
+import { CreateStaffPayrollAdjustmentDto, UpdateStaffPayrollSettingsDto, } from './payroll.dto';
+const MOBILE_STAFF_ROLES = [UserRole.DIRECTOR, ...STAFF_ROLES] as UserRole[];
+const PAYROLL_ADMIN_ROLES = [
+    UserRole.DIRECTOR,
+    UserRole.MODERATOR,
+    UserRole.ACCOUNTANT,
+] as UserRole[];
+@ApiTags('payroll')
+@ApiBearerAuth()
+@Controller()
+export class PayrollController {
+    constructor(private service: PayrollService) { }
+    @Patch('organizations/:organizationId/staff/:staffId/payroll-settings')
+    @Roles(...PAYROLL_ADMIN_ROLES)
+    @ApiOperation({ summary: 'Hodim ish haqqi sozlamalari' })
+    updateSettings(
+    @Param('organizationId')
+    organizationId: string, 
+    @Param('staffId')
+    staffId: string, 
+    @Body()
+    dto: UpdateStaffPayrollSettingsDto) {
+        return this.service.updateSettings(organizationId, staffId, dto);
+    }
+    @Get('organizations/:organizationId/staff/:staffId/payroll')
+    @Roles(...PAYROLL_ADMIN_ROLES)
+    @ApiOperation({ summary: 'Hodim oylik ish haqqi hisoboti' })
+    monthReport(
+    @Param('organizationId')
+    organizationId: string, 
+    @Param('staffId')
+    staffId: string, 
+    @Query('year')
+    year?: string, 
+    @Query('month')
+    month?: string) {
+        return this.service.getMonthReport(organizationId, staffId, year ? parseInt(year, 10) : undefined, month ? parseInt(month, 10) : undefined);
+    }
+    @Get('organizations/:organizationId/staff/:staffId/payroll/history')
+    @Roles(...PAYROLL_ADMIN_ROLES)
+    @ApiOperation({ summary: 'Hodim ish haqqi tarixi' })
+    history(
+    @Param('organizationId')
+    organizationId: string, 
+    @Param('staffId')
+    staffId: string, 
+    @Query('months')
+    months?: string) {
+        return this.service.getHistory(organizationId, staffId, months ? parseInt(months, 10) : 12);
+    }
+    @Post('organizations/:organizationId/staff/:staffId/payroll/adjustments')
+    @Roles(...PAYROLL_ADMIN_ROLES)
+    @ApiOperation({ summary: 'Bonus yoki jarima qo‘shish' })
+    createAdjustment(
+    @Param('organizationId')
+    organizationId: string, 
+    @Param('staffId')
+    staffId: string, 
+    @CurrentUser()
+    user: JwtPayload, 
+    @Body()
+    dto: CreateStaffPayrollAdjustmentDto) {
+        return this.service.createAdjustment(organizationId, staffId, user.sub, dto);
+    }
+    @Delete('organizations/:organizationId/staff/:staffId/payroll/adjustments/:adjustmentId')
+    @Roles(...PAYROLL_ADMIN_ROLES)
+    @ApiOperation({ summary: 'Bonus/jarimani o‘chirish' })
+    deleteAdjustment(
+    @Param('organizationId')
+    organizationId: string, 
+    @Param('staffId')
+    staffId: string, 
+    @Param('adjustmentId')
+    adjustmentId: string) {
+        return this.service.deleteAdjustment(organizationId, staffId, adjustmentId);
+    }
+    @Get('app/payroll/me')
+    @Roles(...MOBILE_STAFF_ROLES)
+    @ApiOperation({ summary: 'Mening oylik ish haqqi hisobotim' })
+    myReport(
+    @CurrentUser()
+    user: JwtPayload, 
+    @Query('year')
+    year?: string, 
+    @Query('month')
+    month?: string) {
+        return this.service.getMyReport(user, year ? parseInt(year, 10) : undefined, month ? parseInt(month, 10) : undefined);
+    }
+    @Get('app/payroll/me/history')
+    @Roles(...MOBILE_STAFF_ROLES)
+    @ApiOperation({ summary: 'Mening ish haqqi tarixim' })
+    myHistory(
+    @CurrentUser()
+    user: JwtPayload, 
+    @Query('months')
+    months?: string) {
+        return this.service.getMyHistory(user, months ? parseInt(months, 10) : 12);
+    }
+}

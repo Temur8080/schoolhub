@@ -1,0 +1,1200 @@
+import 'package:flutter/widgets.dart';
+
+import '../services/app_preferences.dart';
+import 'strings_en.dart';
+import 'strings_ru.dart';
+import 'strings_uz.dart';
+
+class AppLocalizations {
+  final String languageCode;
+
+  AppLocalizations(this.languageCode);
+
+  static const supported = ['uz', 'ru', 'en'];
+
+  static AppLocalizations of(BuildContext context) {
+    return Localizations.of<AppLocalizations>(context, AppLocalizations) ??
+        AppLocalizations('uz');
+  }
+
+  static const LocalizationsDelegate<AppLocalizations> delegate =
+      _AppLocalizationsDelegate();
+
+  Map<String, String> get _map {
+    switch (languageCode) {
+      case 'ru':
+        return stringsRu;
+      case 'en':
+        return stringsEn;
+      default:
+        return stringsUz;
+    }
+  }
+
+  String t(String key) => _map[key] ?? stringsUz[key] ?? key;
+
+  String tr(String key, Map<String, String> p) {
+    var s = t(key);
+    p.forEach((k, v) => s = s.replaceAll('{$k}', v));
+    return s;
+  }
+
+  String get appName => t('appName');
+  String get loading => t('loading');
+  String get error => t('error');
+  String get retry => t('retry');
+  String get cancel => t('cancel');
+  String get save => t('save');
+  String get ok => t('ok');
+  String get understood => t('understood');
+  String get logout => t('logout');
+  String get yes => t('yes');
+  String get no => t('no');
+  String get refresh => t('refresh');
+  String get empty => t('empty');
+  String get search => t('search');
+  String get all => t('all');
+  String get today => t('today');
+  String get history => t('history');
+  String get report => t('report');
+  String get details => t('details');
+  String get open => t('open');
+  String get close => t('close');
+  String get som => t('som');
+
+  String get loginTitle => t('loginTitle');
+  String get loginHint => t('loginHint');
+  String get password => t('password');
+  String get passwordHint => t('passwordHint');
+  String get signIn => t('signIn');
+  String get forgotPassword => t('forgotPassword');
+  String get forgotPasswordTitle => t('forgotPasswordTitle');
+  String get forgotPasswordBody => t('forgotPasswordBody');
+  String get biometricLogin => t('biometricLogin');
+  String get apiOffline => t('apiOffline');
+  String get apiOnline => t('apiOnline');
+  String get mockGpsWarning => t('mockGpsWarning');
+  String get fillLoginPassword => t('fillLoginPassword');
+  String get loginFailed => t('loginFailed');
+
+  String get tabHome => t('tabHome');
+  String get tabAttendance => t('tabAttendance');
+  String get tabCalendar => t('tabCalendar');
+  String get tabStudents => t('tabStudents');
+  String get tabFleet => t('tabFleet');
+  String get tabCameras => t('tabCameras');
+  String get tabProfile => t('tabProfile');
+
+  String get titleHome => t('titleHome');
+  String get titleAttendance => t('titleAttendance');
+  String get titleCalendar => t('titleCalendar');
+  String get titleStudents => t('titleStudents');
+  String get titleFleet => t('titleFleet');
+  String get titleCameras => t('titleCameras');
+  String get titleProfile => t('titleProfile');
+
+  String get subtitleAttendance => t('subtitleAttendance');
+  String get subtitleCalendar => t('subtitleCalendar');
+  String get subtitleStudents => t('subtitleStudents');
+  String get subtitleFleet => t('subtitleFleet');
+  String get subtitleFleetInstructor => t('subtitleFleetInstructor');
+  String get subtitleProfile => t('subtitleProfile');
+  String get subtitleCameras => t('subtitleCameras');
+
+  String get greetMorning => t('greetMorning');
+  String get greetDay => t('greetDay');
+  String get greetEvening => t('greetEvening');
+  String get greetNight => t('greetNight');
+
+  String get sectionAccount => t('sectionAccount');
+  String get sectionSettings => t('sectionSettings');
+  String get sectionHelp => t('sectionHelp');
+  String get personalInfo => t('personalInfo');
+  String get editProfile => t('editProfile');
+  String get payroll => t('payroll');
+  String get payrollSubtitle => t('payrollSubtitle');
+  String get referralTitle => t('referralTitle');
+  String get referralSubtitle => t('referralSubtitle');
+  String get referralAdd => t('referralAdd');
+  String get referralEmpty => t('referralEmpty');
+  String get referralEmptyHint => t('referralEmptyHint');
+  String get referralPassport => t('referralPassport');
+  String get referralMedical => t('referralMedical');
+  String get referralDocsHint => t('referralDocsHint');
+  String get referralPinfl => t('referralPinfl');
+  String get referralFormRequired => t('referralFormRequired');
+  String get referralCreateFailed => t('referralCreateFailed');
+  String get referralCreated => t('referralCreated');
+  String get referralDocUploaded => t('referralDocUploaded');
+  String get referralDocFailed => t('referralDocFailed');
+  String referralBonusAdded(int amount) =>
+      tr('referralBonusAdded', {'amount': '$amount'});
+  String get studentStatusLead => t('studentStatusLead');
+  String get studentStatusEnrolled => t('studentStatusEnrolled');
+  String get studentStatusActive => t('studentStatusActive');
+  String get studentStatusGraduated => t('studentStatusGraduated');
+  String get studentStatusSuspended => t('studentStatusSuspended');
+  String get firstName => t('firstName');
+  String get lastName => t('lastName');
+  String get phone => t('phone');
+  String get category => t('category');
+  String get saving => t('saving');
+  String get notifications => t('notifications');
+  String get bgGps => t('bgGps');
+  String get bgGpsOn => t('bgGpsOn');
+  String get bgGpsStarting => t('bgGpsStarting');
+  String get theme => t('theme');
+  String get language => t('language');
+  String get help => t('help');
+  String get helpSubtitle => t('helpSubtitle');
+  String get staff => t('staff');
+  String get languageChanged => t('languageChanged');
+
+  String get themeSystem => t('themeSystem');
+  String get themeLight => t('themeLight');
+  String get themeDark => t('themeDark');
+
+  String get checkIn => t('checkIn');
+  String get checkOut => t('checkOut');
+  String get workDay => t('workDay');
+  String get dayOff => t('dayOff');
+  String get weeklyWorkDays => t('weeklyWorkDays');
+  String get todayWorkDay => t('todayWorkDay');
+  String get todayDayOff => t('todayDayOff');
+  String get workDayNamed => t('workDayNamed');
+  String get dayOffNamed => t('dayOffNamed');
+  String get myCheckInOut => t('myCheckInOut');
+  String get present => t('present');
+  String get absent => t('absent');
+  String get late => t('late');
+  String get unmarked => t('unmarked');
+  String get inLesson => t('inLesson');
+  String get markedPresent => t('markedPresent');
+  String get markedAbsent => t('markedAbsent');
+  String get attendanceToday => t('attendanceToday');
+  String get indicators => t('indicators');
+  String get debtors => t('debtors');
+  String get noDebtors => t('noDebtors');
+  String get noDebtorsHint => t('noDebtorsHint');
+  String get totalDebt => t('totalDebt');
+  String get debtor => t('debtor');
+  String get students => t('students');
+  String get noStudents => t('noStudents');
+  String get noStudentsHint => t('noStudentsHint');
+  String get map => t('map');
+  String get quickSections => t('quickSections');
+  String get todayStatus => t('todayStatus');
+  String get inLessonNow => t('inLessonNow');
+
+  String get netSalary => t('netSalary');
+  String get baseSalary => t('baseSalary');
+  String get attendance => t('attendanceLabel');
+  String get earned => t('earned');
+  String get bonus => t('bonus');
+  String get fine => t('fine');
+  String get latePenalty => t('latePenalty');
+  String get bonusesAndFines => t('bonusesAndFines');
+  String get noAdjustments => t('noAdjustments');
+  String get noAdjustmentsHint => t('noAdjustmentsHint');
+  String get dailyCheckInOut => t('dailyCheckInOut');
+  String get noAttendanceRecords => t('noAttendanceRecords');
+  String get noAttendanceHint => t('noAttendanceHint');
+  String get noHistory => t('noHistory');
+  String get noHistoryHint => t('noHistoryHint');
+  String get pickMonth => t('pickMonth');
+  String get show => t('show');
+  String get cameAt => t('cameAt');
+  String get leftAt => t('leftAt');
+  String get minLate => t('minLate');
+
+  String get gpsRequiredTitle => t('gpsRequiredTitle');
+  String get gpsRequiredBody => t('gpsRequiredBody');
+  String get gpsEnable => t('gpsEnable');
+  String get gpsPermission => t('gpsPermission');
+  String get gpsOpenSettings => t('gpsOpenSettings');
+  String get gpsChecking => t('gpsChecking');
+
+  String get pendingTitle => t('pendingTitle');
+  String get pendingBody => t('pendingBody');
+
+  String roleLabel(String? role) {
+    switch (role) {
+      case 'SUPER_ADMIN':
+        return t('roleSuperAdmin');
+      case 'SUPPORT':
+        return t('roleSupport');
+      case 'DIRECTOR':
+        return t('roleDirector');
+      case 'MODERATOR':
+        return t('roleModerator');
+      case 'REGISTRAR':
+        return t('roleRegistrar');
+      case 'GROUP_LEADER':
+        return t('roleGroupLeader');
+      case 'ACCOUNTANT':
+        return t('roleAccountant');
+      case 'THEORY_TEACHER':
+        return t('roleTheoryTeacher');
+      case 'INSTRUCTOR':
+        return t('roleInstructor');
+      case 'STUDENT':
+        return t('roleStudent');
+      case 'PARENT':
+        return t('roleParent');
+      default:
+        return role ?? t('staff');
+    }
+  }
+
+  String dayShort(int dow) {
+    const keys = {
+      1: 'dayDu',
+      2: 'daySe',
+      3: 'dayCho',
+      4: 'dayPa',
+      5: 'dayJu',
+      6: 'daySha',
+      0: 'dayYa',
+    };
+    return t(keys[dow] ?? 'dayDu');
+  }
+
+  String dayFull(int dow) {
+    const keys = {
+      1: 'dayDuFull',
+      2: 'daySeFull',
+      3: 'dayChoFull',
+      4: 'dayPaFull',
+      5: 'dayJuFull',
+      6: 'dayShaFull',
+      0: 'dayYaFull',
+    };
+    return t(keys[dow] ?? 'dayDuFull');
+  }
+
+  String monthShort(int month) {
+    const keys = [
+      'mYan',
+      'mFev',
+      'mMar',
+      'mApr',
+      'mMay',
+      'mIyn',
+      'mIyl',
+      'mAvg',
+      'mSen',
+      'mOkt',
+      'mNoy',
+      'mDek',
+    ];
+    if (month < 1 || month > 12) return '';
+    return t(keys[month - 1]);
+  }
+
+  String monthFull(int month) {
+    const keys = [
+      'mYanFull',
+      'mFevFull',
+      'mMarFull',
+      'mAprFull',
+      'mMayFull',
+      'mIynFull',
+      'mIylFull',
+      'mAvgFull',
+      'mSenFull',
+      'mOktFull',
+      'mNoyFull',
+      'mDekFull',
+    ];
+    if (month < 1 || month > 12) return '';
+    return t(keys[month - 1]);
+  }
+
+  String get came => t('came');
+  String get left => t('left');
+  String get filterAll => t('filterAll');
+  String get financeTitle => t('financeTitle');
+  String get coursePrice => t('coursePrice');
+  String get paid => t('paid');
+  String get debt => t('debt');
+  String get paymentHistory => t('paymentHistory');
+  String get noPayments => t('noPayments');
+  String get installments => t('installments');
+  String get paymentStatus => t('paymentStatus');
+  String get noDebt => t('noDebt');
+  String get groupStudent => t('groupStudent');
+  String get sync => t('sync');
+  String get offlineAttendance => t('offlineAttendance');
+  String get statistics => t('statistics');
+  String get lessonsToday => t('lessonsToday');
+  String get noLessonsToday => t('noLessonsToday');
+  String get noLessonsHint => t('noLessonsHint');
+  String get completed => t('completed');
+  String get pending => t('pending');
+  String get failed => t('failed');
+  String get refunded => t('refunded');
+
+  String get studentsLoadFailed => t('studentsLoadFailed');
+  String syncedAttendance(int n) => tr('syncedAttendance', {'n': '$n'});
+  String get lessonDataIncomplete => t('lessonDataIncomplete');
+  String get attendanceMarked => t('attendanceMarked');
+  String get savedOffline => t('savedOffline');
+  String get heroInstructorHasLessons => t('heroInstructorHasLessons');
+  String get heroInstructorNoBookingsEvening =>
+      t('heroInstructorNoBookingsEvening');
+  String get heroInstructorNoBookingsDay => t('heroInstructorNoBookingsDay');
+  String get heroDirectorOverview => t('heroDirectorOverview');
+  String get heroStaffCheckInOut => t('heroStaffCheckInOut');
+  String get heroEveningShift => t('heroEveningShift');
+  String get heroGoodWork => t('heroGoodWork');
+  String get branchLabel => t('branchLabel');
+  String get branchAll => t('branchAll');
+  String get branchAllHint => t('branchAllHint');
+  String get branchSwitchTitle => t('branchSwitchTitle');
+  String get branchSwitchHint => t('branchSwitchHint');
+  String get instructorDriveTitle => t('instructorDriveTitle');
+  String get instructorNoVehicle => t('instructorNoVehicle');
+  String get instructorOpenFleet => t('instructorOpenFleet');
+  String get instructorSpeedNow => t('instructorSpeedNow');
+  String get instructorDailyKm => t('instructorDailyKm');
+  String get instructorSpeeding => t('instructorSpeeding');
+  String get instructorTimes => t('instructorTimes');
+  String get instructorRoute => t('instructorRoute');
+  String instructorRouteProgress({
+    required String pct,
+    required String total,
+    required String left,
+  }) =>
+      tr('instructorRouteProgress', {'pct': pct, 'total': total, 'left': left});
+  String get instructorFuelTitle => t('instructorFuelTitle');
+  String instructorFuelRemaining({required String km}) =>
+      tr('instructorFuelRemaining', {'km': km});
+  String get instructorFuelAllowed => t('instructorFuelAllowed');
+  String get instructorStudentsOnCar => t('instructorStudentsOnCar');
+  String get instructorBoarded => t('instructorBoarded');
+  String get instructorWaiting => t('instructorWaiting');
+  String get checkInOutAtAttendance => t('checkInOutAtAttendance');
+  String get todayDayOffLong => t('todayDayOffLong');
+  String get weeklyScheduleAtAttendance => t('weeklyScheduleAtAttendance');
+  String offlineCount(int n) => tr('offlineCount', {'n': '$n'});
+  String get activeStudents => t('activeStudents');
+  String get groups => t('groups');
+  String get newEnrollment => t('newEnrollment');
+  String get monthShortLabel => t('monthShort');
+  String get monthLabel => t('monthLabel');
+  String get yearLabel => t('yearLabel');
+  String get monthlyRevenue => t('monthlyRevenue');
+  String get testPassRate => t('testPassRate');
+  String get studentsBreakdown => t('studentsBreakdown');
+  String get totalLabel => t('totalLabel');
+  String get otherLabel => t('otherLabel');
+  String get enrollmentTrend => t('enrollmentTrend');
+  String get last6Months => t('last6Months');
+  String get staffAttendance => t('staffAttendance');
+  String get atWork => t('atWork');
+  String get atWorkLabel => t('atWorkLabel');
+  String get leftWork => t('leftWork');
+  String get absentStaff => t('absentStaff');
+  String get noStatisticsYet => t('noStatisticsYet');
+  String get noStatisticsHint => t('noStatisticsHint');
+  String get presentAbsentChart => t('presentAbsentChart');
+  String get studentCount => t('studentCount');
+  String get unmarkedShort => t('unmarkedShort');
+  String debtColon(String amount) => tr('debtColon', {'amount': amount});
+  String debtInline(String amount) => tr('debtInline', {'amount': amount});
+  String get student => t('student');
+  String get listNotOpened => t('listNotOpened');
+  String get noStudentsOrg => t('noStudentsOrg');
+  String get noStudentsOrgHint => t('noStudentsOrgHint');
+  String get noGroup => t('noGroup');
+  String get lessonCompleted => t('lessonCompleted');
+  String get instructorWorkload => t('instructorWorkload');
+  String dataLoadFailed(String code) => tr('dataLoadFailed', {'code': code});
+  String get noPaymentsRecorded => t('noPaymentsRecorded');
+  String installmentDue(String date, String status) =>
+      tr('installmentDue', {'date': date, 'status': status});
+  String get payCash => t('payCash');
+  String get payCard => t('payCard');
+  String get payPayme => t('payPayme');
+  String get payClick => t('payClick');
+  String get payUzum => t('payUzum');
+  String get payUzumNasiya => t('payUzumNasiya');
+  String get payApelsin => t('payApelsin');
+  String get statusActive => t('statusActive');
+  String get statusGraduated => t('statusGraduated');
+  String get statusDropped => t('statusDropped');
+  String get baseSalaryPrefix => t('baseSalaryPrefix');
+  String get attendedLabel => t('attendedLabel');
+  String get attendedDays => t('attendedDays');
+  String get absentDays => t('absentDays');
+  String historyLine(String attended, String expected, String bonus) => tr(
+    'historyLine',
+    {'attended': attended, 'expected': expected, 'bonus': bonus},
+  );
+  String reportLoadFailed(String code) =>
+      tr('reportLoadFailed', {'code': code});
+  String get noRecordsYet => t('noRecordsYet');
+  String get scheduleNoPermission => t('scheduleNoPermission');
+  String scheduleLoadFailed(String code) =>
+      tr('scheduleLoadFailed', {'code': code});
+  String get authMethodsLoadFailed => t('authMethodsLoadFailed');
+  String get staffCheckIn => t('staffCheckIn');
+  String get staffCheckOut => t('staffCheckOut');
+  String get checkInRecorded => t('checkInRecorded');
+  String get checkOutRecorded => t('checkOutRecorded');
+  String get mockLocationDetected => t('mockLocationDetected');
+  String get scheduleNotAssigned => t('scheduleNotAssigned');
+  String notWorkDayToday(String day) => tr('notWorkDayToday', {'day': day});
+  String get askDirectorSchedule => t('askDirectorSchedule');
+  String get yourWeeklySchedule => t('yourWeeklySchedule');
+  String dayNumber(int n) => tr('dayNumber', {'n': '$n'});
+  String get workplace => t('workplace');
+  String get workSchedule => t('workSchedule');
+  String radiusLabel(int n) => tr('radiusLabel', {'n': '$n'});
+  String get allowedZone => t('allowedZone');
+  String get farAway => t('farAway');
+  String get finishedLabel => t('finishedLabel');
+  String get todayRecords => t('todayRecords');
+  String get recentActivity => t('recentActivity');
+  String get bgGpsRequiredTitle => t('bgGpsRequiredTitle');
+  String get bgGpsEntryCondition => t('bgGpsEntryCondition');
+  String get bgGpsDisabled => t('bgGpsDisabled');
+  String get bgGpsRequiredDefault => t('bgGpsRequiredDefault');
+  String get bgGpsDisabledWarning => t('bgGpsDisabledWarning');
+  String get gpsOpenSettingsLabel => t('gpsOpenSettingsLabel');
+  String get gpsStatusReady => t('gpsStatusReady');
+  String get gpsStatusLocationDisabled => t('gpsStatusLocationDisabled');
+  String get gpsStatusPermissionDenied => t('gpsStatusPermissionDenied');
+  String get gpsStatusPermissionForever => t('gpsStatusPermissionForever');
+  String get gpsStatusNotificationDenied => t('gpsStatusNotificationDenied');
+  String get gpsStatusMock => t('gpsStatusMock');
+  String get gpsStatusFailed => t('gpsStatusFailed');
+  String get pendingSubtitle => t('pendingSubtitle');
+  String get pendingSentBody => t('pendingSentBody');
+  String get pendingRejected => t('pendingRejected');
+  String get statusCheckFailed => t('statusCheckFailed');
+  String get statusChecking => t('statusChecking');
+  String get studentsLoading => t('studentsLoading');
+  String get dataFetchFailed => t('dataFetchFailed');
+  String get noScheduleToday => t('noScheduleToday');
+  String get attendanceSaveFailed => t('attendanceSaveFailed');
+  String get liveStatus => t('liveStatus');
+  String get staleStatus => t('staleStatus');
+  String get pausedStatus => t('pausedStatus');
+  String get offlineStatus => t('offlineStatus');
+  String get excused => t('excused');
+  String get vehicle => t('vehicle');
+  String get totalStudents => t('totalStudents');
+  String get searchStudent => t('searchStudent');
+  String get noStudentsFilter => t('noStudentsFilter');
+  String get searchNoResults => t('searchNoResults');
+  String get inLessonNowShort => t('inLessonNowShort');
+  String gpsPrefix(String status) => tr('gpsPrefix', {'status': status});
+
+  String inLessonNowCount(int n) => tr('inLessonNow', {'n': '$n'});
+
+  String formatMoney(dynamic v) {
+    final n = v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
+    return '${n.toStringAsFixed(0).replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+(?!\d))'), (m) => '${m[1]} ')} $som';
+  }
+
+  String paymentStatusLabel(String? s) {
+    switch (s) {
+      case 'COMPLETED':
+        return completed;
+      case 'PENDING':
+        return pending;
+      case 'FAILED':
+        return failed;
+      case 'REFUNDED':
+        return refunded;
+      default:
+        return s ?? '—';
+    }
+  }
+
+  String providerLabel(String? p) {
+    switch (p) {
+      case 'CASH':
+        return payCash;
+      case 'CARD':
+        return payCard;
+      case 'PAYME':
+        return payPayme;
+      case 'CLICK':
+        return payClick;
+      case 'UZUM':
+        return payUzum;
+      case 'UZUM_NASIYA':
+        return payUzumNasiya;
+      case 'APELSIN':
+        return payApelsin;
+      default:
+        return p ?? '—';
+    }
+  }
+
+  String studentStatusLabel(String? status) {
+    switch (status) {
+      case 'ACTIVE':
+      case 'ENROLLED':
+        return statusActive;
+      case 'GRADUATED':
+        return statusGraduated;
+      case 'DROPPED':
+        return statusDropped;
+      case 'LEAD':
+        return 'Lead';
+      default:
+        return status ?? '';
+    }
+  }
+
+  String attendanceStatusLabel(String? status, {bool inLessonNow = false}) {
+    if (inLessonNow) return inLesson;
+    switch (status) {
+      case 'PRESENT':
+        return checkIn;
+      case 'ABSENT':
+        return checkOut;
+      case 'LATE':
+        return late;
+      case 'EXCUSED':
+        return excused;
+      default:
+        return unmarked;
+    }
+  }
+
+  String gpsReadyStatusMessage(String status) {
+    switch (status) {
+      case 'ready':
+        return gpsStatusReady;
+      case 'locationServiceDisabled':
+        return gpsStatusLocationDisabled;
+      case 'permissionDenied':
+        return gpsStatusPermissionDenied;
+      case 'permissionForever':
+        return gpsStatusPermissionForever;
+      case 'notificationDenied':
+        return gpsStatusNotificationDenied;
+      case 'mockLocation':
+        return gpsStatusMock;
+      default:
+        return gpsStatusFailed;
+    }
+  }
+
+  String liveGpsStatusLabel(String status) {
+    switch (status) {
+      case 'FRESH':
+        return liveStatus;
+      case 'STALE':
+        return staleStatus;
+      case 'PAUSED':
+        return pausedStatus;
+      default:
+        return offlineStatus;
+    }
+  }
+
+  String get studentTabHome => t('studentTabHome');
+  String get studentTabLessons => t('studentTabLessons');
+  String get studentTabTests => t('studentTabTests');
+  String get studentTitleLessons => t('studentTitleLessons');
+  String get studentTitleTests => t('studentTitleTests');
+  String get studentSubtitleLessons => t('studentSubtitleLessons');
+  String get studentSubtitleTests => t('studentSubtitleTests');
+  String get studentSubtitleProfile => t('studentSubtitleProfile');
+  String get studentGreetingHello => t('studentGreetingHello');
+  String get studentDefaultName => t('studentDefaultName');
+  String get studentMastery => t('studentMastery');
+  String get studentNextLesson => t('studentNextLesson');
+  String get studentNoBooking => t('studentNoBooking');
+  String get studentBookLessonHint => t('studentBookLessonHint');
+  String get studentBook => t('studentBook');
+  String get studentPracticalLesson => t('studentPracticalLesson');
+  String get studentQuick => t('studentQuick');
+  String get studentBooking => t('studentBooking');
+  String get studentTest => t('studentTest');
+  String get studentLocationSharing => t('studentLocationSharing');
+  String get studentLocationActive => t('studentLocationActive');
+  String get studentLocationDisabled => t('studentLocationDisabled');
+  String get studentLocationDialogTitle => t('studentLocationDialogTitle');
+  String get studentLocationDialogBody => t('studentLocationDialogBody');
+  String get studentAgree => t('studentAgree');
+  String get studentExamPrep => t('studentExamPrep');
+  String get studentExamPrepSubtitle => t('studentExamPrepSubtitle');
+  String get studentDyhxxTrainer => t('studentDyhxxTrainer');
+  String get studentDyhxxTrainerSubtitle => t('studentDyhxxTrainerSubtitle');
+  String get studentMockExam => t('studentMockExam');
+  String get studentMockExamSubtitle => t('studentMockExamSubtitle');
+  String get studentPracticeQuestions => t('studentPracticeQuestions');
+  String get studentQuestionsNotLoaded => t('studentQuestionsNotLoaded');
+  String get studentMyDocuments => t('studentMyDocuments');
+  String get studentDocumentsSubtitle => t('studentDocumentsSubtitle');
+  String get studentPayments => t('studentPayments');
+  String get studentPaymentsSubtitle => t('studentPaymentsSubtitle');
+  String get studentRequests => t('studentRequests');
+  String get studentRequestsSubtitle => t('studentRequestsSubtitle');
+  String get studentPaymentHistorySubtitle =>
+      t('studentPaymentHistorySubtitle');
+  String get studentMyRequests => t('studentMyRequests');
+  String get studentVideoLessons => t('studentVideoLessons');
+  String get studentVideoLessonsSubtitle => t('studentVideoLessonsSubtitle');
+  String get studentLogoutSubtitle => t('studentLogoutSubtitle');
+
+  String studentSubtitleProgress(int pct) =>
+      tr('studentSubtitleProgress', {'pct': '$pct'});
+  String studentGreetingHelloName(String name) =>
+      tr('studentGreetingHelloName', {'name': name});
+  String studentHelloDomain(String domain, String name) =>
+      tr('studentHelloDomain', {'domain': domain, 'name': name});
+  String studentVideoCount(int n) => tr('studentVideoCount', {'n': '$n'});
+
+  String get examLoadFailed => t('examLoadFailed');
+  String get examProfileNotFound => t('examProfileNotFound');
+  String get examIncompleteTitle => t('examIncompleteTitle');
+  String get examContinue => t('examContinue');
+  String get examSubmit => t('examSubmit');
+  String get examSubmitFailed => t('examSubmitFailed');
+  String get examResult => t('examResult');
+  String get examLoadingQuestions => t('examLoadingQuestions');
+  String get examTryAgainHint => t('examTryAgainHint');
+  String get examAgain => t('examAgain');
+  String get examNoQuestions => t('examNoQuestions');
+  String get examPassed => t('examPassed');
+  String get examNotPassed => t('examNotPassed');
+  String get examPassThreshold => t('examPassThreshold');
+  String get examRetake => t('examRetake');
+  String get examBack => t('examBack');
+  String get examPrevious => t('examPrevious');
+  String get examNext => t('examNext');
+
+  String examIncompleteBody(int answered, int total) =>
+      tr('examIncompleteBody', {'answered': '$answered', 'total': '$total'});
+  String examProgressSubtitle(int current, int total, int answered) => tr(
+    'examProgressSubtitle',
+    {'current': '$current', 'total': '$total', 'answered': '$answered'},
+  );
+
+  String get requestLoadFailed => t('requestLoadFailed');
+  String get requestTitle => t('requestTitle');
+  String get requestSubtitle => t('requestSubtitle');
+  String get requestNew => t('requestNew');
+  String get requestLoading => t('requestLoading');
+  String get requestEmpty => t('requestEmpty');
+  String get requestEmptyHint => t('requestEmptyHint');
+  String get requestFillFields => t('requestFillFields');
+  String get requestSendFailed => t('requestSendFailed');
+  String get requestTypeLabelField => t('requestTypeLabel');
+  String get requestTitleLabel => t('requestTitleLabel');
+  String get requestDetailsLabel => t('requestDetailsLabel');
+  String get requestDetailsHint => t('requestDetailsHint');
+  String get requestSending => t('requestSending');
+  String get requestSend => t('requestSend');
+
+  String requestAdminReply(String note) =>
+      tr('requestAdminReply', {'note': note});
+
+  String requestTypeLabel(String type) {
+    switch (type) {
+      case 'SCHEDULE':
+        return t('requestTypeSchedule');
+      case 'LESSON':
+        return t('requestTypeLesson');
+      case 'COMPLAINT':
+        return t('requestTypeComplaint');
+      case 'DOCUMENT':
+        return t('requestTypeDocument');
+      case 'PAYMENT':
+        return t('requestTypePayment');
+      case 'OTHER':
+        return t('requestTypeOther');
+      default:
+        return type;
+    }
+  }
+
+  String requestStatusLabel(String status) {
+    switch (status) {
+      case 'OPEN':
+        return t('requestStatusOpen');
+      case 'IN_PROGRESS':
+        return t('requestStatusInProgress');
+      case 'RESOLVED':
+        return t('requestStatusResolved');
+      case 'REJECTED':
+        return t('requestStatusRejected');
+      default:
+        return status;
+    }
+  }
+
+  String get lessonLoadFailed => t('lessonLoadFailed');
+  String get lessonLoading => t('lessonLoading');
+  String get lessonEmpty => t('lessonEmpty');
+  String get lessonEmptyHint => t('lessonEmptyHint');
+  String get lessonPractical => t('lessonPractical');
+  String get lessonTheory => t('lessonTheory');
+  String get lessonPracticalTitle => t('lessonPracticalTitle');
+  String get lessonTheoryTitle => t('lessonTheoryTitle');
+  String get lessonCheckedInOut => t('lessonCheckedInOut');
+  String get lessonCheckedInPending => t('lessonCheckedInPending');
+  String get lessonCheckInMarked => t('lessonCheckInMarked');
+  String get lessonCheckOutMarked => t('lessonCheckOutMarked');
+  String get lessonCheckInFailed => t('lessonCheckInFailed');
+  String get lessonCheckOutFailed => t('lessonCheckOutFailed');
+  String get lessonRateInstructor => t('lessonRateInstructor');
+  String get lessonRateTitle => t('lessonRateTitle');
+  String get lessonCommentHint => t('lessonCommentHint');
+  String get lessonRateThanks => t('lessonRateThanks');
+  String get lessonRateFailed => t('lessonRateFailed');
+  String get lessonMyLessons => t('lessonMyLessons');
+  String get lessonMyLessonsSubtitle => t('lessonMyLessonsSubtitle');
+
+  String lessonRated(int rating) => tr('lessonRated', {'rating': '$rating'});
+
+  String get docPassport => t('docPassport');
+  String get docPassportHint => t('docPassportHint');
+  String get docMedical086 => t('docMedical086');
+  String get docMedical086Hint => t('docMedical086Hint');
+  String get docPickImage => t('docPickImage');
+  String get docTakePhoto => t('docTakePhoto');
+  String get docPickGallery => t('docPickGallery');
+  String get docSaved => t('docSaved');
+  String get docUploadError => t('docUploadError');
+  String get docOpenFailed => t('docOpenFailed');
+  String get docFallbackName => t('docFallbackName');
+  String get docTitle => t('docTitle');
+  String get docSubtitle => t('docSubtitle');
+  String get docQualityHint => t('docQualityHint');
+  String get docNotUploaded => t('docNotUploaded');
+  String get docUploaded => t('docUploaded');
+  String get docChooseImage => t('docChooseImage');
+  String get docReplace => t('docReplace');
+  String get docView => t('docView');
+  String get docUploading => t('docUploading');
+  String get docUpload => t('docUpload');
+
+  String docUploadErrorDetail(String error) =>
+      tr('docUploadErrorDetail', {'error': error});
+
+  String get bookingTitle => t('bookingTitle');
+  String get bookingSubtitle => t('bookingSubtitle');
+  String get bookingInstructor => t('bookingInstructor');
+  String get bookingNotRated => t('bookingNotRated');
+  String get bookingSelectVehicle => t('bookingSelectVehicle');
+  String get bookingNoVehicle => t('bookingNoVehicle');
+  String get bookingNoVehicleHint => t('bookingNoVehicleHint');
+  String get bookingNoPlate => t('bookingNoPlate');
+  String get bookingWhoBooked => t('bookingWhoBooked');
+  String get bookingFreeSlots => t('bookingFreeSlots');
+  String get bookingSelectVehicleFirst => t('bookingSelectVehicleFirst');
+  String get bookingSelectVehicleFirstHint =>
+      t('bookingSelectVehicleFirstHint');
+  String get bookingNoFreeSlots => t('bookingNoFreeSlots');
+  String get bookingFull => t('bookingFull');
+  String get bookingBook => t('bookingBook');
+  String get bookingMyBookings => t('bookingMyBookings');
+  String get bookingNoBookings => t('bookingNoBookings');
+  String get bookingNoDate => t('bookingNoDate');
+  String get bookingYourRating => t('bookingYourRating');
+  String get bookingRateInstructor => t('bookingRateInstructor');
+  String get bookingIncompleteData => t('bookingIncompleteData');
+  String get bookingSelectVehicleSnack => t('bookingSelectVehicleSnack');
+  String get bookingSuccess => t('bookingSuccess');
+  String get bookingConfirmTitle => t('bookingConfirmTitle');
+  String get bookingConfirm => t('bookingConfirm');
+  String get bookingRateTitle => t('bookingRateTitle');
+  String get bookingRateHint => t('bookingRateHint');
+  String get bookingCommentHint => t('bookingCommentHint');
+  String get bookingSubmitRating => t('bookingSubmitRating');
+  String get bookingRatingAccepted => t('bookingRatingAccepted');
+  String get bookingVehicleDefault => t('bookingVehicleDefault');
+  String get bookingTime => t('bookingTime');
+  String get bookingNoStudents => t('bookingNoStudents');
+  String get bookingSelectThisVehicle => t('bookingSelectThisVehicle');
+
+  String bookingRatingCount(String rating, int count) =>
+      tr('bookingRatingCount', {'rating': rating, 'count': '$count'});
+  String bookingCapacityHint(int n) => tr('bookingCapacityHint', {'n': '$n'});
+  String bookingFreeSeats(int n, int capacity) =>
+      tr('bookingFreeSeats', {'n': '$n', 'capacity': '$capacity'});
+  String bookingFullCap(int cap) => tr('bookingFullCap', {'cap': '$cap'});
+  String bookingVehicle(String plate) => tr('bookingVehicle', {'plate': plate});
+  String bookingError(String body) => tr('bookingError', {'body': body});
+  String bookingVehicleLabel(String plate) =>
+      tr('bookingVehicleLabel', {'plate': plate});
+  String bookingOccupied(String names) =>
+      tr('bookingOccupied', {'names': names});
+  String bookingFreeSeat(int n) => tr('bookingFreeSeat', {'n': '$n'});
+  String bookingRatingFailed(String body) =>
+      tr('bookingRatingFailed', {'body': body});
+  String bookingCapacityDay(int n, String date) =>
+      tr('bookingCapacityDay', {'n': '$n', 'date': date});
+  String bookingNoBookingsDay(int n) => tr('bookingNoBookingsDay', {'n': '$n'});
+
+  String bookingStatusLabel(String status) {
+    switch (status) {
+      case 'COMPLETED':
+        return t('bookingStatusCompleted');
+      case 'CANCELLED':
+        return t('bookingStatusCancelled');
+      case 'PENDING':
+        return t('bookingStatusPending');
+      default:
+        return t('bookingStatusConfirmed');
+    }
+  }
+
+  String formatBookingDate(DateTime value) {
+    final local = value.toLocal();
+    return '${local.day}-${monthFull(local.month)}, ${local.year}';
+  }
+
+  String get fleetOrgNotFound => t('fleetOrgNotFound');
+  String get fleetLoadFailed => t('fleetLoadFailed');
+  String get fleetRoute => t('fleetRoute');
+  String get fleetSaveFailed => t('fleetSaveFailed');
+  String get fleetSaving => t('fleetSaving');
+  String get fleetDelete => t('fleetDelete');
+  String get fleetGpsOff => t('fleetGpsOff');
+  String get fleetGpsActive => t('fleetGpsActive');
+  String get fleetPhone => t('fleetPhone');
+  String get fleetOffline => t('fleetOffline');
+
+  String get fleetMapLoadFailed => t('fleetMapLoadFailed');
+  String get fleetMapPreparing => t('fleetMapPreparing');
+  String get fleetMapNow => t('fleetMapNow');
+  String get fleetMapApproximate => t('fleetMapApproximate');
+  String get fleetMapPhoneGps => t('fleetMapPhoneGps');
+  String get fleetMapLastSignal => t('fleetMapLastSignal');
+  String get fleetMapSpeed => t('fleetMapSpeed');
+  String get fleetMapPosition => t('fleetMapPosition');
+  String get fleetMapSource => t('fleetMapSource');
+  String get fleetMapSourceMobile => t('fleetMapSourceMobile');
+  String get fleetMapSourceVehicle => t('fleetMapSourceVehicle');
+  String get fleetMapSourceAttendance => t('fleetMapSourceAttendance');
+  String get fleetMapSourceOffice => t('fleetMapSourceOffice');
+  String get fleetMapLiveTitle => t('fleetMapLiveTitle');
+  String get fleetMapPausedTitle => t('fleetMapPausedTitle');
+  String get fleetMapQuick => t('fleetMapQuick');
+  String get fleetMapRoute => t('fleetMapRoute');
+  String get fleetMapFuel => t('fleetMapFuel');
+  String get fleetMapPractice => t('fleetMapPractice');
+  String get fleetMapStudentsSection => t('fleetMapStudentsSection');
+  String get fleetMapVehiclesSection => t('fleetMapVehiclesSection');
+  String get fleetMapNoGps => t('fleetMapNoGps');
+  String get fleetMapGpsOff => t('fleetMapGpsOff');
+  String get fleetMapStaffSection => t('fleetMapStaffSection');
+  String get fleetMapLiveActive => t('fleetMapLiveActive');
+  String get fleetMapTrackingPaused => t('fleetMapTrackingPaused');
+  String get fleetMapSubtitle => t('fleetMapSubtitle');
+
+  String fleetMapMinutesAgo(int n) => tr('fleetMapMinutesAgo', {'n': '$n'});
+  String fleetMapHoursAgo(int n) => tr('fleetMapHoursAgo', {'n': '$n'});
+  String fleetMapSpeedValue(num n) => tr('fleetMapSpeedValue', {'n': '$n'});
+  String fleetMapLiveAt(String time) => tr('fleetMapLiveAt', {'time': time});
+  String fleetMapCount(int vehicles, int staff) =>
+      tr('fleetMapCount', {'vehicles': '$vehicles', 'staff': '$staff'});
+
+  String fleetMapSourceLabel(String source) {
+    switch (source) {
+      case 'mobile':
+        return fleetMapSourceMobile;
+      case 'vehicle':
+        return fleetMapSourceVehicle;
+      case 'attendance':
+        return fleetMapSourceAttendance;
+      case 'office':
+        return fleetMapSourceOffice;
+      default:
+        return source;
+    }
+  }
+
+  String get onboardingTitle => t('onboardingTitle');
+  String get onboardingSubtitle => t('onboardingSubtitle');
+  String get onboardingSessionExpired => t('onboardingSessionExpired');
+  String get onboardingNoPermission => t('onboardingNoPermission');
+  String get onboardingFaceCheck => t('onboardingFaceCheck');
+  String get onboardingFaceSave => t('onboardingFaceSave');
+  String get onboardingLoadingData => t('onboardingLoadingData');
+  String get onboardingFaceReady => t('onboardingFaceReady');
+  String get onboardingFaceHint => t('onboardingFaceHint');
+  String get onboardingFaceRequired => t('onboardingFaceRequired');
+  String get faceMismatch => t('faceMismatch');
+  String get faceNoDetect => t('faceNoDetect');
+  String get onboardingRetakeFace => t('onboardingRetakeFace');
+  String get onboardingCaptureFace => t('onboardingCaptureFace');
+  String get onboardingGallery => t('onboardingGallery');
+  String get onboardingPersonalInfo => t('onboardingPersonalInfo');
+  String get onboardingFirstName => t('onboardingFirstName');
+  String get onboardingLastName => t('onboardingLastName');
+  String get onboardingMiddleName => t('onboardingMiddleName');
+  String get onboardingPhone => t('onboardingPhone');
+  String get onboardingPassportInfo => t('onboardingPassportInfo');
+  String get onboardingPassportSeries => t('onboardingPassportSeries');
+  String get onboardingPassportNumber => t('onboardingPassportNumber');
+  String get onboardingSubmitting => t('onboardingSubmitting');
+  String get onboardingSubmit => t('onboardingSubmit');
+  String get onboardingReLogin => t('onboardingReLogin');
+
+  String onboardingServerError(int code, String hint) =>
+      tr('onboardingServerError', {'code': '$code', 'hint': hint});
+  String onboardingConnectionFailed(String hint, String detail) =>
+      tr('onboardingConnectionFailed', {'hint': hint, 'detail': detail});
+
+  String get profileEditSubtitle => t('profileEditSubtitle');
+  String get profileViewSubtitle => t('profileViewSubtitle');
+  String get profilePhotoChangeHint => t('profilePhotoChangeHint');
+  String get profilePhotoLabel => t('profilePhotoLabel');
+  String get profileLogin => t('profileLogin');
+  String get profileRoleLabel => t('profileRoleLabel');
+  String get profileFieldFirstName => t('profileFieldFirstName');
+  String get profileFieldLastName => t('profileFieldLastName');
+  String get profileFieldMiddleName => t('profileFieldMiddleName');
+  String get profileFieldPhone => t('profileFieldPhone');
+  String get profileFieldPassportSeries => t('profileFieldPassportSeries');
+  String get profileFieldPassportNumber => t('profileFieldPassportNumber');
+  String get profileEditApprovedOnly => t('profileEditApprovedOnly');
+  String get profileSecuritySection => t('profileSecuritySection');
+  String get profileFaceAttendance => t('profileFaceAttendance');
+  String get profileFingerprint => t('profileFingerprint');
+  String get profileEnrolled => t('profileEnrolled');
+  String get profileNotEnrolled => t('profileNotEnrolled');
+  String get profileConnectAction => t('profileConnectAction');
+  String get profilePhotoSaveFailed => t('profilePhotoSaveFailed');
+  String get profilePhotoRemoved => t('profilePhotoRemoved');
+  String get profilePickFaceAttendance => t('profilePickFaceAttendance');
+  String get profileRemovePhoto => t('profileRemovePhoto');
+  String get profileDataSaved => t('profileDataSaved');
+  String get profileFaceSavedUnlock => t('profileFaceSavedUnlock');
+  String get profileFingerprintEnrollReason =>
+      t('profileFingerprintEnrollReason');
+  String get profileFingerprintLinked => t('profileFingerprintLinked');
+
+  String get notifySubtitle => t('notifySubtitle');
+  String get notifyFleetTitle => t('notifyFleetTitle');
+  String get notifyFleetSubtitle => t('notifyFleetSubtitle');
+  String get notifyAttendanceTitle => t('notifyAttendanceTitle');
+  String get notifyAttendanceSubtitle => t('notifyAttendanceSubtitle');
+  String get notifyTasksTitle => t('notifyTasksTitle');
+  String get notifyTasksSubtitle => t('notifyTasksSubtitle');
+  String get notifySavedOnDevice => t('notifySavedOnDevice');
+  String get notifySummaryAll => t('notifySummaryAll');
+  String get notifySummaryOff => t('notifySummaryOff');
+  String get notifySummaryPartial => t('notifySummaryPartial');
+  String get notifyPrefsTitle => t('notifyPrefsTitle');
+  String get notificationsInbox => t('notificationsInbox');
+  String get notificationsInboxSubtitle => t('notificationsInboxSubtitle');
+  String get notificationsEmpty => t('notificationsEmpty');
+  String get notificationsEmptyHint => t('notificationsEmptyHint');
+  String get notificationsLoadFailed => t('notificationsLoadFailed');
+  String get notificationsNoAccess => t('notificationsNoAccess');
+  String get notificationsMarkAllRead => t('notificationsMarkAllRead');
+  String get notificationsMarkedAll => t('notificationsMarkedAll');
+  String get notificationsMarkFailed => t('notificationsMarkFailed');
+  String get notificationsInboxUnavailable =>
+      t('notificationsInboxUnavailable');
+
+  String notificationsUnreadCount(int count) =>
+      tr('notificationsUnreadCount', {'count': '$count'});
+
+  String notificationsSummary({
+    required bool fleet,
+    required bool attendance,
+    required bool tasks,
+  }) {
+    if (fleet && attendance && tasks) return notifySummaryAll;
+    if (!fleet && !attendance && !tasks) return notifySummaryOff;
+    return notifySummaryPartial;
+  }
+
+  String themeDescription(AppThemeMode mode) {
+    switch (mode) {
+      case AppThemeMode.system:
+        return t('themeDescSystem');
+      case AppThemeMode.light:
+        return t('themeDescLight');
+      case AppThemeMode.dark:
+        return t('themeDescDark');
+    }
+  }
+
+  String get helpFaqSubtitle => t('helpFaqSubtitle');
+  String get helpFaq1Title => t('helpFaq1Title');
+  String get helpFaq1Body => t('helpFaq1Body');
+  String get helpFaq2Title => t('helpFaq2Title');
+  String get helpFaq2Body => t('helpFaq2Body');
+  String get helpFaq3Title => t('helpFaq3Title');
+  String get helpFaq3Body => t('helpFaq3Body');
+  String get helpSupport => t('helpSupport');
+
+  String helpAppVersion(String version) =>
+      tr('helpAppVersion', {'version': version});
+
+  String get paymentFinanceLoadFailed => t('paymentFinanceLoadFailed');
+  String get paymentInitFailed => t('paymentInitFailed');
+  String get paymentLinkFailed => t('paymentLinkFailed');
+  String get paymentBrowserFailed => t('paymentBrowserFailed');
+  String get paymentNasiyaTitle => t('paymentNasiyaTitle');
+  String get paymentNasiyaConfirmBody => t('paymentNasiyaConfirmBody');
+  String get paymentLater => t('paymentLater');
+  String get paymentNasiyaConfirmed => t('paymentNasiyaConfirmed');
+  String get paymentNasiyaPending => t('paymentNasiyaPending');
+  String get paymentRefreshHint => t('paymentRefreshHint');
+  String get paymentInstallmentPeriod => t('paymentInstallmentPeriod');
+  String get paymentAutoTariff => t('paymentAutoTariff');
+  String get paymentOnlinePay => t('paymentOnlinePay');
+  String get paymentOnlinePayHint => t('paymentOnlinePayHint');
+  String get paymentOpening => t('paymentOpening');
+  String get paymentNasiyaButton => t('paymentNasiyaButton');
+  String get paymentNoPaymentsSubtitle => t('paymentNoPaymentsSubtitle');
+  String get paymentUzumCheckout => t('paymentUzumCheckout');
+
+  String paymentMonths(int n) => tr('paymentMonths', {'n': '$n'});
+
+  String get fleetTabAlerts => t('fleetTabAlerts');
+  String get fleetTabManage => t('fleetTabManage');
+
+  String fleetTabLabel(String id) {
+    switch (id) {
+      case 'live':
+        return liveStatus;
+      case 'fuel':
+        return fleetMapFuel;
+      case 'alerts':
+        return fleetTabAlerts;
+      case 'manage':
+        return fleetTabManage;
+      default:
+        return id;
+    }
+  }
+
+  String get calendarTitle => t('calendarTitle');
+  String get calendarSubtitle => t('calendarSubtitle');
+  String get calendarNoLessonsDay => t('calendarNoLessonsDay');
+  String get calendarNoLessonsDayHint => t('calendarNoLessonsDayHint');
+  String get calendarWorkHoursTitle => t('calendarWorkHoursTitle');
+  String get calendarWorkHoursSubtitle => t('calendarWorkHoursSubtitle');
+  String get calendarInstructorNotFound => t('calendarInstructorNotFound');
+  String get calendarScheduleSaveFailed => t('calendarScheduleSaveFailed');
+
+  String calendarScheduleSaved(String day) =>
+      tr('calendarScheduleSaved', {'day': day});
+
+  String get errorLoadFailedTitle => t('errorLoadFailedTitle');
+  String get errorNetworkRetryHint => t('errorNetworkRetryHint');
+
+  String get faceBarrierLabel => t('faceBarrierLabel');
+  String get faceHintPlaceInCircle => t('faceHintPlaceInCircle');
+  String get faceCameraOpening => t('faceCameraOpening');
+  String get faceCameraNotFound => t('faceCameraNotFound');
+  String get faceHintAutoCapture => t('faceHintAutoCapture');
+  String get faceCameraPermissionError => t('faceCameraPermissionError');
+  String get faceReopenCamera => t('faceReopenCamera');
+  String get faceCapturingPhoto => t('faceCapturingPhoto');
+  String get faceNotFound => t('faceNotFound');
+  String get faceTooSmall => t('faceTooSmall');
+  String get faceNotCentered => t('faceNotCentered');
+  String get faceTurnToCamera => t('faceTurnToCamera');
+  String get faceMultiple => t('faceMultiple');
+  String get faceCapturingFace => t('faceCapturingFace');
+  String get faceConfirmUnlock => t('faceConfirmUnlock');
+  String get faceVerifyCancelled => t('faceVerifyCancelled');
+  String get faceCameraLoading => t('faceCameraLoading');
+  String get faceCameraNotReady => t('faceCameraNotReady');
+  String get faceAutoCaptureNote => t('faceAutoCaptureNote');
+  String get faceManualCapture => t('faceManualCapture');
+
+  String faceDetectedProgress(int pct) =>
+      tr('faceDetectedProgress', {'pct': '$pct'});
+  String faceVerifyReason(String action) =>
+      tr('faceVerifyReason', {'action': action});
+
+  String get fleetFuelNewLocation => t('fleetFuelNewLocation');
+  String get fleetFuelEditLocation => t('fleetFuelEditLocation');
+  String get fleetFuelNameRequired => t('fleetFuelNameRequired');
+  String get fleetFuelAddress => t('fleetFuelAddress');
+  String get fleetFuelRadius => t('fleetFuelRadius');
+  String get fleetFuelCurrentLocation => t('fleetFuelCurrentLocation');
+  String get fleetFuelLoading => t('fleetFuelLoading');
+  String get fleetFuelAddLocation => t('fleetFuelAddLocation');
+  String get fleetFuelEmpty => t('fleetFuelEmpty');
+  String get fleetFuelPlace => t('fleetFuelPlace');
+  String get fleetFuelDeleted => t('fleetFuelDeleted');
+  String get edit => t('edit');
+
+  String fleetFuelCoords(String lat, String lng) =>
+      tr('fleetFuelCoords', {'lat': lat, 'lng': lng});
+  String fleetFuelRadiusValue(Object n) =>
+      tr('fleetFuelRadiusValue', {'n': '$n'});
+  String fleetFuelDeleteConfirm(String name) =>
+      tr('fleetFuelDeleteConfirm', {'name': name});
+  String fleetFuelDeleteFailedStatus(Object code) =>
+      tr('fleetFuelDeleteFailedStatus', {'code': '$code'});
+
+  String get fleetNoPermission => t('fleetNoPermission');
+  String get fleetAlertOffRoute => t('fleetAlertOffRoute');
+  String get fleetAlertPersonalUse => t('fleetAlertPersonalUse');
+  String get fleetAlertSpeeding => t('fleetAlertSpeeding');
+  String get fleetAlertDeviceOffline => t('fleetAlertDeviceOffline');
+  String get fleetAlertGeofenceExit => t('fleetAlertGeofenceExit');
+  String get fleetAlertDefault => t('fleetAlertDefault');
+  String get fleetAlertsLoading => t('fleetAlertsLoading');
+  String get fleetAlertsNone => t('fleetAlertsNone');
+  String get fleetAlertsAllGood => t('fleetAlertsAllGood');
+  String get fleetAlertResolved => t('fleetAlertResolved');
+
+  String fleetAlertsOpenCount(int n) => tr('fleetAlertsOpenCount', {'n': '$n'});
+
+  String fleetAlertLabel(String? type) {
+    switch (type) {
+      case 'OFF_ROUTE':
+        return fleetAlertOffRoute;
+      case 'PERSONAL_USE':
+        return fleetAlertPersonalUse;
+      case 'SPEEDING':
+        return fleetAlertSpeeding;
+      case 'DEVICE_OFFLINE':
+        return fleetAlertDeviceOffline;
+      case 'GEOFENCE_EXIT':
+        return fleetAlertGeofenceExit;
+      default:
+        return type ?? fleetAlertDefault;
+    }
+  }
+
+  String get camerasTitle => t('camerasTitle');
+  String get camerasEmpty => t('camerasEmpty');
+  String get camerasEmptySubtitle => t('camerasEmptySubtitle');
+  String get cameraDefaultName => t('cameraDefaultName');
+  String get camerasLive => t('camerasLive');
+  String get camerasRtspConnecting => t('camerasRtspConnecting');
+  String get camerasExpand => t('camerasExpand');
+  String get camerasCredentialsNeeded => t('camerasCredentialsNeeded');
+  String get camerasRtspLive => t('camerasRtspLive');
+}
+
+class _AppLocalizationsDelegate
+    extends LocalizationsDelegate<AppLocalizations> {
+  const _AppLocalizationsDelegate();
+
+  @override
+  bool isSupported(Locale locale) =>
+      AppLocalizations.supported.contains(locale.languageCode);
+
+  @override
+  Future<AppLocalizations> load(Locale locale) async =>
+      AppLocalizations(locale.languageCode);
+
+  @override
+  bool shouldReload(_AppLocalizationsDelegate old) => false;
+}
+
+extension AppLocalizationsX on BuildContext {
+  AppLocalizations get l10n => AppLocalizations.of(this);
+}

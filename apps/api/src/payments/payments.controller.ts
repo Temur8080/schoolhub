@@ -1,0 +1,94 @@
+import { Controller, Get, Post, Body, Param, Query } from '@nestjs/common';
+import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
+import { UserRole } from '@prisma/client';
+import { PaymentsService } from './payments.service';
+import { CreatePaymentDto, CreateInstallmentPlanDto } from './payments.dto';
+import { Roles } from '../common/decorators';
+@ApiTags('payments')
+@Controller('organizations/:organizationId/payments')
+export class PaymentsController {
+    constructor(private service: PaymentsService) { }
+    @Post()
+    @ApiBearerAuth()
+    @Roles(UserRole.ACCOUNTANT, UserRole.DIRECTOR, UserRole.REGISTRAR, UserRole.MODERATOR)
+    @ApiOperation({ summary: "To'lov yaratish (naqd/karta yoki Click/Payme link)" })
+    create(
+    @Param('organizationId')
+    organizationId: string, 
+    @Body()
+    dto: CreatePaymentDto) {
+        return this.service.create(organizationId, dto);
+    }
+    @Post('installments')
+    @ApiBearerAuth()
+    @Roles(UserRole.ACCOUNTANT, UserRole.DIRECTOR, UserRole.MODERATOR)
+    @ApiOperation({ summary: "Bo'lib to'lash rejasi (maktab ichki)" })
+    createInstallment(
+    @Body()
+    dto: CreateInstallmentPlanDto) {
+        return this.service.createInstallmentPlan(dto);
+    }
+    @Get('providers')
+    @ApiBearerAuth()
+    @ApiOperation({ summary: 'Ulangan onlayn to‘lov usullari' })
+    providers(
+    @Param('organizationId')
+    organizationId: string) {
+        return this.service.getAvailableProviders(organizationId);
+    }
+    @Get('summary')
+    @ApiBearerAuth()
+    @ApiOperation({ summary: "To'lovlar KPI va statistika" })
+    summary(
+    @Param('organizationId')
+    organizationId: string,
+    @Query('from')
+    from?: string,
+    @Query('to')
+    to?: string,
+    @Query('branchId')
+    branchId?: string) {
+        return this.service.getSummary(organizationId, from, to, branchId);
+    }
+    @Get('debtors')
+    @ApiBearerAuth()
+    @Roles(UserRole.ACCOUNTANT, UserRole.DIRECTOR, UserRole.REGISTRAR, UserRole.MODERATOR)
+    @ApiOperation({ summary: "Qarzdorlar ro'yxati" })
+    getDebtors(
+    @Param('organizationId')
+    organizationId: string,
+    @Query('branchId')
+    branchId?: string) {
+        return this.service.getDebtors(organizationId, branchId);
+    }
+    @Get()
+    @ApiBearerAuth()
+    findAll(
+    @Param('organizationId')
+    organizationId: string, 
+    @Query('page')
+    page?: string, 
+    @Query('limit')
+    limit?: string,
+    @Query('status')
+    status?: string,
+    @Query('provider')
+    provider?: string,
+    @Query('from')
+    from?: string,
+    @Query('to')
+    to?: string,
+    @Query('q')
+    q?: string,
+    @Query('branchId')
+    branchId?: string) {
+        return this.service.findByOrg(organizationId, Number(page) || 1, Number(limit) || 20, {
+            status,
+            provider,
+            from,
+            to,
+            q,
+            branchId,
+        });
+    }
+}

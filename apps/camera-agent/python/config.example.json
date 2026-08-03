@@ -1,0 +1,17 @@
+{
+  "apiUrl": "http://localhost:3001/api/v1",
+  "agentToken": "PASTE_TOKEN_FROM_WEB_ADMIN",
+  "streamPort": 9191,
+  "streamPublicHost": "127.0.0.1",
+  "heartbeatIntervalMs": 30000,
+  "discoveryIntervalMs": 120000,
+  "configPollIntervalMs": 15000,
+  "discoveryTimeoutMs": 4000,
+  "maxScanIps": 128,
+  "streamWidth": 1280,
+  "hlsSegmentSec": 1,
+  "hlsListSize": 4,
+  "enableThumbnails": true,
+  "thumbnailIntervalSec": 15,
+  "ffmpegPath": "ffmpeg"
+}

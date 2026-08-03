@@ -1,0 +1,589 @@
+import { Injectable } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+@Injectable()
+export class ReportsService {
+    constructor(private prisma: PrismaService) { }
+    async getDashboard(organizationId: string) {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const tomorrow = new Date(today);
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        const gpsOnlineSince = new Date(Date.now() - 15 * 60 * 1000);
+        const orgSchedule = {
+            OR: [
+                { group: { organizationId } },
+                { student: { organizationId } },
+                { instructor: { organizationId } },
+            ],
+        };
+        const [totalStudents, activeStudents, totalGroups, monthlyRevenue, recentEnrollments, passRate, vehiclesActive, gpsOnline, practiceAreas, camerasOnline, camerasTotal, openRequests, openLeads, todayPractical, todayTheory, polygonVisitsToday, metricsToday, alertsOpen,] = await Promise.all([
+            this.prisma.student.count({ where: { organizationId } }),
+            this.prisma.student.count({ where: { organizationId, status: { in: ['ENROLLED', 'ACTIVE'] } } }),
+            this.prisma.group.count({ where: { organizationId, isActive: true } }),
+            this.getMonthlyRevenue(organizationId),
+            this.prisma.student.count({
+                where: {
+                    organizationId,
+                    enrolledAt: { gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1) },
+                },
+            }),
+            this.getPassRate(organizationId),
+            this.prisma.vehicle.count({ where: { organizationId, status: 'ACTIVE' } }),
+            this.prisma.gpsDevice.count({
+                where: { organizationId, isActive: true, lastSeenAt: { gte: gpsOnlineSince } },
+            }),
+            this.prisma.practiceArea.count({ where: { organizationId, isActive: true } }),
+            this.prisma.securityCamera.count({ where: { organizationId, status: 'ONLINE', isActive: true } }),
+            this.prisma.securityCamera.count({ where: { organizationId, isActive: true } }),
+            this.prisma.studentRequest.count({
+                where: { organizationId, status: { in: ['OPEN', 'IN_PROGRESS'] } },
+            }),
+            this.prisma.crmLead.count({ where: { organizationId, status: 'LEAD' } }),
+            this.prisma.schedule.count({
+                where: {
+                    lessonType: 'PRACTICAL',
+                    startAt: { gte: today, lt: tomorrow },
+                    ...orgSchedule,
+                },
+            }),
+            this.prisma.schedule.count({
+                where: {
+                    lessonType: 'THEORY',
+                    startAt: { gte: today, lt: tomorrow },
+                    ...orgSchedule,
+                },
+            }),
+            this.prisma.practicalVisit.count({
+                where: {
+                    organizationId,
+                    OR: [
+                        { enteredAt: { gte: today, lt: tomorrow } },
+                        { AND: [{ enteredAt: null }, { createdAt: { gte: today, lt: tomorrow } }] },
+                    ],
+                },
+            }),
+            this.prisma.practicalLessonMetric.aggregate({
+                where: {
+                    organizationId,
+                    updatedAt: { gte: today, lt: tomorrow },
+                },
+                _sum: { totalDistanceM: true },
+                _count: true,
+            }),
+            this.prisma.gpsAlert.count({
+                where: {
+                    resolved: false,
+                    createdAt: { gte: today, lt: tomorrow },
+                    device: { organizationId },
+                },
+            }),
+        ]);
+        const driveDistanceM = metricsToday._sum.totalDistanceM ?? 0;
+        return {
+            totalStudents,
+            activeStudents,
+            totalGroups,
+            monthlyRevenue,
+            recentEnrollments,
+            passRate,
+            ops: {
+                vehiclesActive,
+                gpsOnline,
+                practiceAreas,
+                camerasOnline,
+                camerasTotal,
+                openRequests,
+                openLeads,
+                todayPractical,
+                todayTheory,
+                polygonVisitsToday,
+                driveDistanceKmToday: Math.round((driveDistanceM / 1000) * 100) / 100,
+                trackedLessonsToday: metricsToday._count,
+                alertsOpen,
+            },
+        };
+    }
+    async getEnrollmentTrend(organizationId: string, months = 6) {
+        const trends = [];
+        const now = new Date();
+        for (let i = months - 1; i >= 0; i--) {
+            const start = new Date(now.getFullYear(), now.getMonth() - i, 1);
+            const end = new Date(now.getFullYear(), now.getMonth() - i + 1, 1);
+            const count = await this.prisma.student.count({
+                where: { organizationId, enrolledAt: { gte: start, lt: end } },
+            });
+            trends.push({
+                month: start.toISOString().slice(0, 7),
+                enrollments: count,
+            });
+        }
+        return trends;
+    }
+    async getInstructorPerformance(organizationId: string) {
+        const instructors = await this.prisma.user.findMany({
+            where: { organizationId, role: 'INSTRUCTOR', isActive: true },
+            select: { id: true, firstName: true, lastName: true },
+        });
+        const performance = await Promise.all(instructors.map(async (instructor) => {
+            const schedules = await this.prisma.schedule.count({ where: { instructorId: instructor.id } });
+            const attendances = await this.prisma.attendance.count({
+                where: { markedById: instructor.id, status: 'PRESENT' },
+            });
+            return { ...instructor, schedules, attendancesMarked: attendances };
+        }));
+        return performance.sort((a, b) => b.schedules - a.schedules);
+    }
+    async getWorkload(organizationId: string) {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const tomorrow = new Date(today);
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        const instructors = await this.prisma.user.findMany({
+            where: { organizationId, role: 'INSTRUCTOR', isActive: true },
+            select: { id: true, firstName: true, lastName: true },
+        });
+        const vehicles = await this.prisma.vehicle.findMany({
+            where: { organizationId, status: 'ACTIVE' },
+            select: { id: true, plateNumber: true },
+        });
+        const instructorLoad = await Promise.all(instructors.map(async (i) => {
+            const todayBookings = await this.prisma.lessonBooking.count({
+                where: { instructorId: i.id, startAt: { gte: today, lt: tomorrow }, status: { in: ['CONFIRMED', 'PENDING'] } },
+            });
+            const weekBookings = await this.prisma.lessonBooking.count({
+                where: {
+                    instructorId: i.id,
+                    startAt: { gte: today, lt: new Date(today.getTime() + 7 * 86400000) },
+                    status: { in: ['CONFIRMED', 'PENDING'] },
+                },
+            });
+            return { ...i, todayLessons: todayBookings, weekLessons: weekBookings, utilizationPct: Math.min(100, weekBookings * 10) };
+        }));
+        const vehicleLoad = await Promise.all(vehicles.map(async (v) => {
+            const todayUsage = await this.prisma.schedule.count({
+                where: { vehicleId: v.id, startAt: { gte: today, lt: tomorrow } },
+            });
+            const gps = await this.prisma.gpsDevice.findUnique({
+                where: { vehicleId: v.id },
+                select: { lastLat: true, lastLng: true, lastSeenAt: true, isActive: true },
+            });
+            return { ...v, todayLessons: todayUsage, gps };
+        }));
+        return { instructors: instructorLoad, vehicles: vehicleLoad, generatedAt: new Date().toISOString() };
+    }
+    async getGpsSummary(organizationId: string, dateStr?: string) {
+        const day = (() => {
+            if (!dateStr) {
+                const n = new Date();
+                return new Date(n.getFullYear(), n.getMonth(), n.getDate());
+            }
+            const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+            if (m)
+                return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+            const parsed = new Date(dateStr);
+            return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+        })();
+        const end = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 23, 59, 59, 999);
+        const formatDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const [activities, alerts, devicesOnline, vehicles] = await Promise.all([
+            this.prisma.staffDailyActivity.findMany({
+                where: { organizationId, date: day },
+                include: {
+                    user: { select: { id: true, firstName: true, lastName: true, role: true } },
+                },
+                orderBy: { distanceM: 'desc' },
+                take: 50,
+            }),
+            this.prisma.gpsAlert.findMany({
+                where: {
+                    createdAt: { gte: day, lte: end },
+                    device: { organizationId },
+                },
+                select: { id: true, alertType: true, resolved: true },
+            }),
+            this.prisma.gpsDevice.count({
+                where: {
+                    organizationId,
+                    isActive: true,
+                    lastSeenAt: { gte: new Date(Date.now() - 15 * 60 * 1000) },
+                },
+            }),
+            this.prisma.vehicle.count({
+                where: { organizationId, status: 'ACTIVE' },
+            }),
+        ]);
+        const totalDistanceM = activities.reduce((s, a) => s + a.distanceM, 0);
+        const totalInVehicleM = activities.reduce((s, a) => s + a.inVehicleDistanceM, 0);
+        const openAlerts = alerts.filter((a) => !a.resolved).length;
+        return {
+            date: formatDay(day),
+            summary: {
+                activeStaff: activities.length,
+                totalDistanceKm: Math.round((totalDistanceM / 1000) * 100) / 100,
+                inVehicleDistanceKm: Math.round((totalInVehicleM / 1000) * 100) / 100,
+                gpsOnline: devicesOnline,
+                vehiclesActive: vehicles,
+                alertsTotal: alerts.length,
+                alertsOpen: openAlerts,
+                speedingEvents: activities.reduce((s, a) => s + a.speedingCount, 0),
+                offRouteEvents: activities.reduce((s, a) => s + a.offRouteCount, 0),
+                fuelVisits: activities.reduce((s, a) => s + a.fuelVisitCount, 0),
+            },
+            staff: activities.map((a) => ({
+                id: a.user.id,
+                firstName: a.user.firstName,
+                lastName: a.user.lastName,
+                role: a.user.role,
+                distanceKm: Math.round((a.distanceM / 1000) * 100) / 100,
+                inVehicleDistanceKm: Math.round((a.inVehicleDistanceM / 1000) * 100) / 100,
+                maxSpeedKmh: a.maxSpeedKmh,
+                avgSpeedKmh: a.avgSpeedKmh,
+                inVehicleMinutes: Math.round(a.inVehicleSeconds / 60),
+                speedingCount: a.speedingCount,
+                offRouteCount: a.offRouteCount,
+                fuelVisitCount: a.fuelVisitCount,
+                inVehicleNow: a.inVehicleNow,
+                routes: (a.routeNames as string[]) ?? [],
+            })),
+            generatedAt: new Date().toISOString(),
+        };
+    }
+    private async getMonthlyRevenue(organizationId: string) {
+        const start = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+        const result = await this.prisma.payment.aggregate({
+            where: {
+                organizationId,
+                status: 'COMPLETED',
+                paidAt: { gte: start },
+            },
+            _sum: { amount: true },
+        });
+        return Number(result._sum.amount || 0);
+    }
+    private async getPassRate(organizationId: string) {
+        const [passed, total] = await Promise.all([
+            this.prisma.testAttempt.count({
+                where: { student: { organizationId }, passed: true },
+            }),
+            this.prisma.testAttempt.count({
+                where: { student: { organizationId } },
+            }),
+        ]);
+        return total > 0 ? Math.round((passed / total) * 100) : 0;
+    }
+
+    private parseDay(dateStr?: string, endOfDay = false): Date {
+        const n = new Date();
+        let d: Date;
+        if (!dateStr) {
+            d = new Date(n.getFullYear(), n.getMonth(), n.getDate());
+        }
+        else {
+            const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+            if (m)
+                d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+            else {
+                const parsed = new Date(dateStr);
+                d = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+            }
+        }
+        if (endOfDay)
+            d.setHours(23, 59, 59, 999);
+        else
+            d.setHours(0, 0, 0, 0);
+        return d;
+    }
+
+    private formatDay(d: Date) {
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    private defaultPeriod(fromStr?: string, toStr?: string) {
+        const now = new Date();
+        const from = this.parseDay(fromStr ?? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`);
+        const to = this.parseDay(toStr, true);
+        if (from > to) {
+            return { from: this.parseDay(this.formatDay(to)), to };
+        }
+        return { from, to };
+    }
+
+    async getFullPack(organizationId: string, fromStr?: string, toStr?: string) {
+        const { from, to } = this.defaultPeriod(fromStr, toStr);
+        const orgSchedule = {
+            OR: [
+                { group: { organizationId } },
+                { student: { organizationId } },
+                { instructor: { organizationId } },
+            ],
+        };
+
+        const [studentsByStatus, enrollments, payments, paymentAgg, providers, practicalCount, theoryCount, schedules, visits, metrics, leads, leadsByStatus, requestsByStatus, instructors, trend, workload, gps,] = await Promise.all([
+            this.prisma.student.groupBy({
+                by: ['status'],
+                where: { organizationId },
+                _count: { _all: true },
+            }),
+            this.prisma.student.findMany({
+                where: { organizationId, enrolledAt: { gte: from, lte: to } },
+                select: {
+                    id: true,
+                    firstName: true,
+                    lastName: true,
+                    phone: true,
+                    status: true,
+                    enrolledAt: true,
+                    group: { select: { name: true } },
+                },
+                orderBy: { enrolledAt: 'desc' },
+                take: 500,
+            }),
+            this.prisma.payment.findMany({
+                where: {
+                    organizationId,
+                    status: 'COMPLETED',
+                    paidAt: { gte: from, lte: to },
+                },
+                select: {
+                    id: true,
+                    amount: true,
+                    provider: true,
+                    status: true,
+                    paidAt: true,
+                    description: true,
+                    student: { select: { firstName: true, lastName: true, phone: true } },
+                },
+                orderBy: { paidAt: 'desc' },
+                take: 500,
+            }),
+            this.prisma.payment.aggregate({
+                where: {
+                    organizationId,
+                    status: 'COMPLETED',
+                    paidAt: { gte: from, lte: to },
+                },
+                _sum: { amount: true },
+                _count: true,
+            }),
+            this.prisma.payment.groupBy({
+                by: ['provider'],
+                where: {
+                    organizationId,
+                    status: 'COMPLETED',
+                    paidAt: { gte: from, lte: to },
+                },
+                _sum: { amount: true },
+                _count: { _all: true },
+            }),
+            this.prisma.schedule.count({
+                where: { lessonType: 'PRACTICAL', startAt: { gte: from, lte: to }, ...orgSchedule },
+            }),
+            this.prisma.schedule.count({
+                where: { lessonType: 'THEORY', startAt: { gte: from, lte: to }, ...orgSchedule },
+            }),
+            this.prisma.schedule.findMany({
+                where: { startAt: { gte: from, lte: to }, ...orgSchedule },
+                select: {
+                    id: true,
+                    lessonType: true,
+                    title: true,
+                    startAt: true,
+                    endAt: true,
+                    instructor: { select: { firstName: true, lastName: true } },
+                    student: { select: { firstName: true, lastName: true } },
+                    group: { select: { name: true } },
+                    vehicle: { select: { plateNumber: true } },
+                },
+                orderBy: { startAt: 'desc' },
+                take: 500,
+            }),
+            this.prisma.practicalVisit.findMany({
+                where: {
+                    organizationId,
+                    OR: [
+                        { enteredAt: { gte: from, lte: to } },
+                        { AND: [{ enteredAt: null }, { createdAt: { gte: from, lte: to } }] },
+                    ],
+                },
+                include: {
+                    practiceArea: { select: { id: true, name: true } },
+                    schedule: {
+                        select: {
+                            startAt: true,
+                            vehicle: { select: { plateNumber: true } },
+                            instructor: { select: { firstName: true, lastName: true } },
+                        },
+                    },
+                },
+                orderBy: { createdAt: 'desc' },
+                take: 500,
+            }),
+            this.prisma.practicalLessonMetric.findMany({
+                where: { organizationId, updatedAt: { gte: from, lte: to } },
+                select: { totalDistanceM: true, vehicleId: true, instructorId: true, scheduleId: true },
+            }),
+            this.prisma.crmLead.findMany({
+                where: { organizationId, createdAt: { gte: from, lte: to } },
+                select: {
+                    id: true,
+                    firstName: true,
+                    lastName: true,
+                    phone: true,
+                    status: true,
+                    source: true,
+                    createdAt: true,
+                },
+                orderBy: { createdAt: 'desc' },
+                take: 500,
+            }),
+            this.prisma.crmLead.groupBy({
+                by: ['status'],
+                where: { organizationId },
+                _count: { _all: true },
+            }),
+            this.prisma.studentRequest.groupBy({
+                by: ['status'],
+                where: { organizationId, createdAt: { gte: from, lte: to } },
+                _count: { _all: true },
+            }),
+            this.getInstructorPerformance(organizationId),
+            this.getEnrollmentTrend(organizationId, 12),
+            this.getWorkload(organizationId),
+            this.getGpsSummary(organizationId, this.formatDay(to)),
+        ]);
+
+        const driveDistanceM = metrics.reduce((s, m) => s + m.totalDistanceM, 0);
+        const inAreaM = visits.reduce((s, v) => s + v.inAreaDistanceM, 0);
+        const dwellSec = visits.reduce((s, v) => s + v.dwellSeconds, 0);
+        const areaMap = new Map<string, { name: string; visits: number; distanceKm: number; dwellMin: number }>();
+        for (const v of visits) {
+            const key = v.practiceArea.id;
+            const cur = areaMap.get(key) ?? { name: v.practiceArea.name, visits: 0, distanceKm: 0, dwellMin: 0 };
+            cur.visits += 1;
+            cur.distanceKm += v.inAreaDistanceM / 1000;
+            cur.dwellMin += v.dwellSeconds / 60;
+            areaMap.set(key, cur);
+        }
+
+        const revenue = Number(paymentAgg._sum.amount || 0);
+
+        return {
+            period: { from: this.formatDay(from), to: this.formatDay(to) },
+            generatedAt: new Date().toISOString(),
+            overview: {
+                studentsTotal: studentsByStatus.reduce((s, r) => s + r._count._all, 0),
+                studentsActive: studentsByStatus
+                    .filter((r) => r.status === 'ACTIVE' || r.status === 'ENROLLED')
+                    .reduce((s, r) => s + r._count._all, 0),
+                enrollmentsInPeriod: enrollments.length,
+                revenueInPeriod: revenue,
+                paymentsCount: paymentAgg._count,
+                practicalLessons: practicalCount,
+                theoryLessons: theoryCount,
+                polygonVisits: visits.length,
+                driveDistanceKm: Math.round((driveDistanceM / 1000) * 100) / 100,
+                crmLeadsInPeriod: leads.length,
+                openRequests: requestsByStatus
+                    .filter((r) => r.status === 'OPEN' || r.status === 'IN_PROGRESS')
+                    .reduce((s, r) => s + r._count._all, 0),
+            },
+            students: {
+                byStatus: studentsByStatus.map((r) => ({ status: r.status, count: r._count._all })),
+                enrollments: enrollments.map((s) => ({
+                    id: s.id,
+                    firstName: s.firstName,
+                    lastName: s.lastName,
+                    phone: s.phone,
+                    status: s.status,
+                    enrolledAt: s.enrolledAt?.toISOString() ?? null,
+                    groupName: s.group?.name ?? null,
+                })),
+            },
+            finance: {
+                summary: {
+                    totalAmount: revenue,
+                    count: paymentAgg._count,
+                    byProvider: providers.map((p) => ({
+                        provider: p.provider,
+                        amount: Number(p._sum.amount || 0),
+                        count: p._count._all,
+                    })),
+                },
+                payments: payments.map((p) => ({
+                    id: p.id,
+                    amount: Number(p.amount),
+                    provider: p.provider,
+                    status: p.status,
+                    paidAt: p.paidAt?.toISOString() ?? null,
+                    description: p.description,
+                    studentName: `${p.student.firstName} ${p.student.lastName}`.trim(),
+                    studentPhone: p.student.phone,
+                })),
+            },
+            lessons: {
+                summary: { practical: practicalCount, theory: theoryCount, total: practicalCount + theoryCount },
+                rows: schedules.map((s) => ({
+                    id: s.id,
+                    lessonType: s.lessonType,
+                    title: s.title,
+                    startAt: s.startAt.toISOString(),
+                    endAt: s.endAt.toISOString(),
+                    instructorName: s.instructor
+                        ? `${s.instructor.firstName} ${s.instructor.lastName}`.trim()
+                        : null,
+                    studentName: s.student ? `${s.student.firstName} ${s.student.lastName}`.trim() : null,
+                    groupName: s.group?.name ?? null,
+                    vehiclePlate: s.vehicle?.plateNumber ?? null,
+                })),
+            },
+            practice: {
+                summary: {
+                    visits: visits.length,
+                    dwellMinutes: Math.round(dwellSec / 60),
+                    inAreaDistanceKm: Math.round((inAreaM / 1000) * 100) / 100,
+                    driveDistanceKm: Math.round((driveDistanceM / 1000) * 100) / 100,
+                    trackedLessons: metrics.length,
+                    areasActive: areaMap.size,
+                },
+                byArea: Array.from(areaMap.values())
+                    .map((a) => ({
+                        name: a.name,
+                        visits: a.visits,
+                        distanceKm: Math.round(a.distanceKm * 100) / 100,
+                        dwellMinutes: Math.round(a.dwellMin),
+                    }))
+                    .sort((a, b) => b.visits - a.visits),
+                visits: visits.map((v) => ({
+                    id: v.id,
+                    areaName: v.practiceArea.name,
+                    enteredAt: v.enteredAt?.toISOString() ?? null,
+                    exitedAt: v.exitedAt?.toISOString() ?? null,
+                    dwellMinutes: Math.round(v.dwellSeconds / 60),
+                    distanceKm: Math.round((v.inAreaDistanceM / 1000) * 100) / 100,
+                    vehiclePlate: v.schedule.vehicle?.plateNumber ?? null,
+                    instructorName: v.schedule.instructor
+                        ? `${v.schedule.instructor.firstName} ${v.schedule.instructor.lastName}`.trim()
+                        : null,
+                    scheduleAt: v.schedule.startAt.toISOString(),
+                })),
+            },
+            crm: {
+                byStatus: leadsByStatus.map((r) => ({ status: r.status, count: r._count._all })),
+                leads: leads.map((l) => ({
+                    id: l.id,
+                    firstName: l.firstName,
+                    lastName: l.lastName,
+                    phone: l.phone,
+                    status: l.status,
+                    source: l.source,
+                    createdAt: l.createdAt.toISOString(),
+                })),
+                requestsByStatus: requestsByStatus.map((r) => ({ status: r.status, count: r._count._all })),
+            },
+            enrollmentTrend: trend,
+            instructors,
+            workload,
+            gps,
+        };
+    }
+}

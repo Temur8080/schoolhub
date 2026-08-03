@@ -1,0 +1,183 @@
+class RoleAccess {
+  static const staffRoles = {
+    'DIRECTOR',
+    'INSTRUCTOR',
+    'REGISTRAR',
+    'GROUP_LEADER',
+    'ACCOUNTANT',
+    'THEORY_TEACHER',
+    'MODERATOR',
+  };
+
+  static const platformAdminRoles = {
+    'SUPER_ADMIN',
+    'SUPPORT',
+  };
+
+  static bool isStaff(String? role) =>
+      role != null && staffRoles.contains(role);
+
+  static bool requiresMandatoryBgGps(String? role) {
+    if (role == null || role.isEmpty) return false;
+    if (platformAdminRoles.contains(role)) {
+      return false;
+    }
+    return staffRoles.contains(role);
+  }
+
+  static bool isPlatformAdmin(Map<String, dynamic>? user) {
+    final role = user?['role'] as String? ?? '';
+    return platformAdminRoles.contains(role);
+  }
+
+  static bool isOrgAdmin(Map<String, dynamic>? user) {
+    final role = user?['role'] as String? ?? '';
+    return role == 'DIRECTOR' ||
+        role == 'MODERATOR' ||
+        isPlatformAdmin(user);
+  }
+
+  static bool showPersonalAttendanceTab(Map<String, dynamic>? user) =>
+      !isOrgAdmin(user);
+
+  static List<String> permissionsOf(Map<String, dynamic>? user) {
+    final raw = user?['permissions'];
+    if (raw is! List) return const [];
+    return raw.map((e) => e.toString()).toList();
+  }
+
+  static bool hasPerm(Map<String, dynamic>? user, String permission) {
+    if (isPlatformAdmin(user)) return true;
+    return permissionsOf(user).contains(permission);
+  }
+
+  static bool _roleOrPerm(
+    Map<String, dynamic>? user,
+    List<String> roles,
+    String permission,
+  ) {
+    if (isPlatformAdmin(user)) return true;
+    final role = user?['role'] as String? ?? '';
+    if (roles.contains(role)) return true;
+    return hasPerm(user, permission);
+  }
+
+  static bool canManageStaff(Map<String, dynamic>? user) =>
+      _roleOrPerm(user, const ['DIRECTOR'], 'STAFF_MANAGE');
+
+  static bool canManageStudents(Map<String, dynamic>? user) => _roleOrPerm(
+        user,
+        const [
+          'DIRECTOR',
+          'MODERATOR',
+          'REGISTRAR',
+          'THEORY_TEACHER',
+          'GROUP_LEADER',
+        ],
+        'STUDENTS_MANAGE',
+      );
+
+  static bool canManageGroups(Map<String, dynamic>? user) => _roleOrPerm(
+        user,
+        const ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'GROUP_LEADER'],
+        'GROUPS_MANAGE',
+      );
+
+  static bool canManageSchedule(Map<String, dynamic>? user) => _roleOrPerm(
+        user,
+        const [
+          'DIRECTOR',
+          'MODERATOR',
+          'REGISTRAR',
+          'INSTRUCTOR',
+          'THEORY_TEACHER',
+          'GROUP_LEADER',
+        ],
+        'SCHEDULE_MANAGE',
+      );
+
+  static bool canManageCrm(Map<String, dynamic>? user) => _roleOrPerm(
+        user,
+        const ['DIRECTOR', 'MODERATOR', 'REGISTRAR'],
+        'CRM_MANAGE',
+      );
+
+  static bool canManagePayments(Map<String, dynamic>? user) =>
+      _roleOrPerm(user, const ['DIRECTOR', 'ACCOUNTANT'], 'PAYMENTS_MANAGE');
+
+  static bool canViewReports(Map<String, dynamic>? user) => _roleOrPerm(
+        user,
+        const ['DIRECTOR', 'MODERATOR', 'ACCOUNTANT'],
+        'REPORTS_VIEW',
+      );
+
+  static bool canManageBranches(Map<String, dynamic>? user) {
+    if (isPlatformAdmin(user)) return true;
+    final role = user?['role'] as String? ?? '';
+    return role == 'DIRECTOR' || hasPerm(user, 'ORG_MANAGE');
+  }
+
+  static bool canFleet(Map<String, dynamic>? user) {
+    if (isPlatformAdmin(user)) return true;
+    final role = user?['role'] as String? ?? '';
+    if (role == 'DIRECTOR' || role == 'MODERATOR' || role == 'INSTRUCTOR') {
+      return true;
+    }
+    return hasPerm(user, 'FLEET_MANAGE');
+  }
+
+  static bool canManageFuelLocations(Map<String, dynamic>? user) {
+    if (isPlatformAdmin(user)) return true;
+    final role = user?['role'] as String? ?? '';
+    return role == 'DIRECTOR' || role == 'MODERATOR';
+  }
+
+  static bool hasMultipleBranches(List<dynamic> branches) {
+    return branches.length > 1;
+  }
+
+  static bool canResolveFleetAlerts(Map<String, dynamic>? user) {
+    if (isPlatformAdmin(user)) return true;
+    final role = user?['role'] as String? ?? '';
+    if (role == 'DIRECTOR' || role == 'MODERATOR') return true;
+    return hasPerm(user, 'FLEET_MANAGE') && hasPerm(user, 'VEHICLES_MANAGE');
+  }
+
+  static bool canCamerasView(Map<String, dynamic>? user) {
+    if (isPlatformAdmin(user)) return true;
+    final role = user?['role'] as String? ?? '';
+    if (role == 'DIRECTOR' || role == 'MODERATOR') return true;
+    return hasPerm(user, 'CAMERAS_VIEW');
+  }
+
+  static bool canInAppNotifications(
+    Map<String, dynamic>? user, [
+    String? roleFallback,
+  ]) {
+    final role = (user?['role'] as String?) ?? roleFallback ?? '';
+    return isStaff(role) || platformAdminRoles.contains(role);
+  }
+
+  static String roleLabel(String? role, [dynamic l10n]) {
+    if (l10n != null) {
+      try {
+        return (l10n as dynamic).roleLabel(role) as String;
+      } catch (_) {}
+    }
+    const labels = {
+      'SUPER_ADMIN': 'Platforma administratori',
+      'SUPPORT': 'Texnik yordam',
+      'DIRECTOR': 'Direktor',
+      'INSTRUCTOR': 'Instruktor',
+      'REGISTRAR': 'Registrator',
+      'GROUP_LEADER': 'Guruh rahbari',
+      'ACCOUNTANT': 'Buxgalter',
+      'THEORY_TEACHER': 'Nazariy o\'qituvchi',
+      'MODERATOR': 'Moderator',
+      'STUDENT': 'O\'quvchi',
+      'PARENT': 'Ota-ona',
+    };
+    if (role == null) return '';
+    return labels[role] ?? role;
+  }
+}
