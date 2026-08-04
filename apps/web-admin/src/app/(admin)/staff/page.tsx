@@ -1,5 +1,4 @@
 'use client';
-import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { api, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
@@ -7,7 +6,6 @@ import { soleBranchId } from '@/lib/branch-ui';
 import { DataTable, PageBody, PageShell, PersonCell } from '@/components/ui/DataTable';
 import { RowActions } from '@/components/ui/RowActions';
 import StaffScheduleModal from '@/components/StaffScheduleModal';
-import StaffMonitorModal from '@/components/StaffMonitorModal';
 import { ORG_PERMISSIONS, PERMISSION_LABELS, STAFF_ROLE_OPTIONS, ROLE_LABELS, Permission, } from '@/lib/permissions';
 interface StaffMember {
     id: string;
@@ -47,6 +45,9 @@ interface PendingStaff {
     profileCompletedAt?: string;
 }
 const emptyCreateForm = {
+    firstName: '',
+    lastName: '',
+    phone: '',
     login: '',
     password: '',
     role: 'REGISTRAR',
@@ -79,7 +80,6 @@ export default function StaffPage() {
     const [showAdd, setShowAdd] = useState(false);
     const [editing, setEditing] = useState<StaffMember | null>(null);
     const [scheduleStaff, setScheduleStaff] = useState<StaffMember | null>(null);
-    const [monitorStaff, setMonitorStaff] = useState<StaffMember | null>(null);
     const { branches, activeBranchId, showBranchColumn, createBranchId, } = useBranchContext();
     function load() {
         if (!orgId)
@@ -148,6 +148,9 @@ export default function StaffPage() {
             await api(`/organizations/${orgId}/staff`, {
                 method: 'POST',
                 body: JSON.stringify({
+                    firstName: createForm.firstName.trim(),
+                    lastName: createForm.lastName.trim(),
+                    phone: createForm.phone.trim() || undefined,
                     login: createForm.login,
                     password: createForm.password,
                     role: createForm.role,
@@ -242,7 +245,6 @@ export default function StaffPage() {
                 <PersonCell name={`${p.firstName} ${p.lastName}`} sub={`${p.phone} · ${p.passportSeries ?? ''} ${p.passportNumber ?? ''}`} photoBase64={p.profilePhotoBase64}/>
               </div>
               <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
-                <Link href={`/staff/${p.id}`} className="btn btn-secondary btn-sm">Ko&apos;rish</Link>
                 <button className="btn btn-primary btn-sm" type="button" onClick={() => approveStaff(p.id)}>
                   Faollashtirish
                 </button>
@@ -300,7 +302,7 @@ export default function StaffPage() {
                   </span>
                 </td>
                 <td className="col-actions">
-                  <RowActions onEdit={() => openEdit(s)} showSchedule onSchedule={() => setScheduleStaff(s)} showMonitor onMonitor={() => setMonitorStaff(s)} monitorTitle="Kunlik kuzatish" onDelete={() => deleteStaff(s.id)}/>
+                  <RowActions onEdit={() => openEdit(s)} showSchedule onSchedule={() => setScheduleStaff(s)} onDelete={() => deleteStaff(s.id)}/>
                 </td>
               </tr>))}
             {!rows.length && <tr><td colSpan={7} className="empty">Hodimlar yo&apos;q</td></tr>}
@@ -314,7 +316,7 @@ export default function StaffPage() {
               <div>
                 <h2 id="add-staff-title" style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Yangi hodim</h2>
                 <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
-                  Login va parol bering — qolganini hodim mobil ilovada to‘ldiradi
+                  Ism, login va parol — hodim darhol faol bo‘ladi
                 </p>
               </div>
               <button type="button" className="btn btn-secondary" onClick={() => setShowAdd(false)} disabled={loading}>✕</button>
@@ -322,6 +324,20 @@ export default function StaffPage() {
 
             <form onSubmit={handleCreate} className="modal-body" style={{ gap: 14 }}>
               {error && <div className="alert alert-error">{error}</div>}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div>
+                  <label className="field-label">Ism *</label>
+                  <input className="input" placeholder="Ism" value={createForm.firstName} onChange={(e) => setCreateForm({ ...createForm, firstName: e.target.value })} required disabled={loading}/>
+                </div>
+                <div>
+                  <label className="field-label">Familiya *</label>
+                  <input className="input" placeholder="Familiya" value={createForm.lastName} onChange={(e) => setCreateForm({ ...createForm, lastName: e.target.value })} required disabled={loading}/>
+                </div>
+              </div>
+              <div>
+                <label className="field-label">Telefon</label>
+                <input className="input" placeholder="+998 90 123 45 67" value={createForm.phone} onChange={(e) => setCreateForm({ ...createForm, phone: e.target.value })} disabled={loading}/>
+              </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <div>
                   <label className="field-label">Login *</label>
@@ -450,16 +466,11 @@ export default function StaffPage() {
                 <button type="button" className="btn btn-secondary" onClick={() => setEditing(null)} disabled={loading}>
                   Bekor
                 </button>
-                <Link href={`/staff/${editing.id}`} className="btn btn-secondary" style={{ marginLeft: 'auto' }} onClick={(e) => e.stopPropagation()}>
-                  Batafsil →
-                </Link>
               </div>
             </form>
           </div>
         </div>)}
 
       {scheduleStaff && orgId && (<StaffScheduleModal orgId={orgId} staffId={scheduleStaff.id} staffName={`${scheduleStaff.firstName} ${scheduleStaff.lastName}`} onClose={() => setScheduleStaff(null)}/>)}
-
-      {monitorStaff && (<StaffMonitorModal staff={monitorStaff} onClose={() => setMonitorStaff(null)}/>)}
     </PageShell>);
 }

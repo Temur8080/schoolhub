@@ -4,7 +4,7 @@ import { UserRole } from '@prisma/client';
 import { Permission, STAFF_ROLES } from '@avtomaktab/shared';
 import { Observable } from 'rxjs';
 import { StaffAttendanceService } from './staff-attendance.service';
-import { CreateStaffWorkScheduleDto, UpdateStaffWorkScheduleDto, StaffCheckDto, AdminStaffCheckDto, } from './staff-attendance.dto';
+import { CreateStaffWorkScheduleDto, UpdateStaffWorkScheduleDto, ApplyOfficeLocationDto, StaffCheckDto, AdminStaffCheckDto, } from './staff-attendance.dto';
 import { Roles, RequirePermissions } from '../common/decorators';
 import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
 const MOBILE_STAFF_ROLES = [UserRole.DIRECTOR, ...STAFF_ROLES] as UserRole[];
@@ -24,6 +24,15 @@ export class StaffAttendanceController {
     userId?: string) {
         return this.service.listSchedules(organizationId, userId);
     }
+    @Get('organizations/:organizationId/staff-work-schedules/office-location')
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR)
+    @RequirePermissions(Permission.STAFF_MANAGE)
+    @ApiOperation({ summary: 'Tashkilot ofis manzili (default)' })
+    getOfficeLocation(
+    @Param('organizationId')
+    organizationId: string) {
+        return this.service.getOfficeLocation(organizationId);
+    }
     @Post('organizations/:organizationId/staff-work-schedules')
     @Roles(UserRole.DIRECTOR, UserRole.MODERATOR)
     @RequirePermissions(Permission.STAFF_MANAGE)
@@ -33,6 +42,17 @@ export class StaffAttendanceController {
     @Body()
     dto: CreateStaffWorkScheduleDto) {
         return this.service.createSchedule(organizationId, dto);
+    }
+    @Post('organizations/:organizationId/staff-work-schedules/apply-office-location')
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR)
+    @RequirePermissions(Permission.STAFF_MANAGE)
+    @ApiOperation({ summary: 'Ofis manzilini barcha hodimlar grafikiga qo‘llash' })
+    applyOfficeLocation(
+    @Param('organizationId')
+    organizationId: string, 
+    @Body()
+    dto: ApplyOfficeLocationDto) {
+        return this.service.applyOfficeLocation(organizationId, dto);
     }
     @Patch('organizations/:organizationId/staff-work-schedules/:id')
     @Roles(UserRole.DIRECTOR, UserRole.MODERATOR)

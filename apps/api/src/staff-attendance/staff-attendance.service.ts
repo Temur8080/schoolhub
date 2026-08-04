@@ -110,6 +110,45 @@ export class StaffAttendanceService {
         await this.prisma.staffWorkSchedule.delete({ where: { id } });
         return { deleted: true };
     }
+    /** Eng so‘nggi saqlangan ofis manzili (yangi grafik uchun default). */
+    async getOfficeLocation(organizationId: string) {
+        const row = await this.prisma.staffWorkSchedule.findFirst({
+            where: { organizationId, isActive: true },
+            orderBy: { updatedAt: 'desc' },
+            select: {
+                locationName: true,
+                locationLat: true,
+                locationLng: true,
+                radiusMeters: true,
+            },
+        });
+        return row;
+    }
+    /** Barcha hodimlar ish grafigidagi ofis manzilini yangilaydi (vaqt/kunlar o‘zgarmaydi). */
+    async applyOfficeLocation(organizationId: string, location: {
+        locationName: string;
+        locationLat: number;
+        locationLng: number;
+        radiusMeters?: number;
+    }) {
+        const radiusMeters = location.radiusMeters ?? 10;
+        const result = await this.prisma.staffWorkSchedule.updateMany({
+            where: { organizationId },
+            data: {
+                locationName: location.locationName,
+                locationLat: location.locationLat,
+                locationLng: location.locationLng,
+                radiusMeters,
+            },
+        });
+        return {
+            updated: result.count,
+            locationName: location.locationName,
+            locationLat: location.locationLat,
+            locationLng: location.locationLng,
+            radiusMeters,
+        };
+    }
     async listAttendanceLogs(organizationId: string, filters: {
         userId?: string;
         from?: string;

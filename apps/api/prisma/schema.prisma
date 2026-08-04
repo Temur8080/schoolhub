@@ -16,6 +16,7 @@ enum UserRole {
   ACCOUNTANT
   THEORY_TEACHER
   INSTRUCTOR
+  MECHANIC
   MODERATOR
   STUDENT
   PARENT
@@ -79,6 +80,13 @@ enum StaffPayrollAdjustmentType {
   FINE
 }
 
+enum StaffPayrollPayoutMethod {
+  CASH
+  CARD
+  TRANSFER
+  OTHER
+}
+
 enum StaffSalaryPeriod {
   HOUR
   DAY
@@ -126,6 +134,15 @@ enum VehicleStatus {
   ACTIVE
   MAINTENANCE
   INACTIVE
+}
+
+enum VehicleServiceKind {
+  FUEL
+  MILEAGE
+  REPAIR
+  MAINTENANCE
+  INSPECTION
+  OTHER
 }
 
 enum DocumentType {
@@ -314,9 +331,11 @@ model Organization {
   staffMonitoringSettings StaffMonitoringSettings[]
   staffDailyActivities   StaffDailyActivity[]
   staffPayrollAdjustments StaffPayrollAdjustment[]
+  staffPayrollPayouts    StaffPayrollPayout[]
   appNotifications       AppNotification[]
   practicalVisits        PracticalVisit[]
   practicalLessonMetrics PracticalLessonMetric[]
+  vehicleServiceRecords  VehicleServiceRecord[]
 }
 
 model Subscription {
@@ -421,8 +440,11 @@ model User {
   dailyActivities        StaffDailyActivity[]
   payrollAdjustments     StaffPayrollAdjustment[] @relation("StaffPayrollSubject")
   payrollCreatedAdjustments StaffPayrollAdjustment[] @relation("StaffPayrollCreator")
+  payrollPayouts         StaffPayrollPayout[]     @relation("StaffPayrollPayoutSubject")
+  payrollCreatedPayouts  StaffPayrollPayout[]     @relation("StaffPayrollPayoutCreator")
   appNotifications       AppNotification[]
   referredStudents       Student[]                @relation("StudentReferredBy")
+  vehicleServiceRecords  VehicleServiceRecord[]   @relation("VehicleServiceCreatedBy")
 }
 
 model OtpCode {
@@ -609,6 +631,14 @@ model Vehicle {
   status               VehicleStatus   @default(ACTIVE)
   fuelLevel            Int?
   mileage              Int?
+  /// Har necha km dan keyin yoqilg‘i quyish kerak (null = o‘chiq)
+  fuelRefillIntervalKm Int?
+  /// Oxirgi yoqilg‘i / sozlama paytidagi odometr
+  fuelRefillBaselineKm Int?
+  /// So‘nggi yoqilg‘idan keyin GPS bo‘yicha yurgan metr
+  fuelRefillDrivenM    Int             @default(0)
+  /// Shu tsiklda instruktorga xabar yuborilgan vaqt
+  fuelRefillNotifiedAt DateTime?
   defaultRouteId       String?
   assignedInstructorId String?
   studentCapacity      Int             @default(3)
@@ -623,6 +653,7 @@ model Vehicle {
   gpsDevice          GpsDevice?
   lessonBookings     LessonBooking[]
   vehicleEvents      VehicleEvent[]
+  serviceRecords     VehicleServiceRecord[]
 }
 
 model Schedule {
@@ -743,6 +774,27 @@ model StaffPayrollAdjustment {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user         User         @relation("StaffPayrollSubject", fields: [userId], references: [id], onDelete: Cascade)
   createdBy    User?        @relation("StaffPayrollCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, userId, periodYear, periodMonth])
+  @@index([userId, periodYear, periodMonth])
+}
+
+model StaffPayrollPayout {
+  id             String                    @id @default(uuid())
+  organizationId String
+  userId         String
+  amount         Decimal                   @db.Decimal(12, 2)
+  method         StaffPayrollPayoutMethod  @default(CASH)
+  note           String?
+  periodYear     Int
+  periodMonth    Int
+  paidAt         DateTime                  @default(now())
+  createdById    String?
+  createdAt      DateTime                  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation("StaffPayrollPayoutSubject", fields: [userId], references: [id], onDelete: Cascade)
+  createdBy    User?        @relation("StaffPayrollPayoutCreator", fields: [createdById], references: [id], onDelete: SetNull)
 
   @@index([organizationId, userId, periodYear, periodMonth])
   @@index([userId, periodYear, periodMonth])
@@ -1256,6 +1308,30 @@ model VehicleEvent {
   @@index([organizationId, vehicleId, createdAt])
   @@index([organizationId, userId, createdAt])
   @@index([eventType, createdAt])
+}
+
+model VehicleServiceRecord {
+  id             String             @id @default(uuid())
+  organizationId String
+  vehicleId      String
+  kind           VehicleServiceKind
+  title          String
+  description    String?
+  cost           Decimal?           @db.Decimal(14, 2)
+  liters         Float?
+  odometerKm     Int?
+  fuelLevel      Int?
+  performedAt    DateTime           @default(now())
+  createdById    String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  vehicle      Vehicle      @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  createdBy    User?        @relation("VehicleServiceCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, vehicleId, performedAt])
+  @@index([organizationId, kind, performedAt])
 }
 
 model TrainingRoute {

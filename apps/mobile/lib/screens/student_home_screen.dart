@@ -1,23 +1,19 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
+
+import '../constants/app_brand.dart';
 import '../l10n/l10n.dart';
-import '../theme/app_colors.dart';
 import '../services/api_client.dart';
 import '../services/app_preferences.dart';
 import '../services/auth_actions.dart';
-import '../services/student_location_sharing_service.dart';
 import '../services/location_service.dart';
-import '../constants/app_brand.dart';
-import '../widgets/premium_scaffold.dart';
+import '../services/student_location_sharing_service.dart';
+import '../theme/app_colors.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/loading_view.dart';
 import '../widgets/premium_card.dart';
-import 'lesson_booking_screen.dart';
-import 'student_documents_screen.dart';
-import 'student_lessons_screen.dart';
-import 'student_test_exam_screen.dart';
-import 'student_requests_screen.dart';
-import 'student_payments_screen.dart';
+import '../widgets/premium_scaffold.dart';
 import 'profile/staff_profile_screens.dart';
 
 class StudentHomeScreen extends StatefulWidget {
@@ -40,9 +36,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
   bool _loading = true;
   String? _error;
   Map<String, dynamic>? _user;
-  List<dynamic> _questions = [];
-  int _progressPct = 0;
-  List<dynamic> _bookings = [];
+  List<Map<String, dynamic>> _lessons = [];
   AppLanguage _language = AppLanguage.uz;
   AppThemeMode _themeMode = AppThemeMode.system;
 
@@ -120,23 +114,29 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
     });
     try {
       _user = await ApiClient.getUser();
-
-      final qRes = await ApiClient.get('/lms/questions?limit=5');
-      if (qRes.statusCode == 200) {
-        _questions = jsonDecode(qRes.body) as List<dynamic>;
-      }
-
-      final studentId = _user?['studentId'];
-      if (studentId != null) {
-        final pRes = await ApiClient.get('/lms/students/$studentId/progress');
-        if (pRes.statusCode == 200) {
-          final p = jsonDecode(pRes.body) as Map<String, dynamic>;
-          _progressPct = p['progressPct'] as int? ?? 0;
-        }
-        final bRes = await ApiClient.get('/students/$studentId/bookings');
-        if (bRes.statusCode == 200) {
-          _bookings = jsonDecode(bRes.body) as List<dynamic>;
-        }
+      final from = DateTime.now().subtract(const Duration(days: 1));
+      final to = DateTime.now().add(const Duration(days: 45));
+      final query = Uri(
+        queryParameters: {
+          'from': from.toUtc().toIso8601String(),
+          'to': to.toUtc().toIso8601String(),
+        },
+      ).query;
+      final response = await ApiClient.get('/app/student/lessons?$query');
+      if (response.statusCode == 200) {
+        final body = jsonDecode(response.body) as Map<String, dynamic>;
+        final practical = (body['practical'] as List<dynamic>? ?? [])
+            .cast<Map<String, dynamic>>();
+        final theory = (body['theory'] as List<dynamic>? ?? [])
+            .cast<Map<String, dynamic>>();
+        _lessons = [...practical, ...theory]
+          ..sort((a, b) {
+            final aAt = DateTime.tryParse('${a['startAt']}') ?? DateTime(1970);
+            final bAt = DateTime.tryParse('${b['startAt']}') ?? DateTime(1970);
+            return aAt.compareTo(bAt);
+          });
+      } else {
+        _lessons = [];
       }
     } catch (e) {
       _error = e.toString().replaceFirst('Exception: ', '');
@@ -144,45 +144,58 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
     if (mounted) setState(() => _loading = false);
   }
 
+  String _formatWhen(Map<String, dynamic> lesson) {
+    final start = DateTime.tryParse('${lesson['startAt']}')?.toLocal();
+    final end = DateTime.tryParse('${lesson['endAt']}')?.toLocal();
+    if (start == null) return '—';
+    final date =
+        '${start.day.toString().padLeft(2, '0')}.${start.month.toString().padLeft(2, '0')}.${start.year}';
+    final from =
+        '${start.hour.toString().padLeft(2, '0')}:${start.minute.toString().padLeft(2, '0')}';
+    final to = end == null
+        ? ''
+        : '–${end.hour.toString().padLeft(2, '0')}:${end.minute.toString().padLeft(2, '0')}';
+    return '$date · $from$to';
+  }
+
+  String _instructorName(Map<String, dynamic> lesson) {
+    final instructor = lesson['instructor'] as Map<String, dynamic>?;
+    final name =
+        '${instructor?['firstName'] ?? ''} ${instructor?['lastName'] ?? ''}'
+            .trim();
+    return name.isEmpty ? context.l10n.studentPracticalLesson : name;
+  }
+
+  String _detailsLine(Map<String, dynamic> lesson) {
+    final vehicle = lesson['vehicle'] as Map<String, dynamic>?;
+    final route = lesson['route'] as Map<String, dynamic>?;
+    final parts = <String>[
+      _formatWhen(lesson),
+      if (vehicle?['plateNumber'] != null) '${vehicle!['plateNumber']}',
+      if (route?['name'] != null) '${route!['name']}',
+      if (lesson['location'] != null && '${lesson['location']}'.isNotEmpty)
+        '${lesson['location']}',
+    ];
+    return parts.where((p) => p.trim().isNotEmpty).join(' · ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final name = _user?['firstName'] as String? ?? l10n.studentDefaultName;
-    final subtitles = [
-      l10n.studentSubtitleProgress(_progressPct),
-      l10n.studentSubtitleLessons,
-      l10n.studentSubtitleTests,
-      l10n.studentSubtitleProfile,
-    ];
 
     return PremiumTabShell(
-      title: _tab == 0
-          ? AppBrand.name
-          : _tab == 1
-          ? l10n.studentTitleLessons
-          : _tab == 2
-          ? l10n.studentTitleTests
-          : l10n.tabProfile,
+      title: _tab == 0 ? AppBrand.name : l10n.tabProfile,
       subtitle: _tab == 0
           ? l10n.studentHelloDomain(AppBrand.domain, name)
-          : subtitles[_tab],
+          : l10n.studentSubtitleProfile,
       tabIndex: _tab,
       onTabChanged: (i) => setState(() => _tab = i),
       destinations: [
         NavigationDestination(
-          icon: const Icon(Icons.home_outlined),
-          selectedIcon: const Icon(Icons.home_rounded),
-          label: l10n.studentTabHome,
-        ),
-        NavigationDestination(
           icon: const Icon(Icons.event_note_outlined),
           selectedIcon: const Icon(Icons.event_note_rounded),
           label: l10n.studentTabLessons,
-        ),
-        NavigationDestination(
-          icon: const Icon(Icons.quiz_outlined),
-          selectedIcon: const Icon(Icons.quiz_rounded),
-          label: l10n.studentTabTests,
         ),
         NavigationDestination(
           icon: const Icon(Icons.person_outline),
@@ -194,25 +207,16 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
           ? LoadingView(message: l10n.loading)
           : _error != null && _user == null
           ? ErrorState(subtitle: _error, onRetry: _load)
-          : _tab == 1
-          ? const StudentLessonsScreen()
           : RefreshIndicator(
               onRefresh: _load,
               color: AppColors.accent,
-              child: _tab == 0
-                  ? _buildHome()
-                  : _tab == 2
-                  ? _buildTests()
-                  : _buildProfile(),
+              child: _tab == 0 ? _buildSchedule() : _buildProfile(),
             ),
     );
   }
 
-  Widget _buildHome() {
+  Widget _buildSchedule() {
     final l10n = context.l10n;
-    final next = _bookings.isNotEmpty
-        ? _bookings.first as Map<String, dynamic>
-        : null;
     final name = (_user?['firstName'] as String?)?.trim() ?? '';
 
     return ListView(
@@ -223,371 +227,141 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
           PremiumAlert(message: _error!),
           const SizedBox(height: 12),
         ],
-        PremiumCard(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                name.isEmpty
-                    ? l10n.studentGreetingHello
-                    : l10n.studentGreetingHelloName(name),
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textMuted,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: Text(
-                      l10n.studentMastery,
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.text,
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    '$_progressPct%',
-                    style: TextStyle(
-                      fontSize: 26,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.accent,
-                      height: 1,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: LinearProgressIndicator(
-                  value: _progressPct / 100,
-                  minHeight: 7,
-                  backgroundColor: AppColors.primarySoft,
-                  color: AppColors.accent,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 18),
-        SectionTitle(title: l10n.studentNextLesson),
-        if (next == null)
-          PremiumCard(
-            padding: const EdgeInsets.all(8),
-            child: EmptyState(
-              icon: Icons.event_available_outlined,
-              title: l10n.studentNoBooking,
-              subtitle: l10n.studentBookLessonHint,
-              action: TextButton(
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const LessonBookingScreen(),
-                  ),
-                ).then((_) => _load()),
-                child: Text(l10n.studentBook),
-              ),
-            ),
-          )
-        else
-          PremiumCard(
-            padding: const EdgeInsets.all(14),
-            onTap: () => setState(() => _tab = 1),
-            child: Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: AppColors.accentSoft,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(
-                    Icons.directions_car_filled_rounded,
-                    color: AppColors.accent,
-                    size: 22,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        () {
-                          final n =
-                              '${next['instructor']?['firstName'] ?? ''} ${next['instructor']?['lastName'] ?? ''}'
-                                  .trim();
-                          return n.isEmpty ? l10n.studentPracticalLesson : n;
-                        }(),
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15,
-                          color: AppColors.text,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        [
-                          '${next['startAt'] ?? ''}',
-                          if (next['trainingRoute']?['name'] != null)
-                            '${next['trainingRoute']['name']}',
-                          if (next['vehicle']?['plateNumber'] != null)
-                            '${next['vehicle']['plateNumber']}',
-                        ]
-                            .where((e) => e.toString().trim().isNotEmpty)
-                            .join(' · '),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Icon(Icons.chevron_right_rounded, color: AppColors.textLight),
-              ],
-            ),
-          ),
-        const SizedBox(height: 18),
-        SectionTitle(title: l10n.studentQuick),
-        Row(
-          children: [
-            Expanded(
-              child: _QuickAction(
-                icon: Icons.event_note_rounded,
-                label: l10n.studentTabLessons,
-                color: AppColors.accent,
-                onTap: () => setState(() => _tab = 1),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _QuickAction(
-                icon: Icons.add_circle_outline_rounded,
-                label: l10n.studentBooking,
-                color: AppColors.sky,
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const LessonBookingScreen(),
-                  ),
-                ).then((_) => _load()),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _QuickAction(
-                icon: Icons.quiz_rounded,
-                label: l10n.studentTest,
-                color: AppColors.warning,
-                onTap: () => setState(() => _tab = 2),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 18),
-        SectionTitle(title: l10n.otherLabel),
-        PremiumCard(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          child: Column(
-            children: [
-              SettingsTile(
-                icon: Icons.payments_outlined,
-                iconColor: AppColors.success,
-                iconBg: AppColors.successSoft,
-                title: l10n.studentPayments,
-                subtitle: l10n.studentPaymentsSubtitle,
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const StudentPaymentsScreen(),
-                  ),
-                ),
-              ),
-              Divider(height: 1, color: AppColors.border),
-              SettingsTile(
-                icon: Icons.mail_outline_rounded,
-                iconColor: AppColors.sky,
-                iconBg: AppColors.primarySoft,
-                title: l10n.studentRequests,
-                subtitle: l10n.studentRequestsSubtitle,
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const StudentRequestsScreen(),
-                  ),
-                ),
-              ),
-              Divider(height: 1, color: AppColors.border),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
-                child: Row(
-                  children: [
-                    IconBadge(
-                      icon: _locationSharing.isTracking
-                          ? Icons.location_on_rounded
-                          : Icons.location_off_outlined,
-                      color: _locationSharing.isTracking
-                          ? AppColors.success
-                          : AppColors.textMuted,
-                      bg: _locationSharing.isTracking
-                          ? AppColors.successSoft
-                          : AppColors.primarySoft,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            l10n.studentLocationSharing,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.text,
-                            ),
-                          ),
-                          Text(
-                            _locationSharing.error ??
-                                (_locationSharing.lessonTracking
-                                    ? (_locationSharing.lessonLabel ??
-                                        'Dars davomida GPS kuzatuv yoqilgan')
-                                    : (_locationSharing.enabled
-                                        ? l10n.studentLocationActive
-                                        : l10n.studentLocationDisabled)),
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: _locationSharing.error != null
-                                  ? AppColors.danger
-                                  : AppColors.textMuted,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Switch(
-                      value: _locationSharing.enabled,
-                      onChanged: _toggleLocationSharing,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildTests() {
-    final l10n = context.l10n;
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
-      children: [
         Text(
-          l10n.studentExamPrep,
+          name.isEmpty
+              ? l10n.studentGreetingHello
+              : l10n.studentGreetingHelloName(name),
           style: TextStyle(
-            fontSize: 22,
+            fontSize: 15,
             fontWeight: FontWeight.w700,
             color: AppColors.text,
           ),
         ),
-        const SizedBox(height: 6),
-        Text(
-          l10n.studentExamPrepSubtitle,
-          style: TextStyle(fontSize: 14, color: AppColors.textMuted),
-        ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 14),
         PremiumCard(
-          padding: EdgeInsets.zero,
-          showShadow: false,
-          child: Column(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
             children: [
-              SettingsTile(
-                icon: Icons.school_rounded,
-                iconColor: AppColors.accent,
-                iconBg: AppColors.accentSoft,
-                title: l10n.studentDyhxxTrainer,
-                subtitle: l10n.studentDyhxxTrainerSubtitle,
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        const StudentTestExamScreen(mode: 'dyhxx'),
-                  ),
-                ),
+              IconBadge(
+                icon: _locationSharing.isTracking
+                    ? Icons.location_on_rounded
+                    : Icons.location_off_outlined,
+                color: _locationSharing.isTracking
+                    ? AppColors.success
+                    : AppColors.textMuted,
+                bg: _locationSharing.isTracking
+                    ? AppColors.successSoft
+                    : AppColors.primarySoft,
               ),
-              Divider(height: 1, color: AppColors.border.withValues(alpha: 0.6)),
-              SettingsTile(
-                icon: Icons.play_circle_outline_rounded,
-                iconColor: AppColors.warning,
-                iconBg: AppColors.warningSoft,
-                title: l10n.studentMockExam,
-                subtitle: l10n.studentMockExamSubtitle,
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const StudentTestExamScreen(
-                      mode: 'mock',
-                      count: 10,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 22),
-        SectionTitle(title: l10n.studentPracticeQuestions),
-        if (_questions.isEmpty)
-          PremiumCard(
-            showShadow: false,
-            child: EmptyState(
-              icon: Icons.quiz_outlined,
-              title: l10n.studentQuestionsNotLoaded,
-            ),
-          )
-        else
-          ..._questions.map(
-            (q) => Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: PremiumCard(
-                padding: const EdgeInsets.all(16),
-                showShadow: false,
+              const SizedBox(width: 12),
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      q['text'] as String? ?? '',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    if (q['topic'] != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Text(
-                          q['topic'] as String,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppColors.textMuted,
-                          ),
-                        ),
+                      l10n.studentLocationSharing,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.text,
                       ),
+                    ),
+                    Text(
+                      _locationSharing.error ??
+                          (_locationSharing.lessonTracking
+                              ? (_locationSharing.lessonLabel ??
+                                  'Dars davomida GPS kuzatuv yoqilgan')
+                              : (_locationSharing.enabled
+                                  ? l10n.studentLocationActive
+                                  : l10n.studentLocationDisabled)),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: _locationSharing.error != null
+                            ? AppColors.danger
+                            : AppColors.textMuted,
+                      ),
+                    ),
                   ],
                 ),
               ),
-            ),
+              Switch(
+                value: _locationSharing.enabled,
+                onChanged: _toggleLocationSharing,
+              ),
+            ],
           ),
+        ),
+        const SizedBox(height: 18),
+        SectionTitle(title: l10n.studentTitleLessons),
+        const SizedBox(height: 8),
+        if (_lessons.isEmpty)
+          PremiumCard(
+            padding: const EdgeInsets.all(8),
+            child: EmptyState(
+              icon: Icons.event_busy_outlined,
+              title: l10n.lessonEmpty,
+              subtitle: l10n.lessonEmptyHint,
+            ),
+          )
+        else
+          ..._lessons.map((lesson) {
+            final isPractical = lesson['type'] == 'PRACTICAL';
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: PremiumCard(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isPractical
+                                ? AppColors.accentSoft
+                                : AppColors.primarySoft,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            isPractical
+                                ? l10n.lessonPractical
+                                : l10n.lessonTheory,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: isPractical
+                                  ? AppColors.accent
+                                  : AppColors.primary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      _instructorName(lesson),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                        color: AppColors.text,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _detailsLine(lesson),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
       ],
     );
   }
@@ -609,7 +383,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
             bg: AppColors.accentSoft,
           ),
         ),
-        SizedBox(height: 12),
+        const SizedBox(height: 12),
         PremiumCard(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           child: Column(
@@ -662,76 +436,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
             ],
           ),
         ),
-        SizedBox(height: 12),
-        PremiumCard(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: SettingsTile(
-            icon: Icons.folder_shared_outlined,
-            iconColor: AppColors.accent,
-            iconBg: AppColors.accentSoft,
-            title: l10n.studentMyDocuments,
-            subtitle: l10n.studentDocumentsSubtitle,
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(
-                builder: (_) => const StudentDocumentsScreen(),
-              ),
-            ),
-          ),
-        ),
-        SizedBox(height: 12),
-        PremiumCard(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: SettingsTile(
-            icon: Icons.payments_outlined,
-            iconColor: AppColors.success,
-            iconBg: AppColors.successSoft,
-            title: l10n.studentPayments,
-            subtitle: l10n.studentPaymentHistorySubtitle,
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const StudentPaymentsScreen()),
-            ),
-          ),
-        ),
-        SizedBox(height: 12),
-        PremiumCard(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: SettingsTile(
-            icon: Icons.mail_outline_rounded,
-            iconColor: AppColors.sky,
-            iconBg: AppColors.primarySoft,
-            title: l10n.studentMyRequests,
-            subtitle: l10n.studentRequestsSubtitle,
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const StudentRequestsScreen()),
-            ),
-          ),
-        ),
-        SizedBox(height: 12),
-        PremiumCard(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: SettingsTile(
-            icon: Icons.video_library_outlined,
-            iconColor: AppColors.accent,
-            iconBg: AppColors.accentSoft,
-            title: l10n.studentVideoLessons,
-            subtitle: l10n.studentVideoLessonsSubtitle,
-            onTap: () async {
-              final messenger = ScaffoldMessenger.of(context);
-              final res = await ApiClient.get('/lms/video-library');
-              if (!mounted) return;
-              if (res.statusCode == 200) {
-                final list = jsonDecode(res.body) as List;
-                messenger.showSnackBar(
-                  SnackBar(content: Text(l10n.studentVideoCount(list.length))),
-                );
-              }
-            },
-          ),
-        ),
-        SizedBox(height: 12),
+        const SizedBox(height: 12),
         PremiumCard(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           child: SettingsTile(
@@ -745,53 +450,6 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _QuickAction extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color color;
-  final VoidCallback onTap;
-
-  const _QuickAction({
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.surface,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.border),
-          ),
-          child: Column(
-            children: [
-              Icon(icon, color: color, size: 22),
-              const SizedBox(height: 8),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.text,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

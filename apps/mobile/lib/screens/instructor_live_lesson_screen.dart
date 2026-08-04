@@ -35,7 +35,7 @@ class _InstructorLiveLessonScreenState extends State<InstructorLiveLessonScreen>
   void initState() {
     super.initState();
     _load();
-    _poll = Timer.periodic(const Duration(seconds: 12), (_) => _load(silent: true));
+    _poll = Timer.periodic(const Duration(seconds: 45), (_) => _load(silent: true));
     _connectSse();
   }
 
@@ -52,6 +52,7 @@ class _InstructorLiveLessonScreenState extends State<InstructorLiveLessonScreen>
     await _sse.connect('/app/instructor/live-lesson/stream');
     _sseSub = _sse.events.listen((event) {
       if (event['type'] == 'ping') return;
+      // SSE delta emas — kamdan-kam to‘liq yuklash.
       unawaited(_load(silent: true));
     });
   }

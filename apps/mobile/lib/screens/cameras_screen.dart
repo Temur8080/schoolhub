@@ -193,48 +193,28 @@ class _CameraTile extends StatelessWidget {
                 color: const Color(0xFF0F172A),
                 alignment: Alignment.center,
                 child: credentialsSet && cameraId != null
-                    ? FutureBuilder<String?>(
-                        future: ApiClient.cameraHlsUrl(orgId, cameraId),
-                        builder: (context, snapshot) {
-                          final url = snapshot.data;
-                          if (url == null) {
-                            return Text(
-                              l10n.camerasRtspConnecting,
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 13,
-                              ),
-                            );
-                          }
-                          return Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              CameraHlsPlayer(url: url),
-                              Positioned(
-                                right: 8,
-                                bottom: 8,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.black54,
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                  child: Text(
-                                    l10n.camerasExpand,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          );
-                        },
+                    ? Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            online
+                                ? Icons.play_circle_outline_rounded
+                                : Icons.videocam_off_outlined,
+                            color: Colors.white70,
+                            size: 42,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            online
+                                ? l10n.camerasExpand
+                                : l10n.fleetOffline,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       )
                     : Text(
                         l10n.camerasCredentialsNeeded,

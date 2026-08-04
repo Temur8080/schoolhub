@@ -15,15 +15,18 @@ type NavItem = {
     permission?: Permission | Permission[];
     roles?: string[];
     orgOnly?: boolean;
+    children?: NavItem[];
 };
 const ORG_ROUTES = [
     '/staff',
     '/staff-attendance',
+    '/payroll',
     '/students',
     '/student-requests',
     '/groups',
     '/schedules',
     '/fleet',
+    '/avtopark',
     '/cameras',
     '/camera-rooms',
     '/crm',
@@ -32,6 +35,11 @@ const ORG_ROUTES = [
     '/branches',
     '/notifications',
 ];
+const FLEET_NAV_PERMS: Permission[] = [Permission.FLEET_MANAGE, Permission.STAFF_MANAGE, Permission.VEHICLES_MANAGE];
+const FLEET_NAV_ROLES = ['DIRECTOR', 'MODERATOR', 'INSTRUCTOR', 'MECHANIC'];
+const PAYROLL_NAV_PERMS: Permission[] = [Permission.STAFF_MANAGE, Permission.PAYMENTS_MANAGE];
+const PAYROLL_NAV_ROLES = ['DIRECTOR', 'MODERATOR', 'ACCOUNTANT'];
+const STAFF_NAV_ROLES = ['DIRECTOR'];
 const NAV_GROUPS: Array<{
     label: string;
     items: NavItem[];
@@ -40,8 +48,18 @@ const NAV_GROUPS: Array<{
         label: 'Boshqaruv',
         items: [
             { href: '/dashboard', label: 'Dashboard' },
-            { href: '/staff', label: 'Hodimlar', permission: Permission.STAFF_MANAGE, roles: ['DIRECTOR'], orgOnly: true },
-            { href: '/staff-attendance', label: 'Keldi / Ketdi', permission: Permission.STAFF_MANAGE, roles: ['DIRECTOR'], orgOnly: true },
+            {
+                href: '/staff',
+                label: 'Hodimlar',
+                permission: PAYROLL_NAV_PERMS,
+                roles: [...STAFF_NAV_ROLES, ...PAYROLL_NAV_ROLES],
+                orgOnly: true,
+                children: [
+                    { href: '/staff', label: "Ro'yxat", permission: Permission.STAFF_MANAGE, roles: STAFF_NAV_ROLES, orgOnly: true },
+                    { href: '/staff-attendance', label: 'Keldi / Ketdi', permission: Permission.STAFF_MANAGE, roles: STAFF_NAV_ROLES, orgOnly: true },
+                    { href: '/payroll', label: 'Ish haqqi', permission: PAYROLL_NAV_PERMS, roles: PAYROLL_NAV_ROLES, orgOnly: true },
+                ],
+            },
         ],
     },
     {
@@ -60,9 +78,16 @@ const NAV_GROUPS: Array<{
             { href: '/camera-rooms', label: 'Xonalar', permission: Permission.CAMERAS_VIEW, roles: ['DIRECTOR', 'MODERATOR'], orgOnly: true },
             {
                 href: '/fleet',
-                label: 'Jonli xarita',
-                permission: [Permission.FLEET_MANAGE, Permission.STAFF_MANAGE, Permission.VEHICLES_MANAGE],
-                roles: ['DIRECTOR', 'MODERATOR', 'INSTRUCTOR'],
+                label: 'Xarita',
+                permission: FLEET_NAV_PERMS,
+                roles: FLEET_NAV_ROLES,
+                orgOnly: true,
+            },
+            {
+                href: '/avtopark',
+                label: 'Avtopark',
+                permission: FLEET_NAV_PERMS,
+                roles: FLEET_NAV_ROLES,
                 orgOnly: true,
             },
         ],
@@ -77,7 +102,7 @@ const NAV_GROUPS: Array<{
     {
         label: 'Analitika',
         items: [
-            { href: '/reports', label: 'Hisobotlar', permission: Permission.REPORTS_VIEW, roles: ['ACCOUNTANT', 'MODERATOR'], orgOnly: true },
+            { href: '/reports', label: 'Hisobotlar', permission: Permission.REPORTS_VIEW, roles: ['ACCOUNTANT', 'MODERATOR', 'MECHANIC'], orgOnly: true },
         ],
     },
     {
@@ -108,6 +133,23 @@ function visibleItem(item: NavItem, user: AuthUser) {
         return true;
     return canAccessNav(user.permissions, user.role, item.permission, item.roles);
 }
+function navHrefPath(href: string) {
+    return href.split('?')[0] || href;
+}
+function isNavHrefActive(href: string, pathname: string, search: string) {
+    const [path, query = ''] = href.split('?');
+    if (pathname !== path)
+        return false;
+    const want = new URLSearchParams(query);
+    const have = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+    const wantTab = want.get('tab');
+    const haveTab = have.get('tab');
+    if (!wantTab)
+        return !haveTab || haveTab === 'xarita';
+    if (wantTab === 'xarita')
+        return !haveTab || haveTab === 'xarita';
+    return haveTab === wantTab;
+}
 function GlobalBranchSelect() {
     const { branches, activeBranchId, setActiveBranchId, showGlobalSelector, loading } = useBranchContext();
     if (!showGlobalSelector)
@@ -135,12 +177,15 @@ function AdminShell({ user, children }: {
 }) {
     const pathname = usePathname();
     const router = useRouter();
+    const [search, setSearch] = useState('');
+    const [openMenus, setOpenMenus] = useState<Record<string, boolean>>({});
     const [unreadCount, setUnreadCount] = useState(0);
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const canSeeNotifications = !isPlatformRole(user.role);
     const canPollUnread = canSeeNotifications;
     useEffect(() => {
         setSidebarOpen(false);
+        setSearch(typeof window !== 'undefined' ? window.location.search : '');
     }, [pathname]);
     useEffect(() => {
         if (user.organizationId) {
@@ -174,7 +219,7 @@ function AdminShell({ user, children }: {
             window.removeEventListener('focus', onFocus);
             window.removeEventListener('notifications:changed', onChanged);
         };
-    }, [canPollUnread, pathname]);
+    }, [canPollUnread]);
     return (<div className={`app-shell${sidebarOpen ? ' sidebar-open' : ''}`}>
       <button type="button" className="sidebar-backdrop" aria-label="Menyuni yopish" onClick={() => setSidebarOpen(false)}/>
       <aside className="sidebar">
@@ -195,14 +240,39 @@ function AdminShell({ user, children }: {
 
         <nav className="sidebar-nav" aria-label="Asosiy menyu">
           {NAV_GROUPS.map((group) => {
-            const items = group.items.filter((item) => visibleItem(item, user));
+            const items = group.items.filter((item) => {
+                const kids = (item.children ?? []).filter((c) => visibleItem(c, user));
+                if (kids.length > 0)
+                    return true;
+                if (item.children?.length)
+                    return false;
+                return visibleItem(item, user);
+            });
             if (!items.length)
                 return null;
             return (<div key={group.label} className="nav-group">
                 <div className="nav-label">{group.label}</div>
-                {items.map((item) => (<Link key={item.href} href={item.href} className={`nav-link${pathname === item.href || pathname.startsWith(item.href + '/') ? ' active' : ''}`}>
+                {items.map((item) => {
+                    const children = (item.children ?? []).filter((c) => visibleItem(c, user));
+                    if (children.length > 0) {
+                        const childActive = children.some((c) => isNavHrefActive(c.href, pathname, search) || pathname === navHrefPath(c.href) || pathname.startsWith(navHrefPath(c.href) + '/'));
+                        const open = openMenus[item.href] ?? childActive;
+                        return (<div key={item.href} className={`nav-sub${open ? ' is-open' : ''}`}>
+                      <button type="button" className={`nav-link nav-link--parent${childActive ? ' active' : ''}`} aria-expanded={open} onClick={() => setOpenMenus((m) => ({ ...m, [item.href]: !open }))}>
+                        <span className="nav-link__label">{item.label}</span>
+                        <span className="nav-link__chevron" aria-hidden>▾</span>
+                      </button>
+                      {open && (<div className="nav-sub__items">
+                          {children.map((child) => (<Link key={child.href} href={child.href} className={`nav-link nav-link--child${isNavHrefActive(child.href, pathname, search) || pathname === navHrefPath(child.href) || pathname.startsWith(navHrefPath(child.href) + '/') ? ' active' : ''}`} onClick={() => setSearch(child.href.includes('?') ? `?${child.href.split('?')[1]}` : '')}>
+                              <span className="nav-link__label">{child.label}</span>
+                            </Link>))}
+                        </div>)}
+                    </div>);
+                    }
+                    return (<Link key={item.href} href={item.href} className={`nav-link${pathname === item.href || pathname.startsWith(item.href + '/') ? ' active' : ''}`}>
                     <span className="nav-link__label">{item.label}</span>
-                  </Link>))}
+                  </Link>);
+                })}
               </div>);
         })}
         </nav>
@@ -252,9 +322,13 @@ export default function AdminLayout({ children }: {
     const [user, setUser] = useState<AuthUser | null>(null);
     useEffect(() => {
         if (!getToken()) {
+            setUser(null);
             router.replace('/login');
             return;
         }
+        const cached = getUser();
+        if (cached)
+            setUser(cached);
         refreshUserProfile()
             .then((u) => {
             if (!u) {

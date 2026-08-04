@@ -5,7 +5,7 @@ import { STAFF_ROLES } from '@avtomaktab/shared';
 import { Roles } from '../common/decorators';
 import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
 import { PayrollService } from './payroll.service';
-import { CreateStaffPayrollAdjustmentDto, UpdateStaffPayrollSettingsDto, } from './payroll.dto';
+import { CreateStaffPayrollAdjustmentDto, CreateStaffPayrollPayoutDto, UpdateStaffPayrollSettingsDto, } from './payroll.dto';
 const MOBILE_STAFF_ROLES = [UserRole.DIRECTOR, ...STAFF_ROLES] as UserRole[];
 const PAYROLL_ADMIN_ROLES = [
     UserRole.DIRECTOR,
@@ -17,6 +17,22 @@ const PAYROLL_ADMIN_ROLES = [
 @Controller()
 export class PayrollController {
     constructor(private service: PayrollService) { }
+    @Get('organizations/:organizationId/payroll')
+    @Roles(...PAYROLL_ADMIN_ROLES)
+    @ApiOperation({ summary: 'Tashkilot oylik ish haqqi xulosasi' })
+    listOrg(
+    @Param('organizationId')
+    organizationId: string, 
+    @CurrentUser()
+    user: JwtPayload, 
+    @Query('year')
+    year?: string, 
+    @Query('month')
+    month?: string, 
+    @Query('branchId')
+    branchId?: string) {
+        return this.service.listOrgMonthReports(organizationId, user, year ? parseInt(year, 10) : undefined, month ? parseInt(month, 10) : undefined, branchId);
+    }
     @Patch('organizations/:organizationId/staff/:staffId/payroll-settings')
     @Roles(...PAYROLL_ADMIN_ROLES)
     @ApiOperation({ summary: 'Hodim ish haqqi sozlamalari' })
@@ -80,6 +96,32 @@ export class PayrollController {
     @Param('adjustmentId')
     adjustmentId: string) {
         return this.service.deleteAdjustment(organizationId, staffId, adjustmentId);
+    }
+    @Post('organizations/:organizationId/staff/:staffId/payroll/payouts')
+    @Roles(...PAYROLL_ADMIN_ROLES)
+    @ApiOperation({ summary: 'Ish haqini berish (to‘lov qayd etish)' })
+    createPayout(
+    @Param('organizationId')
+    organizationId: string, 
+    @Param('staffId')
+    staffId: string, 
+    @CurrentUser()
+    user: JwtPayload, 
+    @Body()
+    dto: CreateStaffPayrollPayoutDto) {
+        return this.service.createPayout(organizationId, staffId, user.sub, dto);
+    }
+    @Delete('organizations/:organizationId/staff/:staffId/payroll/payouts/:payoutId')
+    @Roles(...PAYROLL_ADMIN_ROLES)
+    @ApiOperation({ summary: 'Ish haqi to‘lovini o‘chirish' })
+    deletePayout(
+    @Param('organizationId')
+    organizationId: string, 
+    @Param('staffId')
+    staffId: string, 
+    @Param('payoutId')
+    payoutId: string) {
+        return this.service.deletePayout(organizationId, staffId, payoutId);
     }
     @Get('app/payroll/me')
     @Roles(...MOBILE_STAFF_ROLES)

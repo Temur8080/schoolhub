@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
+
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
+
 import 'api_client.dart';
 import 'location_service.dart';
 
@@ -10,15 +13,17 @@ class StudentLocationSharingService extends ChangeNotifier {
 
   static final instance = StudentLocationSharingService._();
 
-  Timer? _timer;
+  StreamSubscription<Position>? _stream;
   Timer? _lessonCheckTimer;
   bool _initialized = false;
   bool enabled = false;
   bool lessonTracking = false;
   bool sending = false;
   DateTime? lastSentAt;
+  DateTime? _lastUiNotifyAt;
   String? error;
   String? lessonLabel;
+  String? _lastErrorShown;
 
   bool get isTracking => enabled || lessonTracking;
 
@@ -30,23 +35,23 @@ class StudentLocationSharingService extends ChangeNotifier {
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
         enabled = data['sharingEnabled'] == true;
-        notifyListeners();
-        if (enabled) await _startPolling(requireAlwaysPermission: false);
+        _notifyUi(force: true);
+        if (enabled) await _startTracking(requireAlwaysPermission: false);
       }
     } catch (exception) {
       error = exception.toString();
-      notifyListeners();
+      _notifyUi(force: true);
     }
     await _refreshLessonTracking();
     _lessonCheckTimer?.cancel();
-    _lessonCheckTimer = Timer.periodic(const Duration(seconds: 45), (_) {
+    // Lesson check faqat tracking kerak bo‘lishi mumkin bo‘lganda.
+    _lessonCheckTimer = Timer.periodic(const Duration(seconds: 90), (_) {
       unawaited(_refreshLessonTracking());
     });
   }
 
   Future<void> stopForLogout() async {
-    _timer?.cancel();
-    _timer = null;
+    await _stopTracking();
     _lessonCheckTimer?.cancel();
     _lessonCheckTimer = null;
     _initialized = false;
@@ -56,12 +61,13 @@ class StudentLocationSharingService extends ChangeNotifier {
     lastSentAt = null;
     error = null;
     lessonLabel = null;
+    _lastErrorShown = null;
     notifyListeners();
   }
 
   Future<void> setEnabled(bool value) async {
     error = null;
-    notifyListeners();
+    _notifyUi(force: true);
     if (value) {
       await _ensureAlwaysPermission();
       final response = await ApiClient.post('/app/student/location-sharing', {
@@ -71,7 +77,7 @@ class StudentLocationSharingService extends ChangeNotifier {
         throw Exception('Joylashuv ulashishni yoqib bo‘lmadi');
       }
       enabled = true;
-      await _startPolling(requireAlwaysPermission: true);
+      await _startTracking(requireAlwaysPermission: true);
     } else {
       final response = await ApiClient.post('/app/student/location-sharing', {
         'enabled': false,
@@ -81,15 +87,14 @@ class StudentLocationSharingService extends ChangeNotifier {
       }
       enabled = false;
       if (!lessonTracking) {
-        _timer?.cancel();
-        _timer = null;
+        await _stopTracking();
         sending = false;
         lastSentAt = null;
       } else {
-        await _startPolling(requireAlwaysPermission: false, lessonMode: true);
+        await _startTracking(requireAlwaysPermission: false, lessonMode: true);
       }
     }
-    notifyListeners();
+    _notifyUi(force: true);
   }
 
   Future<void> _refreshLessonTracking() async {
@@ -112,20 +117,19 @@ class StudentLocationSharingService extends ChangeNotifier {
               : 'Dars davomida GPS yoqilgan')
           : null;
       if (required && !was) {
-        await _startPolling(
+        await _startTracking(
           requireAlwaysPermission: enabled,
           lessonMode: true,
         );
       } else if (!required && was && !enabled) {
-        _timer?.cancel();
-        _timer = null;
-      } else if (required && _timer == null) {
-        await _startPolling(
+        await _stopTracking();
+      } else if (required && _stream == null) {
+        await _startTracking(
           requireAlwaysPermission: enabled,
           lessonMode: true,
         );
       }
-      notifyListeners();
+      _notifyUi(force: was != required);
     } catch (_) {}
   }
 
@@ -152,11 +156,16 @@ class StudentLocationSharingService extends ChangeNotifier {
     await LocationService.ensurePermission(requireFine: true);
   }
 
-  Future<void> _startPolling({
+  Future<void> _stopTracking() async {
+    await _stream?.cancel();
+    _stream = null;
+  }
+
+  Future<void> _startTracking({
     required bool requireAlwaysPermission,
     bool lessonMode = false,
   }) async {
-    _timer?.cancel();
+    await _stopTracking();
     try {
       if (requireAlwaysPermission) {
         await _ensureAlwaysPermission();
@@ -167,39 +176,76 @@ class StudentLocationSharingService extends ChangeNotifier {
         if (permission != LocationPermission.always) {
           error =
               'Joylashuv ulashish yoqilgan, ammo “Har doim” ruxsati berilmagan.';
-          notifyListeners();
+          _notifyUi(force: true);
           return;
         }
         await LocationService.ensurePermission(requireFine: true);
       }
     } catch (exception) {
       error = exception.toString().replaceFirst('Exception: ', '');
-      notifyListeners();
+      _notifyUi(force: true);
       return;
     }
 
-    await _ping();
-    final interval = lessonTracking ? 10 : 20;
-    _timer = Timer.periodic(Duration(seconds: interval), (_) {
-      unawaited(_ping());
-    });
+    final distanceFilter = lessonTracking ? 20 : 35;
+    final interval = lessonTracking
+        ? const Duration(seconds: 20)
+        : const Duration(seconds: 40);
+
+    final LocationSettings settings;
+    if (!kIsWeb && Platform.isAndroid) {
+      settings = AndroidSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: distanceFilter,
+        intervalDuration: interval,
+        forceLocationManager: false,
+      );
+    } else if (!kIsWeb && Platform.isIOS) {
+      settings = AppleSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: distanceFilter,
+        activityType: ActivityType.automotiveNavigation,
+        pauseLocationUpdatesAutomatically: false,
+        allowBackgroundLocationUpdates: enabled,
+        showBackgroundLocationIndicator: enabled,
+      );
+    } else {
+      settings = LocationSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: distanceFilter,
+      );
+    }
+
+    try {
+      _stream = Geolocator.getPositionStream(locationSettings: settings).listen(
+        (pos) {
+          if (pos.isMocked) return;
+          unawaited(_post(pos));
+        },
+        onError: (_) {},
+        cancelOnError: false,
+      );
+    } catch (_) {}
+
+    // Birinchi nuqta tezroq chiqishi uchun.
+    unawaited(_pingOnce());
   }
 
-  Future<void> _ping() async {
+  Future<void> _pingOnce() async {
+    if ((!enabled && !lessonTracking) || sending) return;
+    try {
+      final position = await LocationService.tryGetCurrentPosition(
+        skipPermissionCheck: true,
+      );
+      if (position == null || position.isMocked) return;
+      await _post(position);
+    } catch (_) {}
+  }
+
+  Future<void> _post(Position position) async {
     if ((!enabled && !lessonTracking) || sending) return;
     sending = true;
-    notifyListeners();
     try {
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: LocationService.positionSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: const Duration(seconds: 15),
-        ),
-      );
-      if (position.isMocked) {
-        error = 'Soxta GPS aniqlandi. Joylashuv yuborilmadi.';
-        return;
-      }
       final response = await ApiClient.post('/app/student/location', {
         'lat': position.latitude,
         'lng': position.longitude,
@@ -216,14 +262,38 @@ class StudentLocationSharingService extends ChangeNotifier {
             lessonTracking = true;
           }
         } catch (_) {}
+        _notifyUi();
       } else {
         error = 'Joylashuv serverga yuborilmadi (${response.statusCode})';
+        _notifyUi(force: true);
       }
     } catch (exception) {
       error = exception.toString().replaceFirst('Exception: ', '');
+      _notifyUi(force: true);
     } finally {
       sending = false;
-      notifyListeners();
     }
+  }
+
+  void _notifyUi({bool force = false}) {
+    if (force) {
+      _lastUiNotifyAt = DateTime.now();
+      _lastErrorShown = error;
+      notifyListeners();
+      return;
+    }
+    // Muvaffaqiyatli pinglarda UI ni kam yangilaymiz.
+    if (error != null && error != _lastErrorShown) {
+      _lastErrorShown = error;
+      _lastUiNotifyAt = DateTime.now();
+      notifyListeners();
+      return;
+    }
+    final last = _lastUiNotifyAt;
+    if (last != null && DateTime.now().difference(last) < const Duration(seconds: 20)) {
+      return;
+    }
+    _lastUiNotifyAt = DateTime.now();
+    notifyListeners();
   }
 }

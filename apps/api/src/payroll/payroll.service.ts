@@ -1,8 +1,10 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, } from '@nestjs/common';
-import { StaffCheckType, StaffPayrollAdjustmentType, StaffSalaryPeriod, UserRole, } from '@prisma/client';
+import { StaffCheckType, StaffOnboardingStatus, StaffPayrollAdjustmentType, StaffPayrollPayoutMethod, StaffSalaryPeriod, UserRole, } from '@prisma/client';
+import { STAFF_ROLES } from '@avtomaktab/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { JwtPayload } from '../common/current-user.decorator';
-import { CreateStaffPayrollAdjustmentDto, UpdateStaffPayrollSettingsDto, } from './payroll.dto';
+import { BranchScopeService } from '../common/branch-scope.service';
+import { CreateStaffPayrollAdjustmentDto, CreateStaffPayrollPayoutDto, UpdateStaffPayrollSettingsDto, } from './payroll.dto';
 type ScheduleRow = {
     id: string;
     dayOfWeek: number;
@@ -46,7 +48,7 @@ type DayAgg = {
 };
 @Injectable()
 export class PayrollService {
-    constructor(private prisma: PrismaService) { }
+    constructor(private prisma: PrismaService, private branchScope: BranchScopeService) { }
     private num(v: unknown): number {
         if (v == null)
             return 0;
@@ -297,6 +299,89 @@ export class PayrollService {
         await this.prisma.staffPayrollAdjustment.delete({ where: { id: adjustmentId } });
         return { ok: true };
     }
+    private payoutStatus(netPay: number, paidAmount: number): 'UNPAID' | 'PARTIAL' | 'PAID' {
+        if (netPay <= 0) {
+            return paidAmount > 0 ? 'PAID' : 'UNPAID';
+        }
+        if (paidAmount <= 0)
+            return 'UNPAID';
+        if (paidAmount + 0.5 >= netPay)
+            return 'PAID';
+        return 'PARTIAL';
+    }
+    private mapPayout(row: {
+        id: string;
+        amount: unknown;
+        method: StaffPayrollPayoutMethod;
+        note: string | null;
+        periodYear: number;
+        periodMonth: number;
+        paidAt: Date;
+        createdAt: Date;
+        createdBy?: {
+            id: string;
+            firstName: string;
+            lastName: string;
+        } | null;
+    }) {
+        return {
+            id: row.id,
+            amount: this.num(row.amount),
+            method: row.method,
+            note: row.note,
+            periodYear: row.periodYear,
+            periodMonth: row.periodMonth,
+            paidAt: row.paidAt.toISOString(),
+            createdAt: row.createdAt.toISOString(),
+            createdBy: row.createdBy
+                ? {
+                    id: row.createdBy.id,
+                    name: `${row.createdBy.firstName} ${row.createdBy.lastName}`.trim(),
+                }
+                : null,
+        };
+    }
+    async createPayout(organizationId: string, staffId: string, actorId: string, dto: CreateStaffPayrollPayoutDto) {
+        await this.assertStaffInOrg(organizationId, staffId);
+        const { year, month } = this.resolvePeriod(dto.periodYear, dto.periodMonth);
+        const report = await this.getMonthReport(organizationId, staffId, year, month);
+        const remaining = report.payout.remainingAmount;
+        if (remaining <= 0) {
+            throw new BadRequestException('Bu oy uchun beriladigan qarz qolmagan');
+        }
+        const amount = dto.amount != null ? Math.round(dto.amount) : remaining;
+        if (amount <= 0) {
+            throw new BadRequestException('Summa 0 dan katta bo‘lishi kerak');
+        }
+        if (amount > remaining + 1) {
+            throw new BadRequestException(`Beriladigan maksimum: ${remaining} so‘m`);
+        }
+        const row = await this.prisma.staffPayrollPayout.create({
+            data: {
+                organizationId,
+                userId: staffId,
+                amount,
+                method: dto.method ?? StaffPayrollPayoutMethod.CASH,
+                note: dto.note?.trim() || null,
+                periodYear: year,
+                periodMonth: month,
+                createdById: actorId,
+            },
+            include: {
+                createdBy: { select: { id: true, firstName: true, lastName: true } },
+            },
+        });
+        return this.mapPayout(row);
+    }
+    async deletePayout(organizationId: string, staffId: string, payoutId: string) {
+        const row = await this.prisma.staffPayrollPayout.findFirst({
+            where: { id: payoutId, organizationId, userId: staffId },
+        });
+        if (!row)
+            throw new NotFoundException('To‘lov yozuvi topilmadi');
+        await this.prisma.staffPayrollPayout.delete({ where: { id: payoutId } });
+        return { ok: true };
+    }
     private mapAdjustment(row: {
         id: string;
         type: StaffPayrollAdjustmentType;
@@ -387,7 +472,7 @@ export class PayrollService {
         const staff = await this.assertStaffInOrg(organizationId, staffId);
         const period = this.resolvePeriod(year, month);
         const { start, end } = period;
-        const [schedules, records, adjustments] = await Promise.all([
+        const [schedules, records, adjustments, payouts] = await Promise.all([
             this.prisma.staffWorkSchedule.findMany({
                 where: { userId: staffId, organizationId, isActive: true },
                 select: {
@@ -430,6 +515,18 @@ export class PayrollService {
                     createdBy: { select: { id: true, firstName: true, lastName: true } },
                 },
                 orderBy: { createdAt: 'desc' },
+            }),
+            this.prisma.staffPayrollPayout.findMany({
+                where: {
+                    userId: staffId,
+                    organizationId,
+                    periodYear: period.year,
+                    periodMonth: period.month,
+                },
+                include: {
+                    createdBy: { select: { id: true, firstName: true, lastName: true } },
+                },
+                orderBy: { paidAt: 'desc' },
             }),
         ]);
         const expectedDays = this.countExpectedDays(schedules, period.year, period.month);
@@ -528,6 +625,9 @@ export class PayrollService {
         const bonuses = manualBonuses + overtimeBonusTotal;
         const fines = manualFines;
         const netPay = Math.max(0, earnedBase + bonuses - fines - latePenalty);
+        const paidAmount = Math.round(payouts.reduce((s, p) => s + this.num(p.amount), 0));
+        const remainingAmount = Math.max(0, Math.round(netPay) - paidAmount);
+        const status = this.payoutStatus(Math.round(netPay), paidAmount);
         const checkIns = records.filter((r) => r.checkType === StaffCheckType.CHECK_IN);
         const checkOuts = records.filter((r) => r.checkType === StaffCheckType.CHECK_OUT);
         const daily = [...byDay.values()]
@@ -592,7 +692,13 @@ export class PayrollService {
                 fines,
                 netPay,
             },
+            payout: {
+                paidAmount,
+                remainingAmount,
+                status,
+            },
             adjustments: adjustments.map((a) => this.mapAdjustment(a)),
+            payouts: payouts.map((p) => this.mapPayout(p)),
             daily,
             records: records.map((r) => ({
                 id: r.id,
@@ -624,6 +730,9 @@ export class PayrollService {
                 latePenalty: report.calculation.latePenalty,
                 overtimeBonus: report.calculation.overtimeBonus,
                 netPay: report.calculation.netPay,
+                paidAmount: report.payout.paidAmount,
+                remainingAmount: report.payout.remainingAmount,
+                payoutStatus: report.payout.status,
                 attendedDays: report.attendance.attendedDays,
                 expectedDays: report.attendance.expectedDays,
                 absentDays: report.attendance.absentDays,
@@ -642,5 +751,254 @@ export class PayrollService {
             throw new ForbiddenException('Tashkilot topilmadi');
         }
         return this.getHistory(user.organizationId, user.sub, months);
+    }
+    /** Tashkilot bo‘yicha oylik ish haqqi xulosasi (barcha hodimlar). */
+    async listOrgMonthReports(organizationId: string, user: JwtPayload, year?: number, month?: number, branchId?: string) {
+        const period = this.resolvePeriod(year, month);
+        const scopedBranchId = await this.branchScope.resolveListBranchIdForOrg(organizationId, user, branchId);
+        const staffRows = await this.prisma.user.findMany({
+            where: {
+                organizationId,
+                isActive: true,
+                role: { in: STAFF_ROLES },
+                onboardingStatus: StaffOnboardingStatus.APPROVED,
+                ...this.branchScope.listBranchWhere(scopedBranchId),
+            },
+            select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                phone: true,
+                role: true,
+                position: true,
+                branchId: true,
+                branch: { select: { id: true, name: true } },
+                baseSalary: true,
+                salaryPeriod: true,
+                latePenaltyPerMinute: true,
+                lateGraceMinutes: true,
+                maxLatePenalty: true,
+                overtimeBonusPerMinute: true,
+                overtimeGraceMinutes: true,
+            },
+            orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+        });
+        if (staffRows.length === 0) {
+            return {
+                period: { year: period.year, month: period.month },
+                totals: {
+                    staffCount: 0,
+                    netPay: 0,
+                    earnedBase: 0,
+                    bonuses: 0,
+                    fines: 0,
+                    latePenalty: 0,
+                    paidAmount: 0,
+                    remainingAmount: 0,
+                },
+                rows: [],
+            };
+        }
+        const userIds = staffRows.map((s) => s.id);
+        const { start, end } = period;
+        const [allSchedules, allRecords, allAdjustments, allPayouts] = await Promise.all([
+            this.prisma.staffWorkSchedule.findMany({
+                where: { organizationId, userId: { in: userIds }, isActive: true },
+                select: {
+                    userId: true,
+                    id: true,
+                    dayOfWeek: true,
+                    startTime: true,
+                    endTime: true,
+                    locationName: true,
+                    isActive: true,
+                },
+            }),
+            this.prisma.staffAttendanceRecord.findMany({
+                where: {
+                    organizationId,
+                    userId: { in: userIds },
+                    isVerified: true,
+                    checkedAt: { gte: start, lt: end },
+                },
+                include: {
+                    schedule: {
+                        select: {
+                            id: true,
+                            dayOfWeek: true,
+                            startTime: true,
+                            endTime: true,
+                            locationName: true,
+                        },
+                    },
+                },
+                orderBy: { checkedAt: 'asc' },
+            }),
+            this.prisma.staffPayrollAdjustment.findMany({
+                where: {
+                    organizationId,
+                    userId: { in: userIds },
+                    periodYear: period.year,
+                    periodMonth: period.month,
+                },
+            }),
+            this.prisma.staffPayrollPayout.findMany({
+                where: {
+                    organizationId,
+                    userId: { in: userIds },
+                    periodYear: period.year,
+                    periodMonth: period.month,
+                },
+            }),
+        ]);
+        const schedulesByUser = new Map<string, ScheduleRow[]>();
+        for (const s of allSchedules) {
+            const list = schedulesByUser.get(s.userId) ?? [];
+            list.push({
+                id: s.id,
+                dayOfWeek: s.dayOfWeek,
+                startTime: s.startTime,
+                endTime: s.endTime,
+                locationName: s.locationName,
+                isActive: s.isActive,
+            });
+            schedulesByUser.set(s.userId, list);
+        }
+        const recordsByUser = new Map<string, AttendanceRow[]>();
+        for (const r of allRecords) {
+            const list = recordsByUser.get(r.userId) ?? [];
+            list.push(r as AttendanceRow);
+            recordsByUser.set(r.userId, list);
+        }
+        const adjByUser = new Map<string, typeof allAdjustments>();
+        for (const a of allAdjustments) {
+            const list = adjByUser.get(a.userId) ?? [];
+            list.push(a);
+            adjByUser.set(a.userId, list);
+        }
+        const payoutsByUser = new Map<string, typeof allPayouts>();
+        for (const p of allPayouts) {
+            const list = payoutsByUser.get(p.userId) ?? [];
+            list.push(p);
+            payoutsByUser.set(p.userId, list);
+        }
+        const rows = staffRows.map((s) => {
+            const schedules = schedulesByUser.get(s.id) ?? [];
+            const records = recordsByUser.get(s.id) ?? [];
+            const adjustments = adjByUser.get(s.id) ?? [];
+            const payouts = payoutsByUser.get(s.id) ?? [];
+            const expectedDays = this.countExpectedDays(schedules, period.year, period.month);
+            const workDaysPerWeek = new Set(schedules.filter((x) => x.isActive).map((x) => x.dayOfWeek)).size;
+            const baseSalary = this.num(s.baseSalary);
+            const latePenaltyPerMinute = this.num(s.latePenaltyPerMinute);
+            const maxLatePenalty = this.num(s.maxLatePenalty);
+            const overtimeBonusPerMinute = this.num(s.overtimeBonusPerMinute);
+            const overtimeGraceMinutes = s.overtimeGraceMinutes ?? 0;
+            const grace = s.lateGraceMinutes ?? 0;
+            const salaryPeriod = s.salaryPeriod ?? StaffSalaryPeriod.MONTH;
+            const byDay = this.buildDayMap(schedules, records, period.year, period.month);
+            let earnedBase = 0;
+            let latePenalty = 0;
+            let overtimeBonusTotal = 0;
+            let attendedDays = 0;
+            let totalLateRaw = 0;
+            let workedMinutesTotal = 0;
+            for (const day of byDay.values()) {
+                const hasAttendance = Boolean(day.checkInAt);
+                const earnsToday = hasAttendance && day.expected;
+                day.workedMinutes = this.workedMinutesForDay(day.checkInAt, day.checkOutAt, day.schedule);
+                if (hasAttendance) {
+                    attendedDays += 1;
+                    workedMinutesTotal += day.workedMinutes;
+                    totalLateRaw += day.lateMinutesRaw;
+                }
+                if (earnsToday) {
+                    day.dayPay = this.dayEarnedPay({
+                        baseSalary,
+                        salaryPeriod,
+                        workedMinutes: day.workedMinutes,
+                        workDaysPerWeek: workDaysPerWeek || 5,
+                        expectedDaysInMonth: expectedDays || 30,
+                    });
+                    earnedBase += day.dayPay;
+                    const fine = this.dayAutoFine({
+                        lateMinutesRaw: day.lateMinutesRaw,
+                        earlyLeaveMinutesRaw: day.earlyLeaveMinutesRaw,
+                        graceMinutes: grace,
+                        perMinute: latePenaltyPerMinute,
+                        maxDailyFine: maxLatePenalty,
+                    });
+                    latePenalty += fine.amount;
+                    overtimeBonusTotal += this.dayOvertimeBonus({
+                        workedMinutes: day.workedMinutes,
+                        shiftMinutes: day.shiftMinutes,
+                        overtimeGraceMinutes,
+                        overtimeBonusPerMinute,
+                    });
+                }
+            }
+            const absentDays = Math.max(0, expectedDays - attendedDays);
+            const manualBonuses = adjustments
+                .filter((a) => a.type === StaffPayrollAdjustmentType.BONUS)
+                .reduce((sum, a) => sum + this.num(a.amount), 0);
+            const manualFines = adjustments
+                .filter((a) => a.type === StaffPayrollAdjustmentType.FINE)
+                .reduce((sum, a) => sum + this.num(a.amount), 0);
+            const bonuses = manualBonuses + overtimeBonusTotal;
+            const fines = manualFines;
+            const netPay = Math.max(0, earnedBase + bonuses - fines - latePenalty);
+            const paidAmount = Math.round(payouts.reduce((sum, p) => sum + this.num(p.amount), 0));
+            const remainingAmount = Math.max(0, Math.round(netPay) - paidAmount);
+            return {
+                staffId: s.id,
+                firstName: s.firstName,
+                lastName: s.lastName,
+                phone: s.phone,
+                role: s.role,
+                position: s.position,
+                profilePhotoBase64: null as string | null,
+                branchName: s.branch?.name ?? null,
+                baseSalary,
+                salaryPeriod,
+                attendedDays,
+                expectedDays,
+                absentDays,
+                workedHours: Math.round((workedMinutesTotal / 60) * 10) / 10,
+                lateMinutes: totalLateRaw,
+                earnedBase,
+                bonuses,
+                fines,
+                latePenalty,
+                overtimeBonus: overtimeBonusTotal,
+                netPay,
+                paidAmount,
+                remainingAmount,
+                payoutStatus: this.payoutStatus(Math.round(netPay), paidAmount),
+            };
+        });
+        const totals = rows.reduce((acc, r) => {
+            acc.netPay += r.netPay;
+            acc.earnedBase += r.earnedBase;
+            acc.bonuses += r.bonuses;
+            acc.fines += r.fines;
+            acc.latePenalty += r.latePenalty;
+            acc.paidAmount += r.paidAmount;
+            acc.remainingAmount += r.remainingAmount;
+            return acc;
+        }, { netPay: 0, earnedBase: 0, bonuses: 0, fines: 0, latePenalty: 0, paidAmount: 0, remainingAmount: 0 });
+        return {
+            period: { year: period.year, month: period.month },
+            totals: {
+                staffCount: rows.length,
+                netPay: Math.round(totals.netPay),
+                earnedBase: Math.round(totals.earnedBase),
+                bonuses: Math.round(totals.bonuses),
+                fines: Math.round(totals.fines),
+                latePenalty: Math.round(totals.latePenalty),
+                paidAmount: Math.round(totals.paidAmount),
+                remainingAmount: Math.round(totals.remainingAmount),
+            },
+            rows,
+        };
     }
 }

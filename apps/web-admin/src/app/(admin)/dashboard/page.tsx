@@ -303,7 +303,7 @@ export default function DashboardPage() {
       </section>
 
       <section className="dash-grid dash-grid--ops">
-        <Link href="/fleet?tab=poligon" className="card dash-ops dash-ops--teal">
+        <Link href="/avtopark?tab=poligon" className="card dash-ops dash-ops--teal">
           <div className="dash-ops__head">
             <span className="dash-ops__tag">Poligon</span>
             <span className="dash-ops__link">Avtopark →</span>

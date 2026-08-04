@@ -24,6 +24,7 @@ class _FleetTabShellState extends State<FleetTabShell> {
   bool _showAlertsTab = false;
   bool _showFuelTab = false;
   bool _showManageTab = false;
+  final Set<int> _visited = {0};
 
   final _branchScope = ActiveBranchService.instance;
 
@@ -82,8 +83,10 @@ class _FleetTabShellState extends State<FleetTabShell> {
     if (mounted) setState(() {});
   }
 
-  List<Widget> get _tabChildren {
-    final children = <Widget>[];
+  Widget _childAt(int index, List<({String id, IconData icon})> defs) {
+    if (!_visited.contains(index) || index < 0 || index >= defs.length) {
+      return const SizedBox.shrink();
+    }
     final topInset = _showBranchFilter ? 52.0 : 0.0;
     final listTop = _showBranchFilter ? 72.0 : 28.0;
     final branchKey = _branchId ?? 'all';
@@ -92,59 +95,49 @@ class _FleetTabShellState extends State<FleetTabShell> {
       top: listTop,
       bottom: bottomInset + 4,
     );
-
-    if (_showLiveMap) {
-      children.add(
-        FleetMapScreen(
+    final id = defs[index].id;
+    switch (id) {
+      case 'live':
+        return FleetMapScreen(
           key: ValueKey('live-$branchKey'),
           tabMode: true,
           branchQuery: _branchQuery,
           bottomInset: bottomInset,
           topInset: topInset,
-        ),
-      );
-    }
-    if (_showAlertsTab) {
-      children.add(
-        FleetAlertsScreen(
+        );
+      case 'alerts':
+        return FleetAlertsScreen(
           key: ValueKey('alerts-$branchKey'),
           embedded: true,
           branchQuery: _branchQuery,
           contentPadding: listPadding,
-        ),
-      );
-    }
-    if (_showFuelTab) {
-      children.add(
-        FleetFuelScreen(
+        );
+      case 'fuel':
+        return FleetFuelScreen(
           key: ValueKey('fuel-$branchKey'),
           embedded: true,
           branchQuery: _branchQuery,
           contentPadding: listPadding,
-        ),
-      );
-    }
-    if (_showManageTab) {
-      children.add(
-        AdminFleetAdminScreen(
+        );
+      case 'manage':
+        return AdminFleetAdminScreen(
           key: ValueKey('manage-$branchKey'),
           embedded: true,
           contentPadding: listPadding,
-        ),
-      );
+        );
+      default:
+        return const SizedBox.shrink();
     }
-    if (children.isEmpty) {
-      children.add(const SizedBox.shrink());
-    }
-    return children;
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final defs = _tabDefs();
-    final children = _tabChildren;
     final safeTab = defs.isEmpty ? 0 : _tab.clamp(0, defs.length - 1);
+    if (!_visited.contains(safeTab)) {
+      _visited.add(safeTab);
+    }
     final items = defs
         .map(
           (d) => (
@@ -155,6 +148,11 @@ class _FleetTabShellState extends State<FleetTabShell> {
         .toList();
     final isMapTab =
         defs.isNotEmpty && defs[safeTab].id == 'live' && _showLiveMap;
+
+    final children = List<Widget>.generate(
+      defs.isEmpty ? 1 : defs.length,
+      (i) => _childAt(i, defs),
+    );
 
     return Stack(
       children: [
@@ -176,7 +174,10 @@ class _FleetTabShellState extends State<FleetTabShell> {
             child: FleetBottomTabBar(
               items: items,
               selected: safeTab,
-              onChanged: (i) => setState(() => _tab = i),
+              onChanged: (i) => setState(() {
+                _visited.add(i);
+                _tab = i;
+              }),
             ),
           ),
       ],

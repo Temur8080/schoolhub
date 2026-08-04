@@ -38,7 +38,7 @@ class _NotificationsBellButtonState extends State<NotificationsBellButton> {
     super.initState();
     if (_canServerInbox) {
       _refresh();
-      _poll = Timer.periodic(const Duration(seconds: 45), (_) => _refresh());
+      _poll = Timer.periodic(const Duration(seconds: 120), (_) => _refresh());
     }
   }
 
@@ -54,7 +54,7 @@ class _NotificationsBellButtonState extends State<NotificationsBellButton> {
     if (now && !was) {
       _refresh();
       _poll?.cancel();
-      _poll = Timer.periodic(const Duration(seconds: 45), (_) => _refresh());
+      _poll = Timer.periodic(const Duration(seconds: 120), (_) => _refresh());
     } else if (!now && was) {
       _poll?.cancel();
       _poll = null;

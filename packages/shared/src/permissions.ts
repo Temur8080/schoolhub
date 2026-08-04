@@ -68,6 +68,11 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, Permission[]> = {
         Permission.STUDENTS_MANAGE,
     ],
     [UserRole.INSTRUCTOR]: [Permission.SCHEDULE_VIEW, Permission.FLEET_MANAGE],
+    [UserRole.MECHANIC]: [
+        Permission.VEHICLES_MANAGE,
+        Permission.FLEET_MANAGE,
+        Permission.REPORTS_VIEW,
+    ],
     [UserRole.STUDENT]: [],
     [UserRole.PARENT]: [],
 };
@@ -99,6 +104,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
     [UserRole.ACCOUNTANT]: 'Buxgalter',
     [UserRole.THEORY_TEACHER]: 'Nazariy o‘qituvchi',
     [UserRole.INSTRUCTOR]: 'Instruktor',
+    [UserRole.MECHANIC]: 'Mexanik',
     [UserRole.STUDENT]: 'O‘quvchi',
     [UserRole.PARENT]: 'Ota-ona',
 };
@@ -109,6 +115,7 @@ export const STAFF_ROLES: UserRole[] = [
     UserRole.ACCOUNTANT,
     UserRole.THEORY_TEACHER,
     UserRole.INSTRUCTOR,
+    UserRole.MECHANIC,
 ];
 export function resolveEffectivePermissions(role: UserRole, customPermissions: string[] = [], lockedPermissions: string[] = []): Permission[] {
     let base: Permission[];

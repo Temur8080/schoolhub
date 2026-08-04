@@ -41,9 +41,9 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    _scanMockGps();
     _checkApi();
     _loadPrefs();
+    // Fake GPS tekshiruvi login bosilganda — ochilishni sekinlashtirmaydi.
   }
 
   Future<void> _loadPrefs() async {
@@ -126,6 +126,8 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _submitPassword() async {
+    await _scanMockGps();
+    if (!mounted) return;
     if (_mockGps) {
       setState(() => _error = MockLocationException().toString());
       return;

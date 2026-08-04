@@ -69,6 +69,7 @@ export default function VehicleHistoryModal({ orgId, vehicleId, plateNumber, onC
         distanceKm: number;
         pointCount: number;
         avgSpeedKmh: number | null;
+        maxSpeedKmh: number | null;
         trackingSource: string | null;
     } | null>(null);
     const [loading, setLoading] = useState(true);
@@ -98,6 +99,7 @@ export default function VehicleHistoryModal({ orgId, vehicleId, plateNumber, onC
                 distanceKm: number;
                 pointCount: number;
                 avgSpeedKmh: number | null;
+                maxSpeedKmh: number | null;
                 trackingSource: string | null;
             }>(`/organizations/${orgId}/telematics/vehicles/${vehicleId}/daily-stats?date=${today}`).catch(() => null),
         ])
@@ -141,9 +143,13 @@ export default function VehicleHistoryModal({ orgId, vehicleId, plateNumber, onC
             Marshrut: {data.vehicle.defaultRoute?.name ?? '—'}
           </div>)}
 
+        <p style={{ margin: '0 0 8px', fontSize: 13, color: 'var(--text-muted)' }}>
+          Kunlik km, max tezlik, marshrut va yoqilg‘i — mashina kuzatuvi
+        </p>
+
         {daily && (<div style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(3, 1fr)',
+                gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
                 gap: 8,
                 marginBottom: 12,
                 padding: 12,
@@ -156,20 +162,26 @@ export default function VehicleHistoryModal({ orgId, vehicleId, plateNumber, onC
               <div style={{ fontWeight: 800, fontSize: 18 }}>{daily.distanceKm} km</div>
             </div>
             <div>
+              <div style={{ fontSize: 11, color: '#64748b' }}>Max tezlik</div>
+              <div style={{ fontWeight: 700, fontSize: 16 }}>
+                {daily.maxSpeedKmh != null ? `${daily.maxSpeedKmh} km/s` : '—'}
+              </div>
+            </div>
+            <div>
               <div style={{ fontSize: 11, color: '#64748b' }}>O‘rtacha tezlik</div>
               <div style={{ fontWeight: 700, fontSize: 16 }}>
                 {daily.avgSpeedKmh != null ? `${daily.avgSpeedKmh} km/s` : '—'}
               </div>
             </div>
             <div>
-              <div style={{ fontSize: 11, color: '#64748b' }}>Manba</div>
+              <div style={{ fontSize: 11, color: '#64748b' }}>Yoqilg‘i / manba</div>
               <div style={{ fontWeight: 700, fontSize: 14 }}>
+                {(data?.events.filter((e) => e.eventType === 'FUEL_VISIT').length ?? 0)} ta
                 {daily.trackingSource === 'phone'
-                ? 'Telefon GPS'
+                ? ' · Telefon GPS'
                 : daily.trackingSource
-                    ? 'GPS qurilma'
-                    : '—'}
-                {daily.pointCount > 0 ? ` · ${daily.pointCount} nuqta` : ''}
+                    ? ' · GPS qurilma'
+                    : ''}
               </div>
             </div>
           </div>)}

@@ -431,7 +431,7 @@ export default function FleetVehiclesPanel({
                 </button>
             </div>
 
-            <div className="data-panel data-panel--fill">
+            <div className="data-panel data-panel--fill data-panel--compact">
                 <div className="data-panel-toolbar fleet-vehicles__toolbar">
                     <input
                         className="input fleet-vehicles__search"
@@ -567,6 +567,8 @@ export default function FleetVehiclesPanel({
                                             </td>
                                             <td className="col-actions">
                                                 <RowActions
+                                                    showService
+                                                    serviceHref={`/avtopark?tab=servis&vehicleId=${encodeURIComponent(v.id)}`}
                                                     showHistory
                                                     onHistory={() => setHistoryVehicle(v)}
                                                     onEdit={() => openEdit(v)}

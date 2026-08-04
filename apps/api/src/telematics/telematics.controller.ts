@@ -13,7 +13,7 @@ import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
 export class TelematicsController {
     constructor(private service: TelematicsService) { }
     @Post('devices')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.SUPER_ADMIN)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.SUPER_ADMIN)
     @ApiOperation({ summary: 'GPS tregger ulash' })
     registerDevice(
     @Param('organizationId')
@@ -23,7 +23,7 @@ export class TelematicsController {
         return this.service.registerDevice(organizationId, dto);
     }
     @Get('live')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.INSTRUCTOR, UserRole.SUPER_ADMIN, UserRole.SUPPORT)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.INSTRUCTOR, UserRole.SUPER_ADMIN, UserRole.SUPPORT)
     @ApiOperation({ summary: 'Real vaqt GPS (polling)' })
     getLive(
     @Param('organizationId')
@@ -35,7 +35,7 @@ export class TelematicsController {
         return this.service.getLiveFleet(organizationId, user, branchId);
     }
     @Sse('live/stream')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.INSTRUCTOR, UserRole.SUPER_ADMIN, UserRole.SUPPORT)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.INSTRUCTOR, UserRole.SUPER_ADMIN, UserRole.SUPPORT)
     @ApiOperation({ summary: 'Real vaqt GPS (SSE stream, ?token= JWT)' })
     liveStream(
     @Param('organizationId')
@@ -47,7 +47,7 @@ export class TelematicsController {
         return this.service.getLiveStream(organizationId);
     }
     @Get('routes')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.INSTRUCTOR, UserRole.SUPER_ADMIN)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.INSTRUCTOR, UserRole.SUPER_ADMIN)
     @ApiOperation({ summary: 'Marshrutlar ro\'yxati' })
     listRoutes(
     @Param('organizationId')
@@ -55,7 +55,7 @@ export class TelematicsController {
         return this.service.listRoutes(organizationId);
     }
     @Post('routes')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.INSTRUCTOR)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.INSTRUCTOR)
     @ApiOperation({ summary: 'Yangi marshrut yaratish' })
     createRoute(
     @Param('organizationId')
@@ -65,7 +65,7 @@ export class TelematicsController {
         return this.service.createRoute(organizationId, dto);
     }
     @Patch('routes/:routeId')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.INSTRUCTOR)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.INSTRUCTOR)
     @ApiOperation({ summary: 'Marshrutni tahrirlash' })
     updateRoute(
     @Param('organizationId')
@@ -77,7 +77,7 @@ export class TelematicsController {
         return this.service.updateRoute(organizationId, routeId, dto);
     }
     @Delete('routes/:routeId')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC)
     @ApiOperation({ summary: 'Marshrutni o\'chirish' })
     deleteRoute(
     @Param('organizationId')
@@ -87,7 +87,7 @@ export class TelematicsController {
         return this.service.deleteRoute(organizationId, routeId);
     }
     @Post('routes/:routeId/assign-all')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC)
     @ApiOperation({ summary: 'Marshrutni barcha mashinalarga biriktirish' })
     assignRouteToAll(
     @Param('organizationId')
@@ -97,7 +97,7 @@ export class TelematicsController {
         return this.service.assignRouteToAllVehicles(organizationId, routeId);
     }
     @Patch('vehicles/:vehicleId/route')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC)
     @ApiOperation({ summary: 'Mashinaga marshrut biriktirish' })
     assignRoute(
     @Param('organizationId')
@@ -109,7 +109,7 @@ export class TelematicsController {
         return this.service.assignRouteToVehicle(organizationId, vehicleId, dto.routeId);
     }
     @Patch('vehicles/:vehicleId/instructor')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC)
     @ApiOperation({ summary: 'Mashinaga instruktor biriktirish' })
     assignInstructor(
     @Param('organizationId')
@@ -121,7 +121,7 @@ export class TelematicsController {
         return this.service.assignInstructorToVehicle(organizationId, vehicleId, dto.instructorId);
     }
     @Get('assignments')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.INSTRUCTOR, UserRole.SUPER_ADMIN)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.INSTRUCTOR, UserRole.SUPER_ADMIN)
     @RequirePermissions(Permission.FLEET_MANAGE)
     @ApiOperation({ summary: 'Mashina — instruktor — marshrut biriktirish' })
     getAssignments(
@@ -196,7 +196,7 @@ export class TelematicsController {
         return this.service.listFuelLocations(organizationId, user, branchId);
     }
     @Post('fuel-locations')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC)
     @ApiOperation({ summary: 'Yoqilg\'i quyish joyi qo\'shish' })
     createFuelLocation(
     @Param('organizationId')
@@ -206,7 +206,7 @@ export class TelematicsController {
         return this.service.createFuelLocation(organizationId, dto);
     }
     @Patch('fuel-locations/:id')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC)
     @ApiOperation({ summary: 'Yoqilg\'i quyish joyini tahrirlash' })
     updateFuelLocation(
     @Param('organizationId')
@@ -218,7 +218,7 @@ export class TelematicsController {
         return this.service.updateFuelLocation(organizationId, id, dto);
     }
     @Delete('fuel-locations/:id')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC)
     @ApiOperation({ summary: 'Yoqilg\'i quyish joyini o\'chirish' })
     deleteFuelLocation(
     @Param('organizationId')
@@ -240,7 +240,7 @@ export class TelematicsController {
         return this.service.listPracticeAreas(organizationId, user, branchId);
     }
     @Post('practice-areas')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC)
     @ApiOperation({ summary: 'Mashq poligoni qo\'shish' })
     createPracticeArea(
     @Param('organizationId')
@@ -250,7 +250,7 @@ export class TelematicsController {
         return this.service.createPracticeArea(organizationId, dto);
     }
     @Patch('practice-areas/:id')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC)
     @ApiOperation({ summary: 'Mashq poligonini tahrirlash' })
     updatePracticeArea(
     @Param('organizationId')
@@ -262,7 +262,7 @@ export class TelematicsController {
         return this.service.updatePracticeArea(organizationId, id, dto);
     }
     @Delete('practice-areas/:id')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC)
     @ApiOperation({ summary: 'Mashq poligonini o\'chirish' })
     deletePracticeArea(
     @Param('organizationId')
@@ -330,7 +330,7 @@ export class TelematicsController {
         });
     }
     @Get('staff/:userId/monitoring-settings')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC)
     @ApiOperation({ summary: 'Hodim kuzatuv sozlamalari' })
     getStaffMonitoringSettings(
     @Param('organizationId')
@@ -342,7 +342,7 @@ export class TelematicsController {
         return this.service.getStaffMonitoringSettings(organizationId, userId, user);
     }
     @Patch('staff/:userId/monitoring-settings')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC)
     @ApiOperation({ summary: 'Hodim kuzatuv sozlamalarini yangilash' })
     updateStaffMonitoringSettings(
     @Param('organizationId')
@@ -356,7 +356,7 @@ export class TelematicsController {
         return this.service.updateStaffMonitoringSettings(organizationId, userId, dto, user);
     }
     @Get('staff/:userId/daily-monitor')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.INSTRUCTOR)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.INSTRUCTOR)
     @ApiOperation({ summary: 'Hodim kunlik kuzatuvi (km, tezlik, marshrut, yoqilg‘i)' })
     getStaffDailyMonitor(
     @Param('organizationId')
@@ -370,7 +370,7 @@ export class TelematicsController {
         return this.service.getStaffDailyMonitor(organizationId, userId, user, date);
     }
     @Patch('alerts/:id/resolve')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC)
     resolveAlert(
     @Param('organizationId')
     organizationId: string, 

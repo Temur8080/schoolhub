@@ -196,6 +196,22 @@ class AppLocalizations {
   String get bonusesAndFines => t('bonusesAndFines');
   String get noAdjustments => t('noAdjustments');
   String get noAdjustmentsHint => t('noAdjustmentsHint');
+  String get salaryPaid => t('salaryPaid');
+  String get salaryRemaining => t('salaryRemaining');
+  String get salaryPayoutStatus => t('salaryPayoutStatus');
+  String get salaryStatusPaid => t('salaryStatusPaid');
+  String get salaryStatusPartial => t('salaryStatusPartial');
+  String get salaryStatusUnpaid => t('salaryStatusUnpaid');
+  String salaryPayoutStatusLabel(String? status) {
+    switch (status) {
+      case 'PAID':
+        return salaryStatusPaid;
+      case 'PARTIAL':
+        return salaryStatusPartial;
+      default:
+        return salaryStatusUnpaid;
+    }
+  }
   String get dailyCheckInOut => t('dailyCheckInOut');
   String get noAttendanceRecords => t('noAttendanceRecords');
   String get noAttendanceHint => t('noAttendanceHint');
@@ -237,6 +253,8 @@ class AppLocalizations {
         return t('roleTheoryTeacher');
       case 'INSTRUCTOR':
         return t('roleInstructor');
+      case 'MECHANIC':
+        return t('roleMechanic');
       case 'STUDENT':
         return t('roleStudent');
       case 'PARENT':

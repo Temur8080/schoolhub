@@ -1,6 +1,7 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { api, apiBlob, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
 import { StatusBadge } from '@/components/ui/PageHeader';
@@ -15,6 +16,10 @@ import {
     prefsPayload,
     type StudentDrivingPrefsValue,
 } from '@/components/StudentDrivingPrefs';
+import {
+    getLicenseCategoriesSnapshot,
+    subscribeLicenseCategories,
+} from '@/lib/license-categories';
 interface Student {
     id: string;
     firstName: string;
@@ -60,13 +65,59 @@ interface StudentDocument {
     uploadedAt: string;
 }
 const STATUSES = Object.keys(STUDENT_STATUS_LABELS).filter((s) => s !== 'DROPPED');
+
+type PaymentFilter = '' | 'PAID' | 'PARTIAL' | 'UNPAID';
+
+function CopyIcon() {
+    return (
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <rect x="9" y="9" width="13" height="13" rx="2"/>
+        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+      </svg>
+    );
+}
+
+function CopyButton({ text, title = 'Nusxa olish' }: { text: string; title?: string }) {
+    return (
+      <button
+        type="button"
+        className="icon-btn icon-btn-copy"
+        title={title}
+        aria-label={title}
+        onClick={() => void navigator.clipboard?.writeText(text)}
+      >
+        <CopyIcon />
+      </button>
+    );
+}
+
+function paymentBucket(s: Student): PaymentFilter {
+    const total = Number(s.totalFee) || 0;
+    const paid = Number(s.paidAmount) || 0;
+    if (total <= 0) return paid > 0 ? 'PAID' : 'UNPAID';
+    if (paid <= 0) return 'UNPAID';
+    if (paid + 0.01 >= total) return 'PAID';
+    return 'PARTIAL';
+}
+
 export default function StudentsPage() {
     const user = getUser();
     const orgId = user?.organizationId;
+    const router = useRouter();
+    const searchParams = useSearchParams();
     const { activeBranchId, branchQuery, createBranchId, } = useBranchContext();
+    const licenseCategories = useSyncExternalStore(
+        subscribeLicenseCategories,
+        getLicenseCategoriesSnapshot,
+        getLicenseCategoriesSnapshot,
+    );
     const [students, setStudents] = useState<Student[]>([]);
     const [groups, setGroups] = useState<Group[]>([]);
     const [query, setQuery] = useState('');
+    const [statusFilter, setStatusFilter] = useState('');
+    const [groupFilter, setGroupFilter] = useState(() => searchParams.get('groupId') ?? '');
+    const [categoryFilter, setCategoryFilter] = useState('');
+    const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>('');
     const [editing, setEditing] = useState<Student | null>(null);
     const [creating, setCreating] = useState(false);
     const [documentStudent, setDocumentStudent] = useState<Student | null>(null);
@@ -115,10 +166,54 @@ export default function StudentsPage() {
         api<Group[]>(`/organizations/${orgId}/groups${branchQuery}`).then(setGroups).catch(console.error);
     }
     useEffect(() => { load(); }, [orgId, activeBranchId, branchQuery]);
-    const filtered = students.filter((s) => {
-        const q = query.toLowerCase();
-        return !q || `${s.firstName} ${s.lastName}`.toLowerCase().includes(q) || s.phone.includes(q);
-    });
+
+    useEffect(() => {
+        const groupId = searchParams.get('groupId');
+        if (groupId) setGroupFilter(groupId);
+    }, [searchParams]);
+
+    const categoryOptions = useMemo(() => {
+        const fromStudents = students.map((s) => s.category).filter(Boolean);
+        return [...new Set([...licenseCategories, ...fromStudents])].sort();
+    }, [students, licenseCategories]);
+
+    const hasActiveFilters = Boolean(
+        query.trim() || statusFilter || groupFilter || categoryFilter || paymentFilter,
+    );
+
+    const filtered = useMemo(() => {
+        const q = query.trim().toLowerCase();
+        return students.filter((s) => {
+            if (statusFilter && s.status !== statusFilter) return false;
+            if (groupFilter === '__none__' && s.group?.id) return false;
+            if (groupFilter && groupFilter !== '__none__' && s.group?.id !== groupFilter) return false;
+            if (categoryFilter && s.category !== categoryFilter) return false;
+            if (paymentFilter && paymentBucket(s) !== paymentFilter) return false;
+            if (!q) return true;
+            const hay = [
+                s.firstName,
+                s.lastName,
+                s.middleName,
+                s.phone,
+                s.user?.login,
+                s.group?.name,
+            ]
+                .filter(Boolean)
+                .join(' ')
+                .toLowerCase();
+            return hay.includes(q) || s.phone.includes(query.trim());
+        });
+    }, [students, query, statusFilter, groupFilter, categoryFilter, paymentFilter]);
+
+    function clearFilters() {
+        setQuery('');
+        setStatusFilter('');
+        setGroupFilter('');
+        setCategoryFilter('');
+        setPaymentFilter('');
+        if (searchParams.get('groupId')) router.replace('/students');
+    }
+
     function openEdit(s: Student) {
         setEditing(s);
         setForm({
@@ -235,15 +330,33 @@ export default function StudentsPage() {
     async function ensureCredentials(student: Student) {
         if (!orgId)
             return;
-        if (student.user?.login && student.user?.appPasswordPlain)
+        if (student.user?.login && student.user?.appPasswordPlain) {
+            if (editing?.id === student.id)
+                setEditing({ ...student });
             return;
+        }
         setCredBusyId(student.id);
         setError('');
         try {
-            await api(`/organizations/${orgId}/students/${student.id}/credentials/regenerate`, {
+            const res = await api<{
+                studentId: string;
+                login: string;
+                password: string;
+            }>(`/organizations/${orgId}/students/${student.id}/credentials/regenerate`, {
                 method: 'POST',
             });
-            load();
+            const nextUser = {
+                id: student.user?.id ?? '',
+                login: res.login,
+                appPasswordPlain: res.password,
+            };
+            setStudents((list) => list.map((s) => (s.id === student.id ? { ...s, user: nextUser } : s)));
+            if (editing?.id === student.id) {
+                setEditing((prev) => (prev ? { ...prev, user: nextUser } : prev));
+            }
+            else {
+                load();
+            }
         }
         catch (e) {
             setError(e instanceof Error ? e.message : 'Login/parol yaratilmadi');
@@ -251,9 +364,6 @@ export default function StudentsPage() {
         finally {
             setCredBusyId(null);
         }
-    }
-    function copyText(text: string) {
-        void navigator.clipboard?.writeText(text);
     }
     async function uploadDocument(student: Student, type: string, file?: File) {
         if (!orgId || !file)
@@ -317,25 +427,50 @@ export default function StudentsPage() {
             setOpeningDocument(null);
         }
     }
-    return (<PageShell>
-      <div className="attendance-top">
+    return (<PageShell className="page-shell--students">
+      <div className="attendance-top attendance-top--compact">
         <div className="attendance-top__head">
           <h1 className="attendance-top__title">O&apos;quvchilar</h1>
+          <div className="attendance-top__filters students-filters">
+            <select className="select students-filter-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Holat">
+              <option value="">Barcha holat</option>
+              {STATUSES.map((s) => (<option key={s} value={s}>{STUDENT_STATUS_LABELS[s] ?? s}</option>))}
+            </select>
+            <select className="select students-filter-select" value={groupFilter} onChange={(e) => setGroupFilter(e.target.value)} aria-label="Guruh">
+              <option value="">Barcha guruh</option>
+              <option value="__none__">Guruhsiz</option>
+              {groups.map((g) => (<option key={g.id} value={g.id}>{g.name}</option>))}
+            </select>
+            <select className="select students-filter-select" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} aria-label="Toifa">
+              <option value="">Barcha toifa</option>
+              {categoryOptions.map((c) => (<option key={c} value={c}>{c}</option>))}
+            </select>
+            <select className="select students-filter-select" value={paymentFilter} onChange={(e) => setPaymentFilter(e.target.value as PaymentFilter)} aria-label="To‘lov">
+              <option value="">Barcha to‘lov</option>
+              <option value="PAID">To‘liq to‘langan</option>
+              <option value="PARTIAL">Qisman</option>
+              <option value="UNPAID">To‘lanmagan</option>
+            </select>
+            {hasActiveFilters && (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={clearFilters}>
+                Tozalash
+              </button>
+            )}
+          </div>
         </div>
-        <p className="page-desc" style={{ margin: '4px 0 0' }}>
-          Jami {students.length} ta ro&apos;yxatdan o&apos;tgan
+        <p className="page-desc" style={{ margin: '2px 0 0' }}>
+          Jami {students.length} ta · ko‘rsatilmoqda {filtered.length} ta
         </p>
       </div>
       <PageBody>
-        <DataTable toolbar={(<>
-              <input className="input toolbar-search" placeholder="Ism yoki telefon bo'yicha qidirish..." value={query} onChange={(e) => setQuery(e.target.value)}/>
-              <button type="button" className="btn btn-primary" onClick={() => {
+        <DataTable compact toolbar={(<>
+              <input className="input toolbar-search" placeholder="Ism, telefon, login yoki guruh..." value={query} onChange={(e) => setQuery(e.target.value)}/>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => {
                 setError('');
                 setCreating(true);
             }}>
                 + O&apos;quvchi qo&apos;shish
               </button>
-              <span className="cell-muted">{filtered.length} ta ko'rsatilmoqda</span>
             </>)} footer={`${filtered.length} / ${students.length} o'quvchi`}>
           <thead>
             <tr>
@@ -344,15 +479,21 @@ export default function StudentsPage() {
               <th>Guruh</th>
               <th>Holat</th>
               <th>Kim olib kelgan</th>
-              <th>Login</th>
-              <th>Parol</th>
               <th>To'lov</th>
               <th>Hujjatlar</th>
               <th className="col-actions">Amallar</th>
             </tr>
           </thead>
           <tbody>
-            {filtered.map((s) => (<tr key={s.id}>
+            {filtered.length === 0 ? (
+              <tr>
+                <td colSpan={8} className="empty">
+                  {students.length === 0
+                    ? 'O‘quvchilar yo‘q'
+                    : 'Filter bo‘yicha natija topilmadi'}
+                </td>
+              </tr>
+            ) : filtered.map((s) => (<tr key={s.id}>
                 <td>
                   <PersonCell name={`${s.firstName} ${s.lastName}`} sub={s.phone}/>
                 </td>
@@ -378,37 +519,27 @@ export default function StudentsPage() {
                     </span>) : (<span className="cell-muted">—</span>)}
                 </td>
                 <td>
-                  {s.user?.login ? (<button type="button" className="btn btn-secondary" style={{ fontSize: 12, padding: '4px 8px', fontFamily: 'ui-monospace, monospace' }} title="Nusxa olish" onClick={() => copyText(s.user!.login!)}>
-                      {s.user.login}
-                    </button>) : (<button type="button" className="btn btn-secondary" style={{ fontSize: 12, padding: '4px 8px' }} disabled={credBusyId === s.id || !s.group} onClick={() => ensureCredentials(s)}>
-                      {credBusyId === s.id ? '...' : 'Yaratish'}
-                    </button>)}
-                </td>
-                <td>
-                  {s.user?.appPasswordPlain ? (<button type="button" className="btn btn-secondary" style={{ fontSize: 12, padding: '4px 8px', fontFamily: 'ui-monospace, monospace' }} title="Nusxa olish" onClick={() => copyText(s.user!.appPasswordPlain!)}>
-                      {s.user.appPasswordPlain}
-                    </button>) : s.user?.login ? (<button type="button" className="btn btn-secondary" style={{ fontSize: 12, padding: '4px 8px' }} disabled={credBusyId === s.id} onClick={() => ensureCredentials(s)}>
-                      {credBusyId === s.id ? '...' : 'Ko‘rsatish'}
-                    </button>) : (<span className="cell-muted">—</span>)}
-                </td>
-                <td>
                   <span className="cell-primary">{Number(s.paidAmount).toLocaleString()}</span>
                   <span className="cell-muted"> / {Number(s.totalFee).toLocaleString()} so'm</span>
                 </td>
                 <td>
-                  <button type="button" className="btn btn-secondary" onClick={() => {
-                setError('');
-                setDocumentStudent(s);
-            }} title="Hujjatlarni ko‘rish">
-                    {s.documents?.some((d) => d.type === 'PASSPORT') ? '✓' : '○'} Pasport ·{' '}
-                    {s.documents?.some((d) => d.type === 'MEDICAL_086') ? '✓' : '○'} 086
+                  <button
+                    type="button"
+                    className="btn btn-secondary student-docs-chip"
+                    onClick={() => {
+                      setError('');
+                      setDocumentStudent(s);
+                    }}
+                    title="Hujjatlarni ko‘rish"
+                  >
+                    <span className={s.documents?.some((d) => d.type === 'PASSPORT') ? 'is-ok' : 'is-miss'}>P</span>
+                    <span className={s.documents?.some((d) => d.type === 'MEDICAL_086') ? 'is-ok' : 'is-miss'}>086</span>
                   </button>
                 </td>
                 <td className="col-actions">
                   <RowActions onEdit={() => openEdit(s)} onDelete={() => deleteStudent(s.id)}/>
                 </td>
               </tr>))}
-            {!filtered.length && (<tr><td colSpan={9} className="empty">O'quvchilar topilmadi</td></tr>)}
           </tbody>
         </DataTable>
       </PageBody>
@@ -485,14 +616,14 @@ export default function StudentsPage() {
                 <label className="field-label">Login</label>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <code className="input" style={{ flex: 1, display: 'flex', alignItems: 'center' }}>{createdCreds.login}</code>
-                  <button type="button" className="btn btn-secondary" onClick={() => copyText(createdCreds.login)}>Nusxa</button>
+                  <CopyButton text={createdCreds.login} />
                 </div>
               </div>
               <div>
                 <label className="field-label">Parol</label>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <code className="input" style={{ flex: 1, display: 'flex', alignItems: 'center' }}>{createdCreds.password}</code>
-                  <button type="button" className="btn btn-secondary" onClick={() => copyText(createdCreds.password)}>Nusxa</button>
+                  <CopyButton text={createdCreds.password} />
                 </div>
               </div>
               <button type="button" className="btn btn-primary" onClick={() => setCreatedCreds(null)}>Tushunarli</button>
@@ -634,6 +765,50 @@ export default function StudentsPage() {
                     {STATUSES.map((st) => (<option key={st} value={st}>{STUDENT_STATUS_LABELS[st] ?? st}</option>))}
                   </select>
                 </div>
+              </div>
+              <div className="student-creds-box">
+                <div className="student-creds-box__title">Mobil login / parol</div>
+                {editing.user?.login ? (
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                    <div>
+                      <label className="field-label">Login</label>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <code className="input student-creds-box__value">{editing.user.login}</code>
+                        <CopyButton text={editing.user.login} />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="field-label">Parol</label>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        {editing.user.appPasswordPlain ? (
+                          <>
+                            <code className="input student-creds-box__value">{editing.user.appPasswordPlain}</code>
+                            <CopyButton text={editing.user.appPasswordPlain} />
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            style={{ width: '100%' }}
+                            disabled={credBusyId === editing.id}
+                            onClick={() => ensureCredentials(editing)}
+                          >
+                            {credBusyId === editing.id ? '...' : 'Parolni ko‘rsatish'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={credBusyId === editing.id || !editing.group}
+                    onClick={() => ensureCredentials(editing)}
+                  >
+                    {credBusyId === editing.id ? '...' : editing.group ? 'Login va parol yaratish' : 'Avval guruhga biriktirilsin'}
+                  </button>
+                )}
               </div>
             </div>
             <div className="student-modal__footer">

@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsInt, IsArray, IsDateString, Max, Min, MaxLength } from 'class-validator';
+import { IsString, IsOptional, IsInt, IsArray, IsDateString, IsBoolean, Max, Min, MaxLength } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { MAX_GROUP_SIZE } from '@avtomaktab/shared';
@@ -70,4 +70,8 @@ export class UpdateGroupDto {
     @IsInt()
     @Max(MAX_GROUP_SIZE)
     maxStudents?: number;
+    @ApiPropertyOptional({ description: 'false = tugatilgan / nofaol' })
+    @IsOptional()
+    @IsBoolean()
+    isActive?: boolean;
 }

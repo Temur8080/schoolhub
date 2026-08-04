@@ -122,9 +122,7 @@ export default function NotificationsPage() {
     }
     const unreadCount = items.filter((i) => !i.readAt).length;
     return (<PageShell>
-      <PageHeader title="Bildirishnomalar" description={unreadCount
-            ? `${unreadCount} ta o‘qilmagan · GPS ogohlantirishlar shu yerda`
-            : 'GPS ogohlantirishlar va tizim xabarlari'} actions={<button type="button" className="btn btn-secondary" disabled={markingAll || unreadCount === 0} onClick={() => markAllRead()}>
+      <PageHeader title="Bildirishnomalar" description={unreadCount ? `${unreadCount} ta o‘qilmagan` : undefined} actions={<button type="button" className="btn btn-secondary" disabled={markingAll || unreadCount === 0} onClick={() => markAllRead()}>
             {markingAll ? 'Saqlanmoqda…' : 'Barchasini o‘qilgan'}
           </button>}/>
 

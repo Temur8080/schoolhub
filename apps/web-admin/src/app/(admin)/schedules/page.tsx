@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
-import { DataTable, PageBody, PageShell, PersonCell } from '@/components/ui/DataTable';
+import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
 import { RowActions } from '@/components/ui/RowActions';
 import { statusLabel } from '@/lib/status-labels';
 import { canManageSchedule } from '@/lib/permissions';
@@ -127,6 +127,12 @@ function toggleId(list: string[], id: string) {
 }
 function toggleDay(list: number[], day: number) {
     return list.includes(day) ? list.filter((item) => item !== day) : [...list, day].sort((a, b) => a - b);
+}
+function formatDateShort(iso: string) {
+    return new Date(iso).toLocaleDateString('uz-UZ', { day: '2-digit', month: 'short' });
+}
+function formatTimeShort(iso: string) {
+    return new Date(iso).toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' });
 }
 export default function SchedulesPage() {
     const user = getUser();
@@ -394,11 +400,11 @@ export default function SchedulesPage() {
         <label className="field-label">
           O&apos;quvchilar {capacity ? `(maks ${capacity})` : ''} · {value.length} tanlandi
         </label>
-        <div style={{ maxHeight: 160, overflow: 'auto', border: '1px solid var(--border, #e5e7eb)', borderRadius: 8, padding: 8 }}>
+        <div className="sch-checklist">
           {students.map((student) => {
                 const checked = value.includes(student.id);
                 const disabled = !checked && !!capacity && value.length >= capacity;
-                return (<label key={student.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '4px 0', opacity: disabled ? 0.5 : 1 }}>
+                return (<label key={student.id} className={`sch-checklist__item${disabled ? ' is-disabled' : ''}${checked ? ' is-checked' : ''}`}>
                 <input type="checkbox" checked={checked} disabled={disabled} onChange={() => onChange(toggleId(value, student.id))}/>
                 <span>{student.firstName} {student.lastName}</span>
               </label>);
@@ -407,53 +413,71 @@ export default function SchedulesPage() {
         </div>
       </div>);
     }
-    return (<PageShell>
-      <div className="attendance-top">
+    return (<PageShell className="page-shell--schedules">
+      <div className="attendance-top attendance-top--compact">
         <div className="attendance-top__head">
-          <div>
-            <h1 className="attendance-top__title">Dars jadvali</h1>
-            <p className="page-desc" style={{ margin: '4px 0 0' }}>
-              {canManage
-            ? 'Nazariy va amaliy mashg‘ulotlarni tashkil qilish, oylik grafik'
-            : 'Nazariy va amaliy mashg‘ulotlar — faqat ko‘rish'}
-            </p>
-          </div>
-          <div className="attendance-top__filters">
-            <a href="/jadval" target="_blank" rel="noreferrer" className="btn btn-secondary">
-              Monitor jadval
+          <h1 className="attendance-top__title">Dars jadvali</h1>
+          <div className="attendance-top__filters students-filters">
+            <select
+              className="select students-filter-select"
+              value={selectedGroup}
+              onChange={(e) => setSelectedGroup(e.target.value)}
+              aria-label="Guruh"
+            >
+              {!groups.length && <option value="">Guruh yo‘q</option>}
+              {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+            </select>
+            <a href="/jadval" target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm">
+              Monitor
             </a>
             {canManage && (<>
-                <button type="button" className="btn btn-primary" onClick={openCreateMonthly} disabled={!selectedGroup}>
-                  + Oylik grafik
+                <button type="button" className="btn btn-secondary btn-sm" onClick={openCreateMonthly} disabled={!selectedGroup}>
+                  + Oylik
                 </button>
-                <button type="button" className="btn btn-primary" onClick={openCreatePractical} disabled={!selectedGroup}>
-                  + Amaliy dars
+                <button type="button" className="btn btn-primary btn-sm" onClick={openCreatePractical} disabled={!selectedGroup}>
+                  + Amaliy
                 </button>
-                <button type="button" className="btn btn-secondary" onClick={openCreateTheory} disabled={!selectedGroup}>
-                  + Nazariy dars
+                <button type="button" className="btn btn-secondary btn-sm" onClick={openCreateTheory} disabled={!selectedGroup}>
+                  + Nazariy
                 </button>
               </>)}
-            {!canManage && (<span className="cell-muted" style={{ alignSelf: 'center' }}>
-                Faqat ko‘rish — tashkil etish uchun alohida huquq kerak
-              </span>)}
           </div>
+        </div>
+        <div className="sch-toolbar">
+          <div className="sch-tabs" role="tablist" aria-label="Jadval turi">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'practical'}
+              className={`sch-tab${tab === 'practical' ? ' is-active' : ''}`}
+              onClick={() => setTab('practical')}
+            >
+              Amaliy
+              <span className="sch-tab__count">{practical.length}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'theory'}
+              className={`sch-tab${tab === 'theory' ? ' is-active' : ''}`}
+              onClick={() => setTab('theory')}
+            >
+              Nazariy
+              <span className="sch-tab__count">{schedules.length}</span>
+            </button>
+          </div>
+          <p className="page-desc sch-meta">
+            {groupName || 'Guruh tanlanmagan'}
+            {!canManage ? ' · Faqat ko‘rish' : ''}
+          </p>
         </div>
       </div>
       <PageBody>
-        <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
-          <button type="button" className={`btn ${tab === 'practical' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('practical')}>
-            Amaliy mashg&apos;ulotlar
-          </button>
-          <button type="button" className={`btn ${tab === 'theory' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('theory')}>
-            Nazariy darslar
-          </button>
-          <select className="select" style={{ maxWidth: 320 }} value={selectedGroup} onChange={(e) => setSelectedGroup(e.target.value)}>
-            {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-          </select>
-        </div>
-        {error && !creatingTheory && !creatingPractical && !creatingMonthly && !editing && (<div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>)}
+        {error && !creatingTheory && !creatingPractical && !creatingMonthly && !editing && (
+          <div className="alert alert-error">{error}</div>
+        )}
 
-        {tab === 'practical' ? (<DataTable footer={`${practical.length} ta mashg'ulot · ${groupName}`}>
+        {tab === 'practical' ? (<DataTable footer={`${practical.length} ta mashg‘ulot`}>
             <thead>
               <tr>
                 <th>Vaqt</th>
@@ -467,97 +491,136 @@ export default function SchedulesPage() {
               </tr>
             </thead>
             <tbody>
-              {practical.map((session) => (<tr key={session.id}>
+              {practical.map((session) => (
+                <tr key={session.id}>
                   <td>
-                    <span className="cell-primary">{new Date(session.startAt).toLocaleString('uz-UZ')}</span>
-                    <div className="cell-muted">
-                      {new Date(session.startAt).toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' })}
-                      {' — '}
-                      {new Date(session.endAt).toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' })}
+                    <div className="sch-time">
+                      <span className="cell-primary">{formatDateShort(session.startAt)}</span>
+                      <span className="cell-muted">
+                        {formatTimeShort(session.startAt)}–{formatTimeShort(session.endAt)}
+                      </span>
                     </div>
                   </td>
-                  <td><PersonCell name={`${session.instructor.firstName} ${session.instructor.lastName}`}/></td>
                   <td>
-                    {session.vehicle ? (<>
-                        <span className="cell-primary">{session.vehicle.plateNumber}</span>
-                        <div className="cell-muted">{[session.vehicle.brand, session.vehicle.model].filter(Boolean).join(' ')}</div>
-                      </>) : '—'}
-                  </td>
-                  <td>{session.route?.name ?? '—'}</td>
-                  <td>
-                    {session.tracking?.reached ? (<>
-                        <span className="cell-primary">
-                          {session.tracking.insideNow ? 'Poligonda' : 'Yetib bordi'}
-                          {session.tracking.areaName ? ` · ${session.tracking.areaName}` : ''}
-                        </span>
-                        <div className="cell-muted">
-                          {session.tracking.enteredAt
-                ? new Date(session.tracking.enteredAt).toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' })
-                : '—'}
-                          {' · '}
-                          {session.tracking.dwellMinutes} daq
-                          {' · '}
-                          {session.tracking.totalKm} km
-                          {session.tracking.inAreaKm > 0 ? ` (${session.tracking.inAreaKm} km ichida)` : ''}
-                        </div>
-                      </>) : (<span className="cell-muted">
-                        {session.tracking?.totalKm ? `${session.tracking.totalKm} km · poligonga yetmagan` : 'Ma\'lumot yo\'q'}
-                      </span>)}
-                  </td>
-                  <td>
-                    <span className={`badge ${session.occupancy >= session.capacity ? 'badge-red' : 'badge-green'}`}>
-                      {session.occupancy} / {session.capacity}
+                    <span className="cell-primary">
+                      {session.instructor.firstName} {session.instructor.lastName}
                     </span>
                   </td>
                   <td>
-                    <div style={{ display: 'grid', gap: 6 }}>
-                      {session.students.map((student) => (<PersonCell key={student.id} name={`${student.firstName} ${student.lastName}`} sub={`${student.group?.name ?? 'Guruhsiz'} · ${student.phone}`}/>))}
+                    {session.vehicle ? (
+                      <div className="sch-stack">
+                        <span className="cell-primary">{session.vehicle.plateNumber}</span>
+                        <span className="cell-muted">
+                          {[session.vehicle.brand, session.vehicle.model].filter(Boolean).join(' ') || '—'}
+                        </span>
+                      </div>
+                    ) : <span className="cell-muted">—</span>}
+                  </td>
+                  <td>{session.route?.name ?? <span className="cell-muted">—</span>}</td>
+                  <td>
+                    {session.tracking?.reached ? (
+                      <div className="sch-stack">
+                        <span className={`badge ${session.tracking.insideNow ? 'badge-green' : 'badge-blue'}`}>
+                          {session.tracking.insideNow ? 'Poligonda' : 'Yetdi'}
+                        </span>
+                        <span className="cell-muted">
+                          {session.tracking.dwellMinutes} daq
+                          {session.tracking.totalKm ? ` · ${session.tracking.totalKm} km` : ''}
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="cell-muted">
+                        {session.tracking?.totalKm ? `${session.tracking.totalKm} km` : '—'}
+                      </span>
+                    )}
+                  </td>
+                  <td>
+                    <span className={`badge ${session.occupancy >= session.capacity ? 'badge-red' : 'badge-green'}`}>
+                      {session.occupancy}/{session.capacity}
+                    </span>
+                  </td>
+                  <td>
+                    <div className="sch-chips">
+                      {session.students.map((student) => (
+                        <span key={student.id} className="sch-chip" title={student.phone}>
+                          {student.firstName} {student.lastName.charAt(0)}.
+                        </span>
+                      ))}
+                      {!session.students.length && <span className="cell-muted">—</span>}
                     </div>
                   </td>
                   <td><span className="badge badge-blue">{statusLabel(session.status)}</span></td>
-                </tr>))}
-              {!practical.length && <tr><td colSpan={8} className="empty">Amaliy mashg&apos;ulotlar yo&apos;q</td></tr>}
+                </tr>
+              ))}
+              {!practical.length && (
+                <tr><td colSpan={8} className="empty">Amaliy mashg‘ulotlar yo‘q</td></tr>
+              )}
             </tbody>
-          </DataTable>) : (<DataTable footer={`${schedules.length} ta dars · ${groupName}`}>
+          </DataTable>) : (<DataTable footer={`${schedules.length} ta dars`}>
             <thead>
               <tr>
                 <th>Dars</th>
                 <th>Turi</th>
                 <th>Vaqt</th>
                 <th>Joy</th>
-                <th>Instruktor</th>
+                <th>O&apos;qituvchi</th>
                 {canManage && <th className="col-actions">Amallar</th>}
               </tr>
             </thead>
             <tbody>
-              {schedules.map((s) => (<tr key={s.id}>
-                  <td><span className="cell-primary">{s.title || LESSON_TYPE_LABELS[s.lessonType] || s.lessonType}</span></td>
-                  <td><span className={`badge ${s.lessonType === 'THEORY' ? 'badge-blue' : 'badge-green'}`}>{LESSON_TYPE_LABELS[s.lessonType] ?? s.lessonType}</span></td>
-                  <td>{new Date(s.startAt).toLocaleString('uz-UZ')}</td>
-                  <td className="cell-muted">{s.location || '—'}</td>
-                  <td>{s.instructor ? <PersonCell name={`${s.instructor.firstName} ${s.instructor.lastName}`}/> : '—'}</td>
-                  {canManage && (<td className="col-actions">
-                      <RowActions onEdit={() => openEdit(s)} onDelete={() => deleteSchedule(s.id)}/>
-                    </td>)}
-                </tr>))}
-              {!schedules.length && (<tr>
-                  <td colSpan={canManage ? 6 : 5} className="empty">
-                    Jadval bo&apos;sh
+              {schedules.map((s) => (
+                <tr key={s.id}>
+                  <td>
+                    <span className="cell-primary">
+                      {s.title || LESSON_TYPE_LABELS[s.lessonType] || s.lessonType}
+                    </span>
                   </td>
-                </tr>)}
+                  <td>
+                    <span className={`badge ${s.lessonType === 'THEORY' ? 'badge-blue' : 'badge-green'}`}>
+                      {LESSON_TYPE_LABELS[s.lessonType] ?? s.lessonType}
+                    </span>
+                  </td>
+                  <td>
+                    <div className="sch-time">
+                      <span className="cell-primary">{formatDateShort(s.startAt)}</span>
+                      <span className="cell-muted">
+                        {formatTimeShort(s.startAt)}–{formatTimeShort(s.endAt)}
+                      </span>
+                    </div>
+                  </td>
+                  <td className="cell-muted">{s.location || '—'}</td>
+                  <td>
+                    {s.instructor
+                      ? <span className="cell-primary">{s.instructor.firstName} {s.instructor.lastName}</span>
+                      : <span className="cell-muted">—</span>}
+                  </td>
+                  {canManage && (
+                    <td className="col-actions">
+                      <RowActions onEdit={() => openEdit(s)} onDelete={() => deleteSchedule(s.id)}/>
+                    </td>
+                  )}
+                </tr>
+              ))}
+              {!schedules.length && (
+                <tr>
+                  <td colSpan={canManage ? 6 : 5} className="empty">Jadval bo‘sh</td>
+                </tr>
+              )}
             </tbody>
           </DataTable>)}
       </PageBody>
 
       {canManage && creatingTheory && (<div className="modal-overlay" onClick={() => setCreatingTheory(false)} role="presentation">
-          <div className="modal-panel" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+          <div className="modal-panel sch-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
             <div className="modal-header">
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Nazariy dars qo&apos;shish</h2>
-              <button type="button" className="btn btn-secondary" onClick={() => setCreatingTheory(false)}>✕</button>
+              <div>
+                <h2 className="sch-modal__title">Nazariy dars</h2>
+                <div className="cell-muted">{groupName}</div>
+              </div>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setCreatingTheory(false)}>✕</button>
             </div>
-            <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="sch-modal__body">
               {error && <div className="alert alert-error">{error}</div>}
-              <div className="cell-muted">Guruh: {groupName}</div>
               <div>
                 <label className="field-label">Mavzu</label>
                 <input className="input" value={theoryForm.title} onChange={(e) => setTheoryForm((f) => ({ ...f, title: e.target.value }))}/>
@@ -569,53 +632,59 @@ export default function SchedulesPage() {
                   {theoryStaff.map((person) => (<option key={person.id} value={person.id}>{person.firstName} {person.lastName}</option>))}
                 </select>
               </div>
-              <div>
-                <label className="field-label">Boshlanish</label>
-                <input className="input" type="datetime-local" value={theoryForm.startAt} onChange={(e) => setTheoryForm((f) => ({ ...f, startAt: e.target.value }))}/>
-              </div>
-              <div>
-                <label className="field-label">Tugash</label>
-                <input className="input" type="datetime-local" value={theoryForm.endAt} onChange={(e) => setTheoryForm((f) => ({ ...f, endAt: e.target.value }))}/>
+              <div className="sch-modal__row">
+                <div>
+                  <label className="field-label">Boshlanish</label>
+                  <input className="input" type="datetime-local" value={theoryForm.startAt} onChange={(e) => setTheoryForm((f) => ({ ...f, startAt: e.target.value }))}/>
+                </div>
+                <div>
+                  <label className="field-label">Tugash</label>
+                  <input className="input" type="datetime-local" value={theoryForm.endAt} onChange={(e) => setTheoryForm((f) => ({ ...f, endAt: e.target.value }))}/>
+                </div>
               </div>
               <div>
                 <label className="field-label">Joy</label>
                 <input className="input" value={theoryForm.location} onChange={(e) => setTheoryForm((f) => ({ ...f, location: e.target.value }))}/>
               </div>
               <button type="button" className="btn btn-primary" onClick={saveTheory} disabled={saving || !theoryForm.startAt || !theoryForm.endAt}>
-                {saving ? 'Saqlanmoqda...' : 'Darsni yaratish'}
+                {saving ? 'Saqlanmoqda...' : 'Yaratish'}
               </button>
             </div>
           </div>
         </div>)}
 
       {canManage && creatingPractical && (<div className="modal-overlay" onClick={() => setCreatingPractical(false)} role="presentation">
-          <div className="modal-panel" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+          <div className="modal-panel sch-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
             <div className="modal-header">
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Amaliy dars qo&apos;shish</h2>
-              <button type="button" className="btn btn-secondary" onClick={() => setCreatingPractical(false)}>✕</button>
+              <div>
+                <h2 className="sch-modal__title">Amaliy dars</h2>
+                <div className="cell-muted">{groupName} · 60 daqiqa</div>
+              </div>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setCreatingPractical(false)}>✕</button>
             </div>
-            <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="sch-modal__body">
               {error && <div className="alert alert-error">{error}</div>}
-              <div className="cell-muted">Guruh: {groupName} · 60 daqiqa</div>
               <StudentMultiSelect value={practicalForm.studentIds} capacity={vehicles.find((v) => v.id === practicalForm.vehicleId)?.studentCapacity} onChange={(studentIds) => setPracticalForm((f) => ({ ...f, studentIds }))}/>
-              <div>
-                <label className="field-label">Instruktor</label>
-                <select className="select" value={practicalForm.instructorId} onChange={(e) => setPracticalForm((f) => ({ ...f, instructorId: e.target.value }))}>
-                  <option value="">Tanlang</option>
-                  {instructors.map((person) => (<option key={person.id} value={person.id}>{person.firstName} {person.lastName}</option>))}
-                </select>
+              <div className="sch-modal__row">
+                <div>
+                  <label className="field-label">Instruktor</label>
+                  <select className="select" value={practicalForm.instructorId} onChange={(e) => setPracticalForm((f) => ({ ...f, instructorId: e.target.value }))}>
+                    <option value="">Tanlang</option>
+                    {instructors.map((person) => (<option key={person.id} value={person.id}>{person.firstName} {person.lastName}</option>))}
+                  </select>
+                </div>
+                <div>
+                  <label className="field-label">Avtomobil</label>
+                  <select className="select" value={practicalForm.vehicleId} onChange={(e) => setPracticalForm((f) => ({ ...f, vehicleId: e.target.value }))}>
+                    <option value="">Tanlang</option>
+                    {vehicles.map((vehicle) => (<option key={vehicle.id} value={vehicle.id}>
+                        {vehicle.plateNumber}{vehicle.studentCapacity ? ` (${vehicle.studentCapacity})` : ''}
+                      </option>))}
+                  </select>
+                </div>
               </div>
               <div>
-                <label className="field-label">Avtomobil</label>
-                <select className="select" value={practicalForm.vehicleId} onChange={(e) => setPracticalForm((f) => ({ ...f, vehicleId: e.target.value }))}>
-                  <option value="">Tanlang</option>
-                  {vehicles.map((vehicle) => (<option key={vehicle.id} value={vehicle.id}>
-                      {vehicle.plateNumber}{vehicle.studentCapacity ? ` (${vehicle.studentCapacity} o'rin)` : ''}
-                    </option>))}
-                </select>
-              </div>
-              <div>
-                <label className="field-label">Marshrut (A/B)</label>
+                <label className="field-label">Marshrut</label>
                 <select className="select" value={practicalForm.routeId} onChange={(e) => setPracticalForm((f) => ({ ...f, routeId: e.target.value }))}>
                   <option value="">Tanlanmagan</option>
                   {routes.map((route) => (<option key={route.id} value={route.id}>{route.name}</option>))}
@@ -630,23 +699,26 @@ export default function SchedulesPage() {
                 || !practicalForm.instructorId
                 || !practicalForm.vehicleId
                 || !practicalForm.startAt}>
-                {saving ? 'Saqlanmoqda...' : 'Darsni yaratish'}
+                {saving ? 'Saqlanmoqda...' : 'Yaratish'}
               </button>
             </div>
           </div>
         </div>)}
 
       {canManage && creatingMonthly && (<div className="modal-overlay" onClick={() => setCreatingMonthly(false)} role="presentation">
-          <div className="modal-panel" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+          <div className="modal-panel sch-modal sch-modal--wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
             <div className="modal-header">
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Oylik amaliy grafik</h2>
-              <button type="button" className="btn btn-secondary" onClick={() => setCreatingMonthly(false)}>✕</button>
+              <div>
+                <h2 className="sch-modal__title">Oylik amaliy grafik</h2>
+                <div className="cell-muted">{groupName}</div>
+              </div>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setCreatingMonthly(false)}>✕</button>
             </div>
-            <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 12, overflowY: 'auto', minHeight: 0, flex: 1 }}>
+            <div className="sch-modal__body sch-modal__body--scroll">
               {error && <div className="alert alert-error">{error}</div>}
               {planResult && <div className="alert alert-success">{planResult}</div>}
               <StudentMultiSelect value={monthlyForm.studentIds} capacity={vehicles.find((v) => v.id === monthlyForm.vehicleId)?.studentCapacity} onChange={(studentIds) => setMonthlyForm((f) => ({ ...f, studentIds }))}/>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="sch-modal__row">
                 <div>
                   <label className="field-label">Instruktor</label>
                   <select className="select" value={monthlyForm.instructorId} onChange={(e) => setMonthlyForm((f) => ({ ...f, instructorId: e.target.value }))}>
@@ -663,19 +735,19 @@ export default function SchedulesPage() {
                 </div>
               </div>
               <div>
-                <label className="field-label">Marshrutlar (A va B — kunlar bo&apos;yicha navbat)</label>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                <label className="field-label">Marshrutlar (A/B navbat)</label>
+                <div className="sch-route-picks">
                   {routes.map((route) => {
                 const checked = monthlyForm.routeIds.includes(route.id);
-                return (<label key={route.id} className={`badge ${checked ? 'badge-green' : 'badge-gray'}`} style={{ cursor: 'pointer', padding: '8px 10px' }}>
-                        <input type="checkbox" checked={checked} style={{ marginRight: 6 }} onChange={() => setMonthlyForm((f) => ({ ...f, routeIds: toggleId(f.routeIds, route.id) }))}/>
+                return (<label key={route.id} className={`sch-route-pick${checked ? ' is-on' : ''}`}>
+                        <input type="checkbox" checked={checked} onChange={() => setMonthlyForm((f) => ({ ...f, routeIds: toggleId(f.routeIds, route.id) }))}/>
                         {route.name}
                       </label>);
             })}
-                  {!routes.length && <span className="cell-muted">Avval Jonli xarita → Marshrutlarda A/B yarating</span>}
+                  {!routes.length && <span className="cell-muted">Avval Avtopark → Marshrutlarda A/B yarating</span>}
                 </div>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+              <div className="sch-modal__row sch-modal__row--3">
                 <div>
                   <label className="field-label">Yil</label>
                   <input className="input" type="number" value={monthlyForm.year} onChange={(e) => setMonthlyForm((f) => ({ ...f, year: Number(e.target.value), days: [] }))}/>
@@ -693,20 +765,22 @@ export default function SchedulesPage() {
               </div>
               <div>
                 <label className="field-label">Kunlar · {monthlyForm.days.length} tanlandi</label>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 6 }}>
+                <div className="sch-days">
                   {Array.from({ length: monthDayCount }, (_, i) => i + 1).map((day) => {
                 const active = monthlyForm.days.includes(day);
-                return (<button key={day} type="button" className={`btn ${active ? 'btn-primary' : 'btn-secondary'}`} style={{ padding: '8px 0', minWidth: 0 }} onClick={() => setMonthlyForm((f) => ({ ...f, days: toggleDay(f.days, day) }))}>
+                return (<button key={day} type="button" className={`sch-day${active ? ' is-on' : ''}`} onClick={() => setMonthlyForm((f) => ({ ...f, days: toggleDay(f.days, day) }))}>
                         {String(day).padStart(2, '0')}
                       </button>);
             })}
                 </div>
               </div>
-              {selectedVehicle && (<div className="cell-muted">
+              {selectedVehicle && (
+                <div className="cell-muted">
                   Joy: {monthlyForm.studentIds.length} / {selectedVehicle.studentCapacity ?? '—'}
-                </div>)}
+                </div>
+              )}
             </div>
-            <div style={{ padding: '16px 24px', borderTop: '1px solid var(--border)', flexShrink: 0 }}>
+            <div className="sch-modal__footer">
               <button type="button" className="btn btn-primary" style={{ width: '100%' }} onClick={saveMonthly} disabled={saving
                 || !monthlyForm.studentIds.length
                 || !monthlyForm.instructorId
@@ -719,20 +793,22 @@ export default function SchedulesPage() {
         </div>)}
 
       {canManage && editing && (<div className="modal-overlay" onClick={() => setEditing(null)} role="presentation">
-          <div className="modal-panel" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+          <div className="modal-panel sch-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
             <div className="modal-header">
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Darsni tahrirlash</h2>
-              <button type="button" className="btn btn-secondary" onClick={() => setEditing(null)}>✕</button>
+              <h2 className="sch-modal__title">Darsni tahrirlash</h2>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditing(null)}>✕</button>
             </div>
-            <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="sch-modal__body">
               {error && <div className="alert alert-error">{error}</div>}
-              <div>
-                <label className="field-label">Boshlanish</label>
-                <input className="input" type="datetime-local" value={form.startAt} onChange={(e) => setForm((f) => ({ ...f, startAt: e.target.value }))}/>
-              </div>
-              <div>
-                <label className="field-label">Tugash</label>
-                <input className="input" type="datetime-local" value={form.endAt} onChange={(e) => setForm((f) => ({ ...f, endAt: e.target.value }))}/>
+              <div className="sch-modal__row">
+                <div>
+                  <label className="field-label">Boshlanish</label>
+                  <input className="input" type="datetime-local" value={form.startAt} onChange={(e) => setForm((f) => ({ ...f, startAt: e.target.value }))}/>
+                </div>
+                <div>
+                  <label className="field-label">Tugash</label>
+                  <input className="input" type="datetime-local" value={form.endAt} onChange={(e) => setForm((f) => ({ ...f, endAt: e.target.value }))}/>
+                </div>
               </div>
               <div>
                 <label className="field-label">Joy</label>

@@ -182,7 +182,15 @@ class _AvtomaktabAppState extends State<AvtomaktabApp> {
   Future<void> _ensureStaffGpsGate() async {
     if (!mounted) return;
     setState(() => _staffGpsChecking = true);
-    final status = await StaffLocationService.requireAndStart();
+    StaffGpsReadyStatus status;
+    try {
+      status = await StaffLocationService.requireAndStart()
+          .timeout(const Duration(seconds: 12), onTimeout: () {
+        return StaffGpsReadyStatus.failed;
+      });
+    } catch (_) {
+      status = StaffGpsReadyStatus.failed;
+    }
     if (!mounted) return;
     setState(() {
       _staffGpsReady = status.isReady;

@@ -14,6 +14,7 @@ class SseClient {
   Timer? _reconnect;
   Uri? _uri;
   Duration reconnectDelay;
+  int _failCount = 0;
 
   SseClient({this.reconnectDelay = const Duration(seconds: 3)});
 
@@ -22,6 +23,7 @@ class SseClient {
   Future<void> connect(String pathWithQuery) async {
     await close(reconnect: false);
     _closed = false;
+    _failCount = 0;
     if (ApiClient.baseUrl.isEmpty) {
       await ApiClient.ping();
     }
@@ -43,6 +45,7 @@ class SseClient {
         _scheduleReconnect();
         return;
       }
+      _failCount = 0;
 
       final lines = response.stream
           .transform(utf8.decoder)
@@ -80,7 +83,10 @@ class SseClient {
     _client?.close();
     _client = null;
     _reconnect?.cancel();
-    _reconnect = Timer(reconnectDelay, () {
+    _failCount += 1;
+    final seconds = (reconnectDelay.inSeconds * (1 << (_failCount - 1).clamp(0, 4)))
+        .clamp(3, 30);
+    _reconnect = Timer(Duration(seconds: seconds), () {
       if (!_closed) _open();
     });
   }

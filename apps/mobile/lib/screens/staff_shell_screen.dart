@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../constants/app_brand.dart';
 import '../l10n/l10n.dart';
@@ -48,6 +47,7 @@ class _StaffShellScreenState extends State<StaffShellScreen>
   String? _tabsCacheKey;
   final Set<String> _visitedTabIds = {};
   final Map<String, Widget> _builtBodies = {};
+  DateTime? _lastGpsRecheckAt;
 
   bool get isInstructor => widget.role == 'INSTRUCTOR';
   bool get isGroupLeader => widget.role == 'GROUP_LEADER';
@@ -184,7 +184,8 @@ class _StaffShellScreenState extends State<StaffShellScreen>
     _ensureTabs();
     _loadUser();
     if (RoleAccess.requiresMandatoryBgGps(widget.role)) {
-      StaffLocationService.ensureRunning();
+      // Boot gate allaqachon start qilgan — faqat sog‘ligini tekshiramiz.
+      unawaited(StaffLocationService.ensureHealthy());
     } else {
       unawaited(StaffLocationService.stop());
     }
@@ -205,33 +206,54 @@ class _StaffShellScreenState extends State<StaffShellScreen>
 
   Future<void> _recheckGpsOnResume() async {
     if (!RoleAccess.requiresMandatoryBgGps(widget.role)) return;
-    final status = await StaffLocationService.requireAndStart();
-    if (!status.isReady) {
+    final now = DateTime.now();
+    if (_lastGpsRecheckAt != null &&
+        now.difference(_lastGpsRecheckAt!) < const Duration(seconds: 3)) {
+      return;
+    }
+    _lastGpsRecheckAt = now;
+
+    final status = await StaffLocationService.ensureHealthy();
+    if (!mounted) return;
+
+    // Faqat GPS o‘chiq yoki ruxsat yo‘q bo‘lsa blok — vaqtinchalik xatoda chiqarib yubormaymiz.
+    if (status == StaffGpsReadyStatus.locationServiceDisabled ||
+        status == StaffGpsReadyStatus.permissionDenied ||
+        status == StaffGpsReadyStatus.permissionForever ||
+        status == StaffGpsReadyStatus.mockLocation) {
       widget.onGpsLost?.call();
       return;
     }
-    StaffLocationService.pingOnce();
+
+    if (status.isReady) {
+      unawaited(StaffLocationService.pingIfStale());
+      return;
+    }
+
+    // failed / notification — soft qayta urinish, sessiya saqlanadi
+    final retry = await StaffLocationService.ensureHealthy();
+    if (!mounted) return;
+    if (!retry.isReady &&
+        (retry == StaffGpsReadyStatus.locationServiceDisabled ||
+            retry == StaffGpsReadyStatus.permissionDenied ||
+            retry == StaffGpsReadyStatus.permissionForever ||
+            retry == StaffGpsReadyStatus.mockLocation)) {
+      widget.onGpsLost?.call();
+    }
   }
 
   Future<void> _loadUser() async {
     var user = await ApiClient.getUser();
+    // Keshli user bilan UI tez ochilsin; /app/me fonida yangilanadi.
+    if (mounted && user != null) {
+      setState(() {
+        _user = user;
+        _ensureTabs();
+      });
+    }
     try {
-      final res = await ApiClient.get('/app/me');
-      if (res.statusCode == 200) {
-        final me = jsonDecode(res.body) as Map<String, dynamic>;
-        user = {
-          ...?user,
-          ...me,
-          'permissions': me['permissions'] ?? user?['permissions'],
-          'branchId': me['branchId'] ?? user?['branchId'],
-          'organizationName':
-              me['organizationName'] ?? user?['organizationName'],
-        };
-        final token = await ApiClient.getToken();
-        if (token != null) {
-          await ApiClient.setToken(token, user);
-        }
-      }
+      final refreshed = await ApiClient.refreshUser();
+      if (refreshed != null) user = refreshed;
     } catch (_) {}
     if (mounted) {
       setState(() {

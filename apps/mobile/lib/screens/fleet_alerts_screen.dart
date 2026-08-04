@@ -39,7 +39,7 @@ class _FleetAlertsScreenState extends State<FleetAlertsScreen> {
     super.initState();
     _load();
     _timer = Timer.periodic(
-      const Duration(seconds: 30),
+      const Duration(seconds: 90),
       (_) => _load(silent: true),
     );
   }

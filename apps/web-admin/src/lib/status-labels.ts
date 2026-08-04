@@ -93,6 +93,7 @@ const ALL_STATUS_LABELS: Record<string, string> = {
     GROUP_LEADER: 'Guruh rahbari',
     ACCOUNTANT: 'Hisobchi',
     REGISTRAR: 'Registrator',
+    MECHANIC: 'Mexanik',
 };
 export function statusLabel(status: string | null | undefined): string {
     if (!status)

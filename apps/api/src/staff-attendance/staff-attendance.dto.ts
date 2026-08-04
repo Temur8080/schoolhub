@@ -74,6 +74,23 @@ export class UpdateStaffWorkScheduleDto {
     @IsBoolean()
     isActive?: boolean;
 }
+export class ApplyOfficeLocationDto {
+    @ApiProperty({ example: 'Asosiy ofis' })
+    @IsString()
+    locationName!: string;
+    @ApiProperty({ example: 41.3194 })
+    @IsNumber()
+    locationLat!: number;
+    @ApiProperty({ example: 61.0742 })
+    @IsNumber()
+    locationLng!: number;
+    @ApiPropertyOptional({ default: 10 })
+    @IsOptional()
+    @IsInt()
+    @Min(5)
+    @Max(100)
+    radiusMeters?: number;
+}
 export class StaffCheckDto {
     @ApiProperty()
     @IsString()

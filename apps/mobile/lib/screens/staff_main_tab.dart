@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -53,6 +54,7 @@ class _StaffMainTabState extends State<StaffMainTab> {
   String? _studentsError;
   final Set<String> _markingIds = {};
   final _branchScope = ActiveBranchService.instance;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
 
   String get _role =>
       (_user?['role'] as String?) ?? (widget.user?['role'] as String?) ?? '';
@@ -77,7 +79,7 @@ class _StaffMainTabState extends State<StaffMainTab> {
     super.initState();
     _branchScope.addListener(_onBranchChanged);
     _load();
-    Connectivity().onConnectivityChanged.listen((result) {
+    _connectivitySub = Connectivity().onConnectivityChanged.listen((result) {
       final online = !result.contains(ConnectivityResult.none);
       if (!mounted) return;
       setState(() => _isOnline = online);
@@ -87,6 +89,7 @@ class _StaffMainTabState extends State<StaffMainTab> {
 
   @override
   void dispose() {
+    _connectivitySub?.cancel();
     _branchScope.removeListener(_onBranchChanged);
     super.dispose();
   }

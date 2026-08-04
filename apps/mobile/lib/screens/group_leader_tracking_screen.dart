@@ -38,7 +38,7 @@ class _GroupLeaderTrackingScreenState extends State<GroupLeaderTrackingScreen> {
   void initState() {
     super.initState();
     _load();
-    _timer = Timer.periodic(const Duration(seconds: 15), (_) => _load(false));
+    _timer = Timer.periodic(const Duration(seconds: 75), (_) => _load(false));
   }
 
   @override
@@ -147,7 +147,7 @@ class _GroupLeaderTrackingScreenState extends State<GroupLeaderTrackingScreen> {
         _error = null;
         _loading = false;
       });
-      _fitLocations();
+      if (showLoading) _fitLocations();
     } catch (exception) {
       if (!mounted) return;
       setState(() {

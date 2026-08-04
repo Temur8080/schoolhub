@@ -32,18 +32,13 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
   bool _mockDetected = false;
   Position? _position;
   Map<String, dynamic>? _authMethods;
-  Timer? _clockTimer;
   Timer? _pollTimer;
-  DateTime _now = DateTime.now();
   bool _hasMultipleBranches = false;
 
   @override
   void initState() {
     super.initState();
-    _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() => _now = DateTime.now());
-    });
-    _pollTimer = Timer.periodic(const Duration(seconds: 12), (_) {
+    _pollTimer = Timer.periodic(const Duration(seconds: 90), (_) {
       if (mounted) _load(silent: true);
     });
     _init();
@@ -51,7 +46,6 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
 
   @override
   void dispose() {
-    _clockTimer?.cancel();
     _pollTimer?.cancel();
     super.dispose();
   }
@@ -148,9 +142,10 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
   }
 
   String get _clockText {
-    final h = _now.hour.toString().padLeft(2, '0');
-    final m = _now.minute.toString().padLeft(2, '0');
-    final s = _now.second.toString().padLeft(2, '0');
+    final now = DateTime.now();
+    final h = now.hour.toString().padLeft(2, '0');
+    final m = now.minute.toString().padLeft(2, '0');
+    final s = now.second.toString().padLeft(2, '0');
     return '$h:$m:$s';
   }
 

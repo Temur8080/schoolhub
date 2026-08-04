@@ -167,6 +167,7 @@ class _StaffPayrollScreenState extends State<StaffPayrollScreen> {
     final calc = _report?['calculation'] as Map<String, dynamic>?;
     final att = _report?['attendance'] as Map<String, dynamic>?;
     final settings = _report?['settings'] as Map<String, dynamic>?;
+    final payout = _report?['payout'] as Map<String, dynamic>?;
     final adjustments =
         (_report?['adjustments'] as List<dynamic>? ?? []);
     final daily = (_report?['daily'] as List<dynamic>? ?? []);
@@ -254,6 +255,47 @@ class _StaffPayrollScreenState extends State<StaffPayrollScreen> {
                         color: AppColors.textMuted,
                       ),
                     ),
+                    if (payout != null) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: (() {
+                            final s = '${payout['status']}';
+                            if (s == 'PAID') return AppColors.success.withValues(alpha: 0.12);
+                            if (s == 'PARTIAL') return const Color(0xFFFFF7ED);
+                            return AppColors.danger.withValues(alpha: 0.1);
+                          })(),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              l10n.salaryPayoutStatusLabel('${payout['status']}'),
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                color: (() {
+                                  final s = '${payout['status']}';
+                                  if (s == 'PAID') return AppColors.success;
+                                  if (s == 'PARTIAL') return const Color(0xFFB45309);
+                                  return AppColors.danger;
+                                })(),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${l10n.salaryPaid}: ${l10n.formatMoney(payout['paidAmount'])} · ${l10n.salaryRemaining}: ${l10n.formatMoney(payout['remainingAmount'])}',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: AppColors.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -452,12 +494,26 @@ class _StaffPayrollScreenState extends State<StaffPayrollScreen> {
                     l10n.formatMoney(h['bonuses']),
                   ),
                 ),
-                trailing: Text(
-                  l10n.formatMoney(h['netPay']),
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.accent,
-                  ),
+                trailing: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      l10n.formatMoney(h['netPay']),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.accent,
+                      ),
+                    ),
+                    Text(
+                      l10n.salaryPayoutStatusLabel('${h['payoutStatus']}'),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
                 ),
                 onTap: () {
                   setState(() {

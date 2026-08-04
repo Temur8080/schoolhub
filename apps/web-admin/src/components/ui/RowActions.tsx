@@ -33,26 +33,35 @@ function IconHistory() {
       <path d="M12 7v5l3 3"/>
     </svg>);
 }
+function IconService() {
+    return (<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
+    </svg>);
+}
 interface RowActionsProps {
     onEdit?: () => void;
     onDelete?: () => void | Promise<void>;
     onSchedule?: () => void;
     onMonitor?: () => void;
     onHistory?: () => void;
+    onService?: () => void;
     editHref?: string;
+    serviceHref?: string;
     editTitle?: string;
     deleteTitle?: string;
     scheduleTitle?: string;
     monitorTitle?: string;
     historyTitle?: string;
+    serviceTitle?: string;
     showEdit?: boolean;
     showDelete?: boolean;
     showSchedule?: boolean;
     showMonitor?: boolean;
     showHistory?: boolean;
+    showService?: boolean;
     confirmMessage?: string;
 }
-export function RowActions({ onEdit, onDelete, onSchedule, onMonitor, onHistory, editHref, editTitle = 'Tahrirlash', deleteTitle = "O'chirish", scheduleTitle = 'Ish jadvali', monitorTitle = 'Kuzatish', historyTitle = 'Tarix', showEdit = true, showDelete = true, showSchedule = false, showMonitor = false, showHistory = false, confirmMessage = "O'chirishni tasdiqlaysizmi?", }: RowActionsProps) {
+export function RowActions({ onEdit, onDelete, onSchedule, onMonitor, onHistory, onService, editHref, serviceHref, editTitle = 'Tahrirlash', deleteTitle = "O'chirish", scheduleTitle = 'Ish jadvali', monitorTitle = 'Kuzatish', historyTitle = 'Tarix', serviceTitle = 'Servis / Nazorat', showEdit = true, showDelete = true, showSchedule = false, showMonitor = false, showHistory = false, showService = false, confirmMessage = "O'chirishni tasdiqlaysizmi?", }: RowActionsProps) {
     const handleDelete = async () => {
         if (!onDelete)
             return;
@@ -60,9 +69,14 @@ export function RowActions({ onEdit, onDelete, onSchedule, onMonitor, onHistory,
             return;
         await onDelete();
     };
-    if (!showEdit && !showDelete && !showSchedule && !showMonitor && !showHistory)
+    if (!showEdit && !showDelete && !showSchedule && !showMonitor && !showHistory && !showService)
         return null;
     return (<div className="row-actions" onClick={(e) => e.stopPropagation()}>
+      {showService && (serviceHref ? (<Link href={serviceHref} className="icon-btn icon-btn-schedule" title={serviceTitle} aria-label={serviceTitle}>
+          <IconService />
+        </Link>) : onService ? (<button type="button" className="icon-btn icon-btn-schedule" title={serviceTitle} aria-label={serviceTitle} onClick={onService}>
+          <IconService />
+        </button>) : null)}
       {showHistory && onHistory && (<button type="button" className="icon-btn icon-btn-schedule" title={historyTitle} aria-label={historyTitle} onClick={onHistory}>
           <IconHistory />
         </button>)}

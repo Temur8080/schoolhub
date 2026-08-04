@@ -131,6 +131,7 @@ async function main() {
     { phone: '+998901000005', firstName: 'Nodira', lastName: 'Toshmatova', role: UserRole.THEORY_TEACHER, organizationId: org.id, branchId: branch.id, position: 'Nazariy o\'qituvchi', permissions: ['LMS_MANAGE', 'SCHEDULE_MANAGE', 'STUDENTS_MANAGE'] },
     { phone: '+998901000006', login: 'demo-instructor', passwordHash: instructorHash, firstName: 'Jasur', lastName: 'Mirzayev', role: UserRole.INSTRUCTOR, organizationId: org.id, branchId: branch.id, position: 'Instruktor', permissions: ['SCHEDULE_MANAGE', 'FLEET_MANAGE'] },
     { phone: '+998901000007', login: 'demo-instructor-2', passwordHash: instructorHash, firstName: 'Bobur', lastName: 'Saidov', role: UserRole.INSTRUCTOR, organizationId: org.id, branchId: branch.id, position: 'Instruktor', permissions: ['SCHEDULE_MANAGE', 'FLEET_MANAGE'] },
+    { phone: '+998901000016', login: 'demo-mechanic', passwordHash: instructorHash, firstName: 'Sardor', lastName: 'Umarov', role: UserRole.MECHANIC, organizationId: org.id, branchId: branch.id, position: 'Mexanik', permissions: ['VEHICLES_MANAGE', 'FLEET_MANAGE', 'REPORTS_VIEW'] },
   ];
 
   for (const u of users) {
@@ -465,6 +466,7 @@ async function main() {
   console.log('Panel: superadmin / admin123 | demo-director / Director123!');
   console.log('Mobil o\'quvchi: demo-student-aziz / Student123!');
   console.log('Mobil instruktor: demo-instructor / Instructor123!');
+  console.log('Mexanik: demo-mechanic / Instructor123!');
 
   const cameraUsers = await prisma.user.findMany({
     where: { role: { in: [UserRole.DIRECTOR, UserRole.MODERATOR] } },

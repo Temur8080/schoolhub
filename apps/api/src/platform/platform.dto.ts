@@ -126,18 +126,18 @@ export class SetUserCredentialsDto {
     password!: string;
 }
 export class CreateStaffDto {
+    @ApiProperty()
+    @IsString()
+    @MinLength(2)
+    firstName!: string;
+    @ApiProperty()
+    @IsString()
+    @MinLength(2)
+    lastName!: string;
     @ApiPropertyOptional()
     @IsOptional()
     @IsString()
     phone?: string;
-    @ApiPropertyOptional()
-    @IsOptional()
-    @IsString()
-    firstName?: string;
-    @ApiPropertyOptional()
-    @IsOptional()
-    @IsString()
-    lastName?: string;
     @ApiProperty({ enum: UserRole })
     @IsEnum(UserRole)
     role!: UserRole;

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
@@ -22,39 +23,57 @@ class StaffAvatar extends StatelessWidget {
     this.showEditBadge = false,
   });
 
+  static final Map<String, MemoryImage> _imageCache = {};
+
   String get _initial {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return 'H';
     return trimmed[0].toUpperCase();
   }
 
+  MemoryImage? _cachedImage() {
+    final raw = photoBase64;
+    if (raw == null || raw.isEmpty) return null;
+    final key = '${raw.length}:${raw.hashCode}';
+    final hit = _imageCache[key];
+    if (hit != null) return hit;
+    try {
+      final bytes = base64Decode(raw);
+      final img = MemoryImage(Uint8List.fromList(bytes));
+      if (_imageCache.length > 40) {
+        _imageCache.remove(_imageCache.keys.first);
+      }
+      _imageCache[key] = img;
+      return img;
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final hasPhoto = photoBase64 != null && photoBase64!.isNotEmpty;
+    final image = _cachedImage();
     final avatar = Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
         color: AppColors.accentSoft,
         borderRadius: BorderRadius.circular(radius),
-        image: hasPhoto
-            ? DecorationImage(
-                image: MemoryImage(base64Decode(photoBase64!)),
-                fit: BoxFit.cover,
-              )
+        image: image != null
+            ? DecorationImage(image: image, fit: BoxFit.cover)
             : null,
       ),
       alignment: Alignment.center,
-      child: hasPhoto
-          ? null
-          : Text(
+      child: image == null
+          ? Text(
               _initial,
               style: TextStyle(
                 fontSize: size * 0.42,
                 fontWeight: FontWeight.w800,
                 color: AppColors.accent,
               ),
-            ),
+            )
+          : null,
     );
 
     if (onTap == null && !showEditBadge) return avatar;

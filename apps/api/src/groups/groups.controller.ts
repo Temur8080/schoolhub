@@ -27,8 +27,10 @@ export class GroupsController {
     @CurrentUser()
     user: JwtPayload, 
     @Query('branchId')
-    branchId?: string) {
-        return this.service.findAll(organizationId, user, branchId);
+    branchId?: string,
+    @Query('status')
+    status?: string) {
+        return this.service.findAll(organizationId, user, branchId, status);
     }
     @Get('leader-candidates')
     @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.MODERATOR)
@@ -40,6 +42,17 @@ export class GroupsController {
     @Query('branchId')
     branchId?: string) {
         return this.service.leaderCandidates(organizationId, user, branchId);
+    }
+    @Get('teacher-candidates')
+    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.MODERATOR)
+    teacherCandidates(
+    @Param('organizationId')
+    organizationId: string,
+    @CurrentUser()
+    user: JwtPayload,
+    @Query('branchId')
+    branchId?: string) {
+        return this.service.teacherCandidates(organizationId, user, branchId);
     }
     @Get(':id')
     findOne(

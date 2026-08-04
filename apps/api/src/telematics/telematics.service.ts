@@ -11,6 +11,7 @@ import { BranchScopeService } from '../common/branch-scope.service';
 import { JwtPayload } from '../common/current-user.decorator';
 import { distanceMeters, pointInPolygon, LatLngPoint } from '../common/geo.util';
 import { InAppNotificationsService } from '../notifications/in-app-notifications.service';
+import { VehiclesService } from '../vehicles/vehicles.service';
 const LIVE_STAFF_ROLES: UserRole[] = [
     UserRole.DIRECTOR,
     ...(STAFF_ROLES as UserRole[]),
@@ -18,7 +19,13 @@ const LIVE_STAFF_ROLES: UserRole[] = [
 @Injectable()
 export class TelematicsService {
     private readonly routeGeometryCache = new Map<string, LatLng[]>();
-    constructor(private prisma: PrismaService, private realtime: TelematicsRealtimeService, private branchScope: BranchScopeService, private inAppNotifications: InAppNotificationsService) { }
+    constructor(
+        private prisma: PrismaService,
+        private realtime: TelematicsRealtimeService,
+        private branchScope: BranchScopeService,
+        private inAppNotifications: InAppNotificationsService,
+        private vehiclesService: VehiclesService,
+    ) { }
     private async vehicleScopeWhere(organizationId: string, user?: JwtPayload, requestedBranchId?: string) {
         if (user?.role === UserRole.INSTRUCTOR) {
             return { organizationId, assignedInstructorId: user.sub };
@@ -583,6 +590,12 @@ export class TelematicsService {
                 heading: params.heading ?? null,
             },
         });
+        if (device.lastLat != null && device.lastLng != null) {
+            const stepM = distanceMeters(device.lastLat, device.lastLng, params.lat, params.lng);
+            if (stepM >= 5 && stepM < 500) {
+                void this.vehiclesService.accumulateFuelRefillDrivenM(device.vehicleId, stepM).catch(() => undefined);
+            }
+        }
         const activeSchedule = await this.prisma.schedule.findFirst({
             where: {
                 vehicleId: device.vehicleId,
@@ -1465,6 +1478,7 @@ export class TelematicsService {
             if (userId) {
                 await this.bumpDailyCounter(userId, device.organizationId, 'fuelVisitCount');
             }
+            void this.vehiclesService.resetFuelRefillCycle(device.vehicleId).catch(() => undefined);
         }
         if (insideId !== device.lastInsideFuelLocationId) {
             await this.prisma.gpsDevice.update({

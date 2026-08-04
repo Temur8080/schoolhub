@@ -27,7 +27,7 @@ class LocationService {
         accuracy: accuracy,
         distanceFilter: distanceFilter,
         timeLimit: timeLimit,
-        forceLocationManager: true,
+        forceLocationManager: false,
         useMSLAltitude: false,
       );
     }
@@ -76,11 +76,15 @@ class LocationService {
   }
 
 
-  static Future<Position?> tryGetCurrentPosition() async {
-    try {
-      await ensurePermission();
-    } catch (_) {
-      rethrow;
+  static Future<Position?> tryGetCurrentPosition({
+    bool skipPermissionCheck = false,
+  }) async {
+    if (!skipPermissionCheck) {
+      try {
+        await ensurePermission();
+      } catch (_) {
+        rethrow;
+      }
     }
 
     final enabled = await Geolocator.isLocationServiceEnabled();
@@ -93,7 +97,7 @@ class LocationService {
     final last = await Geolocator.getLastKnownPosition();
     if (last != null && !last.isMocked) {
       final age = DateTime.now().difference(last.timestamp);
-      if (age.inMinutes < 3) {
+      if (age.inSeconds < 45) {
         return last;
       }
     }
@@ -102,7 +106,7 @@ class LocationService {
       return await Geolocator.getCurrentPosition(
         locationSettings: positionSettings(
           accuracy: LocationAccuracy.high,
-          timeLimit: const Duration(seconds: 20),
+          timeLimit: const Duration(seconds: 12),
         ),
       );
     } catch (_) {

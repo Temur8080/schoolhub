@@ -30,11 +30,13 @@ export function staffMapIcon(name: string, roleLabel: string, approximate = fals
         className: MARKER_CLASS,
         html: `<div class="map-staff-marker${lookClass(look)}" style="opacity:${opacity}">
       <div class="map-staff-marker__pin">${personSvg('#7C3AED', 26)}</div>
-      <div class="map-staff-marker__label">${short}</div>
-      <div class="map-staff-marker__role">${roleLabel}</div>
+      <div class="map-staff-marker__meta">
+        <span class="map-staff-marker__label">${short}</span>
+        <span class="map-staff-marker__role">${roleLabel}</span>
+      </div>
     </div>`,
-        iconSize: [88, 72],
-        iconAnchor: [44, 36],
+        iconSize: [120, 58],
+        iconAnchor: [60, 29],
     });
 }
 export function studentMapIcon(name: string, subtitle: string, approximate = false, inLesson = false, look?: MarkerLook) {
@@ -45,11 +47,13 @@ export function studentMapIcon(name: string, subtitle: string, approximate = fal
         className: MARKER_CLASS,
         html: `<div class="map-student-marker${lookClass(look)}" style="opacity:${opacity}">
       <div class="map-student-marker__pin" style="border-color:${color}">${personSvg(color, 24)}</div>
-      <div class="map-student-marker__label" style="background:${color}">${short}</div>
-      <div class="map-student-marker__role">${subtitle}</div>
+      <div class="map-student-marker__meta">
+        <span class="map-student-marker__label" style="color:${color}">${short}</span>
+        <span class="map-student-marker__role" style="color:${color}">${subtitle}</span>
+      </div>
     </div>`,
-        iconSize: [88, 72],
-        iconAnchor: [44, 36],
+        iconSize: [120, 58],
+        iconAnchor: [60, 29],
     });
 }
 export function vehicleMapIcon(heading = 0, plate: string, offline = false, speedKmh: number | null = null, look?: MarkerLook) {
@@ -63,11 +67,13 @@ export function vehicleMapIcon(heading = 0, plate: string, offline = false, spee
         className: MARKER_CLASS,
         html: `<div class="map-vehicle-marker${lookClass(look)}" style="opacity:${offline && !look?.selected ? 0.7 : 1}">
       <div class="map-vehicle-marker__pin" style="transform:rotate(${heading}deg)">${carSvg(color, 28)}</div>
-      <div class="map-vehicle-marker__label" style="background:${color}">${plate}</div>
-      <div class="map-vehicle-marker__speed ${speedClass}">${speedText}</div>
+      <div class="map-vehicle-marker__meta">
+        <span class="map-vehicle-marker__label" style="color:${color}">${plate}</span>
+        <span class="map-vehicle-marker__speed ${speedClass}">${speedText}</span>
+      </div>
     </div>`,
-        iconSize: [96, 72],
-        iconAnchor: [48, 30],
+        iconSize: [130, 58],
+        iconAnchor: [65, 29],
     });
 }
 export function speedToKmh(speedMs: number | null | undefined): number | null {

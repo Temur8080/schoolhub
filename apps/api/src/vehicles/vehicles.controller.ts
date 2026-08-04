@@ -3,7 +3,7 @@ import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { Permission } from '@avtomaktab/shared';
 import { VehiclesService } from './vehicles.service';
-import { AddLicenseCategoryDto, CreateVehicleDto, UpdateVehicleDto } from './vehicles.dto';
+import { AddLicenseCategoryDto, CreateVehicleDto, CreateVehicleServiceRecordDto, UpdateVehicleDto, UpdateVehicleFuelRefillDto } from './vehicles.dto';
 import { Roles, RequirePermissions } from '../common/decorators';
 import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
 
@@ -14,7 +14,7 @@ export class LicenseCategoriesController {
     constructor(private service: VehiclesService) { }
 
     @Get()
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.INSTRUCTOR, UserRole.GROUP_LEADER, UserRole.THEORY_TEACHER)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.INSTRUCTOR, UserRole.GROUP_LEADER, UserRole.THEORY_TEACHER, UserRole.MECHANIC)
     @ApiOperation({ summary: 'Tashkilot haydovchilik toifalari' })
     list(
     @Param('organizationId')
@@ -40,7 +40,8 @@ export class LicenseCategoriesController {
 export class VehiclesController {
     constructor(private service: VehiclesService) { }
     @Post()
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC)
+    @RequirePermissions(Permission.VEHICLES_MANAGE)
     create(
     @Param('organizationId')
     organizationId: string, 
@@ -49,7 +50,7 @@ export class VehiclesController {
         return this.service.create(organizationId, dto);
     }
     @Get()
-    @RequirePermissions(Permission.FLEET_MANAGE)
+    @RequirePermissions(Permission.FLEET_MANAGE, Permission.VEHICLES_MANAGE)
     findAll(
     @Param('organizationId')
     organizationId: string, 
@@ -59,14 +60,77 @@ export class VehiclesController {
     branchId?: string) {
         return this.service.findAll(organizationId, user, branchId);
     }
+
+    @Get('service-records')
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC)
+    @RequirePermissions(Permission.VEHICLES_MANAGE, Permission.FLEET_MANAGE)
+    @ApiOperation({ summary: 'Yoqilg‘i / km / ta’mir yozuvlari' })
+    listServiceRecords(
+    @Param('organizationId')
+    organizationId: string,
+    @Query('vehicleId')
+    vehicleId?: string,
+    @Query('kind')
+    kind?: string,
+    @Query('limit')
+    limit?: string) {
+        return this.service.listServiceRecords(organizationId, {
+            vehicleId,
+            kind,
+            limit: limit ? Number(limit) : undefined,
+        });
+    }
+
+    @Post(':id/service-records')
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC)
+    @RequirePermissions(Permission.VEHICLES_MANAGE)
+    @ApiOperation({ summary: 'Yoqilg‘i, km yoki ta’mir yozuvi qo‘shish' })
+    createServiceRecord(
+    @Param('organizationId')
+    organizationId: string,
+    @Param('id')
+    id: string,
+    @Body()
+    dto: CreateVehicleServiceRecordDto,
+    @CurrentUser()
+    user: JwtPayload) {
+        return this.service.createServiceRecord(organizationId, id, dto, user.sub);
+    }
+
+    @Patch(':id/fuel-refill-settings')
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC)
+    @RequirePermissions(Permission.VEHICLES_MANAGE, Permission.FLEET_MANAGE)
+    @ApiOperation({ summary: 'Yoqilg‘i quyish oralig‘i (km) sozlamasi' })
+    updateFuelRefillSettings(
+    @Param('organizationId')
+    organizationId: string,
+    @Param('id')
+    id: string,
+    @Body()
+    dto: UpdateVehicleFuelRefillDto) {
+        return this.service.updateFuelRefillSettings(organizationId, id, dto);
+    }
+
+    @Delete('service-records/:recordId')
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC)
+    @RequirePermissions(Permission.VEHICLES_MANAGE)
+    deleteServiceRecord(
+    @Param('organizationId')
+    organizationId: string,
+    @Param('recordId')
+    recordId: string) {
+        return this.service.deleteServiceRecord(organizationId, recordId);
+    }
+
     @Get(':id')
+    @RequirePermissions(Permission.FLEET_MANAGE, Permission.VEHICLES_MANAGE)
     findOne(
     @Param('id')
     id: string) {
         return this.service.findOne(id);
     }
     @Patch(':id')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.INSTRUCTOR)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.INSTRUCTOR)
     update(
     @Param('id')
     id: string, 
@@ -75,7 +139,8 @@ export class VehiclesController {
         return this.service.update(id, dto);
     }
     @Delete(':id')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC)
+    @RequirePermissions(Permission.VEHICLES_MANAGE)
     @ApiOperation({ summary: 'Mashinani o\'chirish' })
     remove(
     @Param('id')

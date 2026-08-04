@@ -26,8 +26,12 @@ class ApiClient {
     }
 
     final lan = 'http://$_devHost:3001/api/v1';
+    const prod = 'https://mcontrol.uz/api/v1';
     if (!kIsWeb && Platform.isAndroid) {
       switch (_apiMode) {
+        case 'prod':
+        case 'production':
+          return [prod];
         case 'usb':
           return ['http://127.0.0.1:3001/api/v1'];
         case 'emulator':
@@ -36,10 +40,7 @@ class ApiClient {
           return [lan];
         default:
           if (kReleaseMode) {
-            return [
-              'https://mcontrol.uz/api/v1',
-              lan,
-            ];
+            return [prod, lan];
           }
           return [
             'http://127.0.0.1:3001/api/v1',
@@ -62,8 +63,8 @@ class ApiClient {
   }
 
   static String get connectionHint {
-    return 'Emulator: 10.0.2.2 · Wi-Fi: $_devHost · '
-        'USB: adb reverse tcp:3001 tcp:3001';
+    return 'Prod: mcontrol.uz · Emulator: 10.0.2.2 · Wi-Fi: $_devHost · '
+        'USB local: adb reverse tcp:3001 tcp:3001';
   }
 
   static Future<http.Response> _send(
@@ -99,28 +100,53 @@ class ApiClient {
     }
   }
 
+  static String? _cachedToken;
+  static Map<String, dynamic>? _cachedUser;
+  static SharedPreferences? _prefs;
+
+  static Future<SharedPreferences> _prefsInstance() async {
+    return _prefs ??= await SharedPreferences.getInstance();
+  }
+
+  static Map<String, dynamic> _sanitizeUser(Map<String, dynamic> user) {
+    final copy = Map<String, dynamic>.from(user);
+    copy.remove('profilePhotoBase64');
+    copy.remove('faceDescriptor');
+    return copy;
+  }
+
   static Future<String?> getToken() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('token');
+    if (_cachedToken != null) return _cachedToken;
+    final prefs = await _prefsInstance();
+    _cachedToken = prefs.getString('token');
+    return _cachedToken;
   }
 
   static Future<void> setToken(String token, Map<String, dynamic> user) async {
-    final prefs = await SharedPreferences.getInstance();
+    final clean = _sanitizeUser(user);
+    _cachedToken = token;
+    _cachedUser = clean;
+    final prefs = await _prefsInstance();
     await prefs.setString('token', token);
-    await prefs.setString('user', jsonEncode(user));
+    await prefs.setString('user', jsonEncode(clean));
   }
 
   static Future<void> clearAuth() async {
-    final prefs = await SharedPreferences.getInstance();
+    _cachedToken = null;
+    _cachedUser = null;
+    final prefs = await _prefsInstance();
     await prefs.remove('token');
     await prefs.remove('user');
   }
 
   static Future<Map<String, dynamic>?> getUser() async {
-    final prefs = await SharedPreferences.getInstance();
+    if (_cachedUser != null) return Map<String, dynamic>.from(_cachedUser!);
+    final prefs = await _prefsInstance();
     final raw = prefs.getString('user');
     if (raw == null) return null;
-    return jsonDecode(raw) as Map<String, dynamic>;
+    final decoded = jsonDecode(raw) as Map<String, dynamic>;
+    _cachedUser = _sanitizeUser(decoded);
+    return Map<String, dynamic>.from(_cachedUser!);
   }
 
   static Future<Map<String, dynamic>?> refreshUser() async {
@@ -128,10 +154,12 @@ class ApiClient {
     if (res.statusCode != 200) return getUser();
     final me = jsonDecode(res.body) as Map<String, dynamic>;
     final existing = await getUser();
-    final merged = <String, dynamic>{...?existing, ...me};
+    final merged = _sanitizeUser(<String, dynamic>{...?existing, ...me});
     final token = await getToken();
     if (token != null) {
       await setToken(token, merged);
+    } else {
+      _cachedUser = merged;
     }
     return merged;
   }
@@ -157,16 +185,20 @@ class ApiClient {
     return '$baseUrl/organizations/$orgId/cameras/$cameraId/live?token=$encoded';
   }
 
+  static const _defaultTimeout = Duration(seconds: 15);
+
   static Future<http.Response> get(String path) async {
     final token = await getToken();
     return _send(
-      (base) => http.get(
-        Uri.parse('$base$path'),
-        headers: {
-          'Content-Type': 'application/json',
-          if (token != null) 'Authorization': 'Bearer $token',
-        },
-      ),
+      (base) => http
+          .get(
+            Uri.parse('$base$path'),
+            headers: {
+              'Content-Type': 'application/json',
+              if (token != null) 'Authorization': 'Bearer $token',
+            },
+          )
+          .timeout(_defaultTimeout),
     );
   }
 
@@ -176,14 +208,16 @@ class ApiClient {
   ) async {
     final token = await getToken();
     return _send(
-      (base) => http.post(
-        Uri.parse('$base$path'),
-        headers: {
-          'Content-Type': 'application/json',
-          if (token != null) 'Authorization': 'Bearer $token',
-        },
-        body: jsonEncode(body),
-      ),
+      (base) => http
+          .post(
+            Uri.parse('$base$path'),
+            headers: {
+              'Content-Type': 'application/json',
+              if (token != null) 'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode(body),
+          )
+          .timeout(_defaultTimeout),
     );
   }
 
@@ -193,27 +227,31 @@ class ApiClient {
   ) async {
     final token = await getToken();
     return _send(
-      (base) => http.patch(
-        Uri.parse('$base$path'),
-        headers: {
-          'Content-Type': 'application/json',
-          if (token != null) 'Authorization': 'Bearer $token',
-        },
-        body: jsonEncode(body),
-      ),
+      (base) => http
+          .patch(
+            Uri.parse('$base$path'),
+            headers: {
+              'Content-Type': 'application/json',
+              if (token != null) 'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode(body),
+          )
+          .timeout(_defaultTimeout),
     );
   }
 
   static Future<http.Response> delete(String path) async {
     final token = await getToken();
     return _send(
-      (base) => http.delete(
-        Uri.parse('$base$path'),
-        headers: {
-          'Content-Type': 'application/json',
-          if (token != null) 'Authorization': 'Bearer $token',
-        },
-      ),
+      (base) => http
+          .delete(
+            Uri.parse('$base$path'),
+            headers: {
+              'Content-Type': 'application/json',
+              if (token != null) 'Authorization': 'Bearer $token',
+            },
+          )
+          .timeout(_defaultTimeout),
     );
   }
 

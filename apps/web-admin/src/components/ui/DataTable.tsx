@@ -4,9 +4,10 @@ interface DataTableProps {
     toolbar?: ReactNode;
     footer?: ReactNode;
     fill?: boolean;
+    compact?: boolean;
 }
-export function DataTable({ children, toolbar, footer, fill = true }: DataTableProps) {
-    return (<div className={`data-panel${fill ? ' data-panel--fill' : ''}`}>
+export function DataTable({ children, toolbar, footer, fill = true, compact = true }: DataTableProps) {
+    return (<div className={`data-panel${fill ? ' data-panel--fill' : ''}${compact ? ' data-panel--compact' : ''}`}>
       {toolbar && <div className="data-panel-toolbar">{toolbar}</div>}
       <div className="table-wrap table-wrap--premium">
         <table className="table table--premium">{children}</table>

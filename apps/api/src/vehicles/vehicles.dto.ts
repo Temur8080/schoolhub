@@ -1,6 +1,6 @@
-import { IsString, IsOptional, IsEnum, IsInt, Max, Min, MaxLength, Matches } from 'class-validator';
+import { IsString, IsOptional, IsEnum, IsInt, IsNumber, Max, Min, MaxLength, Matches, IsDateString } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { VehicleStatus } from '@prisma/client';
+import { VehicleServiceKind, VehicleStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
 
 const CATEGORY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9+/\-]{0,15}$/;
@@ -95,6 +95,22 @@ export class UpdateVehicleDto {
     @Min(1)
     @Max(8)
     studentCapacity?: number;
+    @ApiPropertyOptional({ description: 'Har necha km da yoqilg‘i quyish (null = o‘chirish)', nullable: true })
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    @Min(1)
+    @Max(50000)
+    fuelRefillIntervalKm?: number | null;
+}
+export class UpdateVehicleFuelRefillDto {
+    @ApiPropertyOptional({ description: 'Har necha km da yoqilg‘i quyish. null yoki 0 = o‘chirish', nullable: true })
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    @Min(0)
+    @Max(50000)
+    intervalKm?: number | null;
 }
 export class AddLicenseCategoryDto {
     @ApiProperty({ example: 'BC' })
@@ -102,4 +118,48 @@ export class AddLicenseCategoryDto {
     @MaxLength(16)
     @Matches(CATEGORY_PATTERN, { message: 'Kategoriya noto‘g‘ri formatda (masalan: B, A1, BC)' })
     category!: string;
+}
+
+export class CreateVehicleServiceRecordDto {
+    @ApiProperty({ enum: VehicleServiceKind })
+    @IsEnum(VehicleServiceKind)
+    kind!: VehicleServiceKind;
+    @ApiProperty({ example: 'Yoqilg‘i quyildi' })
+    @IsString()
+    @MaxLength(200)
+    title!: string;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    @MaxLength(2000)
+    description?: string;
+    @ApiPropertyOptional({ description: 'Xarajat (so‘m)' })
+    @IsOptional()
+    @Type(() => Number)
+    @IsNumber({ maxDecimalPlaces: 2 })
+    @Min(0)
+    cost?: number;
+    @ApiPropertyOptional({ description: 'Yoqilg‘i litr' })
+    @IsOptional()
+    @Type(() => Number)
+    @IsNumber()
+    @Min(0)
+    liters?: number;
+    @ApiPropertyOptional({ description: 'Odometr (km)' })
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    @Min(0)
+    odometerKm?: number;
+    @ApiPropertyOptional({ description: 'Bak holati % (0–100)' })
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    @Min(0)
+    @Max(100)
+    fuelLevel?: number;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsDateString()
+    performedAt?: string;
 }

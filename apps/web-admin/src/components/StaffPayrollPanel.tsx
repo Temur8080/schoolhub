@@ -49,7 +49,26 @@ type PayrollReport = {
         fines: number;
         netPay: number;
     };
+    payout: {
+        paidAmount: number;
+        remainingAmount: number;
+        status: 'UNPAID' | 'PARTIAL' | 'PAID';
+    };
     adjustments: Adjustment[];
+    payouts: Payout[];
+};
+type Payout = {
+    id: string;
+    amount: number;
+    method: 'CASH' | 'CARD' | 'TRANSFER' | 'OTHER';
+    note?: string | null;
+    periodYear: number;
+    periodMonth: number;
+    paidAt: string;
+    createdBy?: {
+        id: string;
+        name: string;
+    } | null;
 };
 type HistoryItem = {
     year: number;
@@ -62,6 +81,9 @@ type HistoryItem = {
     latePenalty: number;
     overtimeBonus?: number;
     netPay: number;
+    paidAmount?: number;
+    remainingAmount?: number;
+    payoutStatus?: 'UNPAID' | 'PARTIAL' | 'PAID';
     attendedDays: number;
     expectedDays: number;
     absentDays: number;
@@ -80,6 +102,15 @@ const PERIOD_OPTIONS: Array<{
     { value: 'WEEK', label: 'Hafta', hint: 'Haftalik ÷ ish kunlari (kuniga)' },
     { value: 'MONTH', label: 'Oy', hint: 'Oylik ÷ oy ish kunlari (kuniga)' },
 ];
+const PAYOUT_METHODS: Array<{
+    value: Payout['method'];
+    label: string;
+}> = [
+    { value: 'CASH', label: 'Naqd' },
+    { value: 'CARD', label: 'Karta' },
+    { value: 'TRANSFER', label: 'O‘tkazma' },
+    { value: 'OTHER', label: 'Boshqa' },
+];
 function money(v: number) {
     return `${Math.round(v).toLocaleString('uz-UZ')} so‘m`;
 }
@@ -93,6 +124,16 @@ function periodUnitLabel(p: SalaryPeriod) {
             return 'haftasiga';
         default:
             return 'oyiga';
+    }
+}
+function payoutStatusLabel(status: 'UNPAID' | 'PARTIAL' | 'PAID') {
+    switch (status) {
+        case 'PAID':
+            return 'Berilgan';
+        case 'PARTIAL':
+            return 'Qisman';
+        default:
+            return 'Berilmagan';
     }
 }
 export function StaffPayrollPanel({ orgId, staffId, }: {
@@ -114,6 +155,9 @@ export function StaffPayrollPanel({ orgId, staffId, }: {
     const [adjType, setAdjType] = useState<'BONUS' | 'FINE'>('BONUS');
     const [adjAmount, setAdjAmount] = useState('');
     const [adjReason, setAdjReason] = useState('');
+    const [payoutAmount, setPayoutAmount] = useState('');
+    const [payoutMethod, setPayoutMethod] = useState<Payout['method']>('CASH');
+    const [payoutNote, setPayoutNote] = useState('');
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
@@ -138,6 +182,8 @@ export function StaffPayrollPanel({ orgId, staffId, }: {
             setMaxLatePenalty(String(r.settings.maxLatePenalty ?? 0));
             setOvertimeBonus(String(r.settings.overtimeBonusPerMinute ?? 0));
             setOvertimeGrace(String(r.settings.overtimeGraceMinutes ?? 0));
+            const remaining = r.payout?.remainingAmount ?? 0;
+            setPayoutAmount(remaining > 0 ? String(remaining) : '');
         }
         catch (e) {
             setError(e instanceof Error ? e.message : 'Yuklash xatosi');
@@ -217,6 +263,80 @@ export function StaffPayrollPanel({ orgId, staffId, }: {
         setSaving(true);
         try {
             await api(`/organizations/${orgId}/staff/${staffId}/payroll/adjustments/${id}`, { method: 'DELETE' });
+            await load();
+        }
+        catch (err) {
+            setError(err instanceof Error ? err.message : 'Xatolik');
+        }
+        finally {
+            setSaving(false);
+        }
+    }
+    async function addPayout(e: React.FormEvent) {
+        e.preventDefault();
+        setSaving(true);
+        setError('');
+        setOk('');
+        try {
+            const remaining = report?.payout?.remainingAmount ?? 0;
+            const amount = payoutAmount.trim() ? Number(payoutAmount) : remaining;
+            await api(`/organizations/${orgId}/staff/${staffId}/payroll/payouts`, {
+                method: 'POST',
+                body: JSON.stringify({
+                    amount,
+                    method: payoutMethod,
+                    note: payoutNote.trim() || undefined,
+                    periodYear: year,
+                    periodMonth: month,
+                }),
+            });
+            setPayoutNote('');
+            setOk('Ish haqqi berildi deb qayd etildi');
+            await load();
+        }
+        catch (err) {
+            setError(err instanceof Error ? err.message : 'Xatolik');
+        }
+        finally {
+            setSaving(false);
+        }
+    }
+    async function payFullRemaining() {
+        const remaining = report?.payout?.remainingAmount ?? 0;
+        if (remaining <= 0)
+            return;
+        if (!confirm(`To‘liq berish: ${money(remaining)}?`))
+            return;
+        setSaving(true);
+        setError('');
+        setOk('');
+        try {
+            await api(`/organizations/${orgId}/staff/${staffId}/payroll/payouts`, {
+                method: 'POST',
+                body: JSON.stringify({
+                    method: payoutMethod,
+                    note: payoutNote.trim() || undefined,
+                    periodYear: year,
+                    periodMonth: month,
+                }),
+            });
+            setPayoutNote('');
+            setOk('To‘liq ish haqqi berildi');
+            await load();
+        }
+        catch (err) {
+            setError(err instanceof Error ? err.message : 'Xatolik');
+        }
+        finally {
+            setSaving(false);
+        }
+    }
+    async function removePayout(id: string) {
+        if (!confirm('Berish yozuvini o‘chirishni tasdiqlaysizmi?'))
+            return;
+        setSaving(true);
+        try {
+            await api(`/organizations/${orgId}/staff/${staffId}/payroll/payouts/${id}`, { method: 'DELETE' });
             await load();
         }
         catch (err) {
@@ -349,6 +469,19 @@ export function StaffPayrollPanel({ orgId, staffId, }: {
               </small>
             </div>
 
+            {report.payout && (<div className={`payroll-payout-status payroll-payout-status--${report.payout.status.toLowerCase()}`}>
+                <div>
+                  <strong>{payoutStatusLabel(report.payout.status)}</strong>
+                  <span>
+                    Berilgan: {money(report.payout.paidAmount)} · Qoldiq:{' '}
+                    {money(report.payout.remainingAmount)}
+                  </span>
+                </div>
+                {report.payout.remainingAmount > 0 && (<button type="button" className="btn btn-primary btn-sm" onClick={() => void payFullRemaining()} disabled={saving}>
+                    To‘liq berish
+                  </button>)}
+              </div>)}
+
             <div className="payroll-breakdown">
               <div>
                 <span>Hisoblangan baza</span>
@@ -412,6 +545,51 @@ export function StaffPayrollPanel({ orgId, staffId, }: {
                     </li>))}
                 </ul>)}
             </div>
+
+            <div className="payroll-payout-block">
+              <h3>Ish haqini berish</h3>
+              {(report.payout?.remainingAmount ?? 0) > 0 ? (<form onSubmit={addPayout} className="payroll-adj-form">
+                  <div>
+                    <label className="field-label">Usul</label>
+                    <select className="select" value={payoutMethod} onChange={(e) => setPayoutMethod(e.target.value as Payout['method'])}>
+                      {PAYOUT_METHODS.map((m) => (<option key={m.value} value={m.value}>{m.label}</option>))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="field-label">Summa</label>
+                    <input className="input" type="number" min={1} max={report.payout.remainingAmount} required value={payoutAmount} onChange={(e) => setPayoutAmount(e.target.value)}/>
+                  </div>
+                  <div className="payroll-adj-form__reason">
+                    <label className="field-label">Izoh</label>
+                    <input className="input" value={payoutNote} onChange={(e) => setPayoutNote(e.target.value)} placeholder="Ixtiyoriy"/>
+                  </div>
+                  <div className="payroll-adj-form__action">
+                    <button type="submit" className="btn btn-primary" disabled={saving}>
+                      Berish
+                    </button>
+                  </div>
+                </form>) : (<p className="cell-muted">Bu oy uchun beriladigan qarz yo‘q</p>)}
+
+              <div className="payroll-adj-list">
+                <h3>Berish tarixi</h3>
+                {(report.payouts ?? []).length === 0 ? (<p className="cell-muted">Hali berilmagan</p>) : (<ul>
+                    {(report.payouts ?? []).map((p) => (<li key={p.id}>
+                        <div>
+                          <strong className="is-plus">
+                            {money(p.amount)} · {PAYOUT_METHODS.find((m) => m.value === p.method)?.label ?? p.method}
+                          </strong>
+                          <span>{p.note || '—'}</span>
+                          <small>
+                            {new Date(p.paidAt).toLocaleString('uz-UZ')} · {p.createdBy?.name ?? '—'}
+                          </small>
+                        </div>
+                        <button type="button" className="btn btn-secondary" onClick={() => removePayout(p.id)} disabled={saving}>
+                          O‘chirish
+                        </button>
+                      </li>))}
+                  </ul>)}
+              </div>
+            </div>
           </div>)}
 
         {!loading && tab === 'history' && (<div className="payroll-history">
@@ -423,6 +601,7 @@ export function StaffPayrollPanel({ orgId, staffId, }: {
                     <th>Bonus</th>
                     <th>Jarima</th>
                     <th>Netto</th>
+                    <th>Status</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -441,6 +620,11 @@ export function StaffPayrollPanel({ orgId, staffId, }: {
                       <td className="is-minus">{money(h.fines + h.latePenalty)}</td>
                       <td>
                         <strong>{money(h.netPay)}</strong>
+                      </td>
+                      <td>
+                        <span className={`payroll-status-pill payroll-status-pill--${(h.payoutStatus ?? 'UNPAID').toLowerCase()}`}>
+                          {payoutStatusLabel(h.payoutStatus ?? 'UNPAID')}
+                        </span>
                       </td>
                     </tr>))}
                 </tbody>

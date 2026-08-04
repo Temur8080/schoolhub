@@ -113,6 +113,7 @@ interface GpsFleetMapProps {
     branchId?: string;
     vehicleIds?: string[] | null;
     compact?: boolean;
+    fill?: boolean;
     showStaff?: boolean;
     showStudents?: boolean;
     showFuel?: boolean;
@@ -128,7 +129,7 @@ interface GpsRoute {
         lng: number;
     }>;
 }
-export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 240px)', branchId = '', vehicleIds = null, compact = false, showStaff = true, showStudents = true, showFuel = true, showRoutes = true, studentsOnly = false, className, }: GpsFleetMapProps) {
+export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 240px)', branchId = '', vehicleIds = null, compact = false, fill = false, showStaff = true, showStudents = true, showFuel = true, showRoutes = true, studentsOnly = false, className, }: GpsFleetMapProps) {
     const containerRef = useRef<HTMLDivElement>(null);
     const mapRef = useRef<L.Map | null>(null);
     const basemapRef = useRef<L.Layer[]>([]);
@@ -187,7 +188,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
     }, [showStudents]);
     const onlineCount = vehicles.filter((v) => v.hasGps).length;
     const studentsLiveCount = students.filter((s) => s.hasLiveGps && !s.isApproximate).length;
-    const mapHeight = typeof height === 'number' ? height : height;
+    const mapHeight = fill || compact ? '100%' : height;
     selectedRef.current = selected;
     const armSelectionClear = () => {
         if (clearSelectionTimerRef.current) {
@@ -466,6 +467,16 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
         };
     }, []);
     useEffect(() => {
+        const el = containerRef.current;
+        if (!el)
+            return;
+        const ro = new ResizeObserver(() => {
+            mapRef.current?.invalidateSize({ animate: false });
+        });
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, []);
+    useEffect(() => {
         const map = mapRef.current;
         if (!map)
             return;
@@ -690,63 +701,37 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
         else
             map.setView([HAZORASP_CENTER.lat, HAZORASP_CENTER.lng], 14, { animate: false });
     };
-    return (<>
-      {!compact && (<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span style={{
-            width: 10,
-            height: 10,
-            borderRadius: '50%',
-            background: live ? '#16A34A' : '#94a3b8',
-            boxShadow: live ? '0 0 8px #16A34A' : 'none',
-        }}/>
-            <span style={{ fontSize: 14, fontWeight: 600 }}>
-              GPS kuzatuv {live ? '· jonli' : '· pauza'}
-            </span>
-            {lastUpdate && (<span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                · {new Date(lastUpdate).toLocaleTimeString('uz-UZ')}
-                {!studentsOnly ? ` · ${onlineCount}/${vehicles.length} mashina` : ''}
-                {showStaff && !studentsOnly ? ` · ${staff.length} hodim` : ''}
-                {showStudents ? ` · ${studentsLiveCount}/${students.length} o‘quvchi` : ''}
-                {showFuel && !studentsOnly ? ` · ${fuelLocations.length} yoqilg'i` : ''}
-              </span>)}
-          </div>
+    return (<div className={fill ? 'fleet-map-fill' : undefined}>
+      {!compact && (<div className="fleet-map-status">
+          <span className="fleet-map-status__dot" style={{ background: live ? '#16A34A' : '#94a3b8', boxShadow: live ? '0 0 8px #16A34A' : 'none' }}/>
+          <span className="fleet-map-status__title">
+            GPS kuzatuv {live ? '· jonli' : '· pauza'}
+          </span>
+          {lastUpdate && (<span className="fleet-map-status__meta">
+              · {new Date(lastUpdate).toLocaleTimeString('uz-UZ')}
+              {!studentsOnly ? ` · ${onlineCount}/${vehicles.length} mashina` : ''}
+              {showStaff && !studentsOnly ? ` · ${staff.length} hodim` : ''}
+              {showStudents ? ` · ${studentsLiveCount}/${students.length} o‘quvchi` : ''}
+              {showFuel && !studentsOnly ? ` · ${fuelLocations.length} yoqilg'i` : ''}
+            </span>)}
         </div>)}
 
-      <div className={className} style={{
-            display: 'grid',
-            gridTemplateColumns: compact ? '1fr' : '1fr 260px',
-            gap: compact ? 10 : 16,
-            marginBottom: compact ? 0 : 24,
-            height: compact ? '100%' : undefined,
-            minHeight: 0,
-            alignItems: 'start',
-        }}>
-        <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0 }}>
-          {compact && (<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexShrink: 0 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span style={{
-                width: 10,
-                height: 10,
-                borderRadius: '50%',
-                background: live ? '#16A34A' : '#94a3b8',
-                boxShadow: live ? '0 0 8px #16A34A' : 'none',
-            }}/>
-                <span style={{ fontSize: 14, fontWeight: 600, color: '#e2e8f0' }}>
-                  GPS kuzatuv {live ? '· jonli' : '· pauza'}
-                </span>
-                {lastUpdate && (<span style={{ fontSize: 12, color: '#94a3b8' }}>
-                    · {new Date(lastUpdate).toLocaleTimeString('uz-UZ')}
-                  </span>)}
-              </div>
+      <div className={['fleet-map-grid', fill && 'fleet-map-grid--fill', compact && 'fleet-map-grid--compact', className].filter(Boolean).join(' ')}>
+        <div className="fleet-map-main">
+          {compact && (<div className="fleet-map-status fleet-map-status--compact">
+              <span className="fleet-map-status__dot" style={{ background: live ? '#16A34A' : '#94a3b8', boxShadow: live ? '0 0 8px #16A34A' : 'none' }}/>
+              <span className="fleet-map-status__title fleet-map-status__title--light">
+                GPS kuzatuv {live ? '· jonli' : '· pauza'}
+              </span>
+              {lastUpdate && (<span className="fleet-map-status__meta fleet-map-status__meta--light">
+                  · {new Date(lastUpdate).toLocaleTimeString('uz-UZ')}
+                </span>)}
             </div>)}
 
-          <div className="fleet-map-shell" style={{ flex: compact ? 1 : undefined, minHeight: 0 }}>
-            <div ref={containerRef} className="fleet-map-shell__canvas" style={{ height: compact ? '100%' : mapHeight }}/>
+          <div className="fleet-map-shell">
+            <div ref={containerRef} className="fleet-map-shell__canvas" style={fill || compact ? undefined : { height: mapHeight }}/>
             <MapLayerToolbar layer={mapLayer} onLayerChange={setMapLayer} onZoomIn={() => handleZoom(1)} onZoomOut={() => handleZoom(-1)} onLocate={handleLocate} live={live} onToggleLive={() => setLive((v) => !v)}/>
-          </div>
-
-          {!compact && (<div className="fleet-map-legend">
+            {!compact && (<div className="fleet-map-legend fleet-map-legend--overlay">
               {!studentsOnly && <span className="fleet-map-legend__chip">🚗 Mashina (GPS)</span>}
               {!studentsOnly && <span className="fleet-map-legend__chip">📱 Telefon GPS</span>}
               {!studentsOnly && showStaff && <span className="fleet-map-legend__chip">👤 Hodim</span>}
@@ -755,9 +740,10 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
               {!studentsOnly && showRoutes && (<span className="fleet-map-legend__chip" style={{ color: ROUTE_LINE.active }}>━━ Marshrut</span>)}
               {!studentsOnly && (<span className="fleet-map-legend__chip" style={{ color: '#16A34A' }}>━━ Harakat izi</span>)}
             </div>)}
+          </div>
         </div>
 
-        {!compact && (<div className="card card-pad" style={{ maxHeight: mapHeight, minHeight: 520, overflow: 'auto' }}>
+        {!compact && (<div className="card card-pad fleet-map-side" style={fill ? undefined : { maxHeight: mapHeight, minHeight: 520 }}>
           {!studentsOnly && (<>
           <button
             type="button"
@@ -853,8 +839,10 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
                   <div style={{ fontWeight: 600, fontSize: 13 }}>
                     {s.firstName} {s.lastName}
                   </div>
-                  <div style={{ fontSize: 11, color: '#7C3AED' }}>{s.roleLabel}</div>
-                  <div style={{ fontSize: 11, color: liveColor, marginTop: 2 }}>{liveLabel}</div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
+                    <span style={{ fontSize: 11, color: '#7C3AED' }}>{s.roleLabel}</span>
+                    <span style={{ fontSize: 11, color: liveColor }}>· {liveLabel}</span>
+                  </div>
                 </button>);
                 })}
           </div>
@@ -885,16 +873,18 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
                   <div style={{ fontWeight: 600, fontSize: 13 }}>
                     {s.firstName} {s.lastName}
                   </div>
-                  <div style={{ fontSize: 11, color: '#0E7490' }}>
-                    {s.group?.name ?? 'Guruhsiz'}
-                    {s.inLesson ? ' · darsda' : ''}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
+                    <span style={{ fontSize: 11, color: '#0E7490' }}>
+                      {s.group?.name ?? 'Guruhsiz'}
+                      {s.inLesson ? ' · darsda' : ''}
+                    </span>
+                    <span style={{ fontSize: 11, color: liveColor }}>· {liveLabel}</span>
                   </div>
-                  <div style={{ fontSize: 11, color: liveColor, marginTop: 2 }}>{liveLabel}</div>
                 </button>);
                 })}
           </div>
             </>)}
         </div>)}
       </div>
-    </>);
+    </div>);
 }

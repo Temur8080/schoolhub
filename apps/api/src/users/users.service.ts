@@ -50,21 +50,33 @@ export class UsersService {
         if (taken)
             throw new ConflictException(`"${login}" login band`);
         const passwordHash = await hashPassword(dto.password);
-        const placeholderPhone = `+99890${Date.now().toString().slice(-7)}`;
+        const phone = dto.phone?.trim()
+            ? normalizePhone(dto.phone)
+            : `+99890${Date.now().toString().slice(-7)}`;
+        if (dto.phone?.trim()) {
+            const phoneTaken = await this.prisma.user.findUnique({ where: { phone } });
+            if (phoneTaken)
+                throw new ConflictException('Telefon raqam band');
+        }
+        const firstName = dto.firstName.trim();
+        const lastName = dto.lastName.trim();
+        if (!firstName || !lastName) {
+            throw new BadRequestException('Ism va familiya majburiy');
+        }
         return this.prisma.user.create({
             data: {
                 organizationId,
                 branchId: dto.branchId ?? null,
-                phone: dto.phone ? normalizePhone(dto.phone) : placeholderPhone,
-                firstName: dto.firstName?.trim() || 'Yangi',
-                lastName: dto.lastName?.trim() || 'Hodim',
+                phone,
+                firstName,
+                lastName,
                 login,
                 passwordHash,
                 role: dto.role,
                 position: dto.position ?? dto.role,
                 permissions: assignedPerms,
-                isActive: false,
-                onboardingStatus: StaffOnboardingStatus.INVITED,
+                isActive: true,
+                onboardingStatus: StaffOnboardingStatus.APPROVED,
                 authAllowPassword: true,
                 authAllowFingerprint: dto.authAllowFingerprint ?? false,
                 authAllowFaceId: dto.authAllowFaceId ?? false,
@@ -148,6 +160,9 @@ export class UsersService {
         }
         if (dto.latePenaltyPerMinute !== undefined) {
             data.latePenaltyPerMinute = dto.latePenaltyPerMinute;
+        }
+        if (dto.isActive === true && staff.onboardingStatus !== StaffOnboardingStatus.APPROVED) {
+            data.onboardingStatus = StaffOnboardingStatus.APPROVED;
         }
         return this.prisma.user.update({
             where: { id: staffId },

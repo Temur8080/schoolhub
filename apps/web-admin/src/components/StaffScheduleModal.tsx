@@ -67,7 +67,7 @@ export default function StaffScheduleModal({ orgId, staffId, staffName, onClose,
     const [locationLng, setLocationLng] = useState<number>(HAZORASP_CENTER.lng);
     const [radiusMeters, setRadiusMeters] = useState(10);
     const [loading, setLoading] = useState(true);
-    const [saving, setSaving] = useState(false);
+    const [saving, setSaving] = useState<'all' | 'self' | null>(null);
     const [error, setError] = useState('');
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
@@ -94,8 +94,16 @@ export default function StaffScheduleModal({ orgId, staffId, staffName, onClose,
     useEffect(() => {
         setLoading(true);
         setError('');
-        api<WorkSchedule[]>(`/organizations/${orgId}/staff-work-schedules?userId=${staffId}`)
-            .then((rows) => {
+        Promise.all([
+            api<WorkSchedule[]>(`/organizations/${orgId}/staff-work-schedules?userId=${staffId}`),
+            api<{
+                locationName: string;
+                locationLat: number;
+                locationLng: number;
+                radiusMeters: number;
+            } | null>(`/organizations/${orgId}/staff-work-schedules/office-location`).catch(() => null),
+        ])
+            .then(([rows, orgOffice]) => {
             const byDay = new Map(rows.map((r) => [r.dayOfWeek, r]));
             setDays(WEEK_DAYS.map((d) => {
                 const row = byDay.get(d.dayOfWeek);
@@ -117,6 +125,12 @@ export default function StaffScheduleModal({ orgId, staffId, staffName, onClose,
                 setLocationLng(first.locationLng);
                 setRadiusMeters(first.radiusMeters);
             }
+            else if (orgOffice) {
+                setLocationName(orgOffice.locationName || defaultLocationName);
+                setLocationLat(orgOffice.locationLat);
+                setLocationLng(orgOffice.locationLng);
+                setRadiusMeters(orgOffice.radiusMeters);
+            }
             else if (!showLocationNameField) {
                 setLocationName(defaultLocationName);
             }
@@ -133,48 +147,62 @@ export default function StaffScheduleModal({ orgId, staffId, staffName, onClose,
     function updateDay(index: number, patch: Partial<DayRow>) {
         setDays((prev) => prev.map((d, i) => (i === index ? { ...d, ...patch } : d)));
     }
-    async function handleSave() {
-        setSaving(true);
+    async function saveStaffDays() {
+        for (const day of days) {
+            if (day.enabled) {
+                const body = {
+                    userId: staffId,
+                    dayOfWeek: day.dayOfWeek,
+                    startTime: day.startTime,
+                    endTime: day.endTime,
+                    locationName: resolvedLocationName(),
+                    locationLat,
+                    locationLng,
+                    radiusMeters,
+                };
+                if (day.scheduleId) {
+                    await api(`/organizations/${orgId}/staff-work-schedules/${day.scheduleId}`, {
+                        method: 'PATCH',
+                        body: JSON.stringify({
+                            dayOfWeek: day.dayOfWeek,
+                            startTime: day.startTime,
+                            endTime: day.endTime,
+                            locationName: resolvedLocationName(),
+                            locationLat,
+                            locationLng,
+                            radiusMeters,
+                        }),
+                    });
+                }
+                else {
+                    await api(`/organizations/${orgId}/staff-work-schedules`, {
+                        method: 'POST',
+                        body: JSON.stringify(body),
+                    });
+                }
+            }
+            else if (day.scheduleId) {
+                await api(`/organizations/${orgId}/staff-work-schedules/${day.scheduleId}`, {
+                    method: 'DELETE',
+                });
+            }
+        }
+    }
+    async function handleSave(scope: 'all' | 'self') {
+        setSaving(scope);
         setError('');
         try {
-            for (const day of days) {
-                if (day.enabled) {
-                    const body = {
-                        userId: staffId,
-                        dayOfWeek: day.dayOfWeek,
-                        startTime: day.startTime,
-                        endTime: day.endTime,
+            await saveStaffDays();
+            if (scope === 'all') {
+                await api(`/organizations/${orgId}/staff-work-schedules/apply-office-location`, {
+                    method: 'POST',
+                    body: JSON.stringify({
                         locationName: resolvedLocationName(),
                         locationLat,
                         locationLng,
                         radiusMeters,
-                    };
-                    if (day.scheduleId) {
-                        await api(`/organizations/${orgId}/staff-work-schedules/${day.scheduleId}`, {
-                            method: 'PATCH',
-                            body: JSON.stringify({
-                                dayOfWeek: day.dayOfWeek,
-                                startTime: day.startTime,
-                                endTime: day.endTime,
-                                locationName: resolvedLocationName(),
-                                locationLat,
-                                locationLng,
-                                radiusMeters,
-                            }),
-                        });
-                    }
-                    else {
-                        await api(`/organizations/${orgId}/staff-work-schedules`, {
-                            method: 'POST',
-                            body: JSON.stringify(body),
-                        });
-                    }
-                }
-                else if (day.scheduleId) {
-                    await api(`/organizations/${orgId}/staff-work-schedules/${day.scheduleId}`, {
-                        method: 'DELETE',
-                    });
-                }
+                    }),
+                });
             }
             onClose();
         }
@@ -182,7 +210,7 @@ export default function StaffScheduleModal({ orgId, staffId, staffName, onClose,
             setError(e instanceof Error ? e.message : 'Saqlashda xatolik');
         }
         finally {
-            setSaving(false);
+            setSaving(null);
         }
     }
     return (<div className="modal-overlay" onClick={onClose} role="presentation">
@@ -230,6 +258,9 @@ export default function StaffScheduleModal({ orgId, staffId, staffName, onClose,
 
               <section>
                 <h3 className="work-schedule-modal__section-title">Ish joyi va xarita</h3>
+                <p className="work-schedule-modal__hint">
+                  «Saqlash» manzilni barcha hodimlarga qo‘llaydi. Alohida joy kerak bo‘lsa — «Faqat shu hodimga».
+                </p>
                 <div className="work-schedule-location-fields">
                   {showLocationNameField && (<div>
                       <label className="field-label">Joy nomi</label>
@@ -253,11 +284,14 @@ export default function StaffScheduleModal({ orgId, staffId, staffName, onClose,
         </div>
 
         <div className="work-schedule-modal__footer">
-          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}>
+          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={!!saving}>
             Bekor qilish
           </button>
-          <button type="button" className="btn btn-primary" onClick={handleSave} disabled={saving || loading}>
-            {saving ? 'Saqlanmoqda...' : 'Saqlash'}
+          <button type="button" className="btn btn-secondary" onClick={() => handleSave('self')} disabled={!!saving || loading} title="Faqat shu hodimning manzili va grafigi saqlanadi">
+            {saving === 'self' ? 'Saqlanmoqda...' : 'Faqat shu hodimga'}
+          </button>
+          <button type="button" className="btn btn-primary" onClick={() => handleSave('all')} disabled={!!saving || loading} title="Manzil barcha hodimlar grafikiga qo‘llanadi">
+            {saving === 'all' ? 'Saqlanmoqda...' : 'Saqlash'}
           </button>
         </div>
       </div>

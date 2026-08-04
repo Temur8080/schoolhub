@@ -2,6 +2,7 @@ class RoleAccess {
   static const staffRoles = {
     'DIRECTOR',
     'INSTRUCTOR',
+    'MECHANIC',
     'REGISTRAR',
     'GROUP_LEADER',
     'ACCOUNTANT',
@@ -120,7 +121,10 @@ class RoleAccess {
   static bool canFleet(Map<String, dynamic>? user) {
     if (isPlatformAdmin(user)) return true;
     final role = user?['role'] as String? ?? '';
-    if (role == 'DIRECTOR' || role == 'MODERATOR' || role == 'INSTRUCTOR') {
+    if (role == 'DIRECTOR' ||
+        role == 'MODERATOR' ||
+        role == 'INSTRUCTOR' ||
+        role == 'MECHANIC') {
       return true;
     }
     return hasPerm(user, 'FLEET_MANAGE');
@@ -129,7 +133,7 @@ class RoleAccess {
   static bool canManageFuelLocations(Map<String, dynamic>? user) {
     if (isPlatformAdmin(user)) return true;
     final role = user?['role'] as String? ?? '';
-    return role == 'DIRECTOR' || role == 'MODERATOR';
+    return role == 'DIRECTOR' || role == 'MODERATOR' || role == 'MECHANIC';
   }
 
   static bool hasMultipleBranches(List<dynamic> branches) {
@@ -139,7 +143,9 @@ class RoleAccess {
   static bool canResolveFleetAlerts(Map<String, dynamic>? user) {
     if (isPlatformAdmin(user)) return true;
     final role = user?['role'] as String? ?? '';
-    if (role == 'DIRECTOR' || role == 'MODERATOR') return true;
+    if (role == 'DIRECTOR' || role == 'MODERATOR' || role == 'MECHANIC') {
+      return true;
+    }
     return hasPerm(user, 'FLEET_MANAGE') && hasPerm(user, 'VEHICLES_MANAGE');
   }
 
@@ -169,6 +175,7 @@ class RoleAccess {
       'SUPPORT': 'Texnik yordam',
       'DIRECTOR': 'Direktor',
       'INSTRUCTOR': 'Instruktor',
+      'MECHANIC': 'Mexanik',
       'REGISTRAR': 'Registrator',
       'GROUP_LEADER': 'Guruh rahbari',
       'ACCOUNTANT': 'Buxgalter',

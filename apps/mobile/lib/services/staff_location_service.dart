@@ -39,9 +39,13 @@ extension StaffGpsReadyStatusX on StaffGpsReadyStatus {
   bool get isReady => this == StaffGpsReadyStatus.ready;
 }
 
-const _liveIntervalMs = 3000;
-const _liveDistanceM = 8;
-const _minPostGap = Duration(milliseconds: 1500);
+/// Stream asosiy manba; foreground faqat tirik ushlab turadi (stale ping).
+const _liveIntervalMs = 15000;
+const _fgKeepAliveMs = 45000;
+const _liveDistanceM = 25;
+const _minPostGap = Duration(seconds: 10);
+const _fallbackInterval = Duration(seconds: 30);
+const _streamStaleAfter = Duration(seconds: 50);
 
 @pragma('vm:entry-point')
 void staffGpsForegroundCallback() {
@@ -50,13 +54,12 @@ void staffGpsForegroundCallback() {
 
 class _StaffGpsTaskHandler extends TaskHandler {
   @override
-  Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
-    await StaffLocationService.pingOnce();
-  }
+  Future<void> onStart(DateTime timestamp, TaskStarter starter) async {}
 
   @override
   void onRepeatEvent(DateTime timestamp) {
-    unawaited(StaffLocationService.pingOnce());
+    // Stream o‘lik bo‘lsa yoki uzoq yangilanmasa — bitta yengil ping.
+    unawaited(StaffLocationService.pingIfStale());
   }
 
   @override
@@ -71,18 +74,20 @@ class StaffLocationService {
   static bool _starting = false;
   static bool _serviceInited = false;
   static DateTime? _lastPostedAt;
+  static DateTime? _lastStreamAt;
   static double? _lastPostedLat;
   static double? _lastPostedLng;
   static bool _posting = false;
+  static bool _permissionOk = false;
 
   static ForegroundTaskOptions get _taskOptions => ForegroundTaskOptions(
-        eventAction: ForegroundTaskEventAction.repeat(_liveIntervalMs),
+        eventAction: ForegroundTaskEventAction.repeat(_fgKeepAliveMs),
         autoRunOnBoot: false,
         autoRunOnMyPackageReplaced: false,
         allowWakeLock: true,
-        allowWifiLock: true,
-        allowAutoRestart: false,
-        stopWithTask: true,
+        allowWifiLock: false,
+        allowAutoRestart: true,
+        stopWithTask: false,
       );
 
   static Future<void> initPlugin() async {
@@ -129,18 +134,28 @@ class StaffLocationService {
 
     try {
       await LocationService.ensurePermission(requireFine: true);
+      _permissionOk = true;
     } on LocationPermissionException catch (e) {
+      _permissionOk = false;
       if (e.message.contains('bloklangan')) {
         return StaffGpsReadyStatus.permissionForever;
       }
       return StaffGpsReadyStatus.permissionDenied;
     } catch (_) {
+      _permissionOk = false;
       return StaffGpsReadyStatus.permissionDenied;
     }
 
     var permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.whileInUse) {
+    if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
+    }
+    if (permission == LocationPermission.whileInUse) {
+      final upgraded = await Geolocator.requestPermission();
+      if (upgraded == LocationPermission.always ||
+          upgraded == LocationPermission.whileInUse) {
+        permission = upgraded;
+      }
     }
     if (permission == LocationPermission.denied) {
       return StaffGpsReadyStatus.permissionDenied;
@@ -157,29 +172,81 @@ class StaffLocationService {
     final notif = await FlutterForegroundTask.checkNotificationPermission();
     if (notif != NotificationPermission.granted) {
       await FlutterForegroundTask.requestNotificationPermission();
-      final again = await FlutterForegroundTask.checkNotificationPermission();
-      if (again != NotificationPermission.granted) {
-        return StaffGpsReadyStatus.notificationDenied;
-      }
     }
 
     try {
       await _startStrict();
     } catch (_) {
-      return StaffGpsReadyStatus.failed;
+      try {
+        await _startFallbackTracking();
+      } catch (_) {
+        return StaffGpsReadyStatus.failed;
+      }
     }
 
     final running = await isRunning();
-    if (!running && _positionStream == null) {
-      return StaffGpsReadyStatus.failed;
+    if (running || _positionStream != null || _fallbackTimer != null) {
+      return StaffGpsReadyStatus.ready;
     }
-    return StaffGpsReadyStatus.ready;
+    return StaffGpsReadyStatus.failed;
+  }
+
+  static Future<StaffGpsReadyStatus> ensureHealthy() async {
+    if (kIsWeb) return StaffGpsReadyStatus.ready;
+
+    if (!await Geolocator.isLocationServiceEnabled()) {
+      return StaffGpsReadyStatus.locationServiceDisabled;
+    }
+
+    final permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      return StaffGpsReadyStatus.permissionDenied;
+    }
+    if (permission == LocationPermission.deniedForever) {
+      return StaffGpsReadyStatus.permissionForever;
+    }
+    _permissionOk = true;
+
+    final running = await isRunning();
+    if (running) {
+      if (_positionStream == null) {
+        await _startPositionStream();
+      }
+      unawaited(pingIfStale());
+      return StaffGpsReadyStatus.ready;
+    }
+
+    if (_positionStream != null || _fallbackTimer != null) {
+      unawaited(pingIfStale());
+      return StaffGpsReadyStatus.ready;
+    }
+
+    return requireAndStart();
+  }
+
+  /// Faqat stream ishlamasa — fallback timer. Stream bilan birga ishlatilmaydi.
+  static Future<void> _startFallbackTracking() async {
+    await _ensureLocationPermission();
+    await _startPositionStream();
+    // Stream ochilgan bo‘lsa — timer kerak emas.
+    if (_positionStream != null) {
+      _fallbackTimer?.cancel();
+      _fallbackTimer = null;
+      await pingOnce();
+      return;
+    }
+    _fallbackTimer?.cancel();
+    _fallbackTimer = Timer.periodic(
+      _fallbackInterval,
+      (_) => unawaited(pingIfStale()),
+    );
+    await pingOnce();
   }
 
   static Future<void> _startStrict() async {
     if (kIsWeb) return;
     if (_starting) {
-      for (var i = 0; i < 30; i++) {
+      for (var i = 0; i < 40; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 100));
         if (!_starting) break;
       }
@@ -190,7 +257,6 @@ class StaffLocationService {
       await initPlugin();
       await AppPreferences.setStaffBgGpsEnabled(true);
       await _ensureLocationPermission();
-      await pingOnce();
 
       final already = await FlutterForegroundTask.isRunningService;
       if (already) {
@@ -212,12 +278,10 @@ class StaffLocationService {
       }
 
       await _startPositionStream();
-
+      // Stream ishlayotganda alohida Timer yo‘q — faqat stale ping foreground dan.
       _fallbackTimer?.cancel();
-      _fallbackTimer = Timer.periodic(
-        const Duration(milliseconds: _liveIntervalMs),
-        (_) => unawaited(pingOnce()),
-      );
+      _fallbackTimer = null;
+      unawaited(pingOnce());
     } finally {
       _starting = false;
     }
@@ -284,6 +348,7 @@ class StaffLocationService {
         'Joylashuv ruxsati kerak. Sozlamalardan Avtomaktab uchun GPS ni yoqing.',
       );
     }
+    _permissionOk = true;
   }
 
   static Future<void> _startPositionStream() async {
@@ -296,7 +361,7 @@ class StaffLocationService {
         accuracy: LocationAccuracy.high,
         distanceFilter: _liveDistanceM,
         intervalDuration: const Duration(milliseconds: _liveIntervalMs),
-        forceLocationManager: true,
+        forceLocationManager: false,
         useMSLAltitude: false,
       );
     } else if (!kIsWeb && Platform.isIOS) {
@@ -320,6 +385,7 @@ class StaffLocationService {
           .listen(
         (pos) {
           if (pos.isMocked) return;
+          _lastStreamAt = DateTime.now();
           unawaited(_postPosition(pos, force: false));
         },
         onError: (_) {},
@@ -328,11 +394,22 @@ class StaffLocationService {
     } catch (_) {}
   }
 
+  /// Stream yaqinda ishlagan bo‘lsa — hech narsa qilmaydi.
+  static Future<void> pingIfStale() async {
+    final last = _lastStreamAt ?? _lastPostedAt;
+    if (last != null && DateTime.now().difference(last) < _streamStaleAfter) {
+      return;
+    }
+    await pingOnce();
+  }
+
   static Future<void> pingOnce() async {
     try {
       final token = await ApiClient.getToken();
       if (token == null) return;
-      final pos = await LocationService.tryGetCurrentPosition();
+      final pos = await LocationService.tryGetCurrentPosition(
+        skipPermissionCheck: _permissionOk,
+      );
       if (pos == null || pos.isMocked) return;
       await _postPosition(pos, force: false);
     } catch (_) {}

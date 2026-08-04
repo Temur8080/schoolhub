@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsInt, IsNumber, IsOptional, IsString, Max, Min, MinLength, } from 'class-validator';
-import { StaffPayrollAdjustmentType, StaffSalaryPeriod } from '@prisma/client';
+import { IsEnum, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength, } from 'class-validator';
+import { StaffPayrollAdjustmentType, StaffPayrollPayoutMethod, StaffSalaryPeriod } from '@prisma/client';
 import { Type } from 'class-transformer';
 export class UpdateStaffPayrollSettingsDto {
     @ApiPropertyOptional({ description: 'Asosiy stavka (so‘m) — salaryPeriod ga qarab' })
@@ -59,6 +59,37 @@ export class CreateStaffPayrollAdjustmentDto {
     @IsString()
     @MinLength(2)
     reason!: string;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    @Min(2020)
+    @Max(2100)
+    periodYear?: number;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    @Min(1)
+    @Max(12)
+    periodMonth?: number;
+}
+export class CreateStaffPayrollPayoutDto {
+    @ApiPropertyOptional({ description: 'Berilgan summa (so‘m). Bo‘sh = qolgan qarzni to‘liq berish' })
+    @IsOptional()
+    @Type(() => Number)
+    @IsNumber({ maxDecimalPlaces: 2 })
+    @Min(0.01)
+    amount?: number;
+    @ApiPropertyOptional({ enum: StaffPayrollPayoutMethod, default: StaffPayrollPayoutMethod.CASH })
+    @IsOptional()
+    @IsEnum(StaffPayrollPayoutMethod)
+    method?: StaffPayrollPayoutMethod;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    @MaxLength(500)
+    note?: string;
     @ApiPropertyOptional()
     @IsOptional()
     @Type(() => Number)

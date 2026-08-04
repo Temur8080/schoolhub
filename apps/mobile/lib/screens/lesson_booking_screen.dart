@@ -490,65 +490,35 @@ class _LessonBookingScreenState extends State<LessonBookingScreen> {
         : ListView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
             children: [
-              if (_instructors.isNotEmpty)
-                PremiumCard(
-                  child: DropdownButtonFormField<String>(
-                    initialValue: _instructorId,
-                    decoration: InputDecoration(
-                      labelText: l10n.bookingInstructor,
-                      border: InputBorder.none,
-                    ),
-                    items: _instructors
-                        .map(
-                          (i) => DropdownMenuItem(
-                            value: i['id'] as String,
-                            child: Text('${i['firstName']} ${i['lastName']}'),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (v) {
-                      setState(() {
-                        _instructorId = v;
-                        _vehicleId = _availableVehicles.isNotEmpty
-                            ? _availableVehicles.first['id'] as String?
-                            : null;
-                      });
-                      final orgId = _user?['organizationId'];
-                      if (orgId != null) _loadSlots(orgId);
-                    },
-                  ),
-                ),
               if (_instructorId != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8, left: 8),
+                PremiumCard(
                   child: Builder(
                     builder: (context) {
-                      final instructor = _instructors.firstWhere(
-                        (item) => item['id'] == _instructorId,
+                      final instructor = _instructors.cast<Map<String, dynamic>?>().firstWhere(
+                        (item) => item?['id'] == _instructorId,
+                        orElse: () => null,
                       );
-                      final rating =
-                          (instructor['rating'] as num?)?.toDouble() ?? 0;
-                      final count = instructor['reviewCount'] ?? 0;
-                      return Row(
+                      final name =
+                          '${instructor?['firstName'] ?? ''} ${instructor?['lastName'] ?? ''}'
+                              .trim();
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
-                            rating > 0
-                                ? Icons.star_rounded
-                                : Icons.star_outline_rounded,
-                            size: 18,
-                            color: AppColors.warning,
-                          ),
-                          const SizedBox(width: 4),
                           Text(
-                            rating > 0
-                                ? l10n.bookingRatingCount(
-                                    rating.toStringAsFixed(1),
-                                    (count as num).toInt(),
-                                  )
-                                : l10n.bookingNotRated,
+                            l10n.bookingInstructor,
                             style: TextStyle(
+                              fontSize: 12,
                               color: AppColors.textMuted,
-                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            name.isEmpty ? '—' : name,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.text,
                             ),
                           ),
                         ],

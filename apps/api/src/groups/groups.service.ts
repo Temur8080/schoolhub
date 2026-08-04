@@ -27,6 +27,8 @@ export class GroupsService {
     async create(organizationId: string, dto: CreateGroupDto) {
         const maxStudents = Math.min(dto.maxStudents || MAX_GROUP_SIZE, MAX_GROUP_SIZE);
         await this.assertLeader(organizationId, dto.leaderId);
+        await this.assertTheoryTeacher(organizationId, dto.theoryTeacherId);
+        await this.assertInstructors(organizationId, dto.instructorIds);
         if (dto.branchId) {
             await this.branchScope.assertBranchInOrg(organizationId, dto.branchId);
         }
@@ -43,23 +45,30 @@ export class GroupsService {
                     : undefined,
             },
             include: {
-                theoryTeacher: true,
+                theoryTeacher: { select: { id: true, firstName: true, lastName: true } },
                 leader: { select: { id: true, firstName: true, lastName: true } },
-                instructors: { include: { instructor: true } },
+                instructors: { include: { instructor: { select: { id: true, firstName: true, lastName: true } } } },
                 _count: { select: { students: true } },
             },
         });
         await this.integration.syncGroupCreated(organizationId, group);
         return group;
     }
-    async findAll(organizationId: string, user: JwtPayload, branchId?: string) {
+    async findAll(organizationId: string, user: JwtPayload, branchId?: string, status?: string) {
         const scopedBranchId = await this.branchScope.resolveListBranchIdForOrg(organizationId, user, branchId);
+        const normalized = (status ?? 'active').toLowerCase();
+        const activeWhere =
+            normalized === 'all'
+                ? {}
+                : normalized === 'inactive' || normalized === 'completed'
+                    ? { isActive: false }
+                    : { isActive: true };
         return this.prisma.group.findMany({
             where: {
                 organizationId,
                 ...(scopedBranchId ? this.branchScope.listBranchWhere(scopedBranchId) : {}),
                 ...(user.role === UserRole.GROUP_LEADER ? { leaderId: user.sub } : {}),
-                isActive: true,
+                ...activeWhere,
             },
             include: {
                 theoryTeacher: { select: { id: true, firstName: true, lastName: true } },
@@ -95,28 +104,39 @@ export class GroupsService {
     async update(organizationId: string, id: string, dto: UpdateGroupDto) {
         await this.findOne(id, organizationId);
         await this.assertLeader(organizationId, dto.leaderId);
+        await this.assertTheoryTeacher(organizationId, dto.theoryTeacherId);
+        await this.assertInstructors(organizationId, dto.instructorIds);
         if (dto.maxStudents && dto.maxStudents > MAX_GROUP_SIZE) {
             throw new BadRequestException(`Maksimum guruh hajmi: ${MAX_GROUP_SIZE}`);
         }
         const { instructorIds, ...rest } = dto;
+        const data: Record<string, unknown> = { ...rest };
+        if (dto.leaderId === '')
+            data.leaderId = null;
+        if (dto.theoryTeacherId === '')
+            data.theoryTeacherId = null;
         const group = await this.prisma.group.update({
             where: { id },
-            data: rest,
-            include: { _count: { select: { students: true } } },
+            data: data as never,
+            include: {
+                theoryTeacher: { select: { id: true, firstName: true, lastName: true } },
+                leader: { select: { id: true, firstName: true, lastName: true } },
+                instructors: { include: { instructor: { select: { id: true, firstName: true, lastName: true } } } },
+                _count: { select: { students: true } },
+            },
         });
         if (instructorIds) {
             await this.prisma.groupInstructor.deleteMany({ where: { groupId: id } });
-            await this.prisma.groupInstructor.createMany({
-                data: instructorIds.map((instructorId) => ({ groupId: id, instructorId })),
-            });
+            if (instructorIds.length) {
+                await this.prisma.groupInstructor.createMany({
+                    data: instructorIds.map((instructorId) => ({ groupId: id, instructorId })),
+                });
+            }
         }
         return group;
     }
     async remove(organizationId: string, id: string) {
-        const group = await this.findOne(id, organizationId);
-        if (group.students.length > 0) {
-            throw new BadRequestException('Guruhda o\'quvchilar bor — avval ularni chiqaring');
-        }
+        await this.findOne(id, organizationId);
         return this.prisma.group.update({
             where: { id },
             data: { isActive: false },
@@ -147,5 +167,48 @@ export class GroupsService {
             select: { id: true, firstName: true, lastName: true, branchId: true },
             orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
         });
+    }
+    async teacherCandidates(organizationId: string, user: JwtPayload, branchId?: string) {
+        const scopedBranchId = await this.branchScope.resolveListBranchIdForOrg(organizationId, user, branchId);
+        return this.prisma.user.findMany({
+            where: {
+                organizationId,
+                role: { in: [UserRole.THEORY_TEACHER, UserRole.INSTRUCTOR] },
+                isActive: true,
+                ...(scopedBranchId ? this.branchScope.listBranchWhere(scopedBranchId) : {}),
+            },
+            select: { id: true, firstName: true, lastName: true, role: true, branchId: true },
+            orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+        });
+    }
+    private async assertTheoryTeacher(organizationId: string, theoryTeacherId?: string | null) {
+        if (!theoryTeacherId)
+            return;
+        const teacher = await this.prisma.user.findFirst({
+            where: {
+                id: theoryTeacherId,
+                organizationId,
+                role: { in: [UserRole.THEORY_TEACHER, UserRole.INSTRUCTOR] },
+                isActive: true,
+            },
+            select: { id: true },
+        });
+        if (!teacher)
+            throw new BadRequestException('Faol o‘qituvchi topilmadi');
+    }
+    private async assertInstructors(organizationId: string, instructorIds?: string[]) {
+        if (!instructorIds?.length)
+            return;
+        const found = await this.prisma.user.findMany({
+            where: {
+                id: { in: instructorIds },
+                organizationId,
+                role: UserRole.INSTRUCTOR,
+                isActive: true,
+            },
+            select: { id: true },
+        });
+        if (found.length !== instructorIds.length)
+            throw new BadRequestException('Ba’zi instruktorlar topilmadi yoki faol emas');
     }
 }

@@ -103,7 +103,8 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
       return;
     }
     await _loadLive();
-    _timer = Timer.periodic(const Duration(seconds: 20), (_) {
+    // SSE jonli bo‘lsa REST faqat kamdan-kam sinxronlash.
+    _timer = Timer.periodic(const Duration(seconds: 180), (_) {
       if (_live) _loadLive(silent: true);
     });
     await _connectSse();
