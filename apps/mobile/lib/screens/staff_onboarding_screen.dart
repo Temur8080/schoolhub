@@ -101,8 +101,6 @@ class _StaffOnboardingScreenState extends State<StaffOnboardingScreen> {
     final photo = await showFaceIdVerifyDialog(
       context: context,
       checkLabel: l10n.onboardingFaceCheck,
-      requireDeviceUnlock: false,
-      confirmLabel: l10n.onboardingFaceSave,
     );
     if (photo != null && mounted) {
       setState(() => _photoBase64 = photo);

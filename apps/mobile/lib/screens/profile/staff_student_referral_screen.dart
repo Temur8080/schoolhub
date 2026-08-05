@@ -530,7 +530,7 @@ class _ReferralFormSheetState extends State<_ReferralFormSheet> {
                 label: 'Yoqilg‘i',
                 value: _fuel,
                 options: const [
-                  ('PETROL', 'Benzin'),
+                  ('PETROL', 'Metan'),
                   ('ELECTRIC', 'Elektr'),
                 ],
                 onChanged: (v) => setState(() => _fuel = v),

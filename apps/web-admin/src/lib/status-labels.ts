@@ -11,7 +11,7 @@ export const TRANSMISSION_LABELS: Record<string, string> = {
     MANUAL: 'Mexanik',
 };
 export const FUEL_TYPE_LABELS: Record<string, string> = {
-    PETROL: 'Benzin',
+    PETROL: 'Metan',
     ELECTRIC: 'Elektr',
 };
 export const DRIVER_GENDER_LABELS: Record<string, string> = {

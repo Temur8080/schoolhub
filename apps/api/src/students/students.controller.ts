@@ -5,7 +5,6 @@ import { UserRole } from '@prisma/client';
 import { Permission } from '@avtomaktab/shared';
 import { StudentsService } from './students.service';
 import { CreateStudentDto, UpdateStudentDto, EnrollStudentDto, UploadDocumentDto, SetStudentCredentialsDto, } from './students.dto';
-import { UpdateStudentRequestStatusDto } from './student-requests.dto';
 import { Roles, RequirePermissions } from '../common/decorators';
 import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
 import type { Response } from 'express';
@@ -14,30 +13,6 @@ import type { Response } from 'express';
 @Controller('organizations/:organizationId/students')
 export class StudentsController {
     constructor(private service: StudentsService) { }
-    @Get('requests/inbox')
-    @Roles(UserRole.DIRECTOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.MODERATOR)
-    @RequirePermissions(Permission.STUDENTS_MANAGE)
-    @ApiOperation({ summary: 'O‘quvchi arizalari (admin)' })
-    listRequests(
-    @Param('organizationId')
-    organizationId: string, 
-    @CurrentUser()
-    user: JwtPayload) {
-        return this.service.listOrgRequests(organizationId, user);
-    }
-    @Patch('requests/:requestId')
-    @Roles(UserRole.DIRECTOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.MODERATOR)
-    @RequirePermissions(Permission.STUDENTS_MANAGE)
-    @ApiOperation({ summary: 'Ariza holatini yangilash' })
-    updateRequest(
-    @Param('organizationId')
-    organizationId: string, 
-    @Param('requestId')
-    requestId: string, 
-    @Body()
-    dto: UpdateStudentRequestStatusDto) {
-        return this.service.updateRequestStatus(organizationId, requestId, dto);
-    }
     @Post()
     @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER)
     @ApiOperation({ summary: 'Yangi o\'quvchi (lead) yaratish' })

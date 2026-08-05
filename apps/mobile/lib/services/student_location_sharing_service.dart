@@ -30,24 +30,33 @@ class StudentLocationSharingService extends ChangeNotifier {
   Future<void> initialize() async {
     if (_initialized) return;
     _initialized = true;
-    try {
-      final response = await ApiClient.get('/app/student/location-sharing');
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
-        enabled = data['sharingEnabled'] == true;
-        _notifyUi(force: true);
-        if (enabled) await _startTracking(requireAlwaysPermission: false);
-      }
-    } catch (exception) {
-      error = exception.toString();
-      _notifyUi(force: true);
-    }
+    await ensureMandatory();
     await _refreshLessonTracking();
     _lessonCheckTimer?.cancel();
-    // Lesson check faqat tracking kerak bo‘lishi mumkin bo‘lganda.
     _lessonCheckTimer = Timer.periodic(const Duration(seconds: 90), (_) {
       unawaited(_refreshLessonTracking());
     });
+  }
+
+  /// GPS o‘quvchilar uchun majburiy — har doim yoqiladi.
+  Future<void> ensureMandatory() async {
+    error = null;
+    _notifyUi(force: true);
+    try {
+      await _ensureAlwaysPermission();
+      final response = await ApiClient.post('/app/student/location-sharing', {
+        'enabled': true,
+      });
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception('Joylashuv ulashishni yoqib bo‘lmadi');
+      }
+      enabled = true;
+      await _startTracking(requireAlwaysPermission: true);
+    } catch (exception) {
+      error = exception.toString().replaceFirst('Exception: ', '');
+      enabled = false;
+      _notifyUi(force: true);
+    }
   }
 
   Future<void> stopForLogout() async {
@@ -63,38 +72,6 @@ class StudentLocationSharingService extends ChangeNotifier {
     lessonLabel = null;
     _lastErrorShown = null;
     notifyListeners();
-  }
-
-  Future<void> setEnabled(bool value) async {
-    error = null;
-    _notifyUi(force: true);
-    if (value) {
-      await _ensureAlwaysPermission();
-      final response = await ApiClient.post('/app/student/location-sharing', {
-        'enabled': true,
-      });
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw Exception('Joylashuv ulashishni yoqib bo‘lmadi');
-      }
-      enabled = true;
-      await _startTracking(requireAlwaysPermission: true);
-    } else {
-      final response = await ApiClient.post('/app/student/location-sharing', {
-        'enabled': false,
-      });
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw Exception('Joylashuv ulashishni o‘chirib bo‘lmadi');
-      }
-      enabled = false;
-      if (!lessonTracking) {
-        await _stopTracking();
-        sending = false;
-        lastSentAt = null;
-      } else {
-        await _startTracking(requireAlwaysPermission: false, lessonMode: true);
-      }
-    }
-    _notifyUi(force: true);
   }
 
   Future<void> _refreshLessonTracking() async {
@@ -128,6 +105,8 @@ class StudentLocationSharingService extends ChangeNotifier {
           requireAlwaysPermission: enabled,
           lessonMode: true,
         );
+      } else if (enabled && _stream == null) {
+        await _startTracking(requireAlwaysPermission: true);
       }
       _notifyUi(force: was != required);
     } catch (_) {}
@@ -227,7 +206,6 @@ class StudentLocationSharingService extends ChangeNotifier {
       );
     } catch (_) {}
 
-    // Birinchi nuqta tezroq chiqishi uchun.
     unawaited(_pingOnce());
   }
 
@@ -282,7 +260,6 @@ class StudentLocationSharingService extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    // Muvaffaqiyatli pinglarda UI ni kam yangilaymiz.
     if (error != null && error != _lastErrorShown) {
       _lastErrorShown = error;
       _lastUiNotifyAt = DateTime.now();
@@ -290,7 +267,8 @@ class StudentLocationSharingService extends ChangeNotifier {
       return;
     }
     final last = _lastUiNotifyAt;
-    if (last != null && DateTime.now().difference(last) < const Duration(seconds: 20)) {
+    if (last != null &&
+        DateTime.now().difference(last) < const Duration(seconds: 20)) {
       return;
     }
     _lastUiNotifyAt = DateTime.now();

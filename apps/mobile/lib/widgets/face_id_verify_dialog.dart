@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
@@ -10,25 +12,22 @@ import '../l10n/l10n.dart';
 import '../services/biometric_service.dart';
 import '../theme/app_colors.dart';
 
-
 Future<String?> showFaceIdVerifyDialog({
   required BuildContext context,
   required String checkLabel,
   bool requireDeviceUnlock = false,
-  String? confirmLabel,
 }) {
   final l10n = context.l10n;
   return showGeneralDialog<String>(
     context: context,
     barrierDismissible: false,
     barrierLabel: l10n.faceBarrierLabel,
-    barrierColor: Colors.black.withValues(alpha: 0.72),
+    barrierColor: Colors.black.withValues(alpha: 0.88),
     transitionDuration: const Duration(milliseconds: 280),
     pageBuilder: (ctx, anim, secondary) {
       return FaceIdVerifyDialog(
         checkLabel: checkLabel,
         requireDeviceUnlock: requireDeviceUnlock,
-        confirmLabel: confirmLabel,
       );
     },
     transitionBuilder: (ctx, anim, secondary, child) {
@@ -36,7 +35,7 @@ Future<String?> showFaceIdVerifyDialog({
       return FadeTransition(
         opacity: curved,
         child: ScaleTransition(
-          scale: Tween<double>(begin: 0.92, end: 1).animate(curved),
+          scale: Tween<double>(begin: 0.96, end: 1).animate(curved),
           child: child,
         ),
       );
@@ -47,13 +46,11 @@ Future<String?> showFaceIdVerifyDialog({
 class FaceIdVerifyDialog extends StatefulWidget {
   final String checkLabel;
   final bool requireDeviceUnlock;
-  final String? confirmLabel;
 
   const FaceIdVerifyDialog({
     super.key,
     required this.checkLabel,
     this.requireDeviceUnlock = false,
-    this.confirmLabel,
   });
 
   @override
@@ -62,7 +59,9 @@ class FaceIdVerifyDialog extends StatefulWidget {
 
 class _FaceIdVerifyDialogState extends State<FaceIdVerifyDialog>
     with SingleTickerProviderStateMixin {
-  static const _neededGoodFrames = 12;
+  static const _neededGoodFrames = 5;
+  /// Dumaloq oyna — ekranning qisqa tomoniga nisbatan.
+  static const _circleFraction = 0.74;
 
   CameraController? _camera;
   CameraDescription? _cameraDesc;
@@ -141,6 +140,7 @@ class _FaceIdVerifyDialogState extends State<FaceIdVerifyDialog>
       _hint = l10n.faceCameraOpening;
       _goodFrames = 0;
       _faceReady = false;
+      _photoBytes = null;
     });
     try {
       await _stopStream();
@@ -159,7 +159,7 @@ class _FaceIdVerifyDialogState extends State<FaceIdVerifyDialog>
 
       final controller = CameraController(
         front,
-        ResolutionPreset.medium,
+        ResolutionPreset.high,
         enableAudio: false,
         imageFormatGroup: Platform.isAndroid
             ? ImageFormatGroup.nv21
@@ -227,7 +227,6 @@ class _FaceIdVerifyDialogState extends State<FaceIdVerifyDialog>
         });
       }
     } catch (_) {
-
     } finally {
       _detecting = false;
     }
@@ -243,7 +242,8 @@ class _FaceIdVerifyDialogState extends State<FaceIdVerifyDialog>
     final faceSize = box.width < box.height ? box.width : box.height;
     final sizeRatio = faceSize / minSide;
 
-    if (sizeRatio < 0.32) return _FaceVerdict.tooSmall;
+    // Yuz dumaloq oynaning katta qismini egallashi kerak
+    if (sizeRatio < 0.28) return _FaceVerdict.tooSmall;
 
     final cx = box.left + box.width / 2;
     final cy = box.top + box.height / 2;
@@ -253,7 +253,7 @@ class _FaceIdVerifyDialogState extends State<FaceIdVerifyDialog>
 
     final yaw = face.headEulerAngleY?.abs() ?? 0;
     final pitch = face.headEulerAngleX?.abs() ?? 0;
-    if (yaw > 18 || pitch > 18) return _FaceVerdict.turned;
+    if (yaw > 20 || pitch > 20) return _FaceVerdict.turned;
 
     return _FaceVerdict.good;
   }
@@ -261,6 +261,44 @@ class _FaceIdVerifyDialogState extends State<FaceIdVerifyDialog>
   Future<void> _autoCapture() async {
     if (_busy) return;
     await _captureAndFinish();
+  }
+
+  /// Markaziy dumaloq oynadagi hududni kesib oladi — faqat aniq yuz.
+  Future<Uint8List> _cropClearFace(Uint8List fullJpeg) async {
+    final codec = await ui.instantiateImageCodec(fullJpeg);
+    final frame = await codec.getNextFrame();
+    final src = frame.image;
+    final w = src.width;
+    final h = src.height;
+    final shortSide = math.min(w, h);
+    // Preview dagi dumaloq oyna bilan mos markaziy kvadrat
+    final side = (shortSide * _circleFraction).round().clamp(160, shortSide);
+    final left = ((w - side) / 2).round();
+    final top = ((h - side) / 2).round();
+
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    final dst = Rect.fromLTWH(0, 0, side.toDouble(), side.toDouble());
+
+    canvas.drawImageRect(
+      src,
+      Rect.fromLTWH(
+        left.toDouble(),
+        top.toDouble(),
+        side.toDouble(),
+        side.toDouble(),
+      ),
+      dst,
+      Paint()..filterQuality = FilterQuality.high,
+    );
+
+    final picture = recorder.endRecording();
+    final out = await picture.toImage(side, side);
+    src.dispose();
+    final bytes = await out.toByteData(format: ui.ImageByteFormat.png);
+    out.dispose();
+    if (bytes == null) return fullJpeg;
+    return bytes.buffer.asUint8List();
   }
 
   Future<void> _captureAndFinish() async {
@@ -276,12 +314,13 @@ class _FaceIdVerifyDialogState extends State<FaceIdVerifyDialog>
     try {
       await _stopStream();
 
-      await Future<void>.delayed(const Duration(milliseconds: 80));
+      await Future<void>.delayed(const Duration(milliseconds: 60));
       final shot = await cam.takePicture();
-      final bytes = await File(shot.path).readAsBytes();
+      final raw = await File(shot.path).readAsBytes();
+      final cropped = await _cropClearFace(raw);
       if (!mounted) return;
 
-      setState(() => _photoBytes = bytes);
+      setState(() => _photoBytes = cropped);
 
       if (widget.requireDeviceUnlock) {
         setState(() => _hint = _l10n.faceConfirmUnlock);
@@ -300,7 +339,7 @@ class _FaceIdVerifyDialogState extends State<FaceIdVerifyDialog>
       }
 
       if (!mounted) return;
-      Navigator.of(context).pop(base64Encode(bytes));
+      Navigator.of(context).pop(base64Encode(cropped));
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -347,7 +386,6 @@ class _FaceIdVerifyDialogState extends State<FaceIdVerifyDialog>
       );
     }
 
-
     final bytes = _yuv420ToNv21(image);
     if (bytes == null) return null;
     return InputImage.fromBytes(
@@ -369,7 +407,6 @@ class _FaceIdVerifyDialogState extends State<FaceIdVerifyDialog>
       final ySize = width * height;
 
       if (image.planes.length == 1) {
-
         return yPlane.bytes;
       }
 
@@ -377,14 +414,12 @@ class _FaceIdVerifyDialogState extends State<FaceIdVerifyDialog>
       final vPlane = image.planes[2];
       final nv21 = Uint8List(ySize + width * height ~/ 2);
 
-
       int yIndex = 0;
       for (int row = 0; row < height; row++) {
         final rowStart = row * yPlane.bytesPerRow;
         nv21.setRange(yIndex, yIndex + width, yPlane.bytes, rowStart);
         yIndex += width;
       }
-
 
       final uvHeight = height ~/ 2;
       final uvWidth = width ~/ 2;
@@ -405,195 +440,266 @@ class _FaceIdVerifyDialogState extends State<FaceIdVerifyDialog>
     }
   }
 
-  Widget _circleContent(double circle) {
-    final l10n = _l10n;
-    if (_photoBytes != null) {
-      return Image.memory(_photoBytes!, fit: BoxFit.cover);
-    }
-    final cam = _camera;
-    if (cam != null && cam.value.isInitialized) {
-      return FittedBox(
-        fit: BoxFit.cover,
-        child: SizedBox(
-          width: cam.value.previewSize?.height ?? circle,
-          height: cam.value.previewSize?.width ?? circle,
-          child: CameraPreview(cam),
-        ),
-      );
-    }
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        if (_initializing)
-          const CircularProgressIndicator(color: Colors.white)
-        else
-          Icon(
-            Icons.face_retouching_natural_rounded,
-            size: 64,
-            color: Colors.white.withValues(alpha: 0.55),
-          ),
-        const SizedBox(height: 12),
-        Text(
-          _initializing ? l10n.faceCameraLoading : l10n.faceCameraNotReady,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.55),
-            fontSize: 13,
-          ),
-        ),
-      ],
-    );
-  }
-
   Color get _ringColor {
     if (_error != null) return AppColors.danger;
     if (_faceReady) return AppColors.success;
-    return AppColors.primary;
+    return Colors.white;
+  }
+
+  Widget _buildCameraLayer(Size size) {
+    final cam = _camera;
+    if (_photoBytes != null) {
+      return Image.memory(
+        _photoBytes!,
+        fit: BoxFit.cover,
+        width: size.width,
+        height: size.height,
+      );
+    }
+    if (cam != null && cam.value.isInitialized) {
+      final preview = cam.value.previewSize;
+      final pw = preview?.height ?? size.width;
+      final ph = preview?.width ?? size.height;
+      return SizedBox(
+        width: size.width,
+        height: size.height,
+        child: FittedBox(
+          fit: BoxFit.cover,
+          clipBehavior: Clip.hardEdge,
+          child: SizedBox(
+            width: pw,
+            height: ph,
+            child: CameraPreview(cam),
+          ),
+        ),
+      );
+    }
+    return ColoredBox(
+      color: const Color(0xFF0B1220),
+      child: Center(
+        child: _initializing
+            ? const CircularProgressIndicator(color: Colors.white)
+            : Icon(
+                Icons.face_retouching_natural_rounded,
+                size: 72,
+                color: Colors.white.withValues(alpha: 0.4),
+              ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = _l10n;
     final size = MediaQuery.sizeOf(context);
-    final circle = (size.shortestSide * 0.72).clamp(240.0, 320.0);
+    final circle = (size.shortestSide * _circleFraction).clamp(260.0, 340.0);
     final canManual =
         _camera?.value.isInitialized == true && !_busy && _photoBytes == null;
 
     return Material(
-      color: Colors.transparent,
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-          child: Column(
-            children: [
-              Align(
-                alignment: Alignment.centerRight,
-                child: IconButton(
-                  onPressed: _busy ? null : () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close_rounded, color: Colors.white),
+      color: Colors.black,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          // 1) To'liq kamera (aniq)
+          _buildCameraLayer(size),
+
+          // 2) Orqa fon blur — dumaloq teshikdan tashqari
+          if (_photoBytes == null)
+            Positioned.fill(
+              child: ClipPath(
+                clipper: _OutsideCircleClipper(diameter: circle),
+                child: BackdropFilter(
+                  filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                  child: Container(
+                    color: Colors.black.withValues(alpha: 0.42),
+                  ),
                 ),
               ),
-              const Spacer(flex: 1),
-              Text(
-                widget.checkLabel,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.3,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                _hint ?? l10n.faceHintPlaceInCircle,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.78),
-                  fontSize: 14,
-                  height: 1.4,
-                ),
-              ),
-              const SizedBox(height: 28),
-              AnimatedBuilder(
-                animation: _pulse,
-                builder: (context, child) {
-                  final glow = 0.25 + (_pulse.value * 0.35);
-                  return Container(
-                    width: circle + 18,
-                    height: circle + 18,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: _ringColor.withValues(alpha: glow * 0.55),
-                          blurRadius: 28,
-                          spreadRadius: 2,
-                        ),
-                      ],
-                    ),
-                    child: child,
-                  );
-                },
+            )
+          else
+            Positioned.fill(
+              child: ClipPath(
+                clipper: _OutsideCircleClipper(diameter: circle),
                 child: Container(
-                  width: circle,
-                  height: circle,
+                  color: Colors.black.withValues(alpha: 0.72),
+                ),
+              ),
+            ),
+
+          // 3) Dumaloq ring
+          Center(
+            child: AnimatedBuilder(
+              animation: _pulse,
+              builder: (context, child) {
+                final glow = 0.2 + (_pulse.value * 0.4);
+                return Container(
+                  width: circle + 16,
+                  height: circle + 16,
+                  alignment: Alignment.center,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    border: Border.all(color: _ringColor, width: 3.5),
-                    color: const Color(0xFF111827),
+                    boxShadow: [
+                      BoxShadow(
+                        color: _ringColor.withValues(alpha: glow * 0.5),
+                        blurRadius: 22,
+                        spreadRadius: 1,
+                      ),
+                    ],
                   ),
-                  clipBehavior: Clip.antiAlias,
-                  child: _circleContent(circle),
+                  child: child,
+                );
+              },
+              child: Container(
+                width: circle,
+                height: circle,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: _ringColor, width: 3.5),
                 ),
               ),
-              if (_error != null) ...[
-                const SizedBox(height: 16),
-                Text(
-                  _error!,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: AppColors.danger.withValues(alpha: 0.95),
-                    fontSize: 13,
-                    height: 1.4,
-                  ),
-                ),
-              ],
-              const Spacer(flex: 2),
-              if (_busy)
-                const Padding(
-                  padding: EdgeInsets.only(bottom: 12),
-                  child: CircularProgressIndicator(color: Colors.white),
-                )
-              else ...[
-                Text(
-                  l10n.faceAutoCaptureNote,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.55),
-                    fontSize: 12,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: canManual
-                        ? _captureAndFinish
-                        : (_error != null || _camera == null
-                              ? _initCamera
-                              : null),
-                    icon: Icon(
-                      canManual
-                          ? Icons.camera_alt_outlined
-                          : Icons.refresh_rounded,
-                      color: Colors.white,
-                    ),
-                    label: Text(
-                      canManual
-                          ? l10n.faceManualCapture
-                          : l10n.faceReopenCamera,
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      side: BorderSide(
-                        color: Colors.white.withValues(alpha: 0.35),
-                      ),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 12),
-            ],
+            ),
           ),
-        ),
+
+          // 4) UI — matn yuqorida, tugmalar pastda; dumaloq markazda
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+              child: Column(
+                children: [
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: IconButton(
+                      onPressed:
+                          _busy ? null : () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close_rounded, color: Colors.white),
+                    ),
+                  ),
+                  Text(
+                    widget.checkLabel,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.3,
+                      shadows: [
+                        Shadow(blurRadius: 12, color: Colors.black54),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    _hint ?? l10n.faceHintPlaceInCircle,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.9),
+                      fontSize: 14,
+                      height: 1.4,
+                      shadows: const [
+                        Shadow(blurRadius: 10, color: Colors.black54),
+                      ],
+                    ),
+                  ),
+                  const Spacer(),
+                  // Dumaloq joyi (Stack markazidagi ring bilan mos)
+                  SizedBox(height: circle + 24),
+                  const Spacer(),
+                  if (_error != null) ...[
+                    Text(
+                      _error!,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: AppColors.danger.withValues(alpha: 0.98),
+                        fontSize: 13,
+                        height: 1.4,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (_busy)
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 12),
+                      child: CircularProgressIndicator(color: Colors.white),
+                    )
+                  else ...[
+                    Text(
+                      l10n.faceAutoCaptureNote,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.65),
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: canManual
+                            ? _captureAndFinish
+                            : (_error != null || _camera == null
+                                ? _initCamera
+                                : null),
+                        icon: Icon(
+                          canManual
+                              ? Icons.camera_alt_outlined
+                              : Icons.refresh_rounded,
+                          color: Colors.white,
+                        ),
+                        label: Text(
+                          canManual
+                              ? l10n.faceManualCapture
+                              : l10n.faceReopenCamera,
+                          style: const TextStyle(color: Colors.white),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          side: BorderSide(
+                            color: Colors.white.withValues(alpha: 0.4),
+                          ),
+                          backgroundColor:
+                              Colors.black.withValues(alpha: 0.28),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
+}
+
+/// To'liq to'rtburchak minus markazdagi dumaloq — blur faqat orqada.
+class _OutsideCircleClipper extends CustomClipper<Path> {
+  final double diameter;
+
+  const _OutsideCircleClipper({required this.diameter});
+
+  @override
+  Path getClip(Size size) {
+    final path = Path()
+      ..addRect(Offset.zero & size)
+      ..addOval(
+        Rect.fromCenter(
+          center: Offset(size.width / 2, size.height / 2),
+          width: diameter,
+          height: diameter,
+        ),
+      )
+      ..fillType = PathFillType.evenOdd;
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant _OutsideCircleClipper oldClipper) =>
+      oldClipper.diameter != diameter;
 }
 
 enum _FaceVerdict { none, tooSmall, notCentered, turned, multiple, good }

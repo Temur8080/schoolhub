@@ -4,7 +4,7 @@ import { UserRole } from '@prisma/client';
 import { Permission } from '@avtomaktab/shared';
 import { Observable } from 'rxjs';
 import { TelematicsService } from './telematics.service';
-import { RegisterGpsDeviceDto, CreateRouteDto, UpdateRouteDto, AssignVehicleRouteDto, AssignVehicleInstructorDto, RouteGeometryDto, CreateFuelLocationDto, UpdateFuelLocationDto, CreatePracticeAreaDto, UpdatePracticeAreaDto, UpdateStaffMonitoringSettingsDto, } from './telematics.dto';
+import { RegisterGpsDeviceDto, CreateRouteDto, UpdateRouteDto, AssignVehicleRouteDto, AssignVehicleInstructorDto, RouteGeometryDto, CreateFuelLocationDto, UpdateFuelLocationDto, CreatePracticeAreaDto, UpdatePracticeAreaDto, MaterializeApproachDto, UpdateStaffMonitoringSettingsDto, } from './telematics.dto';
 import { Roles, RequirePermissions } from '../common/decorators';
 import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
 @ApiTags('telematics')
@@ -228,7 +228,7 @@ export class TelematicsController {
         return this.service.deleteFuelLocation(organizationId, id);
     }
     @Get('practice-areas')
-    @RequirePermissions(Permission.FLEET_MANAGE)
+    @RequirePermissions(Permission.FLEET_MANAGE, Permission.SCHEDULE_MANAGE)
     @ApiOperation({ summary: 'Mashq poligonlari' })
     listPracticeAreas(
     @Param('organizationId')
@@ -248,6 +248,36 @@ export class TelematicsController {
     @Body()
     dto: CreatePracticeAreaDto) {
         return this.service.createPracticeArea(organizationId, dto);
+    }
+    @Get('practice-areas/:id/approaches')
+    @RequirePermissions(Permission.FLEET_MANAGE, Permission.SCHEDULE_MANAGE)
+    @ApiOperation({ summary: 'Poligonga yondashuv yo‘nalishlari (avto + muqobil)' })
+    suggestApproaches(
+    @Param('organizationId')
+    organizationId: string,
+    @Param('id')
+    id: string,
+    @Query('vehicleId')
+    vehicleId?: string,
+    @Query('startLat')
+    startLat?: string,
+    @Query('startLng')
+    startLng?: string) {
+        return this.service.suggestApproachesToPracticeArea(organizationId, id, {
+            vehicleId,
+            startLat: startLat != null ? Number(startLat) : undefined,
+            startLng: startLng != null ? Number(startLng) : undefined,
+        });
+    }
+    @Post('practice-areas/approaches')
+    @RequirePermissions(Permission.FLEET_MANAGE, Permission.SCHEDULE_MANAGE)
+    @ApiOperation({ summary: 'Tanlangan yondashuvni marshrut sifatida saqlash' })
+    materializeApproach(
+    @Param('organizationId')
+    organizationId: string,
+    @Body()
+    dto: MaterializeApproachDto) {
+        return this.service.materializeApproachRoute(organizationId, dto);
     }
     @Patch('practice-areas/:id')
     @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC)

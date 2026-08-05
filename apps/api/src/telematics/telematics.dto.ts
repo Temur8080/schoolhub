@@ -27,6 +27,10 @@ export class CreateRouteDto {
     @IsInt()
     @Min(50)
     geofenceRadius?: number;
+    @ApiPropertyOptional({ description: 'Poligonga yondashuv marshruti' })
+    @IsOptional()
+    @IsString()
+    practiceAreaId?: string;
 }
 export class UpdateRouteDto {
     @ApiPropertyOptional()
@@ -207,6 +211,24 @@ export class UpdatePracticeAreaDto {
     @IsOptional()
     @IsString()
     branchId?: string | null;
+}
+export class MaterializeApproachDto {
+    @ApiProperty()
+    @IsString()
+    practiceAreaId!: string;
+    @ApiProperty()
+    @IsString()
+    label!: string;
+    @ApiProperty({ type: [WaypointDto] })
+    @IsArray()
+    @ValidateNested({ each: true })
+    @Type(() => WaypointDto)
+    waypoints!: WaypointDto[];
+    @ApiPropertyOptional({ default: 500 })
+    @IsOptional()
+    @IsInt()
+    @Min(50)
+    geofenceRadius?: number;
 }
 export class UpdateStaffMonitoringSettingsDto {
     @ApiPropertyOptional()

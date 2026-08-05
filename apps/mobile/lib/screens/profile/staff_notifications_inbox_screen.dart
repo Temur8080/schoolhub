@@ -229,6 +229,10 @@ class _StaffNotificationsInboxScreenState
   }
 
   IconData _iconFor(Map<String, dynamic> item) {
+    final type = item['type']?.toString();
+    if (type == 'LESSON_REMINDER') {
+      return Icons.school_rounded;
+    }
     final payload = item['payload'];
     String? alertType;
     if (payload is Map) {

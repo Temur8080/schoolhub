@@ -10,7 +10,7 @@ import '../widgets/staff_ui.dart';
 import '../services/role_access.dart';
 import '../services/location_service.dart';
 import '../widgets/loading_view.dart';
-import '../widgets/attendance_verify_sheet.dart';
+import '../widgets/face_id_verify_dialog.dart';
 import '../widgets/premium_card.dart';
 
 class StaffAttendanceScreen extends StatefulWidget {
@@ -31,7 +31,6 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
   String? _error;
   bool _mockDetected = false;
   Position? _position;
-  Map<String, dynamic>? _authMethods;
   Timer? _pollTimer;
   bool _hasMultipleBranches = false;
 
@@ -209,7 +208,6 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
               (data['todayDayOfWeek'] as num?)?.toInt() ??
               (DateTime.now().weekday % 7);
           _todayRecords = data['todayRecords'] as List<dynamic>? ?? [];
-          _authMethods = data['authMethods'] as Map<String, dynamic>?;
           _error = null;
         });
       } else if (res.statusCode == 403) {
@@ -269,24 +267,13 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
       setState(() => _error = MockLocationException().toString());
       return;
     }
-    final auth = _authMethods;
-    if (auth == null) {
-      setState(() => _error = context.l10n.authMethodsLoadFailed);
-      return;
-    }
     final l10n = context.l10n;
     final label = checkType == 'CHECK_IN' ? l10n.staffCheckIn : l10n.staffCheckOut;
-    final verify = await verifyAttendance(
+    final photo = await showFaceIdVerifyDialog(
       context: context,
-      allowPassword: auth['authAllowPassword'] == true,
-      allowFingerprint: auth['authAllowFingerprint'] == true,
-      allowFaceId: auth['authAllowFaceId'] == true,
-      fingerprintEnrolled: auth['fingerprintEnrolled'] == true,
-      faceIdEnrolled: auth['faceIdEnrolled'] == true,
       checkLabel: label,
-      profilePhotoBase64: auth['profilePhotoBase64'] as String?,
     );
-    if (verify == null || !mounted) return;
+    if (photo == null || photo.isEmpty || !mounted) return;
 
     setState(() {
       _checking = true;
@@ -302,10 +289,8 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
         'gpsLng': pos.longitude,
         'accuracyMeters': pos.accuracy,
         'isMocked': pos.isMocked,
-        'verifyMethod': verify.apiMethod,
-        if (verify.password != null && verify.password!.isNotEmpty)
-          'password': verify.password,
-        if (verify.photoBase64 != null) 'photoBase64': verify.photoBase64,
+        'verifyMethod': 'FACE_ID',
+        'photoBase64': photo,
       });
       if (res.statusCode != 200 && res.statusCode != 201) {
         final body = jsonDecode(res.body);

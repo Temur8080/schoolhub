@@ -265,8 +265,19 @@ export default function FleetVehiclesPanel({
         if (!orgId) return;
         const plate = data?.vehicles.find((v) => v.id === vehicleId)?.plateNumber;
         if (!confirm(`${plate ?? 'Mashina'}ni o‘chirishni tasdiqlaysizmi?`)) return;
+        setError('');
         try {
             await api(`/organizations/${orgId}/vehicles/${vehicleId}`, { method: 'DELETE' });
+            setData((prev) => prev
+                ? {
+                    ...prev,
+                    vehicles: prev.vehicles.filter((v) => v.id !== vehicleId),
+                    summary: {
+                        ...prev.summary,
+                        total: Math.max(0, (prev.summary?.total ?? prev.vehicles.length) - 1),
+                    },
+                }
+                : prev);
             flashOk('Mashina o‘chirildi');
             load();
         } catch (e) {

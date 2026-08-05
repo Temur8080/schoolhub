@@ -10,6 +10,15 @@ const LESSON_TYPE_LABELS: Record<string, string> = {
     THEORY: 'Nazariy',
     PRACTICAL: 'Amaliy',
 };
+const MONTH_LABELS = [
+    'Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun',
+    'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr',
+];
+function monthRange(year: number, month: number) {
+    const from = new Date(year, month - 1, 1, 0, 0, 0, 0);
+    const to = new Date(year, month, 0, 23, 59, 59, 999);
+    return { from: from.toISOString(), to: to.toISOString() };
+}
 interface Group {
     id: string;
     name: string;
@@ -26,10 +35,19 @@ interface VehicleOption {
     model?: string;
     studentCapacity?: number;
 }
-interface RouteOption {
+interface PracticeAreaOption {
     id: string;
     name: string;
     isActive?: boolean;
+}
+interface ApproachOption {
+    key: string;
+    routeId?: string;
+    label: string;
+    distanceM: number | null;
+    durationSec: number | null;
+    waypoints: Array<{ lat: number; lng: number }>;
+    source: 'existing' | 'osrm' | 'via';
 }
 interface StudentOption {
     id: string;
@@ -48,9 +66,15 @@ interface Schedule {
         firstName: string;
         lastName: string;
     };
+    group?: {
+        id: string;
+        name: string;
+    } | null;
 }
 interface PracticalSession {
     id: string;
+    scheduleId?: string | null;
+    bookingIds?: string[];
     startAt: string;
     endAt: string;
     status: string;
@@ -65,6 +89,10 @@ interface PracticalSession {
         id: string;
         name: string;
     } | null;
+    practiceArea?: {
+        id: string;
+        name: string;
+    } | null;
     vehicle?: {
         id: string;
         plateNumber: string;
@@ -74,6 +102,7 @@ interface PracticalSession {
     };
     students: Array<{
         id: string;
+        bookingId?: string;
         firstName: string;
         lastName: string;
         phone: string;
@@ -106,13 +135,15 @@ const emptyPractical = {
     studentIds: [] as string[],
     instructorId: '',
     vehicleId: '',
-    routeId: '',
+    practiceAreaId: '',
     startAt: '',
+    endAt: '',
 };
 const emptyMonthly = {
     studentIds: [] as string[],
     instructorId: '',
     vehicleId: '',
+    practiceAreaId: '',
     routeIds: [] as string[],
     year: new Date().getFullYear(),
     month: new Date().getMonth() + 1,
@@ -134,6 +165,13 @@ function formatDateShort(iso: string) {
 function formatTimeShort(iso: string) {
     return new Date(iso).toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' });
 }
+function toLocalInput(iso: string) {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime()))
+        return '';
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 export default function SchedulesPage() {
     const user = getUser();
     const orgId = user?.organizationId;
@@ -145,13 +183,19 @@ export default function SchedulesPage() {
     const [instructors, setInstructors] = useState<StaffOption[]>([]);
     const [teachers, setTeachers] = useState<StaffOption[]>([]);
     const [vehicles, setVehicles] = useState<VehicleOption[]>([]);
-    const [routes, setRoutes] = useState<RouteOption[]>([]);
+    const [practiceAreas, setPracticeAreas] = useState<PracticeAreaOption[]>([]);
+    const [approaches, setApproaches] = useState<ApproachOption[]>([]);
+    const [approachesLoading, setApproachesLoading] = useState(false);
     const [students, setStudents] = useState<StudentOption[]>([]);
     const [tab, setTab] = useState<'theory' | 'practical'>('practical');
     const [selectedGroup, setSelectedGroup] = useState('');
+    const [filterYear, setFilterYear] = useState(() => new Date().getFullYear());
+    const [filterMonth, setFilterMonth] = useState(() => new Date().getMonth() + 1);
+    const [createGroupId, setCreateGroupId] = useState('');
     const [creatingTheory, setCreatingTheory] = useState(false);
     const [creatingPractical, setCreatingPractical] = useState(false);
     const [creatingMonthly, setCreatingMonthly] = useState(false);
+    const [editingPractical, setEditingPractical] = useState<PracticalSession | null>(null);
     const [theoryForm, setTheoryForm] = useState(emptyTheory);
     const [practicalForm, setPracticalForm] = useState(emptyPractical);
     const [monthlyForm, setMonthlyForm] = useState(emptyMonthly);
@@ -161,14 +205,24 @@ export default function SchedulesPage() {
     const [error, setError] = useState('');
     const [planResult, setPlanResult] = useState('');
     const monthDayCount = useMemo(() => daysInMonth(monthlyForm.year, monthlyForm.month), [monthlyForm.year, monthlyForm.month]);
-    function loadSchedules(groupId: string) {
-        const q = activeBranchId ? `?branchId=${encodeURIComponent(activeBranchId)}` : '';
-        api<Schedule[]>(`/schedules/group/${groupId}${q}`).then(setSchedules).catch(console.error);
+    const filterYearOptions = useMemo(() => {
+        const y = new Date().getFullYear();
+        return [y - 1, y, y + 1];
+    }, []);
+    function loadSchedules(groupId?: string) {
+        const { from, to } = monthRange(filterYear, filterMonth);
+        const params = new URLSearchParams({ from, to, lessonType: 'THEORY' });
+        if (groupId)
+            params.set('groupId', groupId);
+        if (activeBranchId)
+            params.set('branchId', activeBranchId);
+        api<Schedule[]>(`/schedules?${params.toString()}`).then(setSchedules).catch(console.error);
     }
-    function loadPractical(groupId: string) {
+    function loadPractical(groupId?: string) {
         if (!orgId)
             return;
-        const params = new URLSearchParams();
+        const { from, to } = monthRange(filterYear, filterMonth);
+        const params = new URLSearchParams({ from, to });
         if (groupId)
             params.set('groupId', groupId);
         if (activeBranchId)
@@ -184,9 +238,61 @@ export default function SchedulesPage() {
         const routeQ = activeBranchId
             ? `?branchId=${encodeURIComponent(activeBranchId)}`
             : '';
-        api<RouteOption[]>(`/organizations/${orgId}/telematics/routes${routeQ}`)
-            .then((items) => setRoutes(items.filter((route) => route.isActive !== false)))
-            .catch(() => setRoutes([]));
+        api<PracticeAreaOption[]>(`/organizations/${orgId}/telematics/practice-areas${routeQ}`)
+            .then((items) => setPracticeAreas(items.filter((a) => a.isActive !== false)))
+            .catch(() => setPracticeAreas([]));
+    }
+    async function loadApproaches(practiceAreaId: string, vehicleId?: string) {
+        if (!orgId || !practiceAreaId) {
+            setApproaches([]);
+            return;
+        }
+        setApproachesLoading(true);
+        try {
+            const params = new URLSearchParams();
+            if (vehicleId)
+                params.set('vehicleId', vehicleId);
+            const q = params.toString() ? `?${params}` : '';
+            const res = await api<{ approaches: ApproachOption[] }>(
+                `/organizations/${orgId}/telematics/practice-areas/${practiceAreaId}/approaches${q}`,
+            );
+            const list = res.approaches ?? [];
+            setApproaches(list);
+            return list;
+        }
+        catch (e) {
+            setApproaches([]);
+            setError(e instanceof Error ? e.message : 'Yo‘nalishlar yuklanmadi');
+            return [] as ApproachOption[];
+        }
+        finally {
+            setApproachesLoading(false);
+        }
+    }
+    async function resolveRouteId(
+        practiceAreaId: string,
+        approachKey: string,
+        existingRouteId?: string,
+        approachOverride?: ApproachOption,
+    ) {
+        if (!orgId)
+            throw new Error('Tashkilot topilmadi');
+        if (existingRouteId)
+            return existingRouteId;
+        const approach = approachOverride ?? approaches.find((a) => a.key === approachKey);
+        if (approach?.routeId)
+            return approach.routeId;
+        if (!approach)
+            throw new Error('Yo‘nalish tanlang');
+        const created = await api<{ id: string }>(`/organizations/${orgId}/telematics/practice-areas/approaches`, {
+            method: 'POST',
+            body: JSON.stringify({
+                practiceAreaId,
+                label: approach.label,
+                waypoints: approach.waypoints,
+            }),
+        });
+        return created.id;
     }
     function loadStudents(groupId: string) {
         if (!orgId || !groupId) {
@@ -209,34 +315,60 @@ export default function SchedulesPage() {
         api<Group[]>(`/organizations/${orgId}/groups${branchQuery}`).then((g) => {
             setGroups(g);
             setSelectedGroup((prev) => {
-                if (prev && g.some((item) => item.id === prev))
+                if (!prev)
+                    return '';
+                if (g.some((item) => item.id === prev))
                     return prev;
-                return g.length ? g[0].id : '';
+                return '';
             });
         }).catch(console.error);
     }, [orgId, branchQuery, activeBranchId]);
     useEffect(() => {
-        if (!selectedGroup) {
+        if (!orgId) {
             setSchedules([]);
             setPractical([]);
             setStudents([]);
             return;
         }
-        loadSchedules(selectedGroup);
-        loadPractical(selectedGroup);
-        loadStudents(selectedGroup);
-    }, [selectedGroup, orgId, activeBranchId]);
-    const groupName = groups.find((g) => g.id === selectedGroup)?.name ?? '';
+        loadSchedules(selectedGroup || undefined);
+        loadPractical(selectedGroup || undefined);
+        if (selectedGroup)
+            loadStudents(selectedGroup);
+        else
+            setStudents([]);
+    }, [selectedGroup, orgId, activeBranchId, filterYear, filterMonth]);
+    const groupName = selectedGroup
+        ? (groups.find((g) => g.id === selectedGroup)?.name ?? '')
+        : 'Barcha guruhlar';
+    const createGroupName = groups.find((g) => g.id === createGroupId)?.name ?? '';
+    const showGroupCol = !selectedGroup;
     const theoryStaff = [...teachers, ...instructors.filter((i) => !teachers.some((t) => t.id === i.id))];
     const selectedVehicle = vehicles.find((v) => v.id === practicalForm.vehicleId || v.id === monthlyForm.vehicleId);
+
+    function pickCreateGroupId() {
+        if (selectedGroup)
+            return selectedGroup;
+        return groups[0]?.id ?? '';
+    }
+    function applyCreateGroup(groupId: string) {
+        setCreateGroupId(groupId);
+        if (groupId)
+            loadStudents(groupId);
+        else
+            setStudents([]);
+    }
     function openCreateTheory() {
         setCreatingTheory(true);
         setTheoryForm(emptyTheory);
+        applyCreateGroup(pickCreateGroupId());
         setError('');
     }
     function openCreatePractical() {
+        setEditingPractical(null);
         setCreatingPractical(true);
         setPracticalForm(emptyPractical);
+        setApproaches([]);
+        applyCreateGroup(pickCreateGroupId());
         setError('');
     }
     function openCreateMonthly() {
@@ -247,40 +379,76 @@ export default function SchedulesPage() {
             year: now.getFullYear(),
             month: now.getMonth() + 1,
         });
+        setApproaches([]);
         setPlanResult('');
+        applyCreateGroup(pickCreateGroupId());
         setError('');
     }
     function openEdit(s: Schedule) {
         setEditing(s);
         setForm({
             title: s.title || '',
-            startAt: s.startAt.slice(0, 16),
-            endAt: s.endAt?.slice(0, 16) ?? s.startAt.slice(0, 16),
+            startAt: toLocalInput(s.startAt),
+            endAt: toLocalInput(s.endAt || s.startAt),
             location: s.location || '',
         });
         setError('');
     }
+    function sessionBookingIds(session: PracticalSession) {
+        if (session.bookingIds?.length)
+            return session.bookingIds;
+        return session.students
+            .map((s) => s.bookingId)
+            .filter((id): id is string => !!id);
+    }
+    function openEditPractical(session: PracticalSession) {
+        setEditingPractical(session);
+        setCreatingPractical(false);
+        setError('');
+        const groupId = session.students.find((s) => s.group?.id)?.group?.id
+            ?? selectedGroup
+            ?? '';
+        applyCreateGroup(groupId);
+        setPracticalForm({
+            studentIds: session.students.map((s) => s.id),
+            instructorId: session.instructor.id,
+            vehicleId: session.vehicle?.id ?? '',
+            practiceAreaId: session.practiceArea?.id ?? '',
+            startAt: toLocalInput(session.startAt),
+            endAt: toLocalInput(session.endAt || session.startAt),
+        });
+    }
     async function saveTheory() {
-        if (!selectedGroup)
+        if (!createGroupId) {
+            setError('Guruh tanlang');
             return;
+        }
         setSaving(true);
         setError('');
         try {
+            if (!theoryForm.startAt || !theoryForm.endAt)
+                throw new Error('Boshlanish va tugash vaqtini kiriting');
+            const startAt = new Date(theoryForm.startAt);
+            const endAt = new Date(theoryForm.endAt);
+            if (Number.isNaN(startAt.getTime()) || Number.isNaN(endAt.getTime()))
+                throw new Error('Vaqt formati noto‘g‘ri');
+            if (endAt <= startAt)
+                throw new Error('Tugash boshlanishdan keyin bo‘lishi kerak');
             await api('/schedules', {
                 method: 'POST',
                 body: JSON.stringify({
-                    groupId: selectedGroup,
+                    groupId: createGroupId,
                     lessonType: 'THEORY',
                     title: theoryForm.title.trim() || 'Nazariy dars',
-                    startAt: new Date(theoryForm.startAt).toISOString(),
-                    endAt: new Date(theoryForm.endAt).toISOString(),
+                    startAt: startAt.toISOString(),
+                    endAt: endAt.toISOString(),
                     location: theoryForm.location.trim() || undefined,
                     instructorId: theoryForm.instructorId || undefined,
                     branchId: createBranchId || undefined,
                 }),
             });
             setCreatingTheory(false);
-            loadSchedules(selectedGroup);
+            loadSchedules(selectedGroup || undefined);
             setTab('theory');
         }
         catch (e) {
@@ -296,21 +464,43 @@ export default function SchedulesPage() {
         setSaving(true);
         setError('');
         try {
+            if (!practicalForm.practiceAreaId)
+                throw new Error('Poligon tanlang');
+            if (!practicalForm.startAt || !practicalForm.endAt)
+                throw new Error('Boshlanish va tugash vaqtini kiriting');
             const startAt = new Date(practicalForm.startAt);
-            const endAt = new Date(startAt.getTime() + 60 * 60 * 1000);
-            await api(`/organizations/${orgId}/bookings/session`, {
-                method: 'POST',
-                body: JSON.stringify({
-                    studentIds: practicalForm.studentIds,
-                    instructorId: practicalForm.instructorId,
-                    vehicleId: practicalForm.vehicleId,
-                    routeId: practicalForm.routeId || undefined,
-                    startAt: startAt.toISOString(),
-                    endAt: endAt.toISOString(),
-                }),
-            });
-            setCreatingPractical(false);
-            loadPractical(selectedGroup);
+            const endAt = new Date(practicalForm.endAt);
+            if (Number.isNaN(startAt.getTime()) || Number.isNaN(endAt.getTime()))
+                throw new Error('Vaqt formati noto‘g‘ri');
+            if (endAt <= startAt)
+                throw new Error('Tugash boshlanishdan keyin bo‘lishi kerak');
+            const payload = {
+                studentIds: practicalForm.studentIds,
+                instructorId: practicalForm.instructorId,
+                vehicleId: practicalForm.vehicleId,
+                practiceAreaId: practicalForm.practiceAreaId,
+                startAt: startAt.toISOString(),
+                endAt: endAt.toISOString(),
+            };
+            if (editingPractical) {
+                const bookingIds = sessionBookingIds(editingPractical);
+                if (!bookingIds.length)
+                    throw new Error('Bandlovlar topilmadi');
+                await api(`/organizations/${orgId}/bookings/session`, {
+                    method: 'PATCH',
+                    body: JSON.stringify({ bookingIds, ...payload }),
+                });
+                setEditingPractical(null);
+            }
+            else {
+                await api(`/organizations/${orgId}/bookings/session`, {
+                    method: 'POST',
+                    body: JSON.stringify(payload),
+                });
+                setCreatingPractical(false);
+            }
+            loadPractical(selectedGroup || undefined);
+            loadOptions();
             setTab('practical');
         }
         catch (e) {
@@ -320,13 +510,56 @@ export default function SchedulesPage() {
             setSaving(false);
         }
     }
+    async function deletePractical(session: PracticalSession) {
+        if (!orgId)
+            return;
+        const bookingIds = sessionBookingIds(session);
+        if (!bookingIds.length) {
+            setError('Bandlovlar topilmadi');
+            return;
+        }
+        try {
+            await api(`/organizations/${orgId}/bookings/session`, {
+                method: 'DELETE',
+                body: JSON.stringify({ bookingIds }),
+            });
+            loadPractical(selectedGroup || undefined);
+        }
+        catch (e) {
+            setError(e instanceof Error ? e.message : 'O‘chirish xatosi');
+        }
+    }
     async function saveMonthly() {
         if (!orgId)
             return;
+        if (!createGroupId) {
+            setError('Guruh tanlang');
+            return;
+        }
         setSaving(true);
         setError('');
         setPlanResult('');
         try {
+            if (!monthlyForm.practiceAreaId)
+                throw new Error('Poligon tanlang');
+            let routeIds = monthlyForm.routeIds.filter(Boolean);
+            if (!routeIds.length) {
+                if (!monthlyForm.practiceAreaId)
+                    throw new Error('Poligon tanlang');
+                const list = approaches.length
+                    ? approaches
+                    : await loadApproaches(monthlyForm.practiceAreaId, monthlyForm.vehicleId);
+                const first = list[0];
+                if (!first)
+                    throw new Error('Yo‘nalish topilmadi');
+                const routeId = await resolveRouteId(
+                    monthlyForm.practiceAreaId,
+                    first.key,
+                    first.routeId,
+                    first,
+                );
+                routeIds = [routeId];
+            }
             const result = await api<{
                 createdDays: number;
                 createdBookings: number;
@@ -340,7 +573,8 @@ export default function SchedulesPage() {
                     studentIds: monthlyForm.studentIds,
                     instructorId: monthlyForm.instructorId,
                     vehicleId: monthlyForm.vehicleId,
-                    routeIds: monthlyForm.routeIds.length ? monthlyForm.routeIds : undefined,
+                    practiceAreaId: monthlyForm.practiceAreaId,
+                    routeIds,
                     year: monthlyForm.year,
                     month: monthlyForm.month,
                     days: monthlyForm.days,
@@ -351,7 +585,8 @@ export default function SchedulesPage() {
                 + (result.skipped.length
                     ? `. O‘tkazib yuborildi: ${result.skipped.map((s) => `${s.day} (${s.reason})`).join(', ')}`
                     : ''));
-            loadPractical(selectedGroup);
+            loadPractical(selectedGroup || undefined);
+            loadOptions();
             setTab('practical');
         }
         catch (e) {
@@ -377,7 +612,7 @@ export default function SchedulesPage() {
             });
             setEditing(null);
             if (selectedGroup)
-                loadSchedules(selectedGroup);
+                loadSchedules(selectedGroup || undefined);
         }
         catch (e) {
             setError(e instanceof Error ? e.message : 'Xatolik');
@@ -387,9 +622,14 @@ export default function SchedulesPage() {
         }
     }
     async function deleteSchedule(id: string) {
-        await api(`/schedules/${id}`, { method: 'DELETE' });
-        if (selectedGroup)
-            loadSchedules(selectedGroup);
+        try {
+            await api(`/schedules/${id}`, { method: 'DELETE' });
+            if (selectedGroup)
+                loadSchedules(selectedGroup || undefined);
+        }
+        catch (e) {
+            setError(e instanceof Error ? e.message : 'O‘chirish xatosi');
+        }
     }
     function StudentMultiSelect({ value, onChange, capacity, }: {
         value: string[];
@@ -424,20 +664,40 @@ export default function SchedulesPage() {
               onChange={(e) => setSelectedGroup(e.target.value)}
               aria-label="Guruh"
             >
-              {!groups.length && <option value="">Guruh yo‘q</option>}
+              <option value="">Barcha guruhlar</option>
               {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+            </select>
+            <select
+              className="select students-filter-select"
+              value={filterMonth}
+              onChange={(e) => setFilterMonth(Number(e.target.value))}
+              aria-label="Oy"
+            >
+              {MONTH_LABELS.map((label, i) => (
+                <option key={label} value={i + 1}>{label}</option>
+              ))}
+            </select>
+            <select
+              className="select students-filter-select"
+              value={filterYear}
+              onChange={(e) => setFilterYear(Number(e.target.value))}
+              aria-label="Yil"
+            >
+              {filterYearOptions.map((y) => (
+                <option key={y} value={y}>{y}</option>
+              ))}
             </select>
             <a href="/jadval" target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm">
               Monitor
             </a>
             {canManage && (<>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={openCreateMonthly} disabled={!selectedGroup}>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={openCreateMonthly} disabled={!groups.length}>
                   + Oylik
                 </button>
-                <button type="button" className="btn btn-primary btn-sm" onClick={openCreatePractical} disabled={!selectedGroup}>
+                <button type="button" className="btn btn-primary btn-sm" onClick={openCreatePractical} disabled={!groups.length}>
                   + Amaliy
                 </button>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={openCreateTheory} disabled={!selectedGroup}>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={openCreateTheory} disabled={!groups.length}>
                   + Nazariy
                 </button>
               </>)}
@@ -467,13 +727,13 @@ export default function SchedulesPage() {
             </button>
           </div>
           <p className="page-desc sch-meta">
-            {groupName || 'Guruh tanlanmagan'}
+            {groupName}
             {!canManage ? ' · Faqat ko‘rish' : ''}
           </p>
         </div>
       </div>
       <PageBody>
-        {error && !creatingTheory && !creatingPractical && !creatingMonthly && !editing && (
+        {error && !creatingTheory && !creatingPractical && !creatingMonthly && !editing && !editingPractical && (
           <div className="alert alert-error">{error}</div>
         )}
 
@@ -481,6 +741,7 @@ export default function SchedulesPage() {
             <thead>
               <tr>
                 <th>Vaqt</th>
+                {showGroupCol && <th>Guruh</th>}
                 <th>Instruktor</th>
                 <th>Avtomobil</th>
                 <th>Marshrut</th>
@@ -488,10 +749,13 @@ export default function SchedulesPage() {
                 <th>Bandlik</th>
                 <th>O&apos;quvchilar</th>
                 <th>Holat</th>
+                {canManage && <th className="col-actions">Amallar</th>}
               </tr>
             </thead>
             <tbody>
-              {practical.map((session) => (
+              {practical.map((session) => {
+                const groupNames = [...new Set(session.students.map((s) => s.group?.name).filter(Boolean))];
+                return (
                 <tr key={session.id}>
                   <td>
                     <div className="sch-time">
@@ -501,6 +765,13 @@ export default function SchedulesPage() {
                       </span>
                     </div>
                   </td>
+                  {showGroupCol && (
+                    <td>
+                      {groupNames.length
+                        ? <span className="cell-primary">{groupNames.join(', ')}</span>
+                        : <span className="cell-muted">—</span>}
+                    </td>
+                  )}
                   <td>
                     <span className="cell-primary">
                       {session.instructor.firstName} {session.instructor.lastName}
@@ -518,20 +789,20 @@ export default function SchedulesPage() {
                   </td>
                   <td>{session.route?.name ?? <span className="cell-muted">—</span>}</td>
                   <td>
-                    {session.tracking?.reached ? (
+                    {session.practiceArea?.name || session.tracking?.areaName ? (
                       <div className="sch-stack">
-                        <span className={`badge ${session.tracking.insideNow ? 'badge-green' : 'badge-blue'}`}>
-                          {session.tracking.insideNow ? 'Poligonda' : 'Yetdi'}
+                        <span className="cell-primary">
+                          {session.practiceArea?.name ?? session.tracking?.areaName}
                         </span>
-                        <span className="cell-muted">
-                          {session.tracking.dwellMinutes} daq
-                          {session.tracking.totalKm ? ` · ${session.tracking.totalKm} km` : ''}
-                        </span>
+                        {session.tracking?.reached ? (
+                          <span className="cell-muted">
+                            {session.tracking.insideNow ? 'Hozir poligonda' : 'Yetib borgan'}
+                            {session.tracking.dwellMinutes ? ` · ${session.tracking.dwellMinutes} daq` : ''}
+                          </span>
+                        ) : null}
                       </div>
                     ) : (
-                      <span className="cell-muted">
-                        {session.tracking?.totalKm ? `${session.tracking.totalKm} km` : '—'}
-                      </span>
+                      <span className="cell-muted">—</span>
                     )}
                   </td>
                   <td>
@@ -550,16 +821,27 @@ export default function SchedulesPage() {
                     </div>
                   </td>
                   <td><span className="badge badge-blue">{statusLabel(session.status)}</span></td>
+                  {canManage && (
+                    <td className="col-actions">
+                      <RowActions
+                        onEdit={() => void openEditPractical(session)}
+                        onDelete={() => deletePractical(session)}
+                        confirmMessage="Bu amaliy mashg‘ulotni o‘chirasizmi?"
+                      />
+                    </td>
+                  )}
                 </tr>
-              ))}
+              );
+              })}
               {!practical.length && (
-                <tr><td colSpan={8} className="empty">Amaliy mashg‘ulotlar yo‘q</td></tr>
+                <tr><td colSpan={(canManage ? 9 : 8) + (showGroupCol ? 1 : 0)} className="empty">Amaliy mashg‘ulotlar yo‘q</td></tr>
               )}
             </tbody>
           </DataTable>) : (<DataTable footer={`${schedules.length} ta dars`}>
             <thead>
               <tr>
                 <th>Dars</th>
+                {showGroupCol && <th>Guruh</th>}
                 <th>Turi</th>
                 <th>Vaqt</th>
                 <th>Joy</th>
@@ -575,6 +857,13 @@ export default function SchedulesPage() {
                       {s.title || LESSON_TYPE_LABELS[s.lessonType] || s.lessonType}
                     </span>
                   </td>
+                  {showGroupCol && (
+                    <td>
+                      {s.group?.name
+                        ? <span className="cell-primary">{s.group.name}</span>
+                        : <span className="cell-muted">—</span>}
+                    </td>
+                  )}
                   <td>
                     <span className={`badge ${s.lessonType === 'THEORY' ? 'badge-blue' : 'badge-green'}`}>
                       {LESSON_TYPE_LABELS[s.lessonType] ?? s.lessonType}
@@ -603,7 +892,7 @@ export default function SchedulesPage() {
               ))}
               {!schedules.length && (
                 <tr>
-                  <td colSpan={canManage ? 6 : 5} className="empty">Jadval bo‘sh</td>
+                  <td colSpan={(canManage ? 6 : 5) + (showGroupCol ? 1 : 0)} className="empty">Jadval bo‘sh</td>
                 </tr>
               )}
             </tbody>
@@ -615,12 +904,23 @@ export default function SchedulesPage() {
             <div className="modal-header">
               <div>
                 <h2 className="sch-modal__title">Nazariy dars</h2>
-                <div className="cell-muted">{groupName}</div>
+                <div className="cell-muted">{createGroupName || 'Guruh tanlang'}</div>
               </div>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setCreatingTheory(false)}>✕</button>
             </div>
             <div className="sch-modal__body">
               {error && <div className="alert alert-error">{error}</div>}
+              <div>
+                <label className="field-label">Guruh</label>
+                <select
+                  className="select"
+                  value={createGroupId}
+                  onChange={(e) => applyCreateGroup(e.target.value)}
+                >
+                  <option value="">Tanlang</option>
+                  {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                </select>
+              </div>
               <div>
                 <label className="field-label">Mavzu</label>
                 <input className="input" value={theoryForm.title} onChange={(e) => setTheoryForm((f) => ({ ...f, title: e.target.value }))}/>
@@ -635,7 +935,25 @@ export default function SchedulesPage() {
               <div className="sch-modal__row">
                 <div>
                   <label className="field-label">Boshlanish</label>
-                  <input className="input" type="datetime-local" value={theoryForm.startAt} onChange={(e) => setTheoryForm((f) => ({ ...f, startAt: e.target.value }))}/>
+                  <input
+                    className="input"
+                    type="datetime-local"
+                    value={theoryForm.startAt}
+                    onChange={(e) => {
+                      const startAt = e.target.value;
+                      setTheoryForm((f) => {
+                        const next = { ...f, startAt };
+                        if (!f.endAt && startAt) {
+                          const d = new Date(startAt);
+                          if (!Number.isNaN(d.getTime())) {
+                            d.setHours(d.getHours() + 1);
+                            next.endAt = toLocalInput(d.toISOString());
+                          }
+                        }
+                        return next;
+                      });
+                    }}
+                  />
                 </div>
                 <div>
                   <label className="field-label">Tugash</label>
@@ -646,24 +964,40 @@ export default function SchedulesPage() {
                 <label className="field-label">Joy</label>
                 <input className="input" value={theoryForm.location} onChange={(e) => setTheoryForm((f) => ({ ...f, location: e.target.value }))}/>
               </div>
-              <button type="button" className="btn btn-primary" onClick={saveTheory} disabled={saving || !theoryForm.startAt || !theoryForm.endAt}>
+              <button type="button" className="btn btn-primary" onClick={saveTheory} disabled={saving || !createGroupId || !theoryForm.startAt || !theoryForm.endAt}>
                 {saving ? 'Saqlanmoqda...' : 'Yaratish'}
               </button>
             </div>
           </div>
         </div>)}
 
-      {canManage && creatingPractical && (<div className="modal-overlay" onClick={() => setCreatingPractical(false)} role="presentation">
+      {canManage && (creatingPractical || editingPractical) && (<div className="modal-overlay" onClick={() => { setCreatingPractical(false); setEditingPractical(null); }} role="presentation">
           <div className="modal-panel sch-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
             <div className="modal-header">
               <div>
-                <h2 className="sch-modal__title">Amaliy dars</h2>
-                <div className="cell-muted">{groupName} · 60 daqiqa</div>
+                <h2 className="sch-modal__title">{editingPractical ? 'Amaliy darsni tahrirlash' : 'Amaliy dars'}</h2>
+                <div className="cell-muted">{editingPractical ? groupName : (createGroupName || 'Guruh tanlang')}</div>
               </div>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setCreatingPractical(false)}>✕</button>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setCreatingPractical(false); setEditingPractical(null); }}>✕</button>
             </div>
             <div className="sch-modal__body">
               {error && <div className="alert alert-error">{error}</div>}
+              {!editingPractical && (
+                <div>
+                  <label className="field-label">Guruh</label>
+                  <select
+                    className="select"
+                    value={createGroupId}
+                    onChange={(e) => {
+                      applyCreateGroup(e.target.value);
+                      setPracticalForm((f) => ({ ...f, studentIds: [] }));
+                    }}
+                  >
+                    <option value="">Tanlang</option>
+                    {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                  </select>
+                </div>
+              )}
               <StudentMultiSelect value={practicalForm.studentIds} capacity={vehicles.find((v) => v.id === practicalForm.vehicleId)?.studentCapacity} onChange={(studentIds) => setPracticalForm((f) => ({ ...f, studentIds }))}/>
               <div className="sch-modal__row">
                 <div>
@@ -675,7 +1009,11 @@ export default function SchedulesPage() {
                 </div>
                 <div>
                   <label className="field-label">Avtomobil</label>
-                  <select className="select" value={practicalForm.vehicleId} onChange={(e) => setPracticalForm((f) => ({ ...f, vehicleId: e.target.value }))}>
+                  <select
+                    className="select"
+                    value={practicalForm.vehicleId}
+                    onChange={(e) => setPracticalForm((f) => ({ ...f, vehicleId: e.target.value }))}
+                  >
                     <option value="">Tanlang</option>
                     {vehicles.map((vehicle) => (<option key={vehicle.id} value={vehicle.id}>
                         {vehicle.plateNumber}{vehicle.studentCapacity ? ` (${vehicle.studentCapacity})` : ''}
@@ -684,22 +1022,65 @@ export default function SchedulesPage() {
                 </div>
               </div>
               <div>
-                <label className="field-label">Marshrut</label>
-                <select className="select" value={practicalForm.routeId} onChange={(e) => setPracticalForm((f) => ({ ...f, routeId: e.target.value }))}>
-                  <option value="">Tanlanmagan</option>
-                  {routes.map((route) => (<option key={route.id} value={route.id}>{route.name}</option>))}
+                <label className="field-label">Poligon</label>
+                <select
+                  className="select"
+                  value={practicalForm.practiceAreaId}
+                  onChange={(e) => setPracticalForm((f) => ({ ...f, practiceAreaId: e.target.value }))}
+                >
+                  <option value="">Tanlang</option>
+                  {practiceAreas.map((area) => (
+                    <option key={area.id} value={area.id}>{area.name}</option>
+                  ))}
                 </select>
+                {!practiceAreas.length && (
+                  <div className="cell-muted" style={{ marginTop: 6 }}>
+                    Avval Avtopark → Poligonlarda mashq maydonini yarating
+                  </div>
+                )}
               </div>
-              <div>
-                <label className="field-label">Boshlanish</label>
-                <input className="input" type="datetime-local" value={practicalForm.startAt} onChange={(e) => setPracticalForm((f) => ({ ...f, startAt: e.target.value }))}/>
+              <div className="sch-modal__row">
+                <div>
+                  <label className="field-label">Boshlanish</label>
+                  <input
+                    className="input"
+                    type="datetime-local"
+                    value={practicalForm.startAt}
+                    onChange={(e) => {
+                      const startAt = e.target.value;
+                      setPracticalForm((f) => {
+                        const next = { ...f, startAt };
+                        if (!f.endAt && startAt) {
+                          const d = new Date(startAt);
+                          if (!Number.isNaN(d.getTime())) {
+                            d.setHours(d.getHours() + 1);
+                            next.endAt = toLocalInput(d.toISOString());
+                          }
+                        }
+                        return next;
+                      });
+                    }}
+                  />
+                </div>
+                <div>
+                  <label className="field-label">Tugash</label>
+                  <input
+                    className="input"
+                    type="datetime-local"
+                    value={practicalForm.endAt}
+                    onChange={(e) => setPracticalForm((f) => ({ ...f, endAt: e.target.value }))}
+                  />
+                </div>
               </div>
               <button type="button" className="btn btn-primary" onClick={savePractical} disabled={saving
+                || (!editingPractical && !createGroupId)
                 || !practicalForm.studentIds.length
                 || !practicalForm.instructorId
                 || !practicalForm.vehicleId
-                || !practicalForm.startAt}>
-                {saving ? 'Saqlanmoqda...' : 'Yaratish'}
+                || !practicalForm.practiceAreaId
+                || !practicalForm.startAt
+                || !practicalForm.endAt}>
+                {saving ? 'Saqlanmoqda...' : editingPractical ? 'Saqlash' : 'Yaratish'}
               </button>
             </div>
           </div>
@@ -710,13 +1091,27 @@ export default function SchedulesPage() {
             <div className="modal-header">
               <div>
                 <h2 className="sch-modal__title">Oylik amaliy grafik</h2>
-                <div className="cell-muted">{groupName}</div>
+                <div className="cell-muted">{createGroupName || 'Guruh tanlang'}</div>
               </div>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setCreatingMonthly(false)}>✕</button>
             </div>
             <div className="sch-modal__body sch-modal__body--scroll">
               {error && <div className="alert alert-error">{error}</div>}
               {planResult && <div className="alert alert-success">{planResult}</div>}
+              <div>
+                <label className="field-label">Guruh</label>
+                <select
+                  className="select"
+                  value={createGroupId}
+                  onChange={(e) => {
+                    applyCreateGroup(e.target.value);
+                    setMonthlyForm((f) => ({ ...f, studentIds: [] }));
+                  }}
+                >
+                  <option value="">Tanlang</option>
+                  {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                </select>
+              </div>
               <StudentMultiSelect value={monthlyForm.studentIds} capacity={vehicles.find((v) => v.id === monthlyForm.vehicleId)?.studentCapacity} onChange={(studentIds) => setMonthlyForm((f) => ({ ...f, studentIds }))}/>
               <div className="sch-modal__row">
                 <div>
@@ -735,16 +1130,72 @@ export default function SchedulesPage() {
                 </div>
               </div>
               <div>
-                <label className="field-label">Marshrutlar (A/B navbat)</label>
+                <label className="field-label">Poligon</label>
+                <select
+                  className="select"
+                  value={monthlyForm.practiceAreaId}
+                  onChange={async (e) => {
+                    const practiceAreaId = e.target.value;
+                    setMonthlyForm((f) => ({ ...f, practiceAreaId, routeIds: [] }));
+                    if (practiceAreaId) {
+                      await loadApproaches(practiceAreaId, monthlyForm.vehicleId || undefined);
+                    }
+                    else {
+                      setApproaches([]);
+                    }
+                  }}
+                >
+                  <option value="">Tanlang</option>
+                  {practiceAreas.map((area) => (
+                    <option key={area.id} value={area.id}>{area.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="field-label">Yo‘nalishlar (kunlar bo‘yicha navbat)</label>
                 <div className="sch-route-picks">
-                  {routes.map((route) => {
-                const checked = monthlyForm.routeIds.includes(route.id);
-                return (<label key={route.id} className={`sch-route-pick${checked ? ' is-on' : ''}`}>
-                        <input type="checkbox" checked={checked} onChange={() => setMonthlyForm((f) => ({ ...f, routeIds: toggleId(f.routeIds, route.id) }))}/>
-                        {route.name}
-                      </label>);
-            })}
-                  {!routes.length && <span className="cell-muted">Avval Avtopark → Marshrutlarda A/B yarating</span>}
+                  {approachesLoading && <span className="cell-muted">Yo‘nalishlar yuklanmoqda...</span>}
+                  {!approachesLoading && approaches.map((approach) => {
+                    const checked = monthlyForm.routeIds.includes(approach.routeId || approach.key);
+                    return (
+                      <label key={approach.key} className={`sch-route-pick${checked ? ' is-on' : ''}`}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={async () => {
+                            if (!monthlyForm.practiceAreaId)
+                              return;
+                            try {
+                              const routeId = await resolveRouteId(
+                                monthlyForm.practiceAreaId,
+                                approach.key,
+                                approach.routeId,
+                                approach,
+                              );
+                              setMonthlyForm((f) => ({
+                                ...f,
+                                routeIds: toggleId(f.routeIds, routeId),
+                              }));
+                            }
+                            catch (err) {
+                              setError(err instanceof Error ? err.message : 'Yo‘nalish saqlanmadi');
+                            }
+                          }}
+                        />
+                        {approach.label}
+                        {approach.distanceM != null ? ` · ${Math.round(approach.distanceM / 100) / 10} km` : ''}
+                      </label>
+                    );
+                  })}
+                  {!approachesLoading && !approaches.length && monthlyForm.practiceAreaId && (
+                    <span className="cell-muted">Yo‘nalish topilmadi</span>
+                  )}
+                  {!monthlyForm.practiceAreaId && (
+                    <span className="cell-muted">Avval poligon tanlang</span>
+                  )}
+                </div>
+                <div className="cell-muted" style={{ marginTop: 6 }}>
+                  Tanlanmasa — birinchi yo‘nalish avtomatik olinadi. Oxiri doim poligonda.
                 </div>
               </div>
               <div className="sch-modal__row sch-modal__row--3">
@@ -755,7 +1206,7 @@ export default function SchedulesPage() {
                 <div>
                   <label className="field-label">Oy</label>
                   <select className="select" value={monthlyForm.month} onChange={(e) => setMonthlyForm((f) => ({ ...f, month: Number(e.target.value), days: [] }))}>
-                    {Array.from({ length: 12 }, (_, i) => i + 1).map((month) => (<option key={month} value={month}>{month}</option>))}
+                    {MONTH_LABELS.map((label, i) => (<option key={label} value={i + 1}>{label}</option>))}
                   </select>
                 </div>
                 <div>
@@ -782,9 +1233,11 @@ export default function SchedulesPage() {
             </div>
             <div className="sch-modal__footer">
               <button type="button" className="btn btn-primary" style={{ width: '100%' }} onClick={saveMonthly} disabled={saving
+                || !createGroupId
                 || !monthlyForm.studentIds.length
                 || !monthlyForm.instructorId
                 || !monthlyForm.vehicleId
+                || !monthlyForm.practiceAreaId
                 || !monthlyForm.days.length}>
                 {saving ? 'Yaratilmoqda...' : 'Oylik grafikni yaratish'}
               </button>

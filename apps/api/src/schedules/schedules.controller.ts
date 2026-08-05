@@ -20,6 +20,24 @@ export class SchedulesController {
     user: JwtPayload) {
         return this.service.create(dto, user);
     }
+    @Get()
+    @RequirePermissions(Permission.SCHEDULE_VIEW, Permission.SCHEDULE_MANAGE)
+    @ApiOperation({ summary: 'Tashkilot dars jadvali (ixtiyoriy guruh/oy filtri)' })
+    list(
+    @CurrentUser()
+    user: JwtPayload,
+    @Query('groupId')
+    groupId?: string,
+    @Query('branchId')
+    branchId?: string,
+    @Query('from')
+    from?: string,
+    @Query('to')
+    to?: string,
+    @Query('lessonType')
+    lessonType?: string) {
+        return this.service.listForOrg(user, { groupId, branchId, from, to, lessonType });
+    }
     @Get('group/:groupId')
     @RequirePermissions(Permission.SCHEDULE_VIEW, Permission.SCHEDULE_MANAGE)
     findByGroup(
@@ -28,8 +46,12 @@ export class SchedulesController {
     @CurrentUser()
     user: JwtPayload, 
     @Query('branchId')
-    branchId?: string) {
-        return this.service.findByGroup(groupId, user, branchId);
+    branchId?: string,
+    @Query('from')
+    from?: string,
+    @Query('to')
+    to?: string) {
+        return this.service.findByGroup(groupId, user, branchId, from, to);
     }
     @Get('instructor/:instructorId')
     @RequirePermissions(Permission.SCHEDULE_VIEW, Permission.SCHEDULE_MANAGE)

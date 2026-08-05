@@ -2,14 +2,14 @@ import { Injectable, NotFoundException, BadRequestException, ForbiddenException 
 import { HAZORASP_CENTER, STAFF_ROLES, ROLE_LABELS } from '@avtomaktab/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { RegisterGpsDeviceDto, GpsWebhookDto, CreateRouteDto, UpdateRouteDto, InstructorLocationDto, CreateFuelLocationDto, UpdateFuelLocationDto, CreatePracticeAreaDto, UpdatePracticeAreaDto, UpdateStaffMonitoringSettingsDto } from './telematics.dto';
-import { GpsAlertType, UserRole, VehicleEventType, Prisma } from '@prisma/client';
+import { GpsAlertType, UserRole, VehicleEventType, VehicleStatus, Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { TelematicsRealtimeService } from './telematics-realtime.service';
 import { computeRouteProgress, LatLng } from '../common/route-progress.util';
-import { fetchDrivingRoute } from '../common/osrm.util';
+import { fetchDrivingRoute, fetchDrivingRouteAlternatives } from '../common/osrm.util';
 import { BranchScopeService } from '../common/branch-scope.service';
 import { JwtPayload } from '../common/current-user.decorator';
-import { distanceMeters, pointInPolygon, LatLngPoint } from '../common/geo.util';
+import { distanceMeters, pointInPolygon, polygonCentroid, LatLngPoint } from '../common/geo.util';
 import { InAppNotificationsService } from '../notifications/in-app-notifications.service';
 import { VehiclesService } from '../vehicles/vehicles.service';
 const LIVE_STAFF_ROLES: UserRole[] = [
@@ -28,13 +28,18 @@ export class TelematicsService {
     ) { }
     private async vehicleScopeWhere(organizationId: string, user?: JwtPayload, requestedBranchId?: string) {
         if (user?.role === UserRole.INSTRUCTOR) {
-            return { organizationId, assignedInstructorId: user.sub };
+            return {
+                organizationId,
+                assignedInstructorId: user.sub,
+                status: { not: VehicleStatus.INACTIVE },
+            };
         }
         const branchId = user
             ? await this.branchScope.resolveListBranchIdForOrg(organizationId, user, requestedBranchId)
             : undefined;
         return {
             organizationId,
+            status: { not: VehicleStatus.INACTIVE },
             ...this.branchScope.listBranchWhere(branchId),
         };
     }
@@ -950,6 +955,7 @@ export class TelematicsService {
                 description: dto.description,
                 waypoints: dto.waypoints as unknown as object,
                 geofenceRadius: dto.geofenceRadius ?? 500,
+                practiceAreaId: dto.practiceAreaId || undefined,
             },
         });
     }
@@ -976,11 +982,22 @@ export class TelematicsService {
         });
         if (!route)
             throw new NotFoundException('Marshrut topilmadi');
-        await this.prisma.vehicle.updateMany({
-            where: { defaultRouteId: routeId },
-            data: { defaultRouteId: null },
+        await this.prisma.$transaction(async (tx) => {
+            await tx.vehicle.updateMany({
+                where: { defaultRouteId: routeId },
+                data: { defaultRouteId: null },
+            });
+            await tx.schedule.updateMany({
+                where: { routeId },
+                data: { routeId: null },
+            });
+            await tx.lessonBooking.updateMany({
+                where: { routeId },
+                data: { routeId: null },
+            });
+            await tx.trainingRoute.delete({ where: { id: routeId } });
         });
-        return this.prisma.trainingRoute.delete({ where: { id: routeId } });
+        return { deleted: true, id: routeId };
     }
     async assignRouteToVehicle(organizationId: string, vehicleId: string, routeId?: string | null) {
         const vehicle = await this.prisma.vehicle.findFirst({
@@ -1097,9 +1114,18 @@ export class TelematicsService {
         if (waypoints.length < 2) {
             return { geometry: waypoints, distanceM: 0 };
         }
-        const anchors = waypoints.length <= 2
+        // Via nuqtalar bilan yo‘nalish: barcha langarlar OSRM ga yuboriladi (maks ~12)
+        const anchors = waypoints.length <= 12
             ? waypoints
-            : [waypoints[0], waypoints[waypoints.length - 1]];
+            : (() => {
+                const out: Array<{ lat: number; lng: number }> = [waypoints[0]];
+                const mid = waypoints.length - 2;
+                const step = Math.max(1, Math.ceil(mid / 10));
+                for (let i = step; i < waypoints.length - 1; i += step)
+                    out.push(waypoints[i]);
+                out.push(waypoints[waypoints.length - 1]);
+                return out;
+            })();
         const geometry = await fetchDrivingRoute(anchors);
         let distanceM = 0;
         for (let i = 1; i < geometry.length; i++) {
@@ -1736,6 +1762,231 @@ export class TelematicsService {
             throw new NotFoundException('Mashq poligoni topilmadi');
         await this.prisma.practiceArea.delete({ where: { id } });
         return { deleted: true };
+    }
+
+    async suggestApproachesToPracticeArea(
+        organizationId: string,
+        practiceAreaId: string,
+        opts?: { vehicleId?: string; startLat?: number; startLng?: number },
+    ) {
+        const area = await this.prisma.practiceArea.findFirst({
+            where: { id: practiceAreaId, organizationId, isActive: true },
+        });
+        if (!area)
+            throw new NotFoundException('Mashq poligoni topilmadi');
+        const ring = area.polygon as unknown as LatLngPoint[];
+        const destination = polygonCentroid(ring);
+        if (!destination)
+            throw new BadRequestException('Poligon nuqtalari noto‘g‘ri');
+
+        const start = await this.resolveApproachStart(organizationId, opts, destination);
+        const existingRoutes = await this.prisma.trainingRoute.findMany({
+            where: {
+                organizationId,
+                isActive: true,
+                OR: [
+                    { practiceAreaId },
+                    { name: { contains: area.name, mode: 'insensitive' } },
+                ],
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 12,
+            select: { id: true, name: true, waypoints: true, practiceAreaId: true },
+        });
+
+        const nearExisting = existingRoutes
+            .map((route) => {
+                const waypoints = route.waypoints as unknown as LatLngPoint[];
+                if (!waypoints?.length)
+                    return null;
+                const end = waypoints[waypoints.length - 1];
+                const endDist = distanceMeters(end.lat, end.lng, destination.lat, destination.lng);
+                if (endDist > 450 && route.practiceAreaId !== practiceAreaId)
+                    return null;
+                return {
+                    key: `route:${route.id}`,
+                    routeId: route.id,
+                    label: route.name,
+                    distanceM: null as number | null,
+                    durationSec: null as number | null,
+                    waypoints: [waypoints[0], end],
+                    geometry: waypoints,
+                    source: 'existing' as const,
+                };
+            })
+            .filter(Boolean);
+
+        const approaches: Array<{
+            key: string;
+            routeId?: string;
+            label: string;
+            distanceM: number | null;
+            durationSec: number | null;
+            waypoints: LatLngPoint[];
+            geometry: LatLngPoint[];
+            source: 'existing' | 'osrm' | 'via';
+        }> = [...(nearExisting as NonNullable<typeof nearExisting[number]>[])];
+
+        try {
+            const alts = await fetchDrivingRouteAlternatives([start.point, destination], 3);
+            alts.forEach((alt, index) => {
+                approaches.push({
+                    key: `osrm-${index}`,
+                    label: index === 0 ? 'Asosiy yo‘l' : `Muqobil ${index}`,
+                    distanceM: alt.distanceM,
+                    durationSec: alt.durationSec,
+                    waypoints: [start.point, destination],
+                    geometry: alt.geometry,
+                    source: 'osrm',
+                });
+            });
+        }
+        catch {
+            // OSRM unavailable — still offer via-point variants below
+        }
+
+        const bearingOffsets: Array<{ label: string; dLat: number; dLng: number }> = [
+            { label: 'Shimoliy yo‘lak orqali', dLat: 0.012, dLng: 0 },
+            { label: 'Janubiy yo‘lak orqali', dLat: -0.012, dLng: 0 },
+            { label: 'Sharqiy yo‘lak orqali', dLat: 0, dLng: 0.014 },
+            { label: 'G‘arbiy yo‘lak orqali', dLat: 0, dLng: -0.014 },
+        ];
+        for (const [index, offset] of bearingOffsets.entries()) {
+            const via = {
+                lat: (start.point.lat + destination.lat) / 2 + offset.dLat,
+                lng: (start.point.lng + destination.lng) / 2 + offset.dLng,
+            };
+            try {
+                const [alt] = await fetchDrivingRouteAlternatives([start.point, via, destination], 1);
+                if (!alt?.geometry?.length)
+                    continue;
+                const alreadySimilar = approaches.some((a) => {
+                    if (!a.distanceM || !alt.distanceM)
+                        return false;
+                    return Math.abs(a.distanceM - alt.distanceM) < 120;
+                });
+                if (alreadySimilar)
+                    continue;
+                approaches.push({
+                    key: `via-${index}`,
+                    label: offset.label,
+                    distanceM: alt.distanceM,
+                    durationSec: alt.durationSec,
+                    waypoints: [start.point, via, destination],
+                    geometry: alt.geometry,
+                    source: 'via',
+                });
+            }
+            catch {
+                // skip failed via
+            }
+        }
+
+        if (!approaches.length) {
+            approaches.push({
+                key: 'direct',
+                label: 'To‘g‘ri yondashuv',
+                distanceM: Math.round(distanceMeters(start.point.lat, start.point.lng, destination.lat, destination.lng)),
+                durationSec: null,
+                waypoints: [start.point, destination],
+                geometry: [start.point, destination],
+                source: 'via',
+            });
+        }
+
+        return {
+            practiceArea: { id: area.id, name: area.name },
+            destination,
+            start,
+            approaches,
+        };
+    }
+
+    async materializeApproachRoute(
+        organizationId: string,
+        dto: {
+            practiceAreaId: string;
+            label: string;
+            waypoints: LatLngPoint[];
+            geofenceRadius?: number;
+        },
+    ) {
+        const area = await this.prisma.practiceArea.findFirst({
+            where: { id: dto.practiceAreaId, organizationId, isActive: true },
+            select: { id: true, name: true },
+        });
+        if (!area)
+            throw new NotFoundException('Mashq poligoni topilmadi');
+        if (!dto.waypoints || dto.waypoints.length < 2)
+            throw new BadRequestException('Yo‘nalishda kamida 2 nuqta kerak');
+        const name = dto.label?.trim()
+            ? `${dto.label.trim()} → ${area.name}`
+            : `→ ${area.name}`;
+        return this.prisma.trainingRoute.create({
+            data: {
+                organizationId,
+                name: name.slice(0, 120),
+                description: `Poligon yondashuvi: ${area.name}`,
+                waypoints: dto.waypoints as unknown as object,
+                geofenceRadius: dto.geofenceRadius ?? 500,
+                practiceAreaId: area.id,
+            },
+        });
+    }
+
+    private async resolveApproachStart(
+        organizationId: string,
+        opts: { vehicleId?: string; startLat?: number; startLng?: number } | undefined,
+        destination: LatLngPoint,
+    ): Promise<{ point: LatLngPoint; source: string }> {
+        if (opts?.startLat != null && opts?.startLng != null) {
+            return { point: { lat: opts.startLat, lng: opts.startLng }, source: 'manual' };
+        }
+        if (opts?.vehicleId) {
+            const vehicle = await this.prisma.vehicle.findFirst({
+                where: { id: opts.vehicleId, organizationId },
+                include: {
+                    gpsDevice: { select: { lastLat: true, lastLng: true } },
+                    defaultRoute: { select: { waypoints: true } },
+                },
+            });
+            if (vehicle?.gpsDevice?.lastLat != null && vehicle.gpsDevice.lastLng != null) {
+                return {
+                    point: { lat: vehicle.gpsDevice.lastLat, lng: vehicle.gpsDevice.lastLng },
+                    source: 'vehicle_gps',
+                };
+            }
+            const wp = vehicle?.defaultRoute?.waypoints as unknown as LatLngPoint[] | undefined;
+            if (wp?.length) {
+                return { point: wp[0], source: 'vehicle_route' };
+            }
+        }
+        const office = await this.prisma.staffWorkSchedule.findFirst({
+            where: { organizationId, isActive: true },
+            select: { locationLat: true, locationLng: true },
+        });
+        if (office) {
+            return {
+                point: { lat: office.locationLat, lng: office.locationLng },
+                source: 'office',
+            };
+        }
+        const anyRoute = await this.prisma.trainingRoute.findFirst({
+            where: { organizationId, isActive: true },
+            orderBy: { createdAt: 'desc' },
+            select: { waypoints: true },
+        });
+        const wp = anyRoute?.waypoints as unknown as LatLngPoint[] | undefined;
+        if (wp?.length) {
+            return { point: wp[0], source: 'org_route' };
+        }
+        return {
+            point: {
+                lat: destination.lat + 0.015,
+                lng: destination.lng,
+            },
+            source: 'fallback',
+        };
     }
 
     async getPracticalTrackingSummary(scheduleIds: string[]) {
@@ -2484,6 +2735,8 @@ export class TelematicsService {
                 checkedOutAt: att?.checkedOutAt?.toISOString() ?? null,
                 boarded,
                 completed: done,
+                departureCleared: !!b.departureClearedAt,
+                departureClearedAt: b.departureClearedAt?.toISOString() ?? null,
             };
         });
         const speedLimitKmh = monitor.settings?.speedLimitKmh ?? 60;

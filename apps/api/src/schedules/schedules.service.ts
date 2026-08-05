@@ -46,7 +46,7 @@ export class SchedulesService {
             },
         });
     }
-    async findByGroup(groupId: string, user: JwtPayload, branchId?: string) {
+    async findByGroup(groupId: string, user: JwtPayload, branchId?: string, from?: string, to?: string) {
         const group = await this.resolveGroupBranch(groupId);
         if (!group)
             throw new NotFoundException('Guruh topilmadi');
@@ -56,8 +56,55 @@ export class SchedulesService {
             where: {
                 groupId,
                 ...(scopedBranchId ? this.branchScope.listBranchWhere(scopedBranchId) : {}),
+                ...(from || to
+                    ? {
+                        startAt: {
+                            ...(from ? { gte: new Date(from) } : {}),
+                            ...(to ? { lte: new Date(to) } : {}),
+                        },
+                    }
+                    : {}),
             },
             include: {
+                group: { select: { id: true, name: true } },
+                instructor: { select: { id: true, firstName: true, lastName: true } },
+                vehicle: true,
+                _count: { select: { attendances: true } },
+            },
+            orderBy: { startAt: 'asc' },
+        });
+    }
+    async listForOrg(user: JwtPayload, opts: {
+        groupId?: string;
+        branchId?: string;
+        from?: string;
+        to?: string;
+        lessonType?: string;
+    }) {
+        const organizationId = user.organizationId;
+        if (!organizationId)
+            throw new ForbiddenException('Tashkilot biriktirilmagan');
+        const scopedBranchId = await this.branchScope.resolveListBranchIdForOrg(organizationId, user, opts.branchId);
+        return this.prisma.schedule.findMany({
+            where: {
+                ...(opts.groupId ? { groupId: opts.groupId } : {}),
+                ...(opts.lessonType ? { lessonType: opts.lessonType as 'THEORY' | 'PRACTICAL' } : { lessonType: 'THEORY' }),
+                ...(scopedBranchId ? this.branchScope.listBranchWhere(scopedBranchId) : {}),
+                ...(opts.from || opts.to
+                    ? {
+                        startAt: {
+                            ...(opts.from ? { gte: new Date(opts.from) } : {}),
+                            ...(opts.to ? { lte: new Date(opts.to) } : {}),
+                        },
+                    }
+                    : {}),
+                OR: [
+                    { group: { organizationId } },
+                    { branch: { organizationId } },
+                ],
+            },
+            include: {
+                group: { select: { id: true, name: true } },
                 instructor: { select: { id: true, firstName: true, lastName: true } },
                 vehicle: true,
                 _count: { select: { attendances: true } },

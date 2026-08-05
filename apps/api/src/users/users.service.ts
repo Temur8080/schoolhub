@@ -77,9 +77,9 @@ export class UsersService {
                 permissions: assignedPerms,
                 isActive: true,
                 onboardingStatus: StaffOnboardingStatus.APPROVED,
-                authAllowPassword: true,
+                authAllowPassword: false,
                 authAllowFingerprint: dto.authAllowFingerprint ?? false,
-                authAllowFaceId: dto.authAllowFaceId ?? false,
+                authAllowFaceId: dto.authAllowFaceId ?? true,
             },
             select: {
                 ...this.staffSelect(),

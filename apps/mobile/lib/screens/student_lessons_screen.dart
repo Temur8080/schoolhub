@@ -357,7 +357,7 @@ class _StudentLessonsScreenState extends State<StudentLessonsScreen> {
             ),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: Text(l10n.requestSend),
+              child: Text(l10n.bookingSubmitRating),
             ),
           ],
         ),

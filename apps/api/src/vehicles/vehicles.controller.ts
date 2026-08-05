@@ -140,7 +140,7 @@ export class VehiclesController {
     }
     @Delete(':id')
     @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC)
-    @RequirePermissions(Permission.VEHICLES_MANAGE)
+    @RequirePermissions(Permission.VEHICLES_MANAGE, Permission.FLEET_MANAGE)
     @ApiOperation({ summary: 'Mashinani o\'chirish' })
     remove(
     @Param('id')

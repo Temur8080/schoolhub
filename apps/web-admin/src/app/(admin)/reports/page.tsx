@@ -36,7 +36,6 @@ interface FullReport {
     polygonVisits: number;
     driveDistanceKm: number;
     crmLeadsInPeriod: number;
-    openRequests: number;
   };
   students: {
     byStatus: Array<{ status: string; count: number }>;
@@ -114,7 +113,6 @@ interface FullReport {
       source: string | null;
       createdAt: string;
     }>;
-    requestsByStatus: Array<{ status: string; count: number }>;
   };
   enrollmentTrend: Array<{ month: string; enrollments: number }>;
   instructors: Array<{
@@ -352,7 +350,6 @@ export default function ReportsPage() {
             ['Poligon kirish', o.polygonVisits],
             ['Yurilgan km', o.driveDistanceKm],
             ['CRM lidlar', o.crmLeadsInPeriod],
-            ["Ochiq so'rovlar", o.openRequests],
           ],
         );
       }
@@ -421,7 +418,7 @@ export default function ReportsPage() {
               { label: 'Daromad', value: `${formatSom(o.revenueInPeriod)}`, hint: `${o.paymentsCount} to‘lov` },
               { label: 'Darslar', value: o.practicalLessons + o.theoryLessons, hint: `${o.practicalLessons} amaliy` },
               { label: 'Poligon', value: o.polygonVisits, hint: `${o.driveDistanceKm} km` },
-              { label: 'CRM / so‘rov', value: o.crmLeadsInPeriod, hint: `${o.openRequests} ochiq` },
+              { label: 'CRM', value: o.crmLeadsInPeriod, hint: 'Davrdagi lidlar' },
             ].map((k) => (
               <div key={k.label} className="rpt-kpi">
                 <span className="rpt-kpi__label">{k.label}</span>
@@ -732,12 +729,6 @@ export default function ReportsPage() {
             {data.crm.byStatus.map((s) => (
               <div key={s.status} className="rpt-kpi">
                 <span className="rpt-kpi__label">{statusLabel(s.status)}</span>
-                <strong className="rpt-kpi__value">{s.count}</strong>
-              </div>
-            ))}
-            {data.crm.requestsByStatus.map((s) => (
-              <div key={`req-${s.status}`} className="rpt-kpi">
-                <span className="rpt-kpi__label">So‘rov · {statusLabel(s.status)}</span>
                 <strong className="rpt-kpi__value">{s.count}</strong>
               </div>
             ))}

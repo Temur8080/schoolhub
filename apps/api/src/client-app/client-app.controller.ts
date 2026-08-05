@@ -12,7 +12,6 @@ import { TelematicsService } from '../telematics/telematics.service';
 import { InstructorLocationDto } from '../telematics/telematics.dto';
 import { StudentsService, STAFF_REFERRAL_ROLES } from '../students/students.service';
 import { UploadDocumentDto, StaffReferralStudentDto } from '../students/students.dto';
-import { CreateStudentRequestDto } from '../students/student-requests.dto';
 import { PaymentsService } from '../payments/payments.service';
 import { InitiateStudentPaymentDto } from '../payments/payments.dto';
 @ApiTags('app')
@@ -225,23 +224,5 @@ export class ClientAppController {
             throw new BadRequestException('O‘quvchi profili topilmadi');
         }
         return this.payments.syncUzum(user.organizationId, paymentId, user.studentId);
-    }
-    @Get('student/requests')
-    @Roles(UserRole.STUDENT)
-    @ApiOperation({ summary: 'O‘quvchi arizalari' })
-    myRequests(
-    @CurrentUser()
-    user: JwtPayload) {
-        return this.students.listMyRequests(user);
-    }
-    @Post('student/requests')
-    @Roles(UserRole.STUDENT)
-    @ApiOperation({ summary: 'Yangi ariza (kun tartibi, shikoyat, ...)' })
-    createRequest(
-    @CurrentUser()
-    user: JwtPayload, 
-    @Body()
-    dto: CreateStudentRequestDto) {
-        return this.students.createMyRequest(user, dto);
     }
 }

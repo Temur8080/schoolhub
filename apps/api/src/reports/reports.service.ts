@@ -16,7 +16,7 @@ export class ReportsService {
                 { instructor: { organizationId } },
             ],
         };
-        const [totalStudents, activeStudents, totalGroups, monthlyRevenue, recentEnrollments, passRate, vehiclesActive, gpsOnline, practiceAreas, camerasOnline, camerasTotal, openRequests, openLeads, todayPractical, todayTheory, polygonVisitsToday, metricsToday, alertsOpen,] = await Promise.all([
+        const [totalStudents, activeStudents, totalGroups, monthlyRevenue, recentEnrollments, passRate, vehiclesActive, gpsOnline, practiceAreas, camerasOnline, camerasTotal, openLeads, todayPractical, todayTheory, polygonVisitsToday, metricsToday, alertsOpen,] = await Promise.all([
             this.prisma.student.count({ where: { organizationId } }),
             this.prisma.student.count({ where: { organizationId, status: { in: ['ENROLLED', 'ACTIVE'] } } }),
             this.prisma.group.count({ where: { organizationId, isActive: true } }),
@@ -35,9 +35,6 @@ export class ReportsService {
             this.prisma.practiceArea.count({ where: { organizationId, isActive: true } }),
             this.prisma.securityCamera.count({ where: { organizationId, status: 'ONLINE', isActive: true } }),
             this.prisma.securityCamera.count({ where: { organizationId, isActive: true } }),
-            this.prisma.studentRequest.count({
-                where: { organizationId, status: { in: ['OPEN', 'IN_PROGRESS'] } },
-            }),
             this.prisma.crmLead.count({ where: { organizationId, status: 'LEAD' } }),
             this.prisma.schedule.count({
                 where: {
@@ -92,7 +89,6 @@ export class ReportsService {
                 practiceAreas,
                 camerasOnline,
                 camerasTotal,
-                openRequests,
                 openLeads,
                 todayPractical,
                 todayTheory,
@@ -318,7 +314,7 @@ export class ReportsService {
             ],
         };
 
-        const [studentsByStatus, enrollments, payments, paymentAgg, providers, practicalCount, theoryCount, schedules, visits, metrics, leads, leadsByStatus, requestsByStatus, instructors, trend, workload, gps,] = await Promise.all([
+        const [studentsByStatus, enrollments, payments, paymentAgg, providers, practicalCount, theoryCount, schedules, visits, metrics, leads, leadsByStatus, instructors, trend, workload, gps,] = await Promise.all([
             this.prisma.student.groupBy({
                 by: ['status'],
                 where: { organizationId },
@@ -441,11 +437,6 @@ export class ReportsService {
                 where: { organizationId },
                 _count: { _all: true },
             }),
-            this.prisma.studentRequest.groupBy({
-                by: ['status'],
-                where: { organizationId, createdAt: { gte: from, lte: to } },
-                _count: { _all: true },
-            }),
             this.getInstructorPerformance(organizationId),
             this.getEnrollmentTrend(organizationId, 12),
             this.getWorkload(organizationId),
@@ -483,9 +474,6 @@ export class ReportsService {
                 polygonVisits: visits.length,
                 driveDistanceKm: Math.round((driveDistanceM / 1000) * 100) / 100,
                 crmLeadsInPeriod: leads.length,
-                openRequests: requestsByStatus
-                    .filter((r) => r.status === 'OPEN' || r.status === 'IN_PROGRESS')
-                    .reduce((s, r) => s + r._count._all, 0),
             },
             students: {
                 byStatus: studentsByStatus.map((r) => ({ status: r.status, count: r._count._all })),
@@ -578,7 +566,6 @@ export class ReportsService {
                     source: l.source,
                     createdAt: l.createdAt.toISOString(),
                 })),
-                requestsByStatus: requestsByStatus.map((r) => ({ status: r.status, count: r._count._all })),
             },
             enrollmentTrend: trend,
             instructors,

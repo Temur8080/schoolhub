@@ -248,9 +248,9 @@ export class OnboardingService {
         return this.prisma.user.update({
             where: { id: staffId },
             data: {
-                authAllowPassword: true,
+                authAllowPassword: false,
                 authAllowFingerprint: dto.authAllowFingerprint,
-                authAllowFaceId: dto.authAllowFaceId,
+                authAllowFaceId: true,
             },
             select: {
                 id: true,

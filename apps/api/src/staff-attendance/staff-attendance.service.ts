@@ -6,7 +6,6 @@ import { CreateStaffWorkScheduleDto, UpdateStaffWorkScheduleDto, StaffCheckDto, 
 import { distanceMeters, parseTimeToMinutes, nowMinutesLocal, todayDayOfWeek, formatTimeLocal, } from '../common/geo.util';
 import { JwtPayload } from '../common/current-user.decorator';
 import { BranchScopeService } from '../common/branch-scope.service';
-import { verifyPassword } from '../common/password.util';
 import { FaceMatchService } from '../common/face-match.service';
 import { StaffAttendanceLiveUpdate, StaffAttendanceRealtimeService, } from './staff-attendance-realtime.service';
 const MAX_GPS_ACCURACY_METERS = 50;
@@ -573,12 +572,7 @@ export class StaffAttendanceService {
             where: { id: user.sub },
             select: {
                 firstName: true,
-                authAllowPassword: true,
-                authAllowFingerprint: true,
-                authAllowFaceId: true,
                 faceIdEnrolled: true,
-                fingerprintEnrolled: true,
-                profilePhotoBase64: true,
             },
         });
         const day = todayDayOfWeek();
@@ -626,13 +620,9 @@ export class StaffAttendanceService {
             serverTime: new Date().toISOString(),
             authMethods: staffUser
                 ? {
-                    authAllowPassword: true,
-                    authAllowFingerprint: staffUser.authAllowFingerprint,
-                    authAllowFaceId: staffUser.authAllowFaceId || staffUser.faceIdEnrolled,
+                    authAllowFaceId: true,
                     faceIdEnrolled: staffUser.faceIdEnrolled,
-                    fingerprintEnrolled: staffUser.fingerprintEnrolled,
                     firstName: staffUser.firstName,
-                    profilePhotoBase64: staffUser.profilePhotoBase64,
                 }
                 : null,
         };
@@ -702,23 +692,15 @@ export class StaffAttendanceService {
             where: { id: user.sub },
             select: {
                 firstName: true,
-                passwordHash: true,
-                authAllowPassword: true,
-                authAllowFingerprint: true,
-                authAllowFaceId: true,
-                faceIdEnrolled: true,
-                fingerprintEnrolled: true,
                 profilePhotoBase64: true,
                 faceDescriptor: true,
             },
         });
         if (!staffUser)
             throw new NotFoundException('Hodim topilmadi');
-        await this.assertVerifyMethod(staffUser, dto);
-        const photoBase64 = this.resolveCheckPhoto(dto, staffUser.profilePhotoBase64);
-        if (dto.verifyMethod === StaffVerifyMethod.FACE_ID) {
-            await this.assertFaceMatchesEnrolled(user.sub, staffUser, photoBase64!);
-        }
+        this.assertFaceOnly(dto);
+        const photoBase64 = this.requireLiveFacePhoto(dto);
+        await this.assertFaceMatchesEnrolled(user.sub, staffUser, photoBase64);
         const now = new Date();
         const scheduleDeltaMinutes = dto.checkType === StaffCheckType.CHECK_IN
             ? nowMin - parseTimeToMinutes(schedule.startTime)
@@ -814,58 +796,16 @@ export class StaffAttendanceService {
             throw new ForbiddenException('Yuz mos kelmadi. Faqat o‘zingizning yuzingiz bilan davomatdan o‘tishingiz mumkin.');
         }
     }
-    private resolveCheckPhoto(dto: StaffCheckDto, profilePhotoBase64: string | null): string | null {
-        if (dto.photoBase64?.trim())
-            return dto.photoBase64.trim();
-        if (dto.verifyMethod === StaffVerifyMethod.FACE_ID) {
-            throw new BadRequestException('Face ID uchun jonli yuz rasmi kerak. Qayta urinib ko\'ring.');
+    private requireLiveFacePhoto(dto: StaffCheckDto): string {
+        const photo = dto.photoBase64?.trim();
+        if (!photo) {
+            throw new BadRequestException('Yuz rasmi kerak. Qayta urinib ko\'ring.');
         }
-        if (dto.verifyMethod === StaffVerifyMethod.FINGERPRINT) {
-            if (!profilePhotoBase64) {
-                throw new BadRequestException('Avval profil rasmingizni qo\'shing (Profil → Shaxsiy ma\'lumotlar)');
-            }
-            return profilePhotoBase64;
-        }
-        return dto.photoBase64 ?? null;
+        return photo;
     }
-    private async assertVerifyMethod(staffUser: {
-        passwordHash: string | null;
-        authAllowPassword: boolean;
-        authAllowFingerprint: boolean;
-        authAllowFaceId: boolean;
-        faceIdEnrolled: boolean;
-        fingerprintEnrolled: boolean;
-    }, dto: StaffCheckDto) {
-        switch (dto.verifyMethod) {
-            case StaffVerifyMethod.PASSWORD:
-                if (!staffUser.authAllowPassword) {
-                    throw new ForbiddenException('Parol bilan tasdiqlash ruxsat etilmagan');
-                }
-                if (!dto.password?.trim()) {
-                    throw new BadRequestException('Parol kiritilishi shart');
-                }
-                if (!staffUser.passwordHash) {
-                    throw new BadRequestException('Parol o\'rnatilmagan');
-                }
-                const valid = await verifyPassword(dto.password, staffUser.passwordHash);
-                if (!valid)
-                    throw new ForbiddenException('Noto\'g\'ri parol');
-                break;
-            case StaffVerifyMethod.FINGERPRINT:
-                if (!staffUser.authAllowFingerprint) {
-                    throw new ForbiddenException('Barmoq izi bilan tasdiqlash ruxsat etilmagan');
-                }
-                break;
-            case StaffVerifyMethod.FACE_ID:
-                if (!staffUser.faceIdEnrolled) {
-                    throw new ForbiddenException('Avval profilga yuzingizni ulang (dumaloq kamera)');
-                }
-                if (!staffUser.authAllowFaceId) {
-                    throw new ForbiddenException('Face ID bilan tasdiqlash ruxsat etilmagan');
-                }
-                break;
-            default:
-                throw new BadRequestException('Tasdiqlash usuli noto\'g\'ri');
+    private assertFaceOnly(dto: StaffCheckDto) {
+        if (dto.verifyMethod !== StaffVerifyMethod.FACE_ID) {
+            throw new ForbiddenException('Davomat faqat yuz orqali.');
         }
     }
     async getMyHistory(user: JwtPayload, limit = 30) {

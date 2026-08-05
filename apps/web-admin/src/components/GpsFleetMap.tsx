@@ -4,11 +4,17 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { api, getUser, getToken, getApiUrl } from '@/lib/api';
 import { fitMapToPoints, HAZORASP_CENTER } from '@/lib/map-region';
-import { staffMapIcon, studentMapIcon, vehicleMapIcon, offsetStaffLatLng, fuelMapIcon, speedToKmh } from '@/lib/map-markers';
+import { staffMapIcon, studentMapIcon, vehicleMapIcon, offsetStaffLatLng, fuelMapIcon, officeMapIcon, speedToKmh } from '@/lib/map-markers';
 import { ROUTE_LINE, resolveRoadGeometry } from '@/lib/route-map';
 import { type MapLayerKind, type MapTheme } from '@/lib/map-tiles';
 import { syncMapBasemap } from '@/lib/map-leaflet';
 import MapLayerToolbar from '@/components/MapLayerToolbar';
+interface GpsOfficeLocation {
+    locationName: string;
+    locationLat: number;
+    locationLng: number;
+    radiusMeters: number;
+}
 export interface GpsVehicle {
     deviceId: string | null;
     vehicleId: string;
@@ -137,6 +143,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
     const routesLayerRef = useRef<L.LayerGroup | null>(null);
     const fuelLayerRef = useRef<L.LayerGroup | null>(null);
     const practiceLayerRef = useRef<L.LayerGroup | null>(null);
+    const officeLayerRef = useRef<L.LayerGroup | null>(null);
     const vehicleMarkersRef = useRef<Map<string, L.Marker>>(new Map());
     const staffMarkersRef = useRef<Map<string, L.Marker>>(new Map());
     const studentMarkersRef = useRef<Map<string, L.Marker>>(new Map());
@@ -145,10 +152,11 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
     const [students, setStudents] = useState<GpsStudent[]>([]);
     const [fuelLocations, setFuelLocations] = useState<GpsFuelLocation[]>([]);
     const [practiceAreas, setPracticeAreas] = useState<GpsPracticeArea[]>([]);
+    const [office, setOffice] = useState<GpsOfficeLocation | null>(null);
     const [selected, setSelected] = useState<MapSelection>(null);
     const [live, setLive] = useState(true);
     const [lastUpdate, setLastUpdate] = useState('');
-    const [mapLayer, setMapLayer] = useState<MapLayerKind>('detailed');
+    const [mapLayer, setMapLayer] = useState<MapLayerKind>('standard');
     const mapTheme: MapTheme = 'light';
     const selectedRef = useRef<MapSelection>(null);
     const focusSelectionRef = useRef<(kind: MapSelectionKind, id: string, lat: number, lng: number) => void>(() => { });
@@ -160,11 +168,13 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
     const studentsRef = useRef<GpsStudent[]>([]);
     const fuelLocationsRef = useRef<GpsFuelLocation[]>([]);
     const practiceAreasRef = useRef<GpsPracticeArea[]>([]);
+    const officeRef = useRef<GpsOfficeLocation | null>(null);
     vehiclesRef.current = vehicles;
     staffRef.current = staff;
     studentsRef.current = students;
     fuelLocationsRef.current = fuelLocations;
     practiceAreasRef.current = practiceAreas;
+    officeRef.current = office;
     const filterVehicles = useCallback((list: GpsVehicle[]) => {
         if (!vehicleIds || vehicleIds.length === 0)
             return list;
@@ -278,17 +288,44 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
             if (ring.length < 3)
                 continue;
             const latlngs = ring.map((p) => [p.lat, p.lng] as [number, number]);
-            L.polygon(latlngs, {
+            const poly = L.polygon(latlngs, {
                 color: '#0f766e',
-                weight: 2,
+                weight: 3,
                 fillColor: '#14b8a6',
-                fillOpacity: 0.14,
-                opacity: 0.75,
+                fillOpacity: 0.22,
+                opacity: 0.9,
             })
                 .bindTooltip(area.name)
                 .addTo(group);
+            poly.on('click', () => {
+                mapRef.current?.fitBounds(poly.getBounds().pad(0.25), { maxZoom: 16, animate: true });
+            });
         }
     }, []);
+    const drawOffice = useCallback((loc: GpsOfficeLocation | null) => {
+        const group = officeLayerRef.current;
+        if (!group)
+            return;
+        group.clearLayers();
+        if (!loc || studentsOnly)
+            return;
+        L.marker([loc.locationLat, loc.locationLng], {
+            icon: officeMapIcon(loc.locationName || 'Ofis'),
+            zIndexOffset: 5500,
+        })
+            .bindTooltip(loc.locationName || 'Ofis')
+            .on('click', () => {
+                mapRef.current?.setView([loc.locationLat, loc.locationLng], 16, { animate: true });
+            })
+            .addTo(group);
+        L.circle([loc.locationLat, loc.locationLng], {
+            radius: Math.max(loc.radiusMeters || 10, 20),
+            color: '#2563eb',
+            weight: 1,
+            fillColor: '#3b82f6',
+            fillOpacity: 0.12,
+        }).addTo(group);
+    }, [studentsOnly]);
     const drawRoutes = useCallback(async (routeList: GpsRoute[]) => {
         const group = routesLayerRef.current;
         if (!group)
@@ -303,11 +340,19 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
             L.polyline(road.map((p) => [p.lat, p.lng] as [
                 number,
                 number
-            ]), { color: '#94a3b8', weight: 10, opacity: 0.35 }).addTo(group);
+            ]), { color: '#94a3b8', weight: 10, opacity: 0.3 }).addTo(group);
             L.polyline(road.map((p) => [p.lat, p.lng] as [
                 number,
                 number
-            ]), { color: ROUTE_LINE.active, weight: 5, opacity: 0.9 }).addTo(group);
+            ]), {
+                color: ROUTE_LINE.active,
+                weight: 6,
+                opacity: 0.95,
+                lineJoin: 'round',
+                lineCap: 'round',
+            })
+                .bindTooltip(r.name)
+                .addTo(group);
         }
     }, []);
     const updateMapMarkers = useCallback((vehicleList: GpsVehicle[], staffList: GpsStaff[], studentList: GpsStudent[]) => {
@@ -431,34 +476,57 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
         ];
         const fitPts = closePts.length > 0 ? closePts : fallbackPts;
         if (!initialFitDoneRef.current) {
-            if (fitPts.length > 0) {
-                fitMapToPoints(map, fitPts, { maxZoom: 17, singleZoom: 16, padding: [64, 64] });
+            const anchorPts: L.LatLngExpression[] = [...fitPts];
+            const officeLoc = officeRef.current;
+            if (officeLoc && !studentsOnly) {
+                anchorPts.push([officeLoc.locationLat, officeLoc.locationLng]);
+            }
+            if (!studentsOnly) {
+                for (const area of practiceAreasRef.current) {
+                    for (const p of area.polygon ?? []) {
+                        anchorPts.push([p.lat, p.lng]);
+                    }
+                }
+            }
+            if (anchorPts.length > 0) {
+                fitMapToPoints(map, anchorPts, { maxZoom: 16, singleZoom: 15, padding: [64, 64] });
             }
             else {
                 map.setView([HAZORASP_CENTER.lat, HAZORASP_CENTER.lng], 14, { animate: false });
             }
             initialFitDoneRef.current = true;
         }
-    }, []);
+    }, [studentsOnly]);
     useEffect(() => {
         if (!mapRef.current)
             return;
         updateMapMarkers(vehiclesRef.current, staffRef.current, studentsRef.current);
         drawFuelLocations(fuelLocationsRef.current);
         drawPracticeAreas(practiceAreasRef.current);
-    }, [selected, updateMapMarkers, drawFuelLocations, drawPracticeAreas]);
+        drawOffice(officeRef.current);
+    }, [selected, updateMapMarkers, drawFuelLocations, drawPracticeAreas, drawOffice]);
     useEffect(() => {
         if (!containerRef.current || mapRef.current)
             return;
-        const map = L.map(containerRef.current, { zoomControl: false });
-        basemapRef.current = syncMapBasemap(map, basemapRef.current, 'detailed', 'light');
+        const map = L.map(containerRef.current, { zoomControl: false, attributionControl: false });
+        basemapRef.current = syncMapBasemap(map, basemapRef.current, 'standard', 'light');
         map.setView([HAZORASP_CENTER.lat, HAZORASP_CENTER.lng], 14, { animate: false });
         trailsLayerRef.current = L.layerGroup().addTo(map);
         routesLayerRef.current = L.layerGroup().addTo(map);
         fuelLayerRef.current = L.layerGroup().addTo(map);
         practiceLayerRef.current = L.layerGroup().addTo(map);
+        officeLayerRef.current = L.layerGroup().addTo(map);
         mapRef.current = map;
+        const fixSize = () => map.invalidateSize({ animate: false });
+        requestAnimationFrame(() => {
+            fixSize();
+            requestAnimationFrame(fixSize);
+        });
+        const t1 = window.setTimeout(fixSize, 50);
+        const t2 = window.setTimeout(fixSize, 250);
         return () => {
+            window.clearTimeout(t1);
+            window.clearTimeout(t2);
             map.remove();
             mapRef.current = null;
             vehicleMarkersRef.current.clear();
@@ -474,6 +542,9 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
             mapRef.current?.invalidateSize({ animate: false });
         });
         ro.observe(el);
+        const parent = el.parentElement;
+        if (parent)
+            ro.observe(parent);
         return () => ro.disconnect();
     }, []);
     useEffect(() => {
@@ -494,20 +565,26 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
         const orgId = user.organizationId;
         const loadFull = () => {
             const q = branchId ? `?branchId=${encodeURIComponent(branchId)}` : '';
-            api<{
-                vehicles: GpsVehicle[];
-                staff: GpsStaff[];
-                students?: GpsStudent[];
-                routes?: GpsRoute[];
-                fuelLocations?: GpsFuelLocation[];
-                practiceAreas?: GpsPracticeArea[];
-                center?: {
-                    lat: number;
-                    lng: number;
-                };
-                updatedAt: string;
-            }>(`/organizations/${orgId}/telematics/live${q}`)
-                .then((data) => {
+            Promise.all([
+                api<{
+                    vehicles: GpsVehicle[];
+                    staff: GpsStaff[];
+                    students?: GpsStudent[];
+                    routes?: GpsRoute[];
+                    fuelLocations?: GpsFuelLocation[];
+                    practiceAreas?: GpsPracticeArea[];
+                    center?: {
+                        lat: number;
+                        lng: number;
+                    };
+                    updatedAt: string;
+                }>(`/organizations/${orgId}/telematics/live${q}`),
+                studentsOnly
+                    ? Promise.resolve(null as GpsOfficeLocation | null)
+                    : api<GpsOfficeLocation | null>(`/organizations/${orgId}/staff-work-schedules/office-location`)
+                        .catch(() => null),
+            ])
+                .then(([data, officeLoc]) => {
                 const nextVehicles = studentsOnly ? [] : filterVehicles(data.vehicles);
                 const nextStaff = studentsOnly ? [] : filterStaff(data.staff ?? [], nextVehicles);
                 const nextStudents = filterStudents(data.students ?? []);
@@ -516,6 +593,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
                 setStudents(nextStudents);
                 setFuelLocations(showFuel && !studentsOnly ? (data.fuelLocations ?? []) : []);
                 setPracticeAreas(!studentsOnly ? (data.practiceAreas ?? []) : []);
+                setOffice(officeLoc);
                 setLastUpdate(data.updatedAt);
                 updateMapMarkers(nextVehicles, nextStaff, nextStudents);
                 if (showFuel && !studentsOnly)
@@ -526,12 +604,23 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
                     drawPracticeAreas(data.practiceAreas ?? []);
                 else
                     practiceLayerRef.current?.clearLayers();
+                drawOffice(officeLoc);
                 if (showRoutes && !studentsOnly)
                     void drawRoutes(data.routes ?? []);
                 else
                     routesLayerRef.current?.clearLayers();
                 if (mapRef.current && nextVehicles.length === 0 && nextStaff.length === 0 && nextStudents.length === 0) {
-                    mapRef.current.setView([HAZORASP_CENTER.lat, HAZORASP_CENTER.lng], 14, { animate: false });
+                    const anchors: L.LatLngExpression[] = [];
+                    if (officeLoc)
+                        anchors.push([officeLoc.locationLat, officeLoc.locationLng]);
+                    for (const area of data.practiceAreas ?? []) {
+                        for (const p of area.polygon ?? [])
+                            anchors.push([p.lat, p.lng]);
+                    }
+                    if (anchors.length > 0)
+                        fitMapToPoints(mapRef.current, anchors, { maxZoom: 15, singleZoom: 14, padding: [64, 64] });
+                    else
+                        mapRef.current.setView([HAZORASP_CENTER.lat, HAZORASP_CENTER.lng], 14, { animate: false });
                 }
             })
                 .catch(console.error);
@@ -658,6 +747,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
         drawRoutes,
         drawFuelLocations,
         drawPracticeAreas,
+        drawOffice,
         branchId,
         filterVehicles,
         filterStaff,
@@ -688,7 +778,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
                 .filter((s) => s.hasLiveGps && !s.isApproximate)
                 .map((s) => [s.lat, s.lng] as L.LatLngExpression),
         ];
-        const pts = gpsPts.length > 0
+        const pts: L.LatLngExpression[] = gpsPts.length > 0
             ? gpsPts
             : [
                 ...vehicles.map((v) => [v.lat, v.lng] as L.LatLngExpression),
@@ -696,12 +786,19 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
                 ...students.map((s) => [s.lat, s.lng] as L.LatLngExpression),
                 ...fuelLocations.map((f) => [f.lat, f.lng] as L.LatLngExpression),
             ];
+        if (office)
+            pts.push([office.locationLat, office.locationLng]);
+        for (const area of practiceAreas) {
+            for (const p of area.polygon ?? [])
+                pts.push([p.lat, p.lng]);
+        }
         if (pts.length)
-            fitMapToPoints(map, pts, { maxZoom: 17, singleZoom: 16, padding: [64, 64] });
+            fitMapToPoints(map, pts, { maxZoom: 16, singleZoom: 15, padding: [64, 64] });
         else
             map.setView([HAZORASP_CENTER.lat, HAZORASP_CENTER.lng], 14, { animate: false });
     };
-    return (<div className={fill ? 'fleet-map-fill' : undefined}>
+    const shellFill = fill || compact;
+    return (<div className={shellFill ? 'fleet-map-fill' : undefined}>
       {!compact && (<div className="fleet-map-status">
           <span className="fleet-map-status__dot" style={{ background: live ? '#16A34A' : '#94a3b8', boxShadow: live ? '0 0 8px #16A34A' : 'none' }}/>
           <span className="fleet-map-status__title">
@@ -729,21 +826,74 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
             </div>)}
 
           <div className="fleet-map-shell">
-            <div ref={containerRef} className="fleet-map-shell__canvas" style={fill || compact ? undefined : { height: mapHeight }}/>
+            <div ref={containerRef} className="fleet-map-shell__canvas" style={shellFill ? undefined : { height: mapHeight }}/>
             <MapLayerToolbar layer={mapLayer} onLayerChange={setMapLayer} onZoomIn={() => handleZoom(1)} onZoomOut={() => handleZoom(-1)} onLocate={handleLocate} live={live} onToggleLive={() => setLive((v) => !v)}/>
-            {!compact && (<div className="fleet-map-legend fleet-map-legend--overlay">
-              {!studentsOnly && <span className="fleet-map-legend__chip">🚗 Mashina (GPS)</span>}
-              {!studentsOnly && <span className="fleet-map-legend__chip">📱 Telefon GPS</span>}
+            {!compact && (<div className="fleet-map-legend fleet-map-legend--overlay fleet-map-legend--pill">
+              {!studentsOnly && office && (
+                <span className="fleet-map-legend__chip"><i className="fleet-map-legend__dot" style={{ background: '#1d4ed8' }} /> Ofis</span>
+              )}
+              {!studentsOnly && practiceAreas.length > 0 && (
+                <span className="fleet-map-legend__chip"><i className="fleet-map-legend__dot" style={{ background: '#14b8a6' }} /> Poligon</span>
+              )}
+              {!studentsOnly && <span className="fleet-map-legend__chip">🚗 Mashina</span>}
               {!studentsOnly && showStaff && <span className="fleet-map-legend__chip">👤 Hodim</span>}
               {showStudents && <span className="fleet-map-legend__chip">🎓 O‘quvchi</span>}
               {!studentsOnly && showFuel && <span className="fleet-map-legend__chip">⛽ Yoqilg&apos;i</span>}
-              {!studentsOnly && showRoutes && (<span className="fleet-map-legend__chip" style={{ color: ROUTE_LINE.active }}>━━ Marshrut</span>)}
-              {!studentsOnly && (<span className="fleet-map-legend__chip" style={{ color: '#16A34A' }}>━━ Harakat izi</span>)}
+              {!studentsOnly && showRoutes && (
+                <span className="fleet-map-legend__chip">
+                  <i className="fleet-map-legend__line" style={{ background: ROUTE_LINE.active }} /> Yo‘nalish
+                </span>
+              )}
             </div>)}
           </div>
         </div>
 
         {!compact && (<div className="card card-pad fleet-map-side" style={fill ? undefined : { maxHeight: mapHeight, minHeight: 520 }}>
+          {!studentsOnly && office && (<>
+            <div className="fleet-map-section-title">Ofis</div>
+            <button
+              type="button"
+              className="fleet-map-list-item"
+              onClick={() => mapRef.current?.setView([office.locationLat, office.locationLng], 16, { animate: true })}
+            >
+              <div style={{ fontWeight: 600, fontSize: 13 }}>{office.locationName || 'Ofis'}</div>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                {office.locationLat.toFixed(5)}, {office.locationLng.toFixed(5)}
+              </div>
+            </button>
+          </>)}
+
+          {!studentsOnly && practiceAreas.length > 0 && (<>
+            <div className="fleet-map-section-title" style={{ marginTop: office ? 12 : 0 }}>
+              Poligonlar ({practiceAreas.length})
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 16 }}>
+              {practiceAreas.map((area) => {
+                  const ring = area.polygon ?? [];
+                  if (ring.length < 3)
+                      return null;
+                  const lat = ring.reduce((s, p) => s + p.lat, 0) / ring.length;
+                  const lng = ring.reduce((s, p) => s + p.lng, 0) / ring.length;
+                  return (
+                    <button
+                      key={area.id}
+                      type="button"
+                      className="fleet-map-list-item"
+                      onClick={() => {
+                          const bounds = L.latLngBounds(ring.map((p) => [p.lat, p.lng] as [number, number]));
+                          mapRef.current?.fitBounds(bounds.pad(0.25), { maxZoom: 16, animate: true });
+                      }}
+                    >
+                      <div style={{ fontWeight: 600, fontSize: 13 }}>{area.name}</div>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                        {lat.toFixed(5)}, {lng.toFixed(5)}
+                      </div>
+                    </button>
+                  );
+              })}
+            </div>
+          </>)}
+
           {!studentsOnly && (<>
           <button
             type="button"

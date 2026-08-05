@@ -131,6 +131,8 @@ export default function StudentsPage() {
         address: '',
         category: 'B',
         status: 'ACTIVE',
+        totalFee: '',
+        paidAmount: '',
         prefs: emptyDrivingPrefs(),
     });
     const [createForm, setCreateForm] = useState({
@@ -142,6 +144,8 @@ export default function StudentsPage() {
         address: '',
         category: 'B',
         groupId: '',
+        totalFee: '',
+        paidAmount: '',
         prefs: emptyDrivingPrefs(),
     });
     const [saving, setSaving] = useState(false);
@@ -225,6 +229,8 @@ export default function StudentsPage() {
             address: s.address ?? '',
             category: s.category,
             status: s.status,
+            totalFee: String(Number(s.totalFee) || 0),
+            paidAmount: String(Number(s.paidAmount) || 0),
             prefs: prefsFromStudent(s),
         });
         setError('');
@@ -246,6 +252,8 @@ export default function StudentsPage() {
                     status: form.status,
                     ...(form.birthDate ? { birthDate: form.birthDate } : { birthDate: null }),
                     address: form.address.trim() || null,
+                    totalFee: Number(form.totalFee) || 0,
+                    paidAmount: Number(form.paidAmount) || 0,
                     ...prefsPayload(form.prefs, 'update'),
                 }),
             });
@@ -293,6 +301,12 @@ export default function StudentsPage() {
                     groupId: createForm.groupId,
                     ...(createForm.birthDate ? { birthDate: createForm.birthDate } : {}),
                     ...(createForm.address.trim() ? { address: createForm.address.trim() } : {}),
+                    ...(createForm.totalFee.trim() !== ''
+                        ? { totalFee: Number(createForm.totalFee.replace(/\s/g, '')) }
+                        : {}),
+                    ...(createForm.paidAmount.trim() !== ''
+                        ? { paidAmount: Number(createForm.paidAmount.replace(/\s/g, '')) }
+                        : {}),
                     ...prefsPayload(createForm.prefs, 'create'),
                     branchId: createBranchId || undefined,
                 }),
@@ -309,6 +323,8 @@ export default function StudentsPage() {
                 address: '',
                 category: 'B',
                 groupId: '',
+                totalFee: '',
+                paidAmount: '',
                 prefs: emptyDrivingPrefs(),
             });
             if (login && password) {
@@ -695,6 +711,32 @@ export default function StudentsPage() {
                     </p>)}
                 </div>
               </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <div>
+                  <label className="field-label">To‘lov summasi (so‘m)</label>
+                  <input
+                    className="input"
+                    type="number"
+                    min={0}
+                    step={1000}
+                    placeholder="Masalan: 3500000"
+                    value={createForm.totalFee}
+                    onChange={(e) => setCreateForm((f) => ({ ...f, totalFee: e.target.value }))}
+                  />
+                </div>
+                <div>
+                  <label className="field-label">To‘langan (so‘m)</label>
+                  <input
+                    className="input"
+                    type="number"
+                    min={0}
+                    step={1000}
+                    placeholder="0"
+                    value={createForm.paidAmount}
+                    onChange={(e) => setCreateForm((f) => ({ ...f, paidAmount: e.target.value }))}
+                  />
+                </div>
+              </div>
             </div>
             <div className="student-modal__footer">
               <button type="button" className="btn btn-primary" onClick={createStudent} disabled={saving ||
@@ -702,7 +744,10 @@ export default function StudentsPage() {
                 !createForm.lastName ||
                 !createForm.middleName ||
                 !createForm.phone ||
-                !createForm.groupId}>
+                !createForm.groupId ||
+                createForm.totalFee.trim() === '' ||
+                Number(createForm.totalFee) < 0 ||
+                (createForm.paidAmount.trim() !== '' && Number(createForm.paidAmount) < 0)}>
                 {saving ? 'Saqlanmoqda...' : 'O‘quvchini yaratish'}
               </button>
             </div>
@@ -764,6 +809,30 @@ export default function StudentsPage() {
                   <select className="select" value={form.status} onChange={(e) => setForm((f) => ({ ...f, status: e.target.value }))}>
                     {STATUSES.map((st) => (<option key={st} value={st}>{STUDENT_STATUS_LABELS[st] ?? st}</option>))}
                   </select>
+                </div>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <div>
+                  <label className="field-label">To‘lov summasi (so‘m)</label>
+                  <input
+                    className="input"
+                    type="number"
+                    min={0}
+                    step={1000}
+                    value={form.totalFee}
+                    onChange={(e) => setForm((f) => ({ ...f, totalFee: e.target.value }))}
+                  />
+                </div>
+                <div>
+                  <label className="field-label">To‘langan (so‘m)</label>
+                  <input
+                    className="input"
+                    type="number"
+                    min={0}
+                    step={1000}
+                    value={form.paidAmount}
+                    onChange={(e) => setForm((f) => ({ ...f, paidAmount: e.target.value }))}
+                  />
                 </div>
               </div>
               <div className="student-creds-box">

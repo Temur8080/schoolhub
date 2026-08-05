@@ -14,7 +14,7 @@ const VehicleServicePanel = dynamic(() => import('@/components/VehicleServicePan
 type AvtoparkTab = 'marshrut' | 'mashinalar' | 'servis' | 'yoqilgi' | 'poligon';
 
 const TABS: Array<{ id: AvtoparkTab; label: string }> = [
-    { id: 'marshrut', label: 'Marshrut' },
+    { id: 'marshrut', label: "Yo'nalish" },
     { id: 'mashinalar', label: 'Mashinalar' },
     { id: 'servis', label: 'Servis / Nazorat' },
     { id: 'yoqilgi', label: "Yoqilg'i joylari" },
@@ -22,7 +22,7 @@ const TABS: Array<{ id: AvtoparkTab; label: string }> = [
 ];
 
 const TAB_TITLES: Record<AvtoparkTab, string> = {
-    marshrut: 'Marshrut',
+    marshrut: "Yo'nalish — ofisdan poligonga",
     mashinalar: 'Mashinalar',
     servis: 'Servis / Nazorat',
     yoqilgi: "Yoqilg'i joylari",

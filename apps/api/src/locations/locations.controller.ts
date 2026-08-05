@@ -21,7 +21,7 @@ export class LocationsController {
     }
     @Post('student/location-sharing')
     @Roles(UserRole.STUDENT)
-    @ApiOperation({ summary: 'Doimiy joylashuv ulashishni yoqish/o‘chirish' })
+    @ApiOperation({ summary: 'O‘quvchi GPS majburiy — joylashuv ulashishni yoqish' })
     setSharing(
     @CurrentUser()
     user: JwtPayload, 

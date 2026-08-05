@@ -3,9 +3,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ResourceAccessService } from '../common/resource-access.service';
 import { BranchScopeService } from '../common/branch-scope.service';
-import { CreateBookingDto, CreateMonthlyPlanDto, CreatePracticalSessionDto, PracticalLessonsQueryDto, SetAvailabilityDto, StudentLessonCheckDto, SubmitLessonReviewDto, } from './bookings.dto';
-import { SmsTemplate, UserRole } from '@prisma/client';
-import { canManageSchedule, Permission } from '@avtomaktab/shared';
+import { CreateBookingDto, CreateMonthlyPlanDto, CreatePracticalSessionDto, PracticalLessonsQueryDto, SetAvailabilityDto, StudentLessonCheckDto, SubmitLessonReviewDto, MechanicSwapStudentDto, MechanicClearDepartureDto, MechanicDeparturesQueryDto, } from './bookings.dto';
+import { SmsTemplate, UserRole, StudentStatus } from '@prisma/client';
+import { canManageSchedule, Permission, hasPermission } from '@avtomaktab/shared';
 import { JwtPayload } from '../common/current-user.decorator';
 import { v4 as uuidv4 } from 'uuid';
 @Injectable()
@@ -253,6 +253,7 @@ export class BookingsService {
                     },
                 },
                 trainingRoute: { select: { id: true, name: true } },
+                practiceArea: { select: { id: true, name: true } },
                 student: {
                     select: {
                         id: true,
@@ -274,6 +275,9 @@ export class BookingsService {
             instructor: typeof bookings[number]['instructor'];
             vehicle: typeof bookings[number]['vehicle'];
             route: typeof bookings[number]['trainingRoute'];
+            practiceArea: typeof bookings[number]['practiceArea'];
+            departureClearedAt: Date | null;
+            departureClearedById: string | null;
             students: Array<typeof bookings[number]['student'] & {
                 bookingId: string;
             }>;
@@ -283,6 +287,7 @@ export class BookingsService {
                 booking.instructorId,
                 booking.vehicleId ?? 'no-vehicle',
                 booking.routeId ?? 'no-route',
+                booking.practiceAreaId ?? 'no-area',
                 booking.startAt.toISOString(),
                 booking.endAt.toISOString(),
             ].join(':');
@@ -291,6 +296,10 @@ export class BookingsService {
                 existing.students.push({ ...booking.student, bookingId: booking.id });
                 if (!existing.scheduleId && booking.scheduleId)
                     existing.scheduleId = booking.scheduleId;
+                if (!existing.departureClearedAt && booking.departureClearedAt) {
+                    existing.departureClearedAt = booking.departureClearedAt;
+                    existing.departureClearedById = booking.departureClearedById;
+                }
             }
             else {
                 sessions.set(key, {
@@ -302,6 +311,9 @@ export class BookingsService {
                     instructor: booking.instructor,
                     vehicle: booking.vehicle,
                     route: booking.trainingRoute,
+                    practiceArea: booking.practiceArea,
+                    departureClearedAt: booking.departureClearedAt,
+                    departureClearedById: booking.departureClearedById,
                     students: [{ ...booking.student, bookingId: booking.id }],
                 });
             }
@@ -333,8 +345,11 @@ export class BookingsService {
             const dwellSeconds = visit?.dwellSeconds ?? 0;
             return {
                 ...session,
+                bookingIds: session.students.map((s) => s.bookingId),
                 occupancy: session.students.length,
                 capacity: session.vehicle?.studentCapacity ?? 1,
+                departureCleared: !!session.departureClearedAt,
+                departureClearedAt: session.departureClearedAt?.toISOString() ?? null,
                 tracking: {
                     scheduleId: session.scheduleId,
                     reached: !!visit?.enteredAt,
@@ -345,7 +360,7 @@ export class BookingsService {
                     dwellMinutes: Math.round(dwellSeconds / 60),
                     totalKm: Math.round(((metric?.totalDistanceM ?? 0) / 1000) * 100) / 100,
                     inAreaKm: Math.round(((visit?.inAreaDistanceM ?? 0) / 1000) * 100) / 100,
-                    areaName: visit?.practiceArea?.name ?? null,
+                    areaName: visit?.practiceArea?.name ?? session.practiceArea?.name ?? null,
                 },
             };
         });
@@ -371,9 +386,6 @@ export class BookingsService {
         }
         if (!options?.allowPast && startAt <= new Date()) {
             throw new BadRequestException('O‘tgan vaqtga dars band qilib bo‘lmaydi');
-        }
-        if (endAt.getTime() - startAt.getTime() !== 60 * 60 * 1000) {
-            throw new BadRequestException('Amaliy dars 60 daqiqa bo‘lishi kerak');
         }
         const [student, instructor, vehicle] = await Promise.all([
             this.prisma.student.findUnique({
@@ -432,6 +444,14 @@ export class BookingsService {
             if (!route)
                 throw new BadRequestException('Marshrut topilmadi');
         }
+        if (dto.practiceAreaId) {
+            const area = await this.prisma.practiceArea.findFirst({
+                where: { id: dto.practiceAreaId, organizationId, isActive: true },
+                select: { id: true },
+            });
+            if (!area)
+                throw new BadRequestException('Poligon topilmadi');
+        }
         const qrCode = uuidv4().slice(0, 8).toUpperCase();
         const booking = await this.prisma.$transaction(async (tx) => {
             const overlaps = await tx.lessonBooking.findMany({
@@ -474,6 +494,7 @@ export class BookingsService {
                     instructorId: dto.instructorId,
                     vehicleId: dto.vehicleId,
                     routeId: dto.routeId,
+                    practiceAreaId: dto.practiceAreaId,
                     lessonType: 'PRACTICAL',
                     title: 'Amaliy dars',
                     startAt,
@@ -489,6 +510,7 @@ export class BookingsService {
                     instructorId: dto.instructorId,
                     vehicleId: dto.vehicleId,
                     routeId: dto.routeId,
+                    practiceAreaId: dto.practiceAreaId,
                     scheduleId: schedule.id,
                     startAt,
                     endAt,
@@ -500,6 +522,7 @@ export class BookingsService {
                     },
                     vehicle: { select: { plateNumber: true } },
                     trainingRoute: { select: { id: true, name: true } },
+                    practiceArea: { select: { id: true, name: true } },
                     schedule: true,
                 },
             });
@@ -530,13 +553,33 @@ export class BookingsService {
         if (uniqueStudentIds.length > vehicle.studentCapacity) {
             throw new BadRequestException(`Bu mashinaga maksimal ${vehicle.studentCapacity} o‘quvchi joylashadi`);
         }
+        if (!dto.practiceAreaId) {
+            throw new BadRequestException('Amaliy mashg‘ulot uchun poligon tanlang');
+        }
+        let routeId = dto.routeId;
+        if (!routeId) {
+            const linked = await this.prisma.trainingRoute.findFirst({
+                where: {
+                    organizationId,
+                    practiceAreaId: dto.practiceAreaId,
+                    isActive: true,
+                },
+                orderBy: { createdAt: 'desc' },
+                select: { id: true },
+            });
+            routeId = linked?.id;
+        }
+        if (!routeId) {
+            throw new BadRequestException('Poligon uchun yo‘nalish tanlang');
+        }
         const created = [];
         for (const studentId of uniqueStudentIds) {
             const booking = await this.createBooking(organizationId, {
                 studentId,
                 instructorId: dto.instructorId,
                 vehicleId: dto.vehicleId,
-                routeId: dto.routeId,
+                routeId,
+                practiceAreaId: dto.practiceAreaId,
                 branchId: dto.branchId,
                 startAt: startAt.toISOString(),
                 endAt: endAt.toISOString(),
@@ -550,10 +593,174 @@ export class BookingsService {
             bookings: created,
         };
     }
+    async deletePracticalSession(organizationId: string, bookingIds: string[], user: JwtPayload) {
+        this.access.assertOrgAccess(user, organizationId);
+        if (!canManageSchedule((user.permissions ?? []) as Permission[])) {
+            throw new ForbiddenException('Amaliy darsni faqat jadval tashkilotchilari o‘chira oladi');
+        }
+        const uniqueIds = [...new Set(bookingIds.filter(Boolean))];
+        if (!uniqueIds.length)
+            throw new BadRequestException('Bandlovlar topilmadi');
+        const bookings = await this.prisma.lessonBooking.findMany({
+            where: { id: { in: uniqueIds }, organizationId },
+            select: { id: true, scheduleId: true },
+        });
+        if (!bookings.length)
+            throw new NotFoundException('Mashg‘ulot topilmadi');
+        const scheduleIds = bookings
+            .map((b) => b.scheduleId)
+            .filter((id): id is string => !!id);
+        await this.prisma.$transaction(async (tx) => {
+            await tx.lessonBooking.deleteMany({
+                where: { id: { in: bookings.map((b) => b.id) }, organizationId },
+            });
+            if (scheduleIds.length) {
+                await tx.practicalVisit.deleteMany({ where: { scheduleId: { in: scheduleIds } } });
+                await tx.practicalLessonMetric.deleteMany({ where: { scheduleId: { in: scheduleIds } } });
+                await tx.attendance.deleteMany({ where: { scheduleId: { in: scheduleIds } } });
+                await tx.gpsAlert.deleteMany({ where: { scheduleId: { in: scheduleIds } } });
+                await tx.schedule.deleteMany({ where: { id: { in: scheduleIds } } });
+            }
+        });
+        return { deleted: bookings.length };
+    }
+    async updatePracticalSession(organizationId: string, dto: {
+        bookingIds: string[];
+        studentIds: string[];
+        instructorId: string;
+        vehicleId: string;
+        startAt: string;
+        endAt?: string;
+        routeId?: string;
+        practiceAreaId?: string;
+        branchId?: string;
+    }, user: JwtPayload) {
+        this.access.assertOrgAccess(user, organizationId);
+        if (!canManageSchedule((user.permissions ?? []) as Permission[])) {
+            throw new ForbiddenException('Amaliy darsni faqat jadval tashkilotchilari tahrirlashi mumkin');
+        }
+        const existing = await this.prisma.lessonBooking.findMany({
+            where: { id: { in: [...new Set(dto.bookingIds)] }, organizationId },
+            select: {
+                id: true,
+                studentId: true,
+                scheduleId: true,
+                startAt: true,
+                endAt: true,
+                instructorId: true,
+                vehicleId: true,
+                routeId: true,
+                practiceAreaId: true,
+            },
+        });
+        if (!existing.length)
+            throw new NotFoundException('Mashg‘ulot topilmadi');
+
+        const uniqueStudentIds = [...new Set(dto.studentIds)];
+        const startAt = new Date(dto.startAt);
+        const endAt = dto.endAt
+            ? new Date(dto.endAt)
+            : new Date(startAt.getTime() + 60 * 60 * 1000);
+        if (!dto.practiceAreaId) {
+            throw new BadRequestException('Amaliy mashg‘ulot uchun poligon tanlang');
+        }
+        const vehicle = await this.prisma.vehicle.findFirst({
+            where: { id: dto.vehicleId, organizationId, status: 'ACTIVE' },
+            select: { id: true, studentCapacity: true },
+        });
+        if (!vehicle)
+            throw new NotFoundException('Faol avtomobil topilmadi');
+        if (uniqueStudentIds.length > vehicle.studentCapacity) {
+            throw new BadRequestException(`Bu mashinaga maksimal ${vehicle.studentCapacity} o‘quvchi joylashadi`);
+        }
+        let routeId = dto.routeId;
+        if (!routeId) {
+            const linked = await this.prisma.trainingRoute.findFirst({
+                where: {
+                    organizationId,
+                    practiceAreaId: dto.practiceAreaId,
+                    isActive: true,
+                },
+                orderBy: { createdAt: 'desc' },
+                select: { id: true },
+            });
+            routeId = linked?.id;
+        }
+        if (!routeId) {
+            throw new BadRequestException('Poligon uchun yo‘nalish tanlang');
+        }
+
+        const keepByStudent = new Map(existing
+            .filter((b) => uniqueStudentIds.includes(b.studentId))
+            .map((b) => [b.studentId, b]));
+        const removeIds = existing
+            .filter((b) => !uniqueStudentIds.includes(b.studentId))
+            .map((b) => b.id);
+        const addStudentIds = uniqueStudentIds.filter((id) => !keepByStudent.has(id));
+
+        if (removeIds.length) {
+            await this.deletePracticalSession(organizationId, removeIds, user);
+        }
+
+        const patch = {
+            instructorId: dto.instructorId,
+            vehicleId: dto.vehicleId,
+            routeId,
+            practiceAreaId: dto.practiceAreaId,
+            startAt,
+            endAt,
+        };
+        for (const booking of keepByStudent.values()) {
+            await this.prisma.lessonBooking.update({
+                where: { id: booking.id },
+                data: patch,
+            });
+            if (booking.scheduleId) {
+                await this.prisma.schedule.update({
+                    where: { id: booking.scheduleId },
+                    data: {
+                        instructorId: dto.instructorId,
+                        vehicleId: dto.vehicleId,
+                        routeId,
+                        practiceAreaId: dto.practiceAreaId,
+                        startAt,
+                        endAt,
+                        ...(dto.branchId ? { branchId: dto.branchId } : {}),
+                    },
+                });
+            }
+        }
+
+        const created = [];
+        for (const studentId of addStudentIds) {
+            const booking = await this.createBooking(organizationId, {
+                studentId,
+                instructorId: dto.instructorId,
+                vehicleId: dto.vehicleId,
+                routeId,
+                practiceAreaId: dto.practiceAreaId,
+                branchId: dto.branchId,
+                startAt: startAt.toISOString(),
+                endAt: endAt.toISOString(),
+            }, user, { skipAvailability: true });
+            created.push(booking);
+        }
+
+        return {
+            updated: keepByStudent.size,
+            created: created.length,
+            removed: removeIds.length,
+            startAt,
+            endAt,
+        };
+    }
     async createMonthlyPlan(organizationId: string, dto: CreateMonthlyPlanDto, user: JwtPayload) {
         this.access.assertOrgAccess(user, organizationId);
         if (!canManageSchedule((user.permissions ?? []) as Permission[])) {
             throw new ForbiddenException('Oylik grafikni faqat jadval tashkilotchilari yaratishi mumkin');
+        }
+        if (!dto.practiceAreaId) {
+            throw new BadRequestException('Amaliy mashg‘ulot uchun poligon tanlang');
         }
         const uniqueDays = [...new Set(dto.days)].sort((a, b) => a - b);
         const routeIds = (dto.routeIds ?? []).filter(Boolean);
@@ -588,6 +795,7 @@ export class BookingsService {
                     instructorId: dto.instructorId,
                     vehicleId: dto.vehicleId,
                     routeId,
+                    practiceAreaId: dto.practiceAreaId,
                     startAt: startAt.toISOString(),
                     endAt: endAt.toISOString(),
                 }, user, { skipAvailability: true });
@@ -977,5 +1185,415 @@ export class BookingsService {
                 markedAt: new Date(),
             },
         });
+    }
+
+    private assertMechanicDepartureAccess(user: JwtPayload) {
+        const role = user.role as UserRole;
+        if (role === UserRole.MECHANIC ||
+            role === UserRole.DIRECTOR ||
+            role === UserRole.MODERATOR ||
+            role === UserRole.SUPER_ADMIN) {
+            return;
+        }
+        const perms = (user.permissions ?? []) as Permission[];
+        if (hasPermission(perms, [Permission.VEHICLES_MANAGE]))
+            return;
+        throw new ForbiddenException('Faqat mexanik yoki avtopark mas\'uli amaliy chiqishni tekshira oladi');
+    }
+
+    async getMechanicDepartures(
+        organizationId: string,
+        query: MechanicDeparturesQueryDto,
+        user: JwtPayload,
+    ) {
+        this.access.assertOrgAccess(user, organizationId);
+        this.assertMechanicDepartureAccess(user);
+
+        const day = query.date ? new Date(query.date) : new Date();
+        if (!Number.isFinite(day.getTime())) {
+            throw new BadRequestException('Sana noto‘g‘ri');
+        }
+        day.setHours(0, 0, 0, 0);
+        const dayEnd = new Date(day);
+        dayEnd.setHours(23, 59, 59, 999);
+
+        const scopedBranchId = await this.branchScope.resolveListBranchIdForOrg(
+            organizationId,
+            user,
+            query.branchId,
+        );
+
+        const bookings = await this.prisma.lessonBooking.findMany({
+            where: {
+                organizationId,
+                status: { in: ['PENDING', 'CONFIRMED'] },
+                startAt: { gte: day, lte: dayEnd },
+                ...(query.vehicleId ? { vehicleId: query.vehicleId } : {}),
+                student: scopedBranchId
+                    ? this.branchScope.listBranchWhere(scopedBranchId)
+                    : undefined,
+            },
+            include: {
+                instructor: { select: { id: true, firstName: true, lastName: true, phone: true } },
+                vehicle: {
+                    select: {
+                        id: true,
+                        plateNumber: true,
+                        brand: true,
+                        model: true,
+                        studentCapacity: true,
+                    },
+                },
+                trainingRoute: { select: { id: true, name: true } },
+                practiceArea: { select: { id: true, name: true } },
+                departureClearedBy: {
+                    select: { id: true, firstName: true, lastName: true },
+                },
+                student: {
+                    select: {
+                        id: true,
+                        firstName: true,
+                        lastName: true,
+                        phone: true,
+                        status: true,
+                        group: { select: { id: true, name: true } },
+                    },
+                },
+                schedule: {
+                    select: {
+                        id: true,
+                        attendances: {
+                            select: {
+                                studentId: true,
+                                status: true,
+                                checkedInAt: true,
+                                checkedOutAt: true,
+                            },
+                        },
+                    },
+                },
+            },
+            orderBy: { startAt: 'asc' },
+        });
+
+        type Session = {
+            id: string;
+            bookingIds: string[];
+            startAt: Date;
+            endAt: Date;
+            status: string;
+            instructor: (typeof bookings)[number]['instructor'];
+            vehicle: (typeof bookings)[number]['vehicle'];
+            route: (typeof bookings)[number]['trainingRoute'];
+            practiceArea: (typeof bookings)[number]['practiceArea'];
+            departureClearedAt: Date | null;
+            departureClearedBy: (typeof bookings)[number]['departureClearedBy'];
+            students: Array<{
+                bookingId: string;
+                scheduleId: string | null;
+                id: string;
+                firstName: string;
+                lastName: string;
+                phone: string | null;
+                status: string;
+                group: { id: string; name: string } | null;
+                boarded: boolean;
+                attendanceStatus: string | null;
+            }>;
+        };
+
+        const sessions = new Map<string, Session>();
+        for (const booking of bookings) {
+            const key = [
+                booking.instructorId,
+                booking.vehicleId ?? 'no-vehicle',
+                booking.routeId ?? 'no-route',
+                booking.practiceAreaId ?? 'no-area',
+                booking.startAt.toISOString(),
+                booking.endAt.toISOString(),
+            ].join(':');
+            const att = booking.schedule?.attendances?.find(
+                (a) => a.studentId === booking.studentId,
+            );
+            const boarded = !!att?.checkedInAt && !att?.checkedOutAt;
+            const studentRow = {
+                bookingId: booking.id,
+                scheduleId: booking.scheduleId,
+                id: booking.student.id,
+                firstName: booking.student.firstName,
+                lastName: booking.student.lastName,
+                phone: booking.student.phone,
+                status: booking.student.status,
+                group: booking.student.group,
+                boarded,
+                attendanceStatus: att?.status ?? null,
+            };
+            const existing = sessions.get(key);
+            if (existing) {
+                existing.bookingIds.push(booking.id);
+                existing.students.push(studentRow);
+                if (!existing.departureClearedAt && booking.departureClearedAt) {
+                    existing.departureClearedAt = booking.departureClearedAt;
+                    existing.departureClearedBy = booking.departureClearedBy;
+                }
+            }
+            else {
+                sessions.set(key, {
+                    id: key,
+                    bookingIds: [booking.id],
+                    startAt: booking.startAt,
+                    endAt: booking.endAt,
+                    status: booking.status,
+                    instructor: booking.instructor,
+                    vehicle: booking.vehicle,
+                    route: booking.trainingRoute,
+                    practiceArea: booking.practiceArea,
+                    departureClearedAt: booking.departureClearedAt,
+                    departureClearedBy: booking.departureClearedBy,
+                    students: [studentRow],
+                });
+            }
+        }
+
+        const now = new Date();
+        const windowStart = new Date(now.getTime() - 30 * 60 * 1000);
+        const windowEnd = new Date(now.getTime() + 6 * 60 * 60 * 1000);
+
+        const sessionList = [...sessions.values()];
+        const busyStudentIds = new Set(
+            bookings
+                .filter((b) => b.startAt < windowEnd && b.endAt > windowStart)
+                .map((b) => b.studentId),
+        );
+
+        const candidates = await this.prisma.student.findMany({
+            where: {
+                organizationId,
+                status: { in: [StudentStatus.ACTIVE, StudentStatus.ENROLLED] },
+                ...(scopedBranchId
+                    ? this.branchScope.listBranchWhere(scopedBranchId)
+                    : {}),
+                id: { notIn: [...busyStudentIds] },
+            },
+            select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                phone: true,
+                status: true,
+                group: { select: { id: true, name: true } },
+            },
+            orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+            take: 300,
+        });
+
+        return {
+            date: day.toISOString().slice(0, 10),
+            sessions: sessionList.map((s) => ({
+                id: s.id,
+                bookingIds: s.bookingIds,
+                startAt: s.startAt.toISOString(),
+                endAt: s.endAt.toISOString(),
+                status: s.status,
+                instructor: s.instructor,
+                vehicle: s.vehicle,
+                route: s.route,
+                practiceArea: s.practiceArea,
+                occupancy: s.students.length,
+                capacity: s.vehicle?.studentCapacity ?? s.students.length,
+                departureCleared: !!s.departureClearedAt,
+                departureClearedAt: s.departureClearedAt?.toISOString() ?? null,
+                departureClearedBy: s.departureClearedBy,
+                students: s.students,
+                isUpcoming:
+                    s.startAt <= windowEnd && s.endAt >= windowStart,
+            })),
+            swapCandidates: candidates,
+        };
+    }
+
+    async mechanicSwapStudent(
+        organizationId: string,
+        dto: MechanicSwapStudentDto,
+        user: JwtPayload,
+    ) {
+        this.access.assertOrgAccess(user, organizationId);
+        this.assertMechanicDepartureAccess(user);
+
+        const booking = await this.prisma.lessonBooking.findFirst({
+            where: { id: dto.bookingId, organizationId },
+            include: {
+                vehicle: { select: { id: true, studentCapacity: true } },
+            },
+        });
+        if (!booking)
+            throw new NotFoundException('Bandlov topilmadi');
+        if (booking.endAt < new Date()) {
+            throw new BadRequestException('Dars allaqachon tugagan');
+        }
+        if (dto.newStudentId === booking.studentId) {
+            return {
+                ok: true,
+                bookingId: booking.id,
+                studentId: booking.studentId,
+                unchanged: true,
+            };
+        }
+
+        const newStudent = await this.prisma.student.findFirst({
+            where: {
+                id: dto.newStudentId,
+                organizationId,
+                status: { in: [StudentStatus.ACTIVE, StudentStatus.ENROLLED] },
+            },
+            select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                phone: true,
+                group: { select: { id: true, name: true } },
+            },
+        });
+        if (!newStudent)
+            throw new NotFoundException('O‘quvchi topilmadi yoki faol emas');
+
+        const conflict = await this.prisma.lessonBooking.findFirst({
+            where: {
+                organizationId,
+                studentId: dto.newStudentId,
+                id: { not: booking.id },
+                status: { in: ['PENDING', 'CONFIRMED'] },
+                startAt: { lt: booking.endAt },
+                endAt: { gt: booking.startAt },
+            },
+            select: { id: true, startAt: true },
+        });
+        if (conflict) {
+            throw new BadRequestException(
+                'Bu o‘quvchi shu vaqtda boshqa amaliy darsga band',
+            );
+        }
+
+        // Same session already has this student?
+        const sameSession = await this.prisma.lessonBooking.findFirst({
+            where: {
+                organizationId,
+                id: { not: booking.id },
+                studentId: dto.newStudentId,
+                instructorId: booking.instructorId,
+                vehicleId: booking.vehicleId,
+                startAt: booking.startAt,
+                endAt: booking.endAt,
+                status: { in: ['PENDING', 'CONFIRMED'] },
+            },
+            select: { id: true },
+        });
+        if (sameSession) {
+            throw new BadRequestException('Bu o‘quvchi allaqachon shu mashinada');
+        }
+
+        const updated = await this.prisma.$transaction(async (tx) => {
+            const next = await tx.lessonBooking.update({
+                where: { id: booking.id },
+                data: {
+                    studentId: dto.newStudentId,
+                    departureClearedAt: null,
+                    departureClearedById: null,
+                },
+                include: {
+                    student: {
+                        select: {
+                            id: true,
+                            firstName: true,
+                            lastName: true,
+                            phone: true,
+                            group: { select: { id: true, name: true } },
+                        },
+                    },
+                },
+            });
+            if (booking.scheduleId) {
+                await tx.attendance.deleteMany({
+                    where: {
+                        scheduleId: booking.scheduleId,
+                        studentId: booking.studentId,
+                    },
+                });
+                await tx.schedule.update({
+                    where: { id: booking.scheduleId },
+                    data: { studentId: dto.newStudentId },
+                });
+            }
+            return next;
+        });
+
+        return {
+            ok: true,
+            bookingId: updated.id,
+            previousStudentId: booking.studentId,
+            student: updated.student,
+            departureCleared: false,
+        };
+    }
+
+    async mechanicClearDeparture(
+        organizationId: string,
+        dto: MechanicClearDepartureDto,
+        user: JwtPayload,
+    ) {
+        this.access.assertOrgAccess(user, organizationId);
+        this.assertMechanicDepartureAccess(user);
+
+        const uniqueIds = [...new Set(dto.bookingIds.filter(Boolean))];
+        const bookings = await this.prisma.lessonBooking.findMany({
+            where: { id: { in: uniqueIds }, organizationId },
+            select: {
+                id: true,
+                endAt: true,
+                startAt: true,
+                instructorId: true,
+                vehicleId: true,
+                routeId: true,
+                practiceAreaId: true,
+            },
+        });
+        if (!bookings.length)
+            throw new NotFoundException('Mashg‘ulot topilmadi');
+        if (bookings.some((b) => b.endAt < new Date())) {
+            throw new BadRequestException('Tugagan darsga ruxsat berib bo‘lmaydi');
+        }
+
+        // Expand to full session peers if caller sent partial ids
+        const seed = bookings[0];
+        const sessionBookings = await this.prisma.lessonBooking.findMany({
+            where: {
+                organizationId,
+                instructorId: seed.instructorId,
+                vehicleId: seed.vehicleId,
+                routeId: seed.routeId,
+                practiceAreaId: seed.practiceAreaId,
+                startAt: seed.startAt,
+                endAt: seed.endAt,
+                status: { in: ['PENDING', 'CONFIRMED'] },
+            },
+            select: { id: true },
+        });
+        const ids = sessionBookings.map((b) => b.id);
+        const now = new Date();
+        await this.prisma.lessonBooking.updateMany({
+            where: { id: { in: ids }, organizationId },
+            data: {
+                departureClearedAt: now,
+                departureClearedById: user.sub,
+                status: 'CONFIRMED',
+            },
+        });
+
+        return {
+            ok: true,
+            cleared: ids.length,
+            bookingIds: ids,
+            departureClearedAt: now.toISOString(),
+        };
     }
 }

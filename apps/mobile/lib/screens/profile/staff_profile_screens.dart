@@ -180,8 +180,6 @@ class _StaffProfilePersonalScreenState
       final photo = await showFaceIdVerifyDialog(
         context: context,
         checkLabel: context.l10n.onboardingFaceCheck,
-        requireDeviceUnlock: false,
-        confirmLabel: context.l10n.onboardingFaceSave,
       );
       if (photo != null) await _savePhoto(photo);
       return;
@@ -230,8 +228,6 @@ class _StaffProfilePersonalScreenState
         final photo = await showFaceIdVerifyDialog(
           context: context,
           checkLabel: l10n.onboardingFaceCheck,
-          requireDeviceUnlock: false,
-          confirmLabel: l10n.onboardingFaceSave,
         );
         if (photo == null) return;
         await _savePhoto(photo);

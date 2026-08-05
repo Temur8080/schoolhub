@@ -63,21 +63,18 @@ export class LocationsService {
     }
     async setStudentSharing(user: JwtPayload, dto: SetStudentLocationSharingDto) {
         const identity = this.requireStudent(user);
+        if (dto.enabled === false) {
+            throw new BadRequestException(
+                'O‘quvchi GPS majburiy — joylashuv ulashishni o‘chirib bo‘lmaydi',
+            );
+        }
         return this.prisma.studentLiveLocation.upsert({
             where: { studentId: identity.studentId },
             create: {
                 ...identity,
-                sharingEnabled: dto.enabled,
+                sharingEnabled: true,
             },
-            update: dto.enabled
-                ? { sharingEnabled: true }
-                : {
-                    sharingEnabled: false,
-                    lat: null,
-                    lng: null,
-                    accuracyMeters: null,
-                    recordedAt: null,
-                },
+            update: { sharingEnabled: true },
             select: { sharingEnabled: true, updatedAt: true },
         });
     }

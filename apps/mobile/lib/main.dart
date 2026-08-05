@@ -14,6 +14,7 @@ import 'services/auth_actions.dart';
 import 'services/pin_service.dart';
 import 'services/role_access.dart';
 import 'services/staff_location_service.dart';
+import 'services/student_lesson_reminder_service.dart';
 import 'screens/login_screen.dart';
 import 'screens/pin_setup_screen.dart';
 import 'screens/pin_unlock_screen.dart';
@@ -34,6 +35,7 @@ void main() {
     DeviceOrientation.landscapeRight,
   ]);
   StaffLocationService.initPlugin();
+  unawaited(StudentLessonReminderService.instance.init());
   runApp(const AvtomaktabApp());
 }
 

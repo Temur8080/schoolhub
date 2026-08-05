@@ -108,7 +108,7 @@ class RoleAccess {
 
   static bool canViewReports(Map<String, dynamic>? user) => _roleOrPerm(
         user,
-        const ['DIRECTOR', 'MODERATOR', 'ACCOUNTANT'],
+        const ['DIRECTOR', 'MODERATOR', 'ACCOUNTANT', 'MECHANIC'],
         'REPORTS_VIEW',
       );
 
@@ -116,6 +116,31 @@ class RoleAccess {
     if (isPlatformAdmin(user)) return true;
     final role = user?['role'] as String? ?? '';
     return role == 'DIRECTOR' || hasPerm(user, 'ORG_MANAGE');
+  }
+
+  /// Mashina CRUD, servis yozuvlari, instruktor/marshrut biriktirish.
+  static bool canManageVehicles(Map<String, dynamic>? user) {
+    if (isPlatformAdmin(user)) return true;
+    final role = user?['role'] as String? ?? '';
+    if (role == 'DIRECTOR' || role == 'MODERATOR' || role == 'MECHANIC') {
+      return true;
+    }
+    return hasPerm(user, 'VEHICLES_MANAGE');
+  }
+
+  /// Mexanik: yo‘nalishga chiqishda o‘quvchi tekshiruvi / almashtirish.
+  static bool canMechanicDepartures(Map<String, dynamic>? user) {
+    if (isPlatformAdmin(user)) return true;
+    final role = user?['role'] as String? ?? '';
+    if (role == 'DIRECTOR' || role == 'MODERATOR' || role == 'MECHANIC') {
+      return true;
+    }
+    return hasPerm(user, 'VEHICLES_MANAGE');
+  }
+
+  static bool isMechanic(Map<String, dynamic>? user) {
+    final role = user?['role'] as String? ?? '';
+    return role == 'MECHANIC';
   }
 
   static bool canFleet(Map<String, dynamic>? user) {
@@ -161,7 +186,9 @@ class RoleAccess {
     String? roleFallback,
   ]) {
     final role = (user?['role'] as String?) ?? roleFallback ?? '';
-    return isStaff(role) || platformAdminRoles.contains(role);
+    return role == 'STUDENT' ||
+        isStaff(role) ||
+        platformAdminRoles.contains(role);
   }
 
   static String roleLabel(String? role, [dynamic l10n]) {

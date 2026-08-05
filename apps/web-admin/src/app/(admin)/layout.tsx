@@ -22,7 +22,6 @@ const ORG_ROUTES = [
     '/staff-attendance',
     '/payroll',
     '/students',
-    '/student-requests',
     '/groups',
     '/schedules',
     '/fleet',
@@ -67,7 +66,6 @@ const NAV_GROUPS: Array<{
         items: [
             { href: '/groups', label: 'Guruhlar', permission: Permission.GROUPS_MANAGE, roles: ['REGISTRAR', 'GROUP_LEADER'], orgOnly: true },
             { href: '/students', label: "O'quvchilar", permission: Permission.STUDENTS_MANAGE, roles: ['REGISTRAR', 'THEORY_TEACHER', 'GROUP_LEADER'], orgOnly: true },
-            { href: '/student-requests', label: "So'rovlar", permission: Permission.STUDENTS_MANAGE, roles: ['REGISTRAR', 'GROUP_LEADER', 'MODERATOR'], orgOnly: true },
             { href: '/schedules', label: 'Jadval', permission: Permission.SCHEDULE_MANAGE, roles: ['REGISTRAR', 'INSTRUCTOR', 'THEORY_TEACHER', 'GROUP_LEADER'], orgOnly: true },
         ],
     },

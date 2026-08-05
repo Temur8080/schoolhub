@@ -111,14 +111,10 @@ export class StaffCheckDto {
     @ApiProperty({ description: 'Soxta joylashuv ilovasi aniqlanganmi' })
     @IsBoolean()
     isMocked!: boolean;
-    @ApiProperty({ enum: StaffVerifyMethod, description: 'Tasdiqlash usuli' })
+    @ApiProperty({ enum: StaffVerifyMethod, description: 'Faqat FACE_ID' })
     @IsEnum(StaffVerifyMethod)
     verifyMethod!: StaffVerifyMethod;
-    @ApiPropertyOptional({ description: 'Parol (verifyMethod=PASSWORD bo\'lsa)' })
-    @IsOptional()
-    @IsString()
-    password?: string;
-    @ApiPropertyOptional({ description: 'Selfie (base64 JPEG)' })
+    @ApiPropertyOptional({ description: 'Jonli yuz rasmi (base64)' })
     @IsOptional()
     @IsString()
     @MaxLength(2000000)

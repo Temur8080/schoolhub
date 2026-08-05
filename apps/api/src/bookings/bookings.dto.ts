@@ -27,6 +27,10 @@ export class CreateBookingDto {
     @IsOptional()
     @IsString()
     routeId?: string;
+    @ApiPropertyOptional({ description: 'Amaliy mashg‘ulot poligoni' })
+    @IsOptional()
+    @IsString()
+    practiceAreaId?: string;
 }
 export class CreatePracticalSessionDto {
     @ApiProperty({ type: [String] })
@@ -43,14 +47,18 @@ export class CreatePracticalSessionDto {
     @ApiProperty()
     @IsDateString()
     startAt!: string;
-    @ApiPropertyOptional({ description: 'Berilmasa startAt + 60 daqiqa' })
+    @ApiPropertyOptional({ description: 'Berilmasa startAt + 1 soat' })
     @IsOptional()
     @IsDateString()
     endAt?: string;
-    @ApiPropertyOptional()
+    @ApiPropertyOptional({ description: 'Yondashuv yo‘nalishi (marshrut)' })
     @IsOptional()
     @IsString()
     routeId?: string;
+    @ApiPropertyOptional({ description: 'Poligon — majburiy maqsad' })
+    @IsOptional()
+    @IsString()
+    practiceAreaId?: string;
     @ApiPropertyOptional()
     @IsOptional()
     @IsString()
@@ -70,12 +78,16 @@ export class CreateMonthlyPlanDto {
     vehicleId!: string;
     @ApiPropertyOptional({
         type: [String],
-        description: 'A/B marshrutlar — kunlar bo‘yicha navbat bilan',
+        description: 'Yondashuv yo‘nalishlari — kunlar bo‘yicha navbat',
     })
     @IsOptional()
     @IsArray()
     @IsString({ each: true })
     routeIds?: string[];
+    @ApiPropertyOptional({ description: 'Poligon — barcha kunlar uchun maqsad' })
+    @IsOptional()
+    @IsString()
+    practiceAreaId?: string;
     @ApiProperty({ example: 2026 })
     @Type(() => Number)
     @IsInt()
@@ -186,4 +198,80 @@ export class QrAttendanceDto {
     @ApiProperty()
     @IsString()
     studentId!: string;
+}
+export class DeletePracticalSessionDto {
+    @ApiProperty({ type: [String], description: 'Sessiondagi LessonBooking id lari' })
+    @IsArray()
+    @ArrayMinSize(1)
+    @IsString({ each: true })
+    bookingIds!: string[];
+}
+export class UpdatePracticalSessionDto {
+    @ApiProperty({ type: [String], description: 'Hozirgi session bandlovlari' })
+    @IsArray()
+    @ArrayMinSize(1)
+    @IsString({ each: true })
+    bookingIds!: string[];
+    @ApiProperty({ type: [String] })
+    @IsArray()
+    @ArrayMinSize(1)
+    @IsString({ each: true })
+    studentIds!: string[];
+    @ApiProperty()
+    @IsString()
+    instructorId!: string;
+    @ApiProperty()
+    @IsString()
+    vehicleId!: string;
+    @ApiProperty()
+    @IsDateString()
+    startAt!: string;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsDateString()
+    endAt?: string;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    routeId?: string;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    practiceAreaId?: string;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    branchId?: string;
+}
+
+export class MechanicSwapStudentDto {
+    @ApiProperty({ description: 'Almashtiriladigan bandlov' })
+    @IsString()
+    bookingId!: string;
+    @ApiProperty({ description: 'O‘rniga qo‘yiladigan o‘quvchi' })
+    @IsString()
+    newStudentId!: string;
+}
+
+export class MechanicClearDepartureDto {
+    @ApiProperty({ type: [String], description: 'Sessiondagi LessonBooking id lari' })
+    @IsArray()
+    @ArrayMinSize(1)
+    @IsString({ each: true })
+    bookingIds!: string[];
+}
+
+export class MechanicDeparturesQueryDto {
+    @ApiPropertyOptional({ description: 'YYYY-MM-DD (default: bugun)' })
+    @IsOptional()
+    @IsDateString()
+    date?: string;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    vehicleId?: string;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    branchId?: string;
 }

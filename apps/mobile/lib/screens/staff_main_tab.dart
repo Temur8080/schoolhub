@@ -18,6 +18,7 @@ import '../widgets/loading_view.dart';
 import '../widgets/premium_card.dart';
 import '../widgets/qr_attendance_dialog.dart';
 import 'profile/staff_payroll_screen.dart';
+import 'mechanic_fleet_manage_screen.dart';
 
 class StaffMainTab extends StatefulWidget {
   final bool isInstructor;
@@ -66,6 +67,7 @@ class _StaffMainTabState extends State<StaffMainTab> {
   bool get _isRegistrar => _role == 'REGISTRAR';
   bool get _isAccountant => _role == 'ACCOUNTANT';
   bool get _isTheory => _role == 'THEORY_TEACHER';
+  bool get _isMechanic => _role == 'MECHANIC';
   bool get _showOrgAnalytics =>
       _isDirectorLike || _isRegistrar || _isAccountant || _isTheory;
 
@@ -480,6 +482,7 @@ class _StaffMainTabState extends State<StaffMainTab> {
 
           if (!widget.isInstructor && !_isGroupLeader && _heroWeekDays.isEmpty)
             ..._buildStaffWorkBanner(l10n),
+          if (_isMechanic) ..._buildMechanicBody(l10n),
           if (_isDirectorLike) ..._buildLiveMapShortcut(l10n),
           if (_showOrgAnalytics) ..._buildAnalyticsBody(l10n),
           if (_isGroupLeader) ..._buildGroupLeaderBody(l10n),
@@ -490,6 +493,165 @@ class _StaffMainTabState extends State<StaffMainTab> {
         ],
       ),
     );
+  }
+
+  List<Widget> _buildMechanicBody(AppLocalizations l10n) {
+    return [
+      PremiumCard(
+        padding: const EdgeInsets.all(16),
+        onTap: () => _openTab('departures'),
+        child: Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: AppColors.warningSoft,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(Icons.assignment_turned_in_rounded,
+                  color: AppColors.warning),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.mechanicDepartureTitle,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 16,
+                      color: AppColors.text,
+                    ),
+                  ),
+                  Text(
+                    l10n.mechanicDepartureSubtitle,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right_rounded, color: AppColors.textLight),
+          ],
+        ),
+      ),
+      const SizedBox(height: 10),
+      PremiumCard(
+        padding: const EdgeInsets.all(16),
+        onTap: () => _openTab('fleet'),
+        child: Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: AppColors.accentSoft,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(Icons.directions_car_filled_rounded,
+                  color: AppColors.accent),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.mechanicFleetTitle,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 16,
+                      color: AppColors.text,
+                    ),
+                  ),
+                  Text(
+                    l10n.mechanicFleetSubtitle,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right_rounded, color: AppColors.textLight),
+          ],
+        ),
+      ),
+      const SizedBox(height: 10),
+      Row(
+        children: [
+          Expanded(
+            child: PremiumCard(
+              padding: const EdgeInsets.all(14),
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const MechanicFleetManageScreen(
+                      initialTab: 1,
+                    ),
+                  ),
+                );
+              },
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.build_circle_outlined, color: AppColors.warning),
+                  const SizedBox(height: 8),
+                  Text(
+                    l10n.mechanicTabService,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.text,
+                    ),
+                  ),
+                  Text(
+                    l10n.mechanicHomeServiceHint,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: PremiumCard(
+              padding: const EdgeInsets.all(14),
+              onTap: () => _openTab('attendance'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.fact_check_outlined, color: AppColors.success),
+                  const SizedBox(height: 8),
+                  Text(
+                    l10n.attendance,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.text,
+                    ),
+                  ),
+                  Text(
+                    l10n.mechanicHomeAttendanceHint,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 16),
+    ];
   }
 
   List<Widget> _buildLiveMapShortcut(AppLocalizations l10n) {

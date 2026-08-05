@@ -65,6 +65,33 @@ export function pointInPolygon(lat: number, lng: number, ring: LatLngPoint[]): b
     }
     return inside;
 }
+export function polygonCentroid(ring: LatLngPoint[]): LatLngPoint | null {
+    if (!ring.length)
+        return null;
+    const pts = ring.length > 1 &&
+        ring[0].lat === ring[ring.length - 1].lat &&
+        ring[0].lng === ring[ring.length - 1].lng
+        ? ring.slice(0, -1)
+        : ring;
+    if (!pts.length)
+        return null;
+    let area = 0;
+    let cx = 0;
+    let cy = 0;
+    for (let i = 0; i < pts.length; i++) {
+        const j = (i + 1) % pts.length;
+        const cross = pts[i].lng * pts[j].lat - pts[j].lng * pts[i].lat;
+        area += cross;
+        cx += (pts[i].lng + pts[j].lng) * cross;
+        cy += (pts[i].lat + pts[j].lat) * cross;
+    }
+    area *= 0.5;
+    if (Math.abs(area) < 1e-12) {
+        const sum = pts.reduce((acc, p) => ({ lat: acc.lat + p.lat, lng: acc.lng + p.lng }), { lat: 0, lng: 0 });
+        return { lat: sum.lat / pts.length, lng: sum.lng / pts.length };
+    }
+    return { lat: cy / (6 * area), lng: cx / (6 * area) };
+}
 export function parseTimeToMinutes(time: string): number {
     const [h, m] = time.split(':').map(Number);
     return h * 60 + (m || 0);

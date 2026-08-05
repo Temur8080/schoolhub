@@ -12,7 +12,6 @@ import 'admin_fleet_admin_screen.dart';
 import 'admin_groups_screen.dart';
 import 'admin_payments_screen.dart';
 import 'admin_reports_screen.dart';
-import 'admin_requests_screen.dart';
 import 'admin_schedules_screen.dart';
 import 'admin_staff_attendance_screen.dart';
 import 'admin_staff_screen.dart';
@@ -79,14 +78,6 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
           icon: Icons.calendar_month_outlined,
           color: AppColors.primary,
           onTap: () => _open(const AdminSchedulesScreen()),
-        ),
-      if (RoleAccess.canManageStudents(_user))
-        _HubItem(
-          title: 'So\'rovlar',
-          subtitle: 'O\'quvchi arizalari',
-          icon: Icons.inbox_outlined,
-          color: AppColors.warning,
-          onTap: () => _open(const AdminRequestsScreen()),
         ),
       if (RoleAccess.canManageStaff(_user))
         _HubItem(

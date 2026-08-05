@@ -119,6 +119,7 @@ export class VehiclesService {
         return this.prisma.vehicle.findMany({
             where: {
                 organizationId,
+                status: { not: VehicleStatus.INACTIVE },
                 ...(scopedBranchId ? this.branchScope.listBranchWhere(scopedBranchId) : {}),
             },
             orderBy: { plateNumber: 'asc' },
@@ -345,15 +346,20 @@ export class VehiclesService {
     }
 
     async remove(id: string) {
-        await this.findOne(id);
-        return this.prisma.vehicle.update({
-            where: { id },
-            data: {
-                status: VehicleStatus.INACTIVE,
-                assignedInstructorId: null,
-                defaultRouteId: null,
-            },
+        const vehicle = await this.findOne(id);
+        await this.prisma.$transaction(async (tx) => {
+            await tx.schedule.updateMany({
+                where: { vehicleId: id },
+                data: { vehicleId: null },
+            });
+            await tx.lessonBooking.updateMany({
+                where: { vehicleId: id },
+                data: { vehicleId: null },
+            });
+            // GpsDevice / VehicleEvent / VehicleServiceRecord — onDelete: Cascade
+            await tx.vehicle.delete({ where: { id } });
         });
+        return { deleted: true, id: vehicle.id, plateNumber: vehicle.plateNumber };
     }
 
     async listServiceRecords(

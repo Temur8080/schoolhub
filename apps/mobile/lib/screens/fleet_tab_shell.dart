@@ -6,10 +6,10 @@ import '../services/api_client.dart';
 import '../services/role_access.dart';
 import '../widgets/branch_switcher.dart';
 import '../widgets/fleet_map_widgets.dart';
-import 'admin/admin_fleet_admin_screen.dart';
 import 'fleet_alerts_screen.dart';
 import 'fleet_fuel_screen.dart';
 import 'fleet_map_screen.dart';
+import 'mechanic_fleet_manage_screen.dart';
 
 class FleetTabShell extends StatefulWidget {
   const FleetTabShell({super.key});
@@ -78,7 +78,7 @@ class _FleetTabShellState extends State<FleetTabShell> {
     _showLiveMap = RoleAccess.canFleet(user);
     _showAlertsTab = RoleAccess.canFleet(user);
     _showFuelTab = RoleAccess.canManageFuelLocations(user);
-    _showManageTab = RoleAccess.isOrgAdmin(user);
+    _showManageTab = RoleAccess.canManageVehicles(user);
     await _branchScope.ensureLoaded(user: user);
     if (mounted) setState(() {});
   }
@@ -120,7 +120,7 @@ class _FleetTabShellState extends State<FleetTabShell> {
           contentPadding: listPadding,
         );
       case 'manage':
-        return AdminFleetAdminScreen(
+        return MechanicFleetManageScreen(
           key: ValueKey('manage-$branchKey'),
           embedded: true,
           contentPadding: listPadding,

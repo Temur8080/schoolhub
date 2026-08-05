@@ -83,7 +83,9 @@ class AppLocalizations {
   String get tabStudents => t('tabStudents');
   String get tabFleet => t('tabFleet');
   String get tabCameras => t('tabCameras');
+  String get tabLiveLesson => t('tabLiveLesson');
   String get tabProfile => t('tabProfile');
+  String get tabAdmin => t('tabAdmin');
 
   String get titleHome => t('titleHome');
   String get titleAttendance => t('titleAttendance');
@@ -91,7 +93,9 @@ class AppLocalizations {
   String get titleStudents => t('titleStudents');
   String get titleFleet => t('titleFleet');
   String get titleCameras => t('titleCameras');
+  String get titleLiveLesson => t('titleLiveLesson');
   String get titleProfile => t('titleProfile');
+  String get titleAdmin => t('titleAdmin');
 
   String get subtitleAttendance => t('subtitleAttendance');
   String get subtitleCalendar => t('subtitleCalendar');
@@ -100,6 +104,8 @@ class AppLocalizations {
   String get subtitleFleetInstructor => t('subtitleFleetInstructor');
   String get subtitleProfile => t('subtitleProfile');
   String get subtitleCameras => t('subtitleCameras');
+  String get subtitleLiveLesson => t('subtitleLiveLesson');
+  String get subtitleAdmin => t('subtitleAdmin');
 
   String get greetMorning => t('greetMorning');
   String get greetDay => t('greetDay');
@@ -212,6 +218,7 @@ class AppLocalizations {
         return salaryStatusUnpaid;
     }
   }
+
   String get dailyCheckInOut => t('dailyCheckInOut');
   String get noAttendanceRecords => t('noAttendanceRecords');
   String get noAttendanceHint => t('noAttendanceHint');
@@ -455,7 +462,6 @@ class AppLocalizations {
   String get scheduleNoPermission => t('scheduleNoPermission');
   String scheduleLoadFailed(String code) =>
       tr('scheduleLoadFailed', {'code': code});
-  String get authMethodsLoadFailed => t('authMethodsLoadFailed');
   String get staffCheckIn => t('staffCheckIn');
   String get staffCheckOut => t('staffCheckOut');
   String get checkInRecorded => t('checkInRecorded');
@@ -653,11 +659,8 @@ class AppLocalizations {
   String get studentDocumentsSubtitle => t('studentDocumentsSubtitle');
   String get studentPayments => t('studentPayments');
   String get studentPaymentsSubtitle => t('studentPaymentsSubtitle');
-  String get studentRequests => t('studentRequests');
-  String get studentRequestsSubtitle => t('studentRequestsSubtitle');
   String get studentPaymentHistorySubtitle =>
       t('studentPaymentHistorySubtitle');
-  String get studentMyRequests => t('studentMyRequests');
   String get studentVideoLessons => t('studentVideoLessons');
   String get studentVideoLessonsSubtitle => t('studentVideoLessonsSubtitle');
   String get studentLogoutSubtitle => t('studentLogoutSubtitle');
@@ -696,63 +699,12 @@ class AppLocalizations {
     {'current': '$current', 'total': '$total', 'answered': '$answered'},
   );
 
-  String get requestLoadFailed => t('requestLoadFailed');
-  String get requestTitle => t('requestTitle');
-  String get requestSubtitle => t('requestSubtitle');
-  String get requestNew => t('requestNew');
-  String get requestLoading => t('requestLoading');
-  String get requestEmpty => t('requestEmpty');
-  String get requestEmptyHint => t('requestEmptyHint');
-  String get requestFillFields => t('requestFillFields');
-  String get requestSendFailed => t('requestSendFailed');
-  String get requestTypeLabelField => t('requestTypeLabel');
-  String get requestTitleLabel => t('requestTitleLabel');
-  String get requestDetailsLabel => t('requestDetailsLabel');
-  String get requestDetailsHint => t('requestDetailsHint');
-  String get requestSending => t('requestSending');
-  String get requestSend => t('requestSend');
-
-  String requestAdminReply(String note) =>
-      tr('requestAdminReply', {'note': note});
-
-  String requestTypeLabel(String type) {
-    switch (type) {
-      case 'SCHEDULE':
-        return t('requestTypeSchedule');
-      case 'LESSON':
-        return t('requestTypeLesson');
-      case 'COMPLAINT':
-        return t('requestTypeComplaint');
-      case 'DOCUMENT':
-        return t('requestTypeDocument');
-      case 'PAYMENT':
-        return t('requestTypePayment');
-      case 'OTHER':
-        return t('requestTypeOther');
-      default:
-        return type;
-    }
-  }
-
-  String requestStatusLabel(String status) {
-    switch (status) {
-      case 'OPEN':
-        return t('requestStatusOpen');
-      case 'IN_PROGRESS':
-        return t('requestStatusInProgress');
-      case 'RESOLVED':
-        return t('requestStatusResolved');
-      case 'REJECTED':
-        return t('requestStatusRejected');
-      default:
-        return status;
-    }
-  }
-
   String get lessonLoadFailed => t('lessonLoadFailed');
   String get lessonLoading => t('lessonLoading');
   String get lessonEmpty => t('lessonEmpty');
   String get lessonEmptyHint => t('lessonEmptyHint');
+  String get lessonEmptyHintPractical => t('lessonEmptyHintPractical');
+  String get lessonEmptyHintTheory => t('lessonEmptyHintTheory');
   String get lessonPractical => t('lessonPractical');
   String get lessonTheory => t('lessonTheory');
   String get lessonPracticalTitle => t('lessonPracticalTitle');
@@ -1076,6 +1028,91 @@ class AppLocalizations {
 
   String get fleetTabAlerts => t('fleetTabAlerts');
   String get fleetTabManage => t('fleetTabManage');
+
+  String get deleteAction => t('deleteAction');
+  String get mechanicFleetTitle => t('mechanicFleetTitle');
+  String get mechanicFleetSubtitle => t('mechanicFleetSubtitle');
+  String get mechanicHomeServiceHint => t('mechanicHomeServiceHint');
+  String get mechanicHomeAttendanceHint => t('mechanicHomeAttendanceHint');
+  String get mechanicTabVehicles => t('mechanicTabVehicles');
+  String get mechanicTabService => t('mechanicTabService');
+  String get mechanicAddVehicle => t('mechanicAddVehicle');
+  String get mechanicEditVehicle => t('mechanicEditVehicle');
+  String get mechanicAddService => t('mechanicAddService');
+  String get mechanicDeleteVehicle => t('mechanicDeleteVehicle');
+  String get mechanicDeleteService => t('mechanicDeleteService');
+  String mechanicDeleteConfirm(String plate) =>
+      tr('mechanicDeleteConfirm', {'plate': plate});
+  String get mechanicPlateRequired => t('mechanicPlateRequired');
+  String get mechanicBrand => t('mechanicBrand');
+  String get mechanicModel => t('mechanicModel');
+  String get mechanicCategory => t('mechanicCategory');
+  String get mechanicStudentCapacity => t('mechanicStudentCapacity');
+  String get mechanicStatus => t('mechanicStatus');
+  String get mechanicStatusActive => t('mechanicStatusActive');
+  String get mechanicStatusMaintenance => t('mechanicStatusMaintenance');
+  String get mechanicStatusInactive => t('mechanicStatusInactive');
+  String get mechanicMileage => t('mechanicMileage');
+  String get mechanicAssignInstructor => t('mechanicAssignInstructor');
+  String get mechanicAssignRoute => t('mechanicAssignRoute');
+  String get mechanicUnassigned => t('mechanicUnassigned');
+  String get mechanicAssignShort => t('mechanicAssignShort');
+  String get mechanicServiceShort => t('mechanicServiceShort');
+  String get mechanicMarkMaintenance => t('mechanicMarkMaintenance');
+  String get mechanicMarkActive => t('mechanicMarkActive');
+  String get mechanicVehicle => t('mechanicVehicle');
+  String get mechanicServiceKind => t('mechanicServiceKind');
+  String get mechanicServiceTitle => t('mechanicServiceTitle');
+  String get mechanicServiceNote => t('mechanicServiceNote');
+  String get mechanicCost => t('mechanicCost');
+  String get mechanicLiters => t('mechanicLiters');
+  String get mechanicFuelLevel => t('mechanicFuelLevel');
+  String get mechanicKindFuel => t('mechanicKindFuel');
+  String get mechanicKindMileage => t('mechanicKindMileage');
+  String get mechanicKindRepair => t('mechanicKindRepair');
+  String get mechanicKindMaintenance => t('mechanicKindMaintenance');
+  String get mechanicKindInspection => t('mechanicKindInspection');
+  String get mechanicKindOther => t('mechanicKindOther');
+  String get mechanicSearchHint => t('mechanicSearchHint');
+  String get mechanicNoVehicles => t('mechanicNoVehicles');
+  String get mechanicNoServiceRecords => t('mechanicNoServiceRecords');
+  String get mechanicFilterVehicle => t('mechanicFilterVehicle');
+  String get mechanicAllVehicles => t('mechanicAllVehicles');
+  String mechanicServiceTotalCost(String amount) =>
+      tr('mechanicServiceTotalCost', {'amount': amount});
+  String mechanicKpiTotal(Object n) => tr('mechanicKpiTotal', {'n': '$n'});
+  String mechanicKpiActive(Object n) => tr('mechanicKpiActive', {'n': '$n'});
+  String mechanicKpiMaintenance(Object n) =>
+      tr('mechanicKpiMaintenance', {'n': '$n'});
+  String mechanicKpiAssigned(Object n) =>
+      tr('mechanicKpiAssigned', {'n': '$n'});
+  String get mechanicSaved => t('mechanicSaved');
+  String get mechanicDeleted => t('mechanicDeleted');
+  String get mechanicSaveFailed => t('mechanicSaveFailed');
+
+  String get mechanicDepartureTitle => t('mechanicDepartureTitle');
+  String get mechanicDepartureSubtitle => t('mechanicDepartureSubtitle');
+  String mechanicDeparturesForDate(String date) =>
+      tr('mechanicDeparturesForDate', {'date': date});
+  String get mechanicNoDepartures => t('mechanicNoDepartures');
+  String get mechanicAssignedStudents => t('mechanicAssignedStudents');
+  String get mechanicStudentBoarded => t('mechanicStudentBoarded');
+  String get mechanicStudentNotBoarded => t('mechanicStudentNotBoarded');
+  String get mechanicSwapShort => t('mechanicSwapShort');
+  String get mechanicSwapTitle => t('mechanicSwapTitle');
+  String mechanicSwapSubtitle(String name) =>
+      tr('mechanicSwapSubtitle', {'name': name});
+  String get mechanicSwapConfirm => t('mechanicSwapConfirm');
+  String get mechanicSwapDone => t('mechanicSwapDone');
+  String get mechanicNoSwapCandidates => t('mechanicNoSwapCandidates');
+  String get mechanicAllowPractical => t('mechanicAllowPractical');
+  String get mechanicClearDepartureTitle => t('mechanicClearDepartureTitle');
+  String get mechanicClearDepartureBody => t('mechanicClearDepartureBody');
+  String get mechanicClearDepartureConfirm =>
+      t('mechanicClearDepartureConfirm');
+  String get mechanicDepartureCleared => t('mechanicDepartureCleared');
+  String get mechanicDepartureAllowed => t('mechanicDepartureAllowed');
+  String get mechanicDeparturePending => t('mechanicDeparturePending');
 
   String fleetTabLabel(String id) {
     switch (id) {

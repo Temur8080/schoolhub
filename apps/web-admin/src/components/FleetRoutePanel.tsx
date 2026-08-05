@@ -1,704 +1,911 @@
 'use client';
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { api, getUser } from '@/lib/api';
 import { fitHazoraspDistrict } from '@/lib/map-region';
-import { type MapLayerKind } from '@/lib/map-tiles';
 import { syncMapBasemap } from '@/lib/map-leaflet';
-import { myLocationIcon } from '@/lib/map-markers';
+import { officeMapIcon } from '@/lib/map-markers';
+import { Modal } from '@/components/ui/Modal';
 import { RowActions } from '@/components/ui/RowActions';
-import { ROUTE_LINE, resolveRoadGeometryWithDistance, drawRoadRoute, drawAbMarkers, drawRouteDistanceLabel, pathLengthMeters, formatDistanceKm, type MapPoint, } from '@/lib/route-map';
-type PanelMode = 'live' | 'edit';
-interface Waypoint {
-    lat: number;
-    lng: number;
-}
-interface RouteItem {
+import {
+    ROUTE_LINE,
+    drawRoadRoute,
+    formatDistanceKm,
+    pathLengthMeters,
+    resolveRoadGeometryWithDistance,
+    type MapPoint,
+} from '@/lib/route-map';
+
+interface PracticeArea {
     id: string;
     name: string;
-    description?: string;
-    geofenceRadius: number;
-    waypoints: Waypoint[];
+    isActive?: boolean;
+    polygon: Array<{ lat: number; lng: number }>;
 }
-interface ProgressVehicle {
-    vehicleId: string;
-    plateNumber: string;
-    route: {
-        id: string;
-        name: string;
-        waypoints: Array<{
-            lat: number;
-            lng: number;
-        }>;
-    };
-    instructor?: {
-        firstName: string;
-        lastName: string;
-        phone?: string | null;
-    } | null;
-    hasGps: boolean;
-    lat: number | null;
-    lng: number | null;
-    progress: {
-        progressPct: number;
-        onRoute: boolean;
-        distanceAlongM: number;
-        totalLengthM: number;
-        remainingM: number;
-        deviationM: number;
-    } | null;
+
+interface OfficeLocation {
+    locationName: string;
+    locationLat: number;
+    locationLng: number;
+    radiusMeters: number;
 }
-interface ProgressResponse {
-    summary: {
-        totalWithRoute: number;
-        activeGps: number;
-        onRoute: number;
-        avgProgressPct: number;
-    };
-    vehicles: ProgressVehicle[];
-}
-function Kpi({ label, value, color }: {
+
+interface ApproachOption {
+    key: string;
+    routeId?: string;
     label: string;
-    value: string | number;
-    color: string;
-}) {
-    return (<div className="card card-pad" style={{ borderTop: `3px solid ${color}` }}>
-      <div style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>{label}</div>
-      <div style={{ fontSize: 24, fontWeight: 800, color }}>{value}</div>
-    </div>);
+    distanceM: number | null;
+    durationSec: number | null;
+    waypoints: MapPoint[];
+    geometry?: MapPoint[];
+    source: 'existing' | 'osrm' | 'via' | 'manual';
 }
-function anchorIcon(label: string, color: string) {
+
+interface SavedRoute {
+    id: string;
+    name: string;
+    description?: string | null;
+    practiceAreaId?: string | null;
+    waypoints: MapPoint[];
+    isActive?: boolean;
+}
+
+const CUSTOM_KEY = 'manual-custom';
+
+function formatDuration(sec: number | null) {
+    if (sec == null || sec <= 0)
+        return '';
+    const m = Math.round(sec / 60);
+    if (m < 60)
+        return `${m} daq`;
+    const h = Math.floor(m / 60);
+    return `${h} soat ${m % 60} daq`;
+}
+
+function polygonCentroid(ring: Array<{ lat: number; lng: number }>): MapPoint | null {
+    if (!ring.length)
+        return null;
+    let lat = 0;
+    let lng = 0;
+    for (const p of ring) {
+        lat += p.lat;
+        lng += p.lng;
+    }
+    return { lat: lat / ring.length, lng: lng / ring.length };
+}
+
+function viaHandleIcon() {
     return L.divIcon({
         className: 'map-marker-icon',
-        html: `<div style="display:flex;flex-direction:column;align-items:center">
-      <div style="background:${color};color:#fff;font-size:11px;font-weight:800;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.25)">${label}</div>
-      <div style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:8px solid ${color};margin-top:-1px"></div>
-    </div>`,
-        iconSize: [28, 36],
-        iconAnchor: [14, 34],
+        html: `<div style="width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid ${ROUTE_LINE.active};box-shadow:0 2px 6px rgba(0,0,0,.35);cursor:grab"></div>`,
+        iconSize: [16, 16],
+        iconAnchor: [8, 8],
     });
 }
-export default function FleetRoutePanel({ branchId = '' }: {
-    branchId?: string;
-}) {
-    const orgId = getUser()?.organizationId;
-    const containerRef = useRef<HTMLDivElement>(null);
+
+function midpoint(a: MapPoint, b: MapPoint): MapPoint {
+    return { lat: (a.lat + b.lat) / 2, lng: (a.lng + b.lng) / 2 };
+}
+
+/** Sparse control points: start + optional vias + end (max ~8) */
+function toControlPoints(approach: ApproachOption, start: MapPoint, end: MapPoint): MapPoint[] {
+    const raw = approach.waypoints?.length >= 2
+        ? approach.waypoints
+        : (approach.geometry?.length ? [approach.geometry[0], approach.geometry[approach.geometry.length - 1]] : [start, end]);
+    const first = raw[0] ?? start;
+    const last = raw[raw.length - 1] ?? end;
+    const mids = raw.slice(1, -1);
+    if (mids.length) {
+        const step = Math.max(1, Math.ceil(mids.length / 4));
+        const vias: MapPoint[] = [];
+        for (let i = 0; i < mids.length && vias.length < 4; i += step)
+            vias.push(mids[i]);
+        return [first, ...vias, last];
+    }
+    // Bitta o‘rta tutqich — yo‘lni surish osonroq
+    return [first, midpoint(first, last), last];
+}
+
+export default function FleetRoutePanel({ branchId = '' }: { branchId?: string }) {
+    const user = getUser();
+    const orgId = user?.organizationId;
     const mapRef = useRef<L.Map | null>(null);
-    const basemapRef = useRef<L.Layer[]>([]);
-    const layersRef = useRef<L.LayerGroup | null>(null);
-    const userLayerRef = useRef<L.LayerGroup | null>(null);
-    const userMarkerRef = useRef<L.Marker | null>(null);
-    const modeRef = useRef<PanelMode>('live');
-    const draftRef = useRef<Waypoint[]>([]);
-    const onDraftClickRef = useRef<(lat: number, lng: number) => void>(() => { });
-    const autoFitKeyRef = useRef('');
-    const userMovedMapRef = useRef(false);
-    const programmaticMoveRef = useRef(false);
-    const [mode, setMode] = useState<PanelMode>('live');
-    const [progress, setProgress] = useState<ProgressResponse | null>(null);
-    const [selectedId, setSelectedId] = useState<string | null>(null);
-    const [error, setError] = useState('');
-    const [success, setSuccess] = useState('');
-    const [drawing, setDrawing] = useState(false);
+    const mapElRef = useRef<HTMLDivElement | null>(null);
+    const baseLayersRef = useRef<L.Layer[]>([]);
+    const areasLayerRef = useRef<L.LayerGroup | null>(null);
+    const officeLayerRef = useRef<L.LayerGroup | null>(null);
+    const routeLayerRef = useRef<L.LayerGroup | null>(null);
+    const handlesLayerRef = useRef<L.LayerGroup | null>(null);
+    const controlPointsRef = useRef<MapPoint[]>([]);
+    const routeRequestRef = useRef(0);
+    const addingViaRef = useRef(false);
+    const skipFitRef = useRef(false);
+    const recalculateRouteRef = useRef<(points: MapPoint[], markDirty: boolean, fit: boolean) => Promise<void>>(async () => {});
+
+    const [areas, setAreas] = useState<PracticeArea[]>([]);
+    const [office, setOffice] = useState<OfficeLocation | null>(null);
+    const [savedRoutes, setSavedRoutes] = useState<SavedRoute[]>([]);
+    const [selectedAreaId, setSelectedAreaId] = useState('');
+    const [approaches, setApproaches] = useState<ApproachOption[]>([]);
+    const [selectedApproachKey, setSelectedApproachKey] = useState('');
+    const [controlPoints, setControlPoints] = useState<MapPoint[]>([]);
+    const [routeGeometry, setRouteGeometry] = useState<MapPoint[]>([]);
+    const [routeDistanceM, setRouteDistanceM] = useState<number | null>(null);
+    const [dirty, setDirty] = useState(false);
+    const [addingVia, setAddingVia] = useState(false);
     const [routing, setRouting] = useState(false);
-    const [routes, setRoutes] = useState<RouteItem[]>([]);
-    const [name, setName] = useState('');
-    const [geofenceRadius, setGeofenceRadius] = useState(500);
-    const [waypoints, setWaypoints] = useState<Waypoint[]>([]);
-    const [editingId, setEditingId] = useState<string | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [approachesLoading, setApproachesLoading] = useState(false);
     const [saving, setSaving] = useState(false);
-    const [assigningId, setAssigningId] = useState<string | null>(null);
-    const [previewRouteId, setPreviewRouteId] = useState<string | null>(null);
-    const [draftDistanceM, setDraftDistanceM] = useState(0);
-    modeRef.current = mode;
-    draftRef.current = waypoints;
-    const loadProgress = useCallback(() => {
-        if (!orgId || modeRef.current !== 'live')
-            return;
-        const q = branchId ? `?branchId=${encodeURIComponent(branchId)}` : '';
-        api<ProgressResponse>(`/organizations/${orgId}/telematics/routes-progress${q}`)
-            .then((p) => {
-            setProgress(p);
-            setSelectedId((prev) => prev ?? p.vehicles[0]?.vehicleId ?? null);
-        })
-            .catch((e) => setError(e.message));
-    }, [orgId, branchId]);
-    const loadRoutes = useCallback(() => {
-        if (!orgId)
-            return;
-        api<RouteItem[]>(`/organizations/${orgId}/telematics/routes`)
-            .then(setRoutes)
-            .catch((e) => setError(e.message));
-    }, [orgId]);
-    const fitToPoints = useCallback((points: L.LatLngExpression[], maxZoom = 15) => {
-        const map = mapRef.current;
-        if (!map || points.length === 0)
-            return;
-        programmaticMoveRef.current = true;
-        if (points.length === 1) {
-            map.setView(points[0] as L.LatLngExpression, Math.min(Math.max(map.getZoom(), 14), maxZoom));
-        }
-        else {
-            const bounds = L.latLngBounds(points);
-            map.fitBounds(bounds, { padding: [48, 48], maxZoom, animate: false });
-        }
-        window.setTimeout(() => {
-            programmaticMoveRef.current = false;
-        }, 120);
-    }, []);
-    const shouldAutoFit = useCallback((key: string) => {
-        if (autoFitKeyRef.current === key)
-            return false;
-        autoFitKeyRef.current = key;
-        userMovedMapRef.current = false;
-        return true;
-    }, []);
-    const resetDraft = useCallback(() => {
-        setName('');
-        setGeofenceRadius(500);
-        setWaypoints([]);
-        setDraftDistanceM(0);
-        setEditingId(null);
-        setPreviewRouteId(null);
-    }, []);
-    const enterEdit = useCallback((route?: RouteItem) => {
-        setMode('edit');
-        setError('');
-        setSuccess('');
-        setPreviewRouteId(null);
-        autoFitKeyRef.current = '';
-        if (route) {
-            setEditingId(route.id);
-            setName(route.name);
-            setGeofenceRadius(route.geofenceRadius);
-            setWaypoints(route.waypoints);
-            setDraftDistanceM(pathLengthMeters(route.waypoints));
-        }
-        else {
-            resetDraft();
-        }
-    }, [resetDraft]);
-    const enterLive = useCallback(() => {
-        setMode('live');
-        setRouting(false);
-        setPreviewRouteId(null);
-        autoFitKeyRef.current = '';
-        loadProgress();
-    }, [loadProgress]);
-    const drawLive = useCallback(async (items: ProgressVehicle[], focusId: string | null, fit: boolean) => {
-        const group = layersRef.current;
-        const map = mapRef.current;
-        if (!group || !map)
-            return;
-        setDrawing(true);
-        group.clearLayers();
-        const toDraw = focusId ? items.filter((v) => v.vehicleId === focusId) : items;
-        const allBounds: L.LatLngExpression[] = [];
-        for (const v of toDraw) {
-            const wps = v.route.waypoints;
-            if (wps.length < 2)
-                continue;
-            const { geometry: road, distanceM } = await resolveRoadGeometryWithDistance(wps, v.route.id);
-            drawRoadRoute(group, road, { color: ROUTE_LINE.dark, weight: 8, opacity: 0.35 });
-            drawRoadRoute(group, road, { color: ROUTE_LINE.active, weight: 6 });
-            drawAbMarkers(group, road);
-            drawRouteDistanceLabel(group, road, distanceM);
-            if (v.progress && v.progress.progressPct > 0) {
-                const doneLen = Math.max(2, Math.ceil((road.length * v.progress.progressPct) / 100));
-                drawRoadRoute(group, road.slice(0, doneLen), {
-                    color: v.progress.onRoute ? ROUTE_LINE.done : ROUTE_LINE.warn,
-                    weight: 7,
-                });
-            }
-            if (v.lat != null && v.lng != null) {
-                L.circleMarker([v.lat, v.lng], {
-                    radius: 10,
-                    color: '#fff',
-                    fillColor: v.progress?.onRoute ? ROUTE_LINE.done : ROUTE_LINE.warn,
-                    fillOpacity: 1,
-                    weight: 3,
-                })
-                    .bindTooltip(`${v.plateNumber} · ${v.progress?.progressPct ?? 0}% · A→B ${formatDistanceKm(distanceM)}`)
-                    .addTo(group);
-                allBounds.push([v.lat, v.lng]);
-            }
-            road.forEach((p) => allBounds.push([p.lat, p.lng]));
-        }
-        if (fit) {
-            if (allBounds.length > 0) {
-                fitToPoints(allBounds, 15);
-            }
-            else {
-                fitHazoraspDistrict(map);
-            }
-        }
-        setDrawing(false);
-    }, [fitToPoints]);
-    const drawDraft = useCallback(async (wps: Waypoint[], fit = false) => {
-        const group = layersRef.current;
-        const map = mapRef.current;
-        if (!group || !map)
+    const [deletingId, setDeletingId] = useState('');
+    const [savedModalOpen, setSavedModalOpen] = useState(false);
+    const [error, setError] = useState('');
+    const [ok, setOk] = useState('');
+
+    controlPointsRef.current = controlPoints;
+    addingViaRef.current = addingVia;
+
+    const selectedArea = useMemo(
+        () => areas.find((a) => a.id === selectedAreaId) ?? null,
+        [areas, selectedAreaId],
+    );
+    const selectedApproach = useMemo(
+        () => approaches.find((a) => a.key === selectedApproachKey) ?? null,
+        [approaches, selectedApproachKey],
+    );
+    const areaRoutes = useMemo(
+        () => savedRoutes.filter((r) => (
+            selectedAreaId
+                ? r.practiceAreaId === selectedAreaId
+                : !!r.practiceAreaId
+        )),
+        [savedRoutes, selectedAreaId],
+    );
+
+    const modalRoutes = useMemo(() => {
+        if (selectedAreaId)
+            return savedRoutes.filter((r) => r.practiceAreaId === selectedAreaId);
+        return savedRoutes.filter((r) => !!r.practiceAreaId);
+    }, [savedRoutes, selectedAreaId]);
+
+    const officePoint = useMemo((): MapPoint | null => {
+        if (!office)
+            return null;
+        return { lat: office.locationLat, lng: office.locationLng };
+    }, [office]);
+
+    const areaEnd = useMemo((): MapPoint | null => {
+        if (!selectedArea?.polygon?.length)
+            return null;
+        return polygonCentroid(selectedArea.polygon);
+    }, [selectedArea]);
+
+    const drawOffice = useCallback((loc: OfficeLocation | null) => {
+        const group = officeLayerRef.current;
+        if (!group)
             return;
         group.clearLayers();
-        if (wps.length === 0) {
-            setDraftDistanceM(0);
+        if (!loc)
             return;
-        }
-        const start = wps[0];
-        L.marker([start.lat, start.lng], { icon: anchorIcon('A', '#F9A800'), zIndexOffset: 500 })
-            .bindPopup('A — boshlanish')
+        L.marker([loc.locationLat, loc.locationLng], { icon: officeMapIcon(loc.locationName || 'Ofis') })
+            .bindTooltip(loc.locationName || 'Ofis')
             .addTo(group);
-        if (wps.length === 1) {
-            setDraftDistanceM(0);
-            if (fit)
-                fitToPoints([[start.lat, start.lng]], 16);
+        L.circle([loc.locationLat, loc.locationLng], {
+            radius: Math.max(loc.radiusMeters || 10, 20),
+            color: '#2563eb',
+            weight: 1,
+            fillColor: '#3b82f6',
+            fillOpacity: 0.12,
+        }).addTo(group);
+    }, []);
+
+    const drawAreas = useCallback((list: PracticeArea[], activeId: string) => {
+        const group = areasLayerRef.current;
+        if (!group)
             return;
-        }
-        const end = wps[wps.length - 1];
-        const distanceM = pathLengthMeters(wps as MapPoint[]);
-        setDraftDistanceM(distanceM);
-        if (start.lat !== end.lat || start.lng !== end.lng) {
-            L.marker([end.lat, end.lng], { icon: anchorIcon('B', '#1F2937'), zIndexOffset: 500 })
-                .bindPopup(`B — tugash · ${formatDistanceKm(distanceM)}`)
+        group.clearLayers();
+        for (const area of list) {
+            if (!area.polygon || area.polygon.length < 3)
+                continue;
+            const active = area.id === activeId;
+            L.polygon(area.polygon.map((p) => [p.lat, p.lng] as [number, number]), {
+                color: active ? '#0f766e' : '#64748b',
+                weight: active ? 3 : 2,
+                fillColor: active ? '#14b8a6' : '#94a3b8',
+                fillOpacity: active ? 0.28 : 0.12,
+                opacity: active ? 0.95 : 0.65,
+            })
+                .bindTooltip(area.name)
+                .on('click', () => setSelectedAreaId(area.id))
                 .addTo(group);
         }
-        drawRoadRoute(group, wps as MapPoint[], {
-            color: ROUTE_LINE.active,
-            weight: 6,
-        });
-        drawRouteDistanceLabel(group, wps as MapPoint[], distanceM);
-        if (fit) {
-            fitToPoints(wps.map((p) => [p.lat, p.lng] as L.LatLngExpression), 15);
-        }
-    }, [fitToPoints]);
-    const drawPreviewRoute = useCallback(async (route: RouteItem, fit: boolean) => {
-        const group = layersRef.current;
+    }, []);
+
+    const redrawRouteLine = useCallback((geometry: MapPoint[], fit: boolean) => {
+        const group = routeLayerRef.current;
         const map = mapRef.current;
-        if (!group || !map || route.waypoints.length < 2)
+        if (!group)
             return;
-        setDrawing(true);
         group.clearLayers();
-        const { geometry: road, distanceM } = await resolveRoadGeometryWithDistance(route.waypoints, route.id);
-        drawRoadRoute(group, road, { color: ROUTE_LINE.dark, weight: 8, opacity: 0.35 });
-        drawRoadRoute(group, road, { color: ROUTE_LINE.active, weight: 6 });
-        drawAbMarkers(group, road);
-        drawRouteDistanceLabel(group, road, distanceM);
-        if (fit) {
-            fitToPoints(road.map((p) => [p.lat, p.lng] as L.LatLngExpression), 15);
-        }
-        setDrawing(false);
-    }, [fitToPoints]);
-    const handleEditClick = useCallback(async (lat: number, lng: number) => {
-        const current = draftRef.current;
-        setError('');
-        if (current.length >= 2) {
-            setWaypoints([{ lat, lng }]);
-            setDraftDistanceM(0);
+        if (geometry.length < 2)
             return;
+        drawRoadRoute(group, geometry, { color: ROUTE_LINE.active, weight: 6 });
+        const start = geometry[0];
+        const end = geometry[geometry.length - 1];
+        L.circleMarker([start.lat, start.lng], {
+            radius: 7,
+            color: '#fff',
+            weight: 2,
+            fillColor: '#1d4ed8',
+            fillOpacity: 1,
+            interactive: false,
+        }).bindTooltip('Ofis').addTo(group);
+        L.circleMarker([end.lat, end.lng], {
+            radius: 7,
+            color: '#fff',
+            weight: 2,
+            fillColor: '#0f766e',
+            fillOpacity: 1,
+            interactive: false,
+        }).bindTooltip('Poligon').addTo(group);
+        if (fit && map) {
+            const bounds = L.latLngBounds(geometry.map((p) => [p.lat, p.lng] as [number, number]));
+            if (bounds.isValid())
+                map.fitBounds(bounds.pad(0.18));
         }
-        if (current.length === 0) {
-            setWaypoints([{ lat, lng }]);
-            setDraftDistanceM(0);
+    }, []);
+
+    const applyRouteResult = useCallback((points: MapPoint[], geometry: MapPoint[], distanceM: number, markDirty: boolean) => {
+        setControlPoints(points);
+        setRouteGeometry(geometry);
+        setRouteDistanceM(distanceM);
+        if (markDirty)
+            setDirty(true);
+        redrawRouteLine(geometry, !skipFitRef.current);
+        skipFitRef.current = false;
+    }, [redrawRouteLine]);
+
+    const recalculateRoute = useCallback(async (
+        points: MapPoint[],
+        markDirty: boolean,
+        fit: boolean,
+        approachKey?: string,
+    ) => {
+        if (points.length < 2)
             return;
-        }
-        const a = current[0];
-        const b = { lat, lng };
+        const targetKey = approachKey ?? selectedApproachKey;
+        const req = ++routeRequestRef.current;
         setRouting(true);
         try {
-            const { geometry: road, distanceM } = await resolveRoadGeometryWithDistance([a, b]);
-            setWaypoints(road);
-            setDraftDistanceM(distanceM);
+            const result = await resolveRoadGeometryWithDistance(points);
+            if (req !== routeRequestRef.current)
+                return;
+            skipFitRef.current = !fit;
+            applyRouteResult(points, result.geometry, result.distanceM, markDirty);
+            if (targetKey) {
+                setApproaches((prev) => prev.map((a) => (
+                    a.key === targetKey
+                        ? {
+                            ...a,
+                            waypoints: points,
+                            geometry: result.geometry,
+                            distanceM: result.distanceM,
+                            durationSec: null,
+                            ...(markDirty
+                                ? {
+                                    routeId: undefined,
+                                    source: 'manual' as const,
+                                    label: a.key === CUSTOM_KEY ? 'Qo‘lda tuzatilgan' : `${a.label.replace(/ \(tuzatilgan\)$/, '')} (tuzatilgan)`,
+                                }
+                                : {}),
+                        }
+                        : a
+                )));
+            }
         }
-        catch (e) {
-            setError(e instanceof Error ? e.message : 'Yo‘l chizib bo‘lmadi');
-            setWaypoints([a, b]);
-            setDraftDistanceM(pathLengthMeters([a, b]));
+        catch {
+            if (req !== routeRequestRef.current)
+                return;
+            skipFitRef.current = !fit;
+            applyRouteResult(points, points, pathLengthMeters(points), markDirty);
         }
         finally {
-            setRouting(false);
+            if (req === routeRequestRef.current)
+                setRouting(false);
         }
-    }, []);
-    onDraftClickRef.current = (lat, lng) => {
-        void handleEditClick(lat, lng);
-    };
-    useEffect(() => {
-        if (!containerRef.current || mapRef.current)
+    }, [applyRouteResult, selectedApproachKey]);
+
+    recalculateRouteRef.current = recalculateRoute;
+
+    const drawHandles = useCallback((points: MapPoint[]) => {
+        const group = handlesLayerRef.current;
+        if (!group)
             return;
-        const map = L.map(containerRef.current, { zoomControl: true });
-        basemapRef.current = syncMapBasemap(map, basemapRef.current, 'detailed' as MapLayerKind, 'light');
-        fitHazoraspDistrict(map);
-        layersRef.current = L.layerGroup().addTo(map);
-        userLayerRef.current = L.layerGroup().addTo(map);
-        mapRef.current = map;
-        map.on('click', (e: L.LeafletMouseEvent) => {
-            if (modeRef.current !== 'edit')
-                return;
-            onDraftClickRef.current(e.latlng.lat, e.latlng.lng);
-        });
-        const markUserMoved = () => {
-            if (!programmaticMoveRef.current)
-                userMovedMapRef.current = true;
-        };
-        map.on('zoomstart', markUserMoved);
-        map.on('dragstart', markUserMoved);
-        if (navigator.geolocation) {
-            navigator.geolocation.getCurrentPosition((pos) => {
-                const userLayer = userLayerRef.current;
-                if (!userLayer)
+        group.clearLayers();
+        if (points.length < 2)
+            return;
+
+        // Via / o‘rta tutqichlar (bosh va oxir — ofis/poligon, odatda qotiriladi)
+        for (let i = 1; i < points.length - 1; i++) {
+            const idx = i;
+            const p = points[i];
+            const marker = L.marker([p.lat, p.lng], {
+                icon: viaHandleIcon(),
+                draggable: true,
+                zIndexOffset: 6000,
+            })
+                .bindTooltip('Surib yo‘nalishni o‘zgartiring', { direction: 'top' })
+                .addTo(group);
+
+            marker.on('drag', () => {
+                const ll = marker.getLatLng();
+                const next = controlPointsRef.current.map((pt, j) => (
+                    j === idx ? { lat: ll.lat, lng: ll.lng } : pt
+                ));
+                controlPointsRef.current = next;
+                // Drag paytida to‘g‘ri chiziq (tez feedback)
+                redrawRouteLine(next, false);
+            });
+
+            marker.on('dragend', () => {
+                const ll = marker.getLatLng();
+                const next = controlPointsRef.current.map((pt, j) => (
+                    j === idx ? { lat: ll.lat, lng: ll.lng } : pt
+                ));
+                void recalculateRoute(next, true, false);
+            });
+
+            marker.on('contextmenu', (e) => {
+                L.DomEvent.preventDefault(e as unknown as Event);
+                if (controlPointsRef.current.length <= 3)
                     return;
-                const ll = L.latLng(pos.coords.latitude, pos.coords.longitude);
-                userMarkerRef.current = L.marker(ll, { icon: myLocationIcon(), zIndexOffset: 1000 })
-                    .bindPopup('Mening joylashuvim')
-                    .addTo(userLayer);
-            }, () => { }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
+                const next = controlPointsRef.current.filter((_, j) => j !== idx);
+                void recalculateRoute(next, true, false);
+            });
         }
-        return () => {
-            map.remove();
-            mapRef.current = null;
-            userMarkerRef.current = null;
-        };
-    }, []);
-    useEffect(() => {
+    }, [recalculateRoute, redrawRouteLine]);
+
+    const fitAll = useCallback((loc: OfficeLocation | null, list: PracticeArea[]) => {
         const map = mapRef.current;
         if (!map)
             return;
-        const t = window.setTimeout(() => map.invalidateSize(), 80);
-        return () => window.clearTimeout(t);
-    }, [mode]);
-    useEffect(() => {
-        loadRoutes();
-    }, [loadRoutes]);
-    useEffect(() => {
-        if (mode !== 'live')
+        const bounds = L.latLngBounds([]);
+        let has = false;
+        if (loc) {
+            bounds.extend([loc.locationLat, loc.locationLng]);
+            has = true;
+        }
+        for (const area of list) {
+            for (const p of area.polygon ?? []) {
+                bounds.extend([p.lat, p.lng]);
+                has = true;
+            }
+        }
+        if (has && bounds.isValid())
+            map.fitBounds(bounds.pad(0.2));
+        else
+            fitHazoraspDistrict(map);
+    }, []);
+
+    function loadBase() {
+        if (!orgId)
             return;
-        loadProgress();
-        const t = setInterval(loadProgress, 8000);
-        return () => clearInterval(t);
-    }, [mode, loadProgress]);
-    useEffect(() => {
-        if (mode !== 'live' || !progress)
-            return;
-        if (previewRouteId)
-            return;
-        const key = `live:${selectedId ?? 'none'}`;
-        const fit = shouldAutoFit(key);
-        void drawLive(progress.vehicles, selectedId, fit);
-    }, [mode, progress, selectedId, previewRouteId, drawLive, shouldAutoFit]);
-    useEffect(() => {
-        if (mode !== 'edit')
-            return;
-        const end = waypoints[waypoints.length - 1];
-        const key = waypoints.length === 0
-            ? 'edit:empty'
-            : waypoints.length === 1
-                ? `edit:a:${waypoints[0].lat.toFixed(5)},${waypoints[0].lng.toFixed(5)}`
-                : `edit:ab:${waypoints[0].lat.toFixed(5)},${waypoints[0].lng.toFixed(5)}:${end.lat.toFixed(5)},${end.lng.toFixed(5)}:${waypoints.length}`;
-        const fit = shouldAutoFit(key);
-        void drawDraft(waypoints, fit);
-    }, [mode, waypoints, drawDraft, shouldAutoFit]);
-    useEffect(() => {
-        if (!previewRouteId || mode !== 'live')
-            return;
-        const route = routes.find((r) => r.id === previewRouteId);
-        if (!route)
-            return;
-        const fit = shouldAutoFit(`preview:${previewRouteId}`);
-        void drawPreviewRoute(route, fit);
-    }, [previewRouteId, mode, routes, drawPreviewRoute, shouldAutoFit]);
-    const saveRoute = async () => {
-        if (!orgId || waypoints.length < 2 || !name.trim()) {
-            setError('Nom va A/B nuqtalar kerak (xaritada belgilang)');
+        setLoading(true);
+        setError('');
+        const q = branchId ? `?branchId=${encodeURIComponent(branchId)}` : '';
+        Promise.all([
+            api<PracticeArea[]>(`/organizations/${orgId}/telematics/practice-areas${q}`)
+                .then((items) => items.filter((a) => a.isActive !== false))
+                .catch(() => [] as PracticeArea[]),
+            api<OfficeLocation | null>(`/organizations/${orgId}/staff-work-schedules/office-location`)
+                .catch(() => null),
+            api<SavedRoute[]>(`/organizations/${orgId}/telematics/routes`)
+                .then((items) => items)
+                .catch(() => [] as SavedRoute[]),
+        ])
+            .then(([areaList, officeLoc, routes]) => {
+                setAreas(areaList);
+                setOffice(officeLoc);
+                setSavedRoutes(routes);
+                drawAreas(areaList, selectedAreaId);
+                drawOffice(officeLoc);
+                fitAll(officeLoc, areaList);
+            })
+            .catch((e) => setError(e instanceof Error ? e.message : 'Yuklash xatosi'))
+            .finally(() => setLoading(false));
+    }
+
+    async function loadApproaches(areaId: string) {
+        if (!orgId || !areaId) {
+            setApproaches([]);
+            setSelectedApproachKey('');
+            setControlPoints([]);
+            setRouteGeometry([]);
+            routeLayerRef.current?.clearLayers();
+            handlesLayerRef.current?.clearLayers();
             return;
         }
-        setSaving(true);
+        setApproachesLoading(true);
         setError('');
-        setSuccess('');
+        setOk('');
+        setDirty(false);
+        setAddingVia(false);
         try {
-            const body = { name: name.trim(), waypoints, geofenceRadius };
-            if (editingId) {
-                await api(`/organizations/${orgId}/telematics/routes/${editingId}`, {
-                    method: 'PATCH',
-                    body: JSON.stringify(body),
-                });
-                setSuccess('Marshrut yangilandi');
+            const params = new URLSearchParams();
+            if (office) {
+                params.set('startLat', String(office.locationLat));
+                params.set('startLng', String(office.locationLng));
             }
-            else {
-                await api(`/organizations/${orgId}/telematics/routes`, {
-                    method: 'POST',
-                    body: JSON.stringify(body),
+            const q = params.toString() ? `?${params}` : '';
+            const res = await api<{
+                approaches: ApproachOption[];
+                start?: { point: MapPoint; source: string };
+                destination?: MapPoint;
+            }>(`/organizations/${orgId}/telematics/practice-areas/${areaId}/approaches${q}`);
+
+            let start = office
+                ? { lat: office.locationLat, lng: office.locationLng }
+                : res.start?.point;
+            const area = areas.find((a) => a.id === areaId);
+            const end = res.destination ?? (area ? polygonCentroid(area.polygon) : null);
+
+            if (!office && res.start?.point) {
+                drawOffice({
+                    locationName: res.start.source === 'office' ? 'Ofis' : 'Boshlanish',
+                    locationLat: res.start.point.lat,
+                    locationLng: res.start.point.lng,
+                    radiusMeters: 25,
                 });
-                setSuccess('Marshrut saqlandi');
+                start = res.start.point;
             }
-            resetDraft();
-            loadRoutes();
-            enterLive();
+
+            const list = [...(res.approaches ?? [])];
+            if (start && end) {
+                list.push({
+                    key: CUSTOM_KEY,
+                    label: 'Qo‘lda tuzatish',
+                    distanceM: null,
+                    durationSec: null,
+                    waypoints: [start, midpoint(start, end), end],
+                    geometry: [start, end],
+                    source: 'manual',
+                });
+            }
+            setApproaches(list);
+            const first = list.find((a) => a.key !== CUSTOM_KEY) ?? list[0];
+            setSelectedApproachKey(first?.key ?? '');
+            if (first && start && end) {
+                const pts = first.key === CUSTOM_KEY
+                    ? [start, midpoint(start, end), end]
+                    : toControlPoints(first, start, end);
+                pts[0] = start;
+                pts[pts.length - 1] = end;
+                await recalculateRoute(pts, false, true, first.key);
+            }
         }
         catch (e) {
-            setError(e instanceof Error ? e.message : 'Xatolik');
+            setApproaches([]);
+            setSelectedApproachKey('');
+            setError(e instanceof Error ? e.message : 'Yo‘nalishlar yuklanmadi');
+        }
+        finally {
+            setApproachesLoading(false);
+        }
+    }
+
+    async function selectApproach(key: string) {
+        setSelectedApproachKey(key);
+        setDirty(false);
+        setOk('');
+        const approach = approaches.find((a) => a.key === key);
+        if (!approach || !officePoint || !areaEnd)
+            return;
+        const start = officePoint;
+        const end = areaEnd;
+        const pts = key === CUSTOM_KEY
+            ? (controlPoints.length >= 2
+                ? [start, ...controlPoints.slice(1, -1), end]
+                : [start, midpoint(start, end), end])
+            : toControlPoints(approach, start, end);
+        // Keep start/end locked to office/polygon
+        pts[0] = start;
+        pts[pts.length - 1] = end;
+        await recalculateRoute(pts, key === CUSTOM_KEY, true, key);
+    }
+
+    function startManualRoute() {
+        if (!officePoint || !areaEnd) {
+            setError('Ofis va poligon kerak');
+            return;
+        }
+        const pts = [officePoint, midpoint(officePoint, areaEnd), areaEnd];
+        if (!approaches.some((a) => a.key === CUSTOM_KEY)) {
+            setApproaches((prev) => [
+                ...prev,
+                {
+                    key: CUSTOM_KEY,
+                    label: 'Qo‘lda tuzatish',
+                    distanceM: null,
+                    durationSec: null,
+                    waypoints: pts,
+                    geometry: pts,
+                    source: 'manual',
+                },
+            ]);
+        }
+        setSelectedApproachKey(CUSTOM_KEY);
+        setDirty(true);
+        void recalculateRoute(pts, true, true, CUSTOM_KEY);
+    }
+
+    async function saveSelectedApproach() {
+        if (!orgId || !selectedArea || controlPoints.length < 2)
+            return;
+        setSaving(true);
+        setError('');
+        setOk('');
+        try {
+            if (selectedApproach?.routeId && !dirty) {
+                setOk(`Yo‘nalish allaqachon saqlangan: ${selectedApproach.label}`);
+                return;
+            }
+            const path = routeGeometry.length >= 2 ? routeGeometry : controlPoints;
+            const label = dirty || selectedApproach?.source === 'manual'
+                ? (selectedApproach?.label === 'Qo‘lda tuzatish' ? 'Qo‘lda yo‘nalish' : (selectedApproach?.label ?? 'Qo‘lda yo‘nalish'))
+                : (selectedApproach?.label ?? 'Yo‘nalish');
+            const created = await api<SavedRoute>(`/organizations/${orgId}/telematics/practice-areas/approaches`, {
+                method: 'POST',
+                body: JSON.stringify({
+                    practiceAreaId: selectedArea.id,
+                    label,
+                    waypoints: path,
+                }),
+            });
+            setSavedRoutes((prev) => [created, ...prev]);
+            setApproaches((prev) => prev.map((a) => (
+                a.key === selectedApproachKey
+                    ? { ...a, routeId: created.id, label: created.name, source: 'existing' }
+                    : a
+            )));
+            setDirty(false);
+            setOk(`Saqlandi: ${created.name}`);
+            setSavedModalOpen(true);
+        }
+        catch (e) {
+            setError(e instanceof Error ? e.message : 'Saqlash xatosi');
         }
         finally {
             setSaving(false);
         }
-    };
-    const deleteRoute = async (routeId: string) => {
+    }
+
+    async function previewSavedRoute(route: SavedRoute) {
+        const wps = route.waypoints ?? [];
+        if (wps.length < 2) {
+            setError('Yo‘nalishda nuqtalar yo‘q');
+            return;
+        }
+        setSavedModalOpen(false);
+        setDirty(false);
+        setOk('');
+        const start = officePoint ?? wps[0];
+        const end = areaEnd ?? wps[wps.length - 1];
+        const pts = (wps.length <= 12
+            ? [...wps]
+            : toControlPoints(
+                { key: `route:${route.id}`, label: route.name, distanceM: null, durationSec: null, waypoints: wps, source: 'existing' },
+                start,
+                end,
+            ));
+        pts[0] = start;
+        pts[pts.length - 1] = end;
+        // Temporary select as custom preview
+        setApproaches((prev) => {
+            const exists = prev.some((a) => a.key === `route:${route.id}`);
+            if (exists)
+                return prev.map((a) => (a.key === `route:${route.id}`
+                    ? { ...a, routeId: route.id, waypoints: pts, geometry: wps, label: route.name, source: 'existing' }
+                    : a));
+            return [
+                {
+                    key: `route:${route.id}`,
+                    routeId: route.id,
+                    label: route.name,
+                    distanceM: pathLengthMeters(wps),
+                    durationSec: null,
+                    waypoints: pts,
+                    geometry: wps,
+                    source: 'existing' as const,
+                },
+                ...prev,
+            ];
+        });
+        setSelectedApproachKey(`route:${route.id}`);
+        await recalculateRoute(pts, false, true, `route:${route.id}`);
+    }
+
+    async function deleteSavedRoute(routeId: string) {
         if (!orgId)
             return;
-        if (!confirm('Marshrutni o‘chirilsinmi?'))
-            return;
-        await api(`/organizations/${orgId}/telematics/routes/${routeId}`, { method: 'DELETE' });
-        if (editingId === routeId)
-            resetDraft();
-        if (previewRouteId === routeId)
-            setPreviewRouteId(null);
-        loadRoutes();
-        if (mode === 'live')
-            loadProgress();
-    };
-    const assignToAllVehicles = async (route: RouteItem) => {
-        if (!orgId)
-            return;
-        const ok = confirm(`"${route.name}" marshrutini barcha faol mashinalarga biriktirishni tasdiqlaysizmi?`);
-        if (!ok)
-            return;
-        setAssigningId(route.id);
+        setDeletingId(routeId);
         setError('');
-        setSuccess('');
         try {
-            const res = await api<{
-                updatedCount: number;
-                routeName: string;
-            }>(`/organizations/${orgId}/telematics/routes/${route.id}/assign-all`, { method: 'POST' });
-            setSuccess(`“${res.routeName}” ${res.updatedCount} ta mashinaga biriktirildi`);
-            loadProgress();
+            await api(`/organizations/${orgId}/telematics/routes/${routeId}`, { method: 'DELETE' });
+            setSavedRoutes((prev) => prev.filter((r) => r.id !== routeId));
+            setApproaches((prev) => prev.map((a) => (
+                a.routeId === routeId ? { ...a, routeId: undefined } : a
+            )).filter((a) => a.key !== `route:${routeId}`));
+            setOk('Yo‘nalish o‘chirildi');
+            if (selectedApproach?.routeId === routeId)
+                setDirty(true);
         }
         catch (e) {
-            setError(e instanceof Error ? e.message : 'Biriktirishda xatolik');
+            setError(e instanceof Error ? e.message : 'O‘chirilmadi');
         }
         finally {
-            setAssigningId(null);
+            setDeletingId('');
         }
-    };
-    const useMyLocation = () => {
-        if (!navigator.geolocation)
+    }
+
+    useEffect(() => {
+        if (!mapElRef.current || mapRef.current)
             return;
-        navigator.geolocation.getCurrentPosition((pos) => {
-            const map = mapRef.current;
-            const userLayer = userLayerRef.current;
-            if (!map || !userLayer)
+        const map = L.map(mapElRef.current, { zoomControl: true, attributionControl: false });
+        mapRef.current = map;
+        baseLayersRef.current = syncMapBasemap(map, [], 'standard', 'light');
+        areasLayerRef.current = L.layerGroup().addTo(map);
+        officeLayerRef.current = L.layerGroup().addTo(map);
+        routeLayerRef.current = L.layerGroup().addTo(map);
+        handlesLayerRef.current = L.layerGroup().addTo(map);
+        fitHazoraspDistrict(map);
+
+        map.on('click', (e: L.LeafletMouseEvent) => {
+            if (!addingViaRef.current)
                 return;
-            const ll = L.latLng(pos.coords.latitude, pos.coords.longitude);
-            if (userMarkerRef.current) {
-                userMarkerRef.current.setLatLng(ll);
+            const pts = [...controlPointsRef.current];
+            if (pts.length < 2)
+                return;
+            pts.splice(pts.length - 1, 0, { lat: e.latlng.lat, lng: e.latlng.lng });
+            if (pts.length > 10) {
+                setError('Maksimal 8 ta oraliq nuqta');
+                setAddingVia(false);
+                return;
             }
-            else {
-                userMarkerRef.current = L.marker(ll, { icon: myLocationIcon(), zIndexOffset: 1000 })
-                    .bindPopup('Mening joylashuvim')
-                    .addTo(userLayer);
-            }
-            map.setView(ll, Math.max(map.getZoom(), 15));
-        }, () => setError('Joylashuvni aniqlab bo‘lmadi'), { enableHighAccuracy: true, timeout: 10000 });
-    };
-    const selected = progress?.vehicles.find((v) => v.vehicleId === selectedId);
-    const summary = progress?.summary;
-    const stepHint = waypoints.length === 0
-        ? '1-qadam: xaritada A (boshlanish) nuqtasini bosing'
-        : waypoints.length === 1
-            ? '2-qadam: B (tugash) nuqtasini bosing — yo‘l va km avtomatik chiqadi'
-            : `Marshrut tayyor · A → B: ${formatDistanceKm(draftDistanceM)}. Qayta belgilash: xaritani bosing`;
-    return (<div>
-      {error && <div className="alert-error">{error}</div>}
-      {success && (<div className="card card-pad" style={{ marginBottom: 16, borderLeft: '4px solid #16A34A', color: '#166534' }}>
-          {success}
-        </div>)}
+            setAddingVia(false);
+            void recalculateRouteRef.current(pts, true, false);
+        });
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 16 }}>
-        <Kpi label="Marshrutli" value={summary?.totalWithRoute ?? '—'} color="#2563EB"/>
-        <Kpi label="GPS faol" value={summary?.activeGps ?? '—'} color="#16A34A"/>
-        <Kpi label="Marshrutda" value={summary?.onRoute ?? '—'} color="#7C3AED"/>
-        <Kpi label="O'rtacha %" value={summary ? `${summary.avgProgressPct}%` : '—'} color={ROUTE_LINE.active}/>
-      </div>
+        return () => {
+            map.remove();
+            mapRef.current = null;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
-      <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-        <button type="button" className={`btn ${mode === 'live' ? 'btn-primary' : 'btn-secondary'}`} onClick={enterLive}>
-          Jonli progress
-        </button>
-        <button type="button" className={`btn ${mode === 'edit' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => enterEdit()}>
-          {editingId ? 'Tahrirlash' : 'Marshrut belgilash'}
-        </button>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={useMyLocation}>
-          ◎ Mening joylashuvim
-        </button>
-        {(drawing || routing) && (<span style={{ fontSize: 13, color: '#2563eb', fontWeight: 600 }}>
-            {routing ? 'Yo‘l hisoblanmoqda...' : 'Chizilmoqda...'}
-          </span>)}
-      </div>
+    useEffect(() => {
+        loadBase();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [orgId, branchId]);
 
-      {mode === 'edit' && (<div className="card card-pad" style={{ marginBottom: 12 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 140px', gap: 12, marginBottom: 10 }}>
-            <input className="input" placeholder="Marshrut nomi" value={name} onChange={(e) => setName(e.target.value)}/>
-            <input className="input" type="number" min={50} step={50} placeholder="Radius (m)" value={geofenceRadius} onChange={(e) => setGeofenceRadius(Number(e.target.value))}/>
-          </div>
-          <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '0 0 12px' }}>{stepHint}</p>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn-secondary" onClick={() => {
-                setWaypoints([]);
-                setDraftDistanceM(0);
-            }}>
-              A / B qayta
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={() => {
-                resetDraft();
-                enterLive();
-            }}>
-              Bekor
-            </button>
-            <button type="button" className="btn btn-primary" onClick={saveRoute} disabled={saving || routing}>
-              {saving ? 'Saqlanmoqda...' : editingId ? 'Yangilash' : 'Saqlash'}
-            </button>
-          </div>
-        </div>)}
+    useEffect(() => {
+        drawAreas(areas, selectedAreaId);
+    }, [areas, selectedAreaId, drawAreas]);
 
-      <div style={{ display: 'grid', gridTemplateColumns: mode === 'live' ? '1fr 260px' : '1fr', gap: 16, marginBottom: 24 }}>
-        <div>
-          <div className="section-title" style={{ marginTop: 0 }}>
-            {mode === 'live' ? 'Marshrut xaritasi' : 'A → B belgilash'}
-          </div>
-          <div style={{ position: 'relative' }}>
-            <div ref={containerRef} className="location-map-canvas" style={{
-            height: 560,
-            borderRadius: 12,
-            border: '1px solid #e2e8f0',
-            overflow: 'hidden',
-            cursor: mode === 'edit' ? 'crosshair' : undefined,
-        }}/>
-            {routing && (<div style={{
-                position: 'absolute',
-                inset: 0,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 10,
-                background: 'rgba(255,255,255,0.72)',
-                borderRadius: 12,
-                fontSize: 14,
-                fontWeight: 600,
-                color: '#2563eb',
-                pointerEvents: 'none',
-            }}>
-                Yo‘l chizilmoqda...
-              </div>)}
-          </div>
-          <div style={{ display: 'flex', gap: 16, marginTop: 8, fontSize: 12, color: '#64748b', flexWrap: 'wrap' }}>
-            <span style={{ color: ROUTE_LINE.active }}>━━</span> Yo&apos;l (OSRM)
-            <span className="ab-dot ab-a">A</span> Boshlanish
-            <span className="ab-dot ab-b">B</span> Tugash
-            <span className="route-km-badge" style={{ minWidth: 'auto', padding: '2px 8px', fontSize: 11 }}>
-              km
-            </span>{' '}
-            A→B masofa
-            {mode === 'live' && (<>
-                <span style={{ color: ROUTE_LINE.done }}>━━</span> Bosilgan
-              </>)}
-          </div>
+    useEffect(() => {
+        drawOffice(office);
+    }, [office, drawOffice]);
+
+    useEffect(() => {
+        if (selectedAreaId)
+            void loadApproaches(selectedAreaId);
+        else {
+            setApproaches([]);
+            setSelectedApproachKey('');
+            setControlPoints([]);
+            setRouteGeometry([]);
+            routeLayerRef.current?.clearLayers();
+            handlesLayerRef.current?.clearLayers();
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [selectedAreaId, office?.locationLat, office?.locationLng]);
+
+    useEffect(() => {
+        drawHandles(controlPoints);
+    }, [controlPoints, drawHandles]);
+
+    useEffect(() => {
+        const el = mapElRef.current;
+        if (!el)
+            return;
+        el.style.cursor = addingVia ? 'crosshair' : '';
+    }, [addingVia]);
+
+    return (
+        <div className="approach-panel">
+            <div className="approach-panel__side">
+                <div className="approach-panel__head">
+                    <h2 className="approach-panel__title">Yo‘nalish</h2>
+                </div>
+
+                {error && <div className="alert alert-error">{error}</div>}
+                {ok && <div className="alert alert-success">{ok}</div>}
+
+                <div className="approach-panel__block">
+                    <label className="field-label" htmlFor="approach-area">Poligon</label>
+                    <select
+                        id="approach-area"
+                        className="select"
+                        value={selectedAreaId}
+                        onChange={(e) => setSelectedAreaId(e.target.value)}
+                        disabled={loading}
+                    >
+                        <option value="">Xaritadan yoki ro‘yxatdan tanlang</option>
+                        {areas.map((area) => (
+                            <option key={area.id} value={area.id}>{area.name}</option>
+                        ))}
+                    </select>
+                    {!areas.length && !loading && (
+                        <div className="cell-muted" style={{ marginTop: 6 }}>
+                            Avval Avtopark → Poligonlar bo‘limida maydon yarating
+                        </div>
+                    )}
+                </div>
+
+                <div className="approach-panel__block">
+                    <div className="field-label">Yo‘nalishlar</div>
+                    {approachesLoading && <div className="cell-muted">Yuklanmoqda...</div>}
+                    {!approachesLoading && !selectedAreaId && (
+                        <div className="cell-muted">Poligon tanlang</div>
+                    )}
+                    {!approachesLoading && selectedAreaId && !approaches.length && (
+                        <div className="cell-muted">Avto variant yo‘q — qo‘lda chizing</div>
+                    )}
+                    <div className="approach-list">
+                        {approaches.map((approach) => {
+                            const active = approach.key === selectedApproachKey;
+                            const dist = approach.key === selectedApproachKey && routeDistanceM != null
+                                ? routeDistanceM
+                                : approach.distanceM;
+                            return (
+                                <button
+                                    key={approach.key}
+                                    type="button"
+                                    className={`approach-item${active ? ' is-active' : ''}`}
+                                    onClick={() => void selectApproach(approach.key)}
+                                >
+                                    <span className="approach-item__title">{approach.label}</span>
+                                    <span className="approach-item__meta">
+                                        {dist != null ? formatDistanceKm(dist) : '—'}
+                                        {approach.durationSec != null ? ` · ${formatDuration(approach.durationSec)}` : ''}
+                                        {approach.routeId && !dirty ? ' · saqlangan' : ''}
+                                        {active && dirty ? ' · o‘zgartirilgan' : ''}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+
+                {selectedAreaId && (
+                    <div className="approach-panel__block">
+                        <div className="approach-panel__actions" style={{ marginTop: 0 }}>
+                            <button
+                                type="button"
+                                className={`btn btn-secondary${addingVia ? ' is-active' : ''}`}
+                                disabled={!controlPoints.length}
+                                onClick={() => setAddingVia((v) => !v)}
+                            >
+                                {addingVia ? 'Xaritani bosing...' : '+ Nuqta qo‘shish'}
+                            </button>
+                            <button
+                                type="button"
+                                className="btn btn-secondary"
+                                disabled={!officePoint || !areaEnd}
+                                onClick={startManualRoute}
+                            >
+                                Qo‘lda chizish
+                            </button>
+                        </div>
+                    </div>
+                )}
+
+                {selectedAreaId && (
+                    <div className="approach-panel__block">
+                        <div className="field-label">Saqlangan yo‘nalishlar</div>
+                        <button
+                            type="button"
+                            className="btn btn-secondary"
+                            style={{ width: '100%' }}
+                            onClick={() => setSavedModalOpen(true)}
+                        >
+                            Qo‘shilganlar ({areaRoutes.length})
+                        </button>
+                    </div>
+                )}
+
+                <div className="approach-panel__actions">
+                    <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={controlPoints.length < 2 || saving || approachesLoading || routing}
+                        onClick={() => void saveSelectedApproach()}
+                    >
+                        {saving
+                            ? 'Saqlanmoqda...'
+                            : selectedApproach?.routeId && !dirty
+                                ? 'Tanlangan (saqlangan)'
+                                : 'Yo‘nalishni saqlash'}
+                    </button>
+                    <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => {
+                            loadBase();
+                            if (selectedAreaId)
+                                void loadApproaches(selectedAreaId);
+                        }}
+                    >
+                        Yangilash
+                    </button>
+                </div>
+            </div>
+
+            <div className="approach-panel__map-wrap">
+                <div ref={mapElRef} className="approach-panel__map" />
+                <div className="approach-panel__legend">
+                    <span><i style={{ background: '#1d4ed8' }} /> Ofis</span>
+                    <span><i style={{ background: '#14b8a6' }} /> Poligon</span>
+                    <span><i style={{ background: ROUTE_LINE.active }} /> Yo‘nalish</span>
+                    <span><i style={{ background: '#fff', boxShadow: `inset 0 0 0 3px ${ROUTE_LINE.active}` }} /> Tutqich</span>
+                </div>
+            </div>
+
+            {savedModalOpen && (
+                <Modal
+                    title={selectedArea ? `Saqlangan — ${selectedArea.name}` : 'Saqlangan yo‘nalishlar'}
+                    onClose={() => setSavedModalOpen(false)}
+                    maxWidth={520}
+                >
+                    {error && <div className="alert alert-error">{error}</div>}
+                    {ok && <div className="alert alert-success">{ok}</div>}
+                    {!modalRoutes.length ? (
+                        <div className="cell-muted">Hali saqlangan yo‘nalish yo‘q</div>
+                    ) : (
+                        <div className="approach-saved-modal">
+                            {modalRoutes.map((route) => {
+                                const areaName = areas.find((a) => a.id === route.practiceAreaId)?.name;
+                                const dist = route.waypoints?.length
+                                    ? pathLengthMeters(route.waypoints)
+                                    : 0;
+                                return (
+                                    <div key={route.id} className="approach-saved-modal__row">
+                                        <button
+                                            type="button"
+                                            className="approach-saved-modal__main"
+                                            onClick={() => void previewSavedRoute(route)}
+                                            title="Xaritada ko‘rish"
+                                        >
+                                            <span className="approach-saved-modal__title">{route.name}</span>
+                                            <span className="approach-saved-modal__meta">
+                                                {areaName ? `${areaName} · ` : ''}
+                                                {dist > 0 ? formatDistanceKm(dist) : '—'}
+                                                {route.waypoints?.length ? ` · ${route.waypoints.length} nuqta` : ''}
+                                            </span>
+                                        </button>
+                                        <RowActions
+                                            showEdit={false}
+                                            onDelete={() => deleteSavedRoute(route.id)}
+                                            confirmMessage={`«${route.name}» yo‘nalishini o‘chirasizmi?`}
+                                            deleteTitle={deletingId === route.id ? 'O‘chirilmoqda...' : "O'chirish"}
+                                        />
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </Modal>
+            )}
         </div>
-
-        {mode === 'live' && (<div>
-            <div className="section-title" style={{ marginTop: 0 }}>Mashinalar</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 560, overflow: 'auto' }}>
-              {(progress?.vehicles ?? []).map((v) => (<button key={v.vehicleId} type="button" onClick={() => {
-                    setPreviewRouteId(null);
-                    setSelectedId(v.vehicleId);
-                }} className="card card-pad" style={{
-                    textAlign: 'left',
-                    cursor: 'pointer',
-                    border: selectedId === v.vehicleId && !previewRouteId ? `2px solid ${ROUTE_LINE.active}` : undefined,
-                }}>
-                  <strong>{v.plateNumber}</strong>
-                  <div style={{ fontSize: 12, color: '#64748b' }}>{v.route.name}</div>
-                  {v.progress && (<div style={{ fontSize: 13, fontWeight: 700, color: ROUTE_LINE.active, marginTop: 4 }}>
-                      {v.progress.progressPct}%
-                    </div>)}
-                </button>))}
-              {!progress?.vehicles.length && (<div style={{ fontSize: 13, color: '#64748b' }}>
-                  Marshrut biriktirilgan mashina yo‘q. Pastdan marshrut yarating.
-                </div>)}
-            </div>
-
-            {selected?.progress && !previewRouteId && (<div className="card card-pad" style={{ marginTop: 12 }}>
-                <div style={{ fontSize: 28, fontWeight: 800, color: ROUTE_LINE.active }}>
-                  {selected.progress.progressPct}%
-                </div>
-                <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>
-                  {(selected.progress.distanceAlongM / 1000).toFixed(1)} /{' '}
-                  {(selected.progress.totalLengthM / 1000).toFixed(1)} km
-                  {' · '}
-                  Qolgan: {(selected.progress.remainingM / 1000).toFixed(1)} km
-                </div>
-                <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-                  <span style={{
-                    fontSize: 11,
-                    fontWeight: 700,
-                    padding: '4px 8px',
-                    borderRadius: 6,
-                    background: selected.progress.onRoute ? '#DCFCE7' : '#FEE2E2',
-                    color: selected.progress.onRoute ? '#16A34A' : '#DC2626',
-                }}>
-                    {selected.progress.onRoute ? 'Marshrutda' : 'Chiqib ketgan'}
-                  </span>
-                  {selected.progress.deviationM > 0 && (<span style={{ fontSize: 11, color: '#64748b' }}>±{selected.progress.deviationM} m</span>)}
-                </div>
-                {selected.instructor && (<div style={{ fontSize: 12, color: '#64748b', marginTop: 8 }}>
-                    {selected.instructor.firstName} {selected.instructor.lastName}
-                  </div>)}
-              </div>)}
-          </div>)}
-      </div>
-
-      <div className="section-title">Saqlangan marshrutlar ({routes.length})</div>
-      <div style={{ display: 'grid', gap: 12 }}>
-        {routes.map((r) => (<div key={r.id} className="card card-pad" style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: 12,
-                flexWrap: 'wrap',
-                border: previewRouteId === r.id || editingId === r.id
-                    ? `2px solid ${ROUTE_LINE.active}`
-                    : undefined,
-            }}>
-            <button type="button" onClick={() => {
-                if (mode === 'edit') {
-                    enterEdit(r);
-                    return;
-                }
-                setSelectedId(null);
-                setPreviewRouteId(r.id);
-            }} style={{
-                background: 'none',
-                border: 'none',
-                padding: 0,
-                textAlign: 'left',
-                cursor: 'pointer',
-                flex: 1,
-                minWidth: 160,
-            }}>
-              <div style={{ fontWeight: 600 }}>{r.name}</div>
-              <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-                A → B: {formatDistanceKm(pathLengthMeters(r.waypoints))} · {r.geofenceRadius}m radius ·
-                xaritada ko‘rish
-              </div>
-            </button>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <button type="button" className="btn btn-secondary" style={{ fontSize: 12, padding: '6px 12px' }} disabled={assigningId === r.id} onClick={() => assignToAllVehicles(r)}>
-                {assigningId === r.id ? 'Biriktirilmoqda...' : 'Barcha mashinalarga'}
-              </button>
-              <RowActions onEdit={() => enterEdit(r)} onDelete={() => deleteRoute(r.id)}/>
-            </div>
-          </div>))}
-        {!routes.length && (<div style={{ fontSize: 13, color: '#64748b' }}>
-            Hali marshrut yo‘q. «Marshrut belgilash» tugmasi orqali A va B nuqtalarni xaritada bosing.
-          </div>)}
-      </div>
-    </div>);
+    );
 }

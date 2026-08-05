@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import '../constants/app_brand.dart';
 import '../l10n/l10n.dart';
 import '../services/app_preferences.dart';
 import '../services/active_branch_service.dart';
@@ -17,6 +16,7 @@ import 'staff_main_tab.dart';
 import 'staff_settings_tab.dart';
 import 'group_leader_tracking_screen.dart';
 import 'instructor_live_lesson_screen.dart';
+import 'mechanic_departure_screen.dart';
 import 'admin/admin_hub_screen.dart';
 
 class StaffShellScreen extends StatefulWidget {
@@ -55,6 +55,8 @@ class _StaffShellScreenState extends State<StaffShellScreen>
   bool get showCameras => RoleAccess.canCamerasView(_user);
   bool get showAdmin => RoleAccess.isOrgAdmin(_user);
   bool get showAttendance => RoleAccess.showPersonalAttendanceTab(_user);
+  bool get showDepartures => RoleAccess.canMechanicDepartures(_user) &&
+      (RoleAccess.isMechanic(_user) || RoleAccess.isOrgAdmin(_user));
 
   void _openTab(String id) {
     final i = _tabs.indexWhere((t) => t.id == id);
@@ -68,7 +70,7 @@ class _StaffShellScreenState extends State<StaffShellScreen>
 
   void _ensureTabs() {
     final key =
-        '${widget.role}|${_user?['id']}|$showFleet|$showCameras|$showAdmin|$showAttendance|${_user?['organizationName']}';
+        '${widget.role}|${_user?['id']}|$showFleet|$showCameras|$showAdmin|$showAttendance|$showDepartures|${_user?['organizationName']}';
     if (_tabs.isNotEmpty && _tabsCacheKey == key) return;
 
     final tabs = <_ShellTab>[
@@ -91,6 +93,16 @@ class _StaffShellScreenState extends State<StaffShellScreen>
           icon: Icons.grid_view_rounded,
           selectedIcon: Icons.grid_view_rounded,
           builder: () => const AdminHubScreen(),
+        ),
+      );
+    }
+    if (showDepartures) {
+      tabs.add(
+        _ShellTab(
+          id: 'departures',
+          icon: Icons.assignment_turned_in_outlined,
+          selectedIcon: Icons.assignment_turned_in_rounded,
+          builder: () => const MechanicDepartureScreen(embedded: true),
         ),
       );
     }
@@ -269,11 +281,15 @@ class _StaffShellScreenState extends State<StaffShellScreen>
       case 'home':
         return l10n.tabHome;
       case 'admin':
-        return 'Boshqaruv';
+        return l10n.tabAdmin;
       case 'attendance':
         return l10n.tabAttendance;
+      case 'departures':
+        return l10n.mechanicDepartureTitle;
       case 'students':
         return l10n.tabStudents;
+      case 'live-lesson':
+        return l10n.tabLiveLesson;
       case 'fleet':
         return l10n.tabFleet;
       case 'cameras':
@@ -281,7 +297,7 @@ class _StaffShellScreenState extends State<StaffShellScreen>
       case 'profile':
         return l10n.tabProfile;
       default:
-        return AppBrand.name;
+        return l10n.tabHome;
     }
   }
 
@@ -291,11 +307,13 @@ class _StaffShellScreenState extends State<StaffShellScreen>
       case 'home':
         return l10n.titleHome;
       case 'admin':
-        return 'Boshqaruv';
+        return l10n.titleAdmin;
       case 'attendance':
         return l10n.titleAttendance;
       case 'students':
         return l10n.titleStudents;
+      case 'live-lesson':
+        return l10n.titleLiveLesson;
       case 'fleet':
         return l10n.titleFleet;
       case 'cameras':
@@ -303,7 +321,7 @@ class _StaffShellScreenState extends State<StaffShellScreen>
       case 'profile':
         return l10n.titleProfile;
       default:
-        return AppBrand.name;
+        return l10n.titleHome;
     }
   }
 
@@ -313,11 +331,13 @@ class _StaffShellScreenState extends State<StaffShellScreen>
       case 'home':
         return null;
       case 'admin':
-        return 'Tashkilot modullari';
+        return l10n.subtitleAdmin;
       case 'attendance':
         return l10n.subtitleAttendance;
       case 'students':
         return l10n.subtitleStudents;
+      case 'live-lesson':
+        return l10n.subtitleLiveLesson;
       case 'fleet':
         return isInstructor
             ? l10n.subtitleFleetInstructor

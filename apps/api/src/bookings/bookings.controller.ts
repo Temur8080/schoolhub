@@ -1,9 +1,9 @@
-import { Controller, Get, Post, Body, Param, Query } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Param, Query } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { Permission } from '@avtomaktab/shared';
 import { BookingsService } from './bookings.service';
-import { CreateBookingDto, CreateMonthlyPlanDto, CreatePracticalSessionDto, PracticalLessonsQueryDto, QrAttendanceDto, SetAvailabilityDto, StudentLessonCheckDto, SubmitLessonReviewDto, } from './bookings.dto';
+import { CreateBookingDto, CreateMonthlyPlanDto, CreatePracticalSessionDto, DeletePracticalSessionDto, UpdatePracticalSessionDto, PracticalLessonsQueryDto, QrAttendanceDto, SetAvailabilityDto, StudentLessonCheckDto, SubmitLessonReviewDto, MechanicSwapStudentDto, MechanicClearDepartureDto, MechanicDeparturesQueryDto, } from './bookings.dto';
 import { Roles, RequirePermissions } from '../common/decorators';
 import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
 @ApiTags('bookings')
@@ -22,6 +22,45 @@ export class BookingsController {
     @CurrentUser()
     user: JwtPayload) {
         return this.service.getPracticalLessons(organizationId, query, user);
+    }
+    @Get('organizations/:organizationId/bookings/mechanic/departures')
+    @Roles(UserRole.MECHANIC, UserRole.DIRECTOR, UserRole.MODERATOR)
+    @RequirePermissions(Permission.VEHICLES_MANAGE)
+    @ApiOperation({ summary: 'Mexanik: bugungi chiqishlar va o‘quvchilar' })
+    mechanicDepartures(
+    @Param('organizationId')
+    organizationId: string,
+    @Query()
+    query: MechanicDeparturesQueryDto,
+    @CurrentUser()
+    user: JwtPayload) {
+        return this.service.getMechanicDepartures(organizationId, query, user);
+    }
+    @Post('organizations/:organizationId/bookings/mechanic/swap-student')
+    @Roles(UserRole.MECHANIC, UserRole.DIRECTOR, UserRole.MODERATOR)
+    @RequirePermissions(Permission.VEHICLES_MANAGE)
+    @ApiOperation({ summary: 'Mexanik: kelmagan o‘quvchini almashtirish' })
+    mechanicSwapStudent(
+    @Param('organizationId')
+    organizationId: string,
+    @Body()
+    dto: MechanicSwapStudentDto,
+    @CurrentUser()
+    user: JwtPayload) {
+        return this.service.mechanicSwapStudent(organizationId, dto, user);
+    }
+    @Post('organizations/:organizationId/bookings/mechanic/clear-departure')
+    @Roles(UserRole.MECHANIC, UserRole.DIRECTOR, UserRole.MODERATOR)
+    @RequirePermissions(Permission.VEHICLES_MANAGE)
+    @ApiOperation({ summary: 'Mexanik: amaliy mashg‘ulotga chiqishga ruxsat' })
+    mechanicClearDeparture(
+    @Param('organizationId')
+    organizationId: string,
+    @Body()
+    dto: MechanicClearDepartureDto,
+    @CurrentUser()
+    user: JwtPayload) {
+        return this.service.mechanicClearDeparture(organizationId, dto, user);
     }
     @Get('organizations/:organizationId/bookings/slots')
     @Roles(UserRole.STUDENT, UserRole.DIRECTOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.MODERATOR, UserRole.INSTRUCTOR, UserRole.THEORY_TEACHER, UserRole.ACCOUNTANT)
@@ -76,6 +115,30 @@ export class BookingsController {
     @CurrentUser()
     user: JwtPayload) {
         return this.service.createPracticalSession(organizationId, dto, user);
+    }
+    @Patch('organizations/:organizationId/bookings/session')
+    @RequirePermissions(Permission.SCHEDULE_MANAGE)
+    @ApiOperation({ summary: 'Amaliy mashg‘ulotni tahrirlash' })
+    updateSession(
+    @Param('organizationId')
+    organizationId: string,
+    @Body()
+    dto: UpdatePracticalSessionDto,
+    @CurrentUser()
+    user: JwtPayload) {
+        return this.service.updatePracticalSession(organizationId, dto, user);
+    }
+    @Delete('organizations/:organizationId/bookings/session')
+    @RequirePermissions(Permission.SCHEDULE_MANAGE)
+    @ApiOperation({ summary: 'Amaliy mashg‘ulotni o‘chirish' })
+    deleteSession(
+    @Param('organizationId')
+    organizationId: string,
+    @Body()
+    dto: DeletePracticalSessionDto,
+    @CurrentUser()
+    user: JwtPayload) {
+        return this.service.deletePracticalSession(organizationId, dto.bookingIds, user);
     }
     @Post('organizations/:organizationId/bookings/monthly-plan')
     @RequirePermissions(Permission.SCHEDULE_MANAGE)

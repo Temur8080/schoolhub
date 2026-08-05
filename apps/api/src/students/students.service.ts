@@ -2,7 +2,6 @@ import { Injectable, NotFoundException, BadRequestException, ConflictException, 
 import { PrismaService } from '../prisma/prisma.service';
 import { IntegrationService } from '../integration/integration.service';
 import { CreateStudentDto, UpdateStudentDto, EnrollStudentDto, UploadDocumentDto, SetStudentCredentialsDto, StaffReferralStudentDto, } from './students.dto';
-import { CreateStudentRequestDto, UpdateStudentRequestStatusDto } from './student-requests.dto';
 import { normalizePhone, MAX_GROUP_SIZE } from '@avtomaktab/shared';
 import { DocumentType, StaffPayrollAdjustmentType, StudentStatus, UserRole, } from '@prisma/client';
 import { hashPassword, normalizeLogin } from '../common/password.util';
@@ -243,6 +242,8 @@ export class StudentsService {
                     userId: createdUser.id,
                     status: group ? StudentStatus.ENROLLED : StudentStatus.LEAD,
                     enrolledAt: group ? new Date() : undefined,
+                    ...(dto.totalFee != null ? { totalFee: dto.totalFee } : {}),
+                    ...(dto.paidAmount != null ? { paidAmount: dto.paidAmount } : {}),
                 },
                 include: {
                     user: { select: { id: true, login: true, appPasswordPlain: true } },
@@ -583,6 +584,8 @@ export class StudentsService {
                         }
                         : {}),
                     ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
+                    ...(dto.totalFee !== undefined ? { totalFee: dto.totalFee } : {}),
+                    ...(dto.paidAmount !== undefined ? { paidAmount: dto.paidAmount } : {}),
                 },
             });
             if (existing.userId) {
@@ -954,60 +957,5 @@ export class StudentsService {
                 amount: Number(p.amount),
             })),
         };
-    }
-    async listMyRequests(user: JwtPayload) {
-        if (!user.studentId)
-            throw new BadRequestException('O‘quvchi profili topilmadi');
-        return this.prisma.studentRequest.findMany({
-            where: { studentId: user.studentId },
-            orderBy: { createdAt: 'desc' },
-            take: 50,
-        });
-    }
-    async createMyRequest(user: JwtPayload, dto: CreateStudentRequestDto) {
-        if (!user.studentId || !user.organizationId) {
-            throw new BadRequestException('O‘quvchi profili topilmadi');
-        }
-        return this.prisma.studentRequest.create({
-            data: {
-                organizationId: user.organizationId,
-                studentId: user.studentId,
-                type: dto.type,
-                title: dto.title.trim(),
-                message: dto.message.trim(),
-            },
-        });
-    }
-    async listOrgRequests(organizationId: string, _user: JwtPayload) {
-        return this.prisma.studentRequest.findMany({
-            where: { organizationId },
-            include: {
-                student: {
-                    select: {
-                        id: true,
-                        firstName: true,
-                        lastName: true,
-                        phone: true,
-                        group: { select: { name: true } },
-                    },
-                },
-            },
-            orderBy: { createdAt: 'desc' },
-            take: 100,
-        });
-    }
-    async updateRequestStatus(organizationId: string, requestId: string, dto: UpdateStudentRequestStatusDto) {
-        const existing = await this.prisma.studentRequest.findFirst({
-            where: { id: requestId, organizationId },
-        });
-        if (!existing)
-            throw new NotFoundException('Ariza topilmadi');
-        return this.prisma.studentRequest.update({
-            where: { id: requestId },
-            data: {
-                status: dto.status,
-                adminNote: dto.adminNote?.trim() || existing.adminNote,
-            },
-        });
     }
 }

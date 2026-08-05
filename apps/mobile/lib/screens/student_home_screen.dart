@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -8,12 +9,14 @@ import '../services/api_client.dart';
 import '../services/app_preferences.dart';
 import '../services/auth_actions.dart';
 import '../services/location_service.dart';
+import '../services/student_lesson_reminder_service.dart';
 import '../services/student_location_sharing_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/loading_view.dart';
 import '../widgets/premium_card.dart';
 import '../widgets/premium_scaffold.dart';
+import 'profile/staff_notifications_inbox_screen.dart';
 import 'profile/staff_profile_screens.dart';
 
 class StudentHomeScreen extends StatefulWidget {
@@ -37,6 +40,9 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
   String? _error;
   Map<String, dynamic>? _user;
   List<Map<String, dynamic>> _lessons = [];
+  List<Map<String, dynamic>> _practical = [];
+  List<Map<String, dynamic>> _theory = [];
+  int _unreadCount = 0;
   AppLanguage _language = AppLanguage.uz;
   AppThemeMode _themeMode = AppThemeMode.system;
 
@@ -69,35 +75,14 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _toggleLocationSharing(bool value) async {
+  Future<void> _retryMandatoryGps() async {
     final l10n = context.l10n;
-    if (value) {
-      final accepted = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(l10n.studentLocationDialogTitle),
-          content: Text(l10n.studentLocationDialogBody),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(l10n.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(l10n.studentAgree),
-            ),
-          ],
-        ),
-      );
-      if (accepted != true) return;
-    }
-    try {
-      await _locationSharing.setEnabled(value);
-    } catch (exception) {
-      if (!mounted) return;
+    await _locationSharing.ensureMandatory();
+    if (!mounted) return;
+    if (_locationSharing.error != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(exception.toString().replaceFirst('Exception: ', '')),
+          content: Text(_locationSharing.error!),
           action: SnackBarAction(
             label: l10n.gpsOpenSettings,
             onPressed: LocationService.openAppSettings,
@@ -129,19 +114,48 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
             .cast<Map<String, dynamic>>();
         final theory = (body['theory'] as List<dynamic>? ?? [])
             .cast<Map<String, dynamic>>();
+        _practical = practical;
+        _theory = theory;
         _lessons = [...practical, ...theory]
           ..sort((a, b) {
             final aAt = DateTime.tryParse('${a['startAt']}') ?? DateTime(1970);
             final bAt = DateTime.tryParse('${b['startAt']}') ?? DateTime(1970);
             return aAt.compareTo(bAt);
           });
+        unawaited(
+          StudentLessonReminderService.instance.syncFromLessons(_lessons),
+        );
       } else {
+        _practical = [];
+        _theory = [];
         _lessons = [];
       }
     } catch (e) {
       _error = e.toString().replaceFirst('Exception: ', '');
     }
-    if (mounted) setState(() => _loading = false);
+    if (mounted) {
+      setState(() => _loading = false);
+      unawaited(_loadUnreadCount());
+    }
+  }
+
+  Future<void> _loadUnreadCount() async {
+    try {
+      final res = await ApiClient.get('/app/notifications/unread-count');
+      if (res.statusCode != 200 || !mounted) return;
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      setState(() => _unreadCount = (body['count'] as num?)?.toInt() ?? 0);
+    } catch (_) {}
+  }
+
+  Future<void> _openNotifications() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const StaffNotificationsInboxScreen(),
+      ),
+    );
+    if (mounted) unawaited(_loadUnreadCount());
   }
 
   String _formatWhen(Map<String, dynamic> lesson) {
@@ -169,10 +183,16 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
   String _detailsLine(Map<String, dynamic> lesson) {
     final vehicle = lesson['vehicle'] as Map<String, dynamic>?;
     final route = lesson['route'] as Map<String, dynamic>?;
+    final instructor = lesson['instructor'] as Map<String, dynamic>?;
+    final instructorName =
+        '${instructor?['firstName'] ?? ''} ${instructor?['lastName'] ?? ''}'
+            .trim();
+    final group = lesson['group'] as Map<String, dynamic>?;
     final parts = <String>[
-      _formatWhen(lesson),
+      if (instructorName.isNotEmpty) instructorName,
       if (vehicle?['plateNumber'] != null) '${vehicle!['plateNumber']}',
       if (route?['name'] != null) '${route!['name']}',
+      if (group?['name'] != null) '${group!['name']}',
       if (lesson['location'] != null && '${lesson['location']}'.isNotEmpty)
         '${lesson['location']}',
     ];
@@ -189,6 +209,17 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
       subtitle: _tab == 0
           ? l10n.studentHelloDomain(AppBrand.domain, name)
           : l10n.studentSubtitleProfile,
+      headerTrailing: _tab == 0
+          ? IconButton(
+              tooltip: l10n.notificationsInbox,
+              onPressed: _openNotifications,
+              icon: Badge(
+                isLabelVisible: _unreadCount > 0,
+                label: Text(_unreadCount > 99 ? '99+' : '$_unreadCount'),
+                child: const Icon(Icons.notifications_outlined),
+              ),
+            )
+          : null,
       tabIndex: _tab,
       onTabChanged: (i) => setState(() => _tab = i),
       destinations: [
@@ -240,6 +271,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
         const SizedBox(height: 14),
         PremiumCard(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          onTap: !_locationSharing.isTracking ? _retryMandatoryGps : null,
           child: Row(
             children: [
               IconBadge(
@@ -248,10 +280,14 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                     : Icons.location_off_outlined,
                 color: _locationSharing.isTracking
                     ? AppColors.success
-                    : AppColors.textMuted,
+                    : (_locationSharing.error != null
+                        ? AppColors.danger
+                        : AppColors.textMuted),
                 bg: _locationSharing.isTracking
                     ? AppColors.successSoft
-                    : AppColors.primarySoft,
+                    : (_locationSharing.error != null
+                        ? AppColors.dangerSoft
+                        : AppColors.primarySoft),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -283,86 +319,129 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                   ],
                 ),
               ),
-              Switch(
-                value: _locationSharing.enabled,
-                onChanged: _toggleLocationSharing,
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: _locationSharing.isTracking
+                      ? AppColors.primarySoft
+                      : AppColors.dangerSoft,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  _locationSharing.isTracking ? 'ON' : l10n.gpsEnable,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: _locationSharing.isTracking
+                        ? AppColors.accent
+                        : AppColors.danger,
+                  ),
+                ),
               ),
             ],
           ),
         ),
         const SizedBox(height: 18),
-        SectionTitle(title: l10n.studentTitleLessons),
+        SectionTitle(title: l10n.lessonPracticalTitle),
         const SizedBox(height: 8),
-        if (_lessons.isEmpty)
+        if (_practical.isEmpty)
           PremiumCard(
             padding: const EdgeInsets.all(8),
             child: EmptyState(
-              icon: Icons.event_busy_outlined,
+              icon: Icons.directions_car_outlined,
               title: l10n.lessonEmpty,
-              subtitle: l10n.lessonEmptyHint,
+              subtitle: l10n.lessonEmptyHintPractical,
             ),
           )
         else
-          ..._lessons.map((lesson) {
-            final isPractical = lesson['type'] == 'PRACTICAL';
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: PremiumCard(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isPractical
-                                ? AppColors.accentSoft
-                                : AppColors.primarySoft,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            isPractical
-                                ? l10n.lessonPractical
-                                : l10n.lessonTheory,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: isPractical
-                                  ? AppColors.accent
-                                  : AppColors.primary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      _instructorName(lesson),
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 16,
-                        color: AppColors.text,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      _detailsLine(lesson),
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }),
+          ..._practical.map(_lessonCard),
+        const SizedBox(height: 18),
+        SectionTitle(title: l10n.lessonTheoryTitle),
+        const SizedBox(height: 8),
+        if (_theory.isEmpty)
+          PremiumCard(
+            padding: const EdgeInsets.all(8),
+            child: EmptyState(
+              icon: Icons.menu_book_outlined,
+              title: l10n.lessonEmpty,
+              subtitle: l10n.lessonEmptyHintTheory,
+            ),
+          )
+        else
+          ..._theory.map(_lessonCard),
       ],
+    );
+  }
+
+  Widget _lessonCard(Map<String, dynamic> lesson) {
+    final l10n = context.l10n;
+    final isPractical = lesson['type'] == 'PRACTICAL';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: PremiumCard(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isPractical
+                        ? AppColors.accentSoft
+                        : AppColors.primarySoft,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    isPractical ? l10n.lessonPractical : l10n.lessonTheory,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color:
+                          isPractical ? AppColors.accent : AppColors.primary,
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  _formatWhen(lesson),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              lesson['title']?.toString().trim().isNotEmpty == true
+                  ? '${lesson['title']}'
+                  : _instructorName(lesson),
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 16,
+                color: AppColors.text,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _detailsLine(lesson),
+              style: TextStyle(
+                fontSize: 13,
+                color: AppColors.textMuted,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -388,6 +467,49 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           child: Column(
             children: [
+              SettingsTile(
+                icon: Icons.my_location_rounded,
+                iconColor: _locationSharing.isTracking
+                    ? AppColors.accent
+                    : AppColors.danger,
+                iconBg: _locationSharing.isTracking
+                    ? AppColors.primarySoft
+                    : AppColors.dangerSoft,
+                title: l10n.studentLocationSharing,
+                subtitle: _locationSharing.error ??
+                    (_locationSharing.lessonTracking
+                        ? (_locationSharing.lessonLabel ??
+                            l10n.studentLocationActive)
+                        : (_locationSharing.isTracking
+                            ? l10n.studentLocationActive
+                            : l10n.studentLocationDisabled)),
+                trailing: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _locationSharing.isTracking
+                        ? AppColors.primarySoft
+                        : AppColors.dangerSoft,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    _locationSharing.isTracking ? 'ON' : l10n.gpsEnable,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: _locationSharing.isTracking
+                          ? AppColors.accent
+                          : AppColors.danger,
+                    ),
+                  ),
+                ),
+                onTap: !_locationSharing.isTracking
+                    ? _retryMandatoryGps
+                    : null,
+              ),
+              Divider(height: 1, indent: 56, color: AppColors.border),
               SettingsTile(
                 icon: Icons.language_rounded,
                 iconColor: AppColors.sky,

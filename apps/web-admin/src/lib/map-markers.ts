@@ -6,6 +6,20 @@ type MarkerLook = {
     dimmed?: boolean;
 };
 
+/** Ofis / ish joyi — Yo‘nalish va Xarita bo‘limlarida bir xil */
+export function officeMapIcon(label = 'Ofis') {
+    const safe = label.replace(/[<>&"]/g, '');
+    return L.divIcon({
+        className: MARKER_CLASS,
+        html: `<div style="display:flex;flex-direction:column;align-items:center">
+      <div style="background:#1d4ed8;color:#fff;font-size:10px;font-weight:800;padding:4px 8px;border-radius:999px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.25)">${safe}</div>
+      <div style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:8px solid #1d4ed8;margin-top:-1px"></div>
+    </div>`,
+        iconSize: [64, 34],
+        iconAnchor: [32, 34],
+    });
+}
+
 function lookClass(opts?: MarkerLook) {
     const parts = [] as string[];
     if (opts?.selected) parts.push('is-selected');

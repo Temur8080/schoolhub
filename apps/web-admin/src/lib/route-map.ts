@@ -88,16 +88,20 @@ export async function resolveRoadGeometryWithDistance(waypoints: MapPoint[], cac
     }
     if (cacheKey && geometryCache.has(cacheKey))
         return geometryCache.get(cacheKey)!;
+    // Zich geometriya (saqlangan trek) — qayta OSRM qilmasdan ko‘rsatamiz
+    if (waypoints.length > 12) {
+        return { geometry: waypoints, distanceM: pathLengthMeters(waypoints) };
+    }
     const orgId = getUser()?.organizationId;
-    const anchors = waypoints.length <= 2
-        ? waypoints
-        : [waypoints[0], waypoints[waypoints.length - 1]];
     try {
         if (orgId) {
             const data = await api<{
                 geometry: MapPoint[];
                 distanceM?: number;
-            }>(`/organizations/${orgId}/telematics/route-geometry`, { method: 'POST', body: JSON.stringify({ waypoints: anchors }) });
+            }>(`/organizations/${orgId}/telematics/route-geometry`, {
+                method: 'POST',
+                body: JSON.stringify({ waypoints }),
+            });
             if (data.geometry?.length >= 2) {
                 const result: RoadGeometryResult = {
                     geometry: data.geometry,
@@ -111,7 +115,7 @@ export async function resolveRoadGeometryWithDistance(waypoints: MapPoint[], cac
     }
     catch {
     }
-    return { geometry: anchors, distanceM: pathLengthMeters(anchors) };
+    return { geometry: waypoints, distanceM: pathLengthMeters(waypoints) };
 }
 function abMarkerIcon(label: 'A' | 'B', variant: 'start' | 'end') {
     const color = ROUTE_LINE.active;

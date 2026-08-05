@@ -25,8 +25,8 @@ export class StaffAttendanceController {
         return this.service.listSchedules(organizationId, userId);
     }
     @Get('organizations/:organizationId/staff-work-schedules/office-location')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR)
-    @RequirePermissions(Permission.STAFF_MANAGE)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.SUPER_ADMIN)
+    @RequirePermissions(Permission.STAFF_MANAGE, Permission.FLEET_MANAGE, Permission.SCHEDULE_MANAGE)
     @ApiOperation({ summary: 'Tashkilot ofis manzili (default)' })
     getOfficeLocation(
     @Param('organizationId')

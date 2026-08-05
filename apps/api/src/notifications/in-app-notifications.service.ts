@@ -28,6 +28,8 @@ export const NOTIFICATION_INBOX_ROLES: UserRole[] = [
     UserRole.GROUP_LEADER,
     UserRole.ACCOUNTANT,
     UserRole.THEORY_TEACHER,
+    UserRole.MECHANIC,
+    UserRole.STUDENT,
     UserRole.SUPER_ADMIN,
     UserRole.SUPPORT,
 ];
@@ -243,7 +245,9 @@ export class InAppNotificationsService {
         if (!user.organizationId) {
             throw new ForbiddenException('Tashkilot topilmadi');
         }
-        await this.syncOpenGpsAlertsToInbox(user);
+        if (user.role !== UserRole.STUDENT) {
+            await this.syncOpenGpsAlertsToInbox(user);
+        }
         return this.prisma.appNotification.findMany({
             where: {
                 userId: user.sub,
@@ -257,7 +261,9 @@ export class InAppNotificationsService {
     async unreadCount(user: JwtPayload) {
         if (!user.organizationId)
             return { count: 0 };
-        await this.syncOpenGpsAlertsToInbox(user);
+        if (user.role !== UserRole.STUDENT) {
+            await this.syncOpenGpsAlertsToInbox(user);
+        }
         const count = await this.prisma.appNotification.count({
             where: {
                 userId: user.sub,

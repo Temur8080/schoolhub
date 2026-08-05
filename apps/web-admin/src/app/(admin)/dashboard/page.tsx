@@ -21,7 +21,6 @@ interface DashboardOps {
   practiceAreas: number;
   camerasOnline: number;
   camerasTotal: number;
-  openRequests: number;
   openLeads: number;
   todayPractical: number;
   todayTheory: number;
@@ -88,7 +87,6 @@ const EMPTY_OPS: DashboardOps = {
   practiceAreas: 0,
   camerasOnline: 0,
   camerasTotal: 0,
-  openRequests: 0,
   openLeads: 0,
   todayPractical: 0,
   todayTheory: 0,
@@ -282,7 +280,7 @@ export default function DashboardPage() {
           </div>
           <div>
             <span>Ochiq ishlar</span>
-            <strong>{ops.openRequests + ops.openLeads + ops.alertsOpen}</strong>
+            <strong>{ops.openLeads + ops.alertsOpen}</strong>
           </div>
         </div>
       </section>
@@ -359,29 +357,22 @@ export default function DashboardPage() {
 
         <div className="card dash-ops dash-ops--amber">
           <div className="dash-ops__head">
-            <span className="dash-ops__tag">CRM & so&apos;rov</span>
+            <span className="dash-ops__tag">CRM</span>
             <Link href="/crm" className="dash-ops__link">
               Ochish →
             </Link>
           </div>
           <h2 className="dash-ops__title">Mijoz oqimi</h2>
-          <p className="dash-ops__sub">Yangi lidlar va ochiq o&apos;quvchi so&apos;rovlari</p>
+          <p className="dash-ops__sub">Yangi lidlar va konversiya</p>
           <div className="dash-ops__metrics dash-ops__metrics--2">
             <div>
               <strong>{ops.openLeads}</strong>
               <span>CRM lid</span>
             </div>
-            <div>
-              <strong>{ops.openRequests}</strong>
-              <span>so&apos;rov</span>
-            </div>
           </div>
           <div className="dash-ops__actions">
             <Link href="/crm" className="dash-ops__pill">
               CRM
-            </Link>
-            <Link href="/student-requests" className="dash-ops__pill">
-              So&apos;rovlar
             </Link>
           </div>
         </div>

@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsEnum, IsNumber, IsDateString, IsBoolean, MaxLength, } from 'class-validator';
+import { IsString, IsOptional, IsEnum, IsNumber, IsDateString, IsBoolean, MaxLength, Min, } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { StudentStatus, DocumentType, TransmissionType, FuelType, DriverGenderPreference, } from '@prisma/client';
 import { Type } from 'class-transformer';
@@ -61,6 +61,18 @@ export class CreateStudentDto {
     @IsOptional()
     @IsString()
     password?: string;
+    @ApiPropertyOptional({ description: 'Kurs / shartnoma to‘lov summasi (so‘m)' })
+    @IsOptional()
+    @Type(() => Number)
+    @IsNumber()
+    @Min(0)
+    totalFee?: number;
+    @ApiPropertyOptional({ description: 'Boshlang‘ich to‘langan summa (so‘m)' })
+    @IsOptional()
+    @Type(() => Number)
+    @IsNumber()
+    @Min(0)
+    paidAmount?: number;
 }
 export class StaffReferralStudentDto {
     @ApiProperty()
@@ -168,6 +180,18 @@ export class UpdateStudentDto {
     @IsOptional()
     @IsString()
     notes?: string;
+    @ApiPropertyOptional({ description: 'Kurs / shartnoma to‘lov summasi (so‘m)' })
+    @IsOptional()
+    @Type(() => Number)
+    @IsNumber()
+    @Min(0)
+    totalFee?: number;
+    @ApiPropertyOptional({ description: 'To‘langan summa (so‘m)' })
+    @IsOptional()
+    @Type(() => Number)
+    @IsNumber()
+    @Min(0)
+    paidAmount?: number;
 }
 export class EnrollStudentDto {
     @ApiProperty()
