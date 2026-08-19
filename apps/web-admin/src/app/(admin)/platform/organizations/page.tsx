@@ -27,6 +27,8 @@ interface OrgRow {
     branches?: Array<{
         id: string;
         name: string;
+        address?: string | null;
+        phone?: string | null;
     }>;
     _count: {
         students: number;
@@ -165,7 +167,7 @@ export default function OrganizationsListPage() {
 
       {modal?.type === 'create' && (<CreateOrgModal onClose={() => setModal(null)} onDone={() => { setModal(null); load(); }}/>)}
       {modal?.type === 'subscription' && modal.org && (<SubscriptionModal org={modal.org} onClose={() => setModal(null)} onDone={() => { setModal(null); load(); }}/>)}
-      {modal?.type === 'edit' && modal.org && (<EditOrgModal org={modal.org} onClose={() => setModal(null)} onDone={() => { setModal(null); load(); }}/>)}
+      {modal?.type === 'edit' && modal.org && (<EditOrgModal org={modal.org} onClose={() => { setModal(null); load(); }} onDone={() => { setModal(null); load(); }}/>)}
       {modal?.type === 'block' && modal.org && (<BlockModal org={modal.org} onClose={() => setModal(null)} onDone={() => { setModal(null); load(); }}/>)}
       {modal?.type === 'delete' && modal.org && (<DeleteModal org={modal.org} onClose={() => setModal(null)} onDone={() => { setModal(null); load(); }}/>)}
     </PageShell>);
@@ -239,22 +241,22 @@ function CreateOrgModal({ onClose, onDone }: {
         }
     }
     return (<div className="modal-overlay" onClick={onClose} role="presentation">
-      <div className="modal-panel" style={{ maxWidth: 720 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Yangi tashkilot">
+      <div className="modal-panel form-modal form-modal--lg" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Yangi tashkilot">
         <div className="modal-header">
           <div>
-            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Yangi tashkilot</h2>
-            <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
-              Tashkilot + direktor + filiallar
-            </p>
+            <h2>Yangi tashkilot</h2>
+            <p className="form-modal__sub">Tashkilot + direktor + filiallar</p>
           </div>
-          <button type="button" className="btn btn-secondary" onClick={onClose} aria-label="Yopish">
+          <button type="button" className="btn btn-secondary btn-sm" onClick={onClose} aria-label="Yopish">
             ✕
           </button>
         </div>
-        <form onSubmit={handleSubmit} className="modal-body" style={{ gap: 16 }}>
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1 }}>
+          <div className="form-modal__body">
           {error && <div className="alert alert-error">{error}</div>}
 
-          <h3 style={{ margin: 0, fontSize: 15 }}>Tashkilot ma&apos;lumotlari</h3>
+          <section className="form-modal__section">
+          <h3 className="form-modal__section-title">Tashkilot</h3>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <div>
               <label className="field-label">Nomi *</label>
@@ -302,7 +304,9 @@ function CreateOrgModal({ onClose, onDone }: {
           </div>
 
           <hr style={{ border: 'none', borderTop: '1px solid var(--border)', margin: 0 }}/>
-          <h3 style={{ margin: 0, fontSize: 15 }}>Direktor</h3>
+          </section>
+          <section className="form-modal__section">
+          <h3 className="form-modal__section-title">Direktor</h3>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
             <div>
@@ -331,22 +335,25 @@ function CreateOrgModal({ onClose, onDone }: {
           </div>
 
           <hr style={{ border: 'none', borderTop: '1px solid var(--border)', margin: 0 }}/>
-          <h3 style={{ margin: 0, fontSize: 15 }}>Filiallar</h3>
+          </section>
+          <section className="form-modal__section">
+          <h3 className="form-modal__section-title">Filiallar</h3>
 
           <div>
             <label className="field-label">Filial nomlari (har qator — bitta)</label>
             <textarea className="input" rows={3} placeholder={'Jonboy MCHJ\nYangiyer MCHJ\nAsosiy filial'} value={form.branchNames} onChange={(e) => setForm({ ...form, branchNames: e.target.value })} style={{ resize: 'vertical', fontFamily: 'inherit' }} disabled={loading}/>
-            <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
+            <p className="form-modal__hint">
               Bo&apos;sh qoldirsangiz — «Asosiy filial» yaratiladi
             </p>
           </div>
-
-          <div style={{ display: 'flex', gap: 12, marginTop: 4 }}>
-            <button className="btn btn-primary" type="submit" disabled={loading}>
-              {loading ? 'Yaratilmoqda...' : 'Tashkilot yaratish'}
-            </button>
+          </section>
+          </div>
+          <div className="form-modal__footer">
             <button type="button" className="btn btn-secondary" onClick={onClose} disabled={loading}>
               Bekor qilish
+            </button>
+            <button className="btn btn-primary" type="submit" disabled={loading}>
+              {loading ? 'Yaratilmoqda...' : 'Tashkilot yaratish'}
             </button>
           </div>
         </form>
@@ -458,8 +465,40 @@ function EditOrgModal({ org, onClose, onDone }: {
         directorLogin: director?.login ?? '',
         directorPassword: '',
     });
+    const [branchForm, setBranchForm] = useState({ name: '', address: '', phone: '' });
+    const [branches, setBranches] = useState(org.branches ?? []);
+    const [addingBranch, setAddingBranch] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    async function handleAddBranch() {
+        if (!branchForm.name.trim())
+            return;
+        setAddingBranch(true);
+        setError('');
+        try {
+            const created = await api<{
+                id: string;
+                name: string;
+                address?: string | null;
+                phone?: string | null;
+            }>(`/organizations/${org.id}/branches`, {
+                method: 'POST',
+                body: JSON.stringify({
+                    name: branchForm.name.trim(),
+                    address: branchForm.address.trim() || undefined,
+                    phone: branchForm.phone.trim() || undefined,
+                }),
+            });
+            setBranches((list) => [...list, created]);
+            setBranchForm({ name: '', address: '', phone: '' });
+        }
+        catch (err) {
+            setError(err instanceof Error ? err.message : 'Filial qo‘shilmadi');
+        }
+        finally {
+            setAddingBranch(false);
+        }
+    }
     async function handleSave(e: React.FormEvent) {
         e.preventDefault();
         setLoading(true);
@@ -494,7 +533,7 @@ function EditOrgModal({ org, onClose, onDone }: {
         }
     }
     return (<div className="modal-overlay" onClick={onClose}>
-      <div className="modal-content org-modal org-modal--sm" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-content org-modal" onClick={(e) => e.stopPropagation()}>
         <div className="org-modal__header">
           <h3>✎ Tahrirlash — {org.name}</h3>
           <button type="button" className="org-modal__close" onClick={onClose}>✕</button>
@@ -531,6 +570,41 @@ function EditOrgModal({ org, onClose, onDone }: {
                   </div>
                 </div>
               </>)}
+
+            <h4 style={{ margin: '16px 0 8px', fontSize: 14 }}>Filiallar</h4>
+            {branches.length > 0 ? (
+              <ul style={{ margin: '0 0 12px', paddingLeft: 18, fontSize: 13 }}>
+                {branches.map((b) => (
+                  <li key={b.id}>
+                    <strong>{b.name}</strong>
+                    {(b.address || b.phone) && (
+                      <span style={{ color: 'var(--text-muted)' }}>
+                        {' · '}{[b.address, b.phone].filter(Boolean).join(' · ')}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted)' }}>Filial yo‘q</p>
+            )}
+            <div className="org-modal__form-grid">
+              <div style={{ gridColumn: '1 / -1' }}>
+                <label className="field-label">Yangi filial nomi</label>
+                <input className="input" value={branchForm.name} onChange={(e) => setBranchForm({ ...branchForm, name: e.target.value })} placeholder="Masalan: Chilonzor filiali"/>
+              </div>
+              <div>
+                <label className="field-label">Manzil</label>
+                <input className="input" value={branchForm.address} onChange={(e) => setBranchForm({ ...branchForm, address: e.target.value })}/>
+              </div>
+              <div>
+                <label className="field-label">Telefon</label>
+                <input className="input" value={branchForm.phone} onChange={(e) => setBranchForm({ ...branchForm, phone: e.target.value })}/>
+              </div>
+            </div>
+            <button type="button" className="btn btn-secondary" style={{ marginTop: 10 }} disabled={addingBranch || !branchForm.name.trim()} onClick={() => void handleAddBranch()}>
+              {addingBranch ? 'Qo‘shilmoqda...' : '+ Filial qo‘shish'}
+            </button>
 
             <p style={{ margin: '16px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
               Slug, Click / Payme / Uzum / CRM:{' '}

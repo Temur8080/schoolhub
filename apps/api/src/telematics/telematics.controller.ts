@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, Query, Sse } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Param, Query, Sse, Res, StreamableFile, NotFoundException } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { Permission } from '@avtomaktab/shared';
@@ -7,6 +7,7 @@ import { TelematicsService } from './telematics.service';
 import { RegisterGpsDeviceDto, CreateRouteDto, UpdateRouteDto, AssignVehicleRouteDto, AssignVehicleInstructorDto, RouteGeometryDto, CreateFuelLocationDto, UpdateFuelLocationDto, CreatePracticeAreaDto, UpdatePracticeAreaDto, MaterializeApproachDto, UpdateStaffMonitoringSettingsDto, } from './telematics.dto';
 import { Roles, RequirePermissions } from '../common/decorators';
 import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
+import type { Response } from 'express';
 @ApiTags('telematics')
 @ApiBearerAuth()
 @Controller('organizations/:organizationId/telematics')
@@ -45,6 +46,28 @@ export class TelematicsController {
         data: string;
     }> {
         return this.service.getLiveStream(organizationId);
+    }
+    @Get('avatar/:kind/:id')
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.INSTRUCTOR, UserRole.SUPER_ADMIN, UserRole.SUPPORT, UserRole.REGISTRAR, UserRole.GROUP_LEADER)
+    @ApiOperation({ summary: 'Xarita avatar (hodim/o‘quvchi)' })
+    async mapAvatar(
+    @Param('organizationId')
+    organizationId: string, 
+    @Param('kind')
+    kind: string, 
+    @Param('id')
+    id: string, 
+    @Res({ passthrough: true })
+    response: Response) {
+        if (kind !== 'staff' && kind !== 'student') {
+            throw new NotFoundException('Avatar topilmadi');
+        }
+        const buf = await this.service.getMapAvatar(organizationId, kind, id);
+        if (!buf)
+            throw new NotFoundException('Rasm topilmadi');
+        response.setHeader('Cache-Control', 'private, max-age=300');
+        response.setHeader('Content-Type', 'image/jpeg');
+        return new StreamableFile(buf);
     }
     @Get('routes')
     @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.INSTRUCTOR, UserRole.SUPER_ADMIN)
@@ -228,6 +251,7 @@ export class TelematicsController {
         return this.service.deleteFuelLocation(organizationId, id);
     }
     @Get('practice-areas')
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.INSTRUCTOR, UserRole.SUPER_ADMIN)
     @RequirePermissions(Permission.FLEET_MANAGE, Permission.SCHEDULE_MANAGE)
     @ApiOperation({ summary: 'Mashq poligonlari' })
     listPracticeAreas(
@@ -250,6 +274,7 @@ export class TelematicsController {
         return this.service.createPracticeArea(organizationId, dto);
     }
     @Get('practice-areas/:id/approaches')
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.INSTRUCTOR, UserRole.SUPER_ADMIN)
     @RequirePermissions(Permission.FLEET_MANAGE, Permission.SCHEDULE_MANAGE)
     @ApiOperation({ summary: 'Poligonga yondashuv yo‘nalishlari (avto + muqobil)' })
     suggestApproaches(

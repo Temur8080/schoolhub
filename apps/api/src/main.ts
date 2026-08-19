@@ -6,6 +6,11 @@ import { AppModule } from './app.module';
 function isAllowedCorsOrigin(origin: string | undefined): boolean {
     if (!origin)
         return true;
+    // Some clients may include a trailing slash (e.g. `http://localhost:60274/`).
+    // Normalize before regex checks so dev origins work reliably.
+    origin = origin.trim().replace(/\/$/, '');
+    if (/^https?:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin))
+        return true;
     const staticOrigins = [
         'http://localhost:3000',
         'http://localhost:3002',
@@ -21,7 +26,7 @@ function isAllowedCorsOrigin(origin: string | undefined): boolean {
         return true;
     if (process.env.NODE_ENV === 'production')
         return false;
-    return /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}):(3000|3002)$/.test(origin);
+    return /^https?:\/\/(192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}):\d+$/.test(origin);
 }
 async function bootstrap() {
     const isProd = process.env.NODE_ENV === 'production';
@@ -54,7 +59,15 @@ async function bootstrap() {
         },
         credentials: true,
         methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
-        allowedHeaders: ['Content-Type', 'Authorization', 'X-Camera-Agent-Token'],
+        allowedHeaders: [
+            'Content-Type',
+            'Authorization',
+            'X-Camera-Agent-Token',
+            'Cache-Control',
+            'Pragma',
+            'Accept',
+            'X-Requested-With',
+        ],
     });
     app.useGlobalPipes(new ValidationPipe({
         whitelist: true,

@@ -176,11 +176,11 @@ export class SetAvailabilityDto {
     isActive?: boolean;
 }
 export class SubmitLessonReviewDto {
-    @ApiProperty({ minimum: 1, maximum: 5 })
+    @ApiProperty({ minimum: 1, maximum: 10 })
     @Type(() => Number)
     @IsInt()
     @Min(1)
-    @Max(5)
+    @Max(10)
     rating!: number;
     @ApiPropertyOptional({ maxLength: 500 })
     @IsOptional()

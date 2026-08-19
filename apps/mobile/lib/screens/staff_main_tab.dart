@@ -17,8 +17,10 @@ import '../widgets/hero_week_strip.dart';
 import '../widgets/loading_view.dart';
 import '../widgets/premium_card.dart';
 import '../widgets/qr_attendance_dialog.dart';
+import '../utils/app_datetime.dart';
 import 'profile/staff_payroll_screen.dart';
 import 'mechanic_fleet_manage_screen.dart';
+import 'mechanic_practical_screen.dart';
 
 class StaffMainTab extends StatefulWidget {
   final bool isInstructor;
@@ -527,6 +529,55 @@ class _StaffMainTabState extends State<StaffMainTab> {
                   ),
                   Text(
                     l10n.mechanicDepartureSubtitle,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right_rounded, color: AppColors.textLight),
+          ],
+        ),
+      ),
+      const SizedBox(height: 10),
+      PremiumCard(
+        padding: const EdgeInsets.all(16),
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => const MechanicPracticalScreen(),
+            ),
+          );
+        },
+        child: Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: AppColors.accentSoft,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(Icons.event_available_rounded,
+                  color: AppColors.accent),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.mechanicPracticalTitle,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 16,
+                      color: AppColors.text,
+                    ),
+                  ),
+                  Text(
+                    l10n.mechanicHomePracticalHint,
                     style: TextStyle(
                       fontSize: 12,
                       color: AppColors.textMuted,
@@ -1557,10 +1608,8 @@ class _StaffMainTabState extends State<StaffMainTab> {
     });
 
     String fmtTime(dynamic iso) {
-      if (iso == null) return '';
-      final s = iso.toString();
-      if (s.length >= 16) return s.substring(11, 16);
-      return s;
+      final at = AppDateTime.tryParseLocal(iso?.toString());
+      return at == null ? '' : AppDateTime.time(at);
     }
 
     final present =

@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, getUser } from '@/lib/api';
-import { Modal } from '@/components/ui/Modal';
+import { FormRow, FormSection, Modal } from '@/components/ui/Modal';
 import { RowActions } from '@/components/ui/RowActions';
 import VehicleHistoryModal from '@/components/VehicleHistoryModal';
 import { LicenseCategorySelect } from '@/components/LicenseCategorySelect';
@@ -268,16 +268,23 @@ export default function FleetVehiclesPanel({
         setError('');
         try {
             await api(`/organizations/${orgId}/vehicles/${vehicleId}`, { method: 'DELETE' });
-            setData((prev) => prev
-                ? {
+            setData((prev) => {
+                if (!prev) return prev;
+                const vehicles = prev.vehicles.filter((v) => v.id !== vehicleId);
+                if (!prev.summary) return { ...prev, vehicles };
+                return {
                     ...prev,
-                    vehicles: prev.vehicles.filter((v) => v.id !== vehicleId),
+                    vehicles,
                     summary: {
-                        ...prev.summary,
-                        total: Math.max(0, (prev.summary?.total ?? prev.vehicles.length) - 1),
+                        total: Math.max(0, prev.summary.total - 1),
+                        withInstructor: prev.summary.withInstructor,
+                        withRoute: prev.summary.withRoute,
+                        gpsOnline: prev.summary.gpsOnline,
+                        gpsLinked: prev.summary.gpsLinked,
+                        incomplete: prev.summary.incomplete,
                     },
-                }
-                : prev);
+                };
+            });
             flashOk('Mashina o‘chirildi');
             load();
         } catch (e) {
@@ -604,10 +611,20 @@ export default function FleetVehiclesPanel({
             {showForm && (
                 <Modal
                     title={editingId ? 'Mashinani tahrirlash' : 'Yangi mashina'}
+                    subtitle={editingId ? form.plateNumber : 'Raqam, toifa va biriktirish.'}
                     onClose={() => { setShowForm(false); resetForm(); }}
-                    maxWidth={520}
+                    footer={(
+                        <button
+                            type="button"
+                            className="btn btn-primary"
+                            onClick={createVehicle}
+                            disabled={creating}
+                        >
+                            {creating ? 'Saqlanmoqda...' : editingId ? 'Saqlash' : 'Qo‘shish'}
+                        </button>
+                    )}
                 >
-                    <div className="fleet-vehicles__form">
+                    <FormSection title="Asosiy">
                         <div>
                             <label className="field-label">Davlat raqami *</label>
                             <input
@@ -617,7 +634,7 @@ export default function FleetVehiclesPanel({
                                 onChange={(e) => setForm((f) => ({ ...f, plateNumber: e.target.value }))}
                             />
                         </div>
-                        <div className="fleet-vehicles__form-grid">
+                        <FormRow>
                             <div>
                                 <label className="field-label">Marka</label>
                                 <input
@@ -636,8 +653,8 @@ export default function FleetVehiclesPanel({
                                     onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}
                                 />
                             </div>
-                        </div>
-                        <div className="fleet-vehicles__form-grid">
+                        </FormRow>
+                        <FormRow>
                             <div>
                                 <label className="field-label">Kategoriya</label>
                                 <LicenseCategorySelect
@@ -659,7 +676,9 @@ export default function FleetVehiclesPanel({
                                     }))}
                                 />
                             </div>
-                        </div>
+                        </FormRow>
+                    </FormSection>
+                    <FormSection title="Biriktirish" hint="Bir hodim faqat bitta mashinaga birikadi — boshqa mashinadan avtomatik yechiladi.">
                         <div>
                             <label className="field-label">Hodimga biriktirish</label>
                             <select
@@ -679,9 +698,6 @@ export default function FleetVehiclesPanel({
                                     );
                                 })}
                             </select>
-                            <p className="fleet-vehicles__hint">
-                                Bir hodim faqat bitta mashinaga birikadi — boshqa mashinadan avtomatik yechiladi.
-                            </p>
                         </div>
                         <div>
                             <label className="field-label">Marshrut</label>
@@ -696,25 +712,27 @@ export default function FleetVehiclesPanel({
                                 ))}
                             </select>
                         </div>
-                        <button
-                            type="button"
-                            className="btn btn-primary"
-                            onClick={createVehicle}
-                            disabled={creating}
-                        >
-                            {creating ? 'Saqlanmoqda...' : editingId ? 'Saqlash' : 'Qo‘shish'}
-                        </button>
-                    </div>
+                    </FormSection>
                 </Modal>
             )}
-
             {gpsVehicle && (
                 <Modal
                     title={`GPS ulash — ${gpsVehicle.plateNumber}`}
+                    subtitle="IMEI va provayder."
                     onClose={() => setGpsVehicle(null)}
-                    maxWidth={420}
+                    size="sm"
+                    footer={(
+                        <button
+                            type="button"
+                            className="btn btn-primary"
+                            onClick={registerGps}
+                            disabled={gpsSaving}
+                        >
+                            {gpsSaving ? 'Ulanmoqda...' : 'Ulash'}
+                        </button>
+                    )}
                 >
-                    <div className="fleet-vehicles__form">
+                    <FormSection title="Qurilma">
                         <div>
                             <label className="field-label">IMEI *</label>
                             <input
@@ -733,15 +751,7 @@ export default function FleetVehiclesPanel({
                                 onChange={(e) => setGpsForm((f) => ({ ...f, provider: e.target.value }))}
                             />
                         </div>
-                        <button
-                            type="button"
-                            className="btn btn-primary"
-                            onClick={registerGps}
-                            disabled={gpsSaving}
-                        >
-                            {gpsSaving ? 'Ulanmoqda...' : 'Ulash'}
-                        </button>
-                    </div>
+                    </FormSection>
                 </Modal>
             )}
 

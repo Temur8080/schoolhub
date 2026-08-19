@@ -6,6 +6,7 @@ import '../theme/app_colors.dart';
 import '../widgets/premium_scaffold.dart';
 import '../widgets/premium_card.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/score_picker.dart';
 
 class LessonBookingScreen extends StatefulWidget {
   const LessonBookingScreen({super.key});
@@ -390,8 +391,10 @@ class _LessonBookingScreenState extends State<LessonBookingScreen> {
 
   Future<void> _rateBooking(Map<String, dynamic> booking) async {
     final l10n = context.l10n;
-    var rating = 0;
-    final controller = TextEditingController();
+    var rating = (booking['review']?['rating'] as num?)?.toInt() ?? 8;
+    final controller = TextEditingController(
+      text: '${booking['review']?['comment'] ?? ''}',
+    );
     final submitted = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -412,27 +415,26 @@ class _LessonBookingScreenState extends State<LessonBookingScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                l10n.bookingRateHint,
+                l10n.ratingScaleHint,
                 textAlign: TextAlign.center,
                 style: TextStyle(color: AppColors.textMuted),
               ),
               const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(
-                  5,
-                  (index) => IconButton(
-                    onPressed: () => setModalState(() => rating = index + 1),
-                    iconSize: 38,
-                    icon: Icon(
-                      index < rating
-                          ? Icons.star_rounded
-                          : Icons.star_outline_rounded,
-                      color: index < rating
-                          ? AppColors.warning
-                          : AppColors.textLight,
-                    ),
-                  ),
+              ScorePicker(
+                value: rating,
+                onChanged: (n) => setModalState(() => rating = n),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                ScoreScale.label(
+                  ScoreScale.band(rating),
+                  yomon: l10n.ratingBandYomon,
+                  yaxshi: l10n.ratingBandYaxshi,
+                  alo: l10n.ratingBandAlo,
+                ),
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: ScoreScale.color(rating),
                 ),
               ),
               TextField(
@@ -740,11 +742,14 @@ class _LessonBookingScreenState extends State<LessonBookingScreen> {
                   final end = DateTime.tryParse('${booking['endAt']}');
                   final status = '${booking['status'] ?? ''}';
                   final review = booking['review'];
+                  final ended = end != null && end.isBefore(DateTime.now());
+                  final withinWindow = end != null &&
+                      DateTime.now().difference(end) <=
+                          const Duration(hours: 5);
                   final canReview =
-                      end != null &&
-                      end.isBefore(DateTime.now()) &&
-                      status != 'CANCELLED' &&
-                      review == null;
+                      ended &&
+                      withinWindow &&
+                      status != 'CANCELLED';
                   final statusColor = switch (status) {
                     'COMPLETED' => AppColors.success,
                     'CANCELLED' => AppColors.danger,
@@ -821,36 +826,43 @@ class _LessonBookingScreenState extends State<LessonBookingScreen> {
                           if (review != null)
                             Padding(
                               padding: const EdgeInsets.only(top: 8),
-                              child: Row(
-                                children: [
-                                  ...List.generate(
-                                    5,
-                                    (index) => Icon(
-                                      index < (review['rating'] as num).toInt()
-                                          ? Icons.star_rounded
-                                          : Icons.star_outline_rounded,
-                                      size: 18,
-                                      color: AppColors.warning,
-                                    ),
+                              child: Text(
+                                l10n.lessonRated(
+                                  (review['rating'] as num).toInt(),
+                                ),
+                                style: TextStyle(
+                                  color: ScoreScale.color(
+                                    (review['rating'] as num?) ?? 0,
                                   ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    l10n.bookingYourRating,
-                                    style: TextStyle(
-                                      color: AppColors.textMuted,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ],
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
-                            )
-                          else if (canReview)
+                            ),
+                          if (canReview)
                             Padding(
                               padding: const EdgeInsets.only(top: 10),
                               child: OutlinedButton.icon(
                                 onPressed: () => _rateBooking(booking),
                                 icon: const Icon(Icons.star_outline_rounded),
-                                label: Text(l10n.bookingRateInstructor),
+                                label: Text(
+                                  review != null
+                                      ? l10n.lessonChangeRating
+                                      : l10n.bookingRateInstructor,
+                                ),
+                              ),
+                            )
+                          else if (ended &&
+                              status != 'CANCELLED' &&
+                              review == null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Text(
+                                l10n.lessonRateWindowClosed,
+                                style: TextStyle(
+                                  color: AppColors.textMuted,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                ),
                               ),
                             ),
                         ],

@@ -119,7 +119,7 @@ class _StudentTestExamScreenState extends State<StudentTestExamScreen> {
     final res = await ApiClient.post('/lms/students/$studentId/test', {
       'questionIds': _questions.map((q) => q['id']).toList(),
       'answers': _answers,
-      'durationSec': ?duration,
+      'durationSec': duration,
     });
     if (!mounted) return;
     setState(() => _submitting = false);

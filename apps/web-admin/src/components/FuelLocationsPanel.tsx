@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { api, getUser } from '@/lib/api';
-import { Modal } from '@/components/ui/Modal';
+import { FormRow, FormSection, Modal } from '@/components/ui/Modal';
 const LocationPickerMap = dynamic(() => import('@/components/LocationPickerMap'), { ssr: false });
 interface FuelLocation {
     id: string;
@@ -164,33 +164,42 @@ export default function FuelLocationsPanel({ branchId = '' }: {
             </div>))}
         </div>)}
 
-      {showForm && (<Modal title={editingId ? 'Joyni tahrirlash' : "Yangi yoqilg'i joyi"} onClose={closeForm} maxWidth={920}>
+      {showForm && (
+        <Modal
+          title={editingId ? 'Joyni tahrirlash' : "Yangi yoqilg'i joyi"}
+          subtitle="Nom va xaritada nuqta tanlang."
+          onClose={closeForm}
+          size="xl"
+          footer={(
+            <>
+              <button type="button" className="btn btn-secondary" disabled={saving} onClick={closeForm}>Bekor</button>
+              <button type="button" className="btn btn-primary" disabled={saving || !form.name.trim()} onClick={() => void save()}>
+                {saving ? 'Saqlanmoqda...' : 'Saqlash'}
+              </button>
+            </>
+          )}
+        >
           {error && <div className="alert alert-error">{error}</div>}
-          <div style={{ display: 'grid', gap: 12, gridTemplateColumns: '1fr 1fr' }}>
-            <div>
-              <label className="field-label">Nomi</label>
-              <input className="input" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Masalan: Lukoil, Hazorasp" disabled={saving} autoFocus/>
-            </div>
-            <div>
-              <label className="field-label">Manzil (ixtiyoriy)</label>
-              <input className="input" value={form.address} onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))} disabled={saving}/>
-            </div>
+          <FormSection title="Asosiy">
+            <FormRow>
+              <div>
+                <label className="field-label">Nomi</label>
+                <input className="input" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Masalan: Lukoil, Hazorasp" disabled={saving} autoFocus/>
+              </div>
+              <div>
+                <label className="field-label">Manzil (ixtiyoriy)</label>
+                <input className="input" value={form.address} onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))} disabled={saving}/>
+              </div>
+            </FormRow>
             <div>
               <label className="field-label">Radius (metr)</label>
               <input className="input" type="number" min={20} value={form.radiusMeters} onChange={(e) => setForm((f) => ({ ...f, radiusMeters: Number(e.target.value) }))} disabled={saving}/>
             </div>
-          </div>
-          <div>
+          </FormSection>
+          <FormSection title="Xarita">
             <LocationPickerMap lat={form.lat} lng={form.lng} radiusMeters={form.radiusMeters} onChange={(lat, lng) => setForm((f) => ({ ...f, lat, lng }))} onPlaceSelect={(name) => setForm((f) => ({ ...f, name: f.name || name }))} showSearch height={420}/>
-          </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="btn btn-primary" disabled={saving || !form.name.trim()} onClick={() => void save()}>
-              {saving ? 'Saqlanmoqda...' : 'Saqlash'}
-            </button>
-            <button type="button" className="btn btn-secondary" disabled={saving} onClick={closeForm}>
-              Bekor
-            </button>
-          </div>
-        </Modal>)}
+          </FormSection>
+        </Modal>
+      )}
     </div>);
 }

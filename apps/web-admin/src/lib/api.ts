@@ -87,7 +87,10 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
                 clearAuth();
             }
         }
-        throw new Error(err.message || 'API xatosi');
+        const message = Array.isArray(err.message)
+            ? err.message.join('. ')
+            : (err.message || 'API xatosi');
+        throw new Error(String(message));
     }
     return res.json();
 }
@@ -96,6 +99,7 @@ export async function apiBlob(path: string): Promise<Blob> {
     const url = `${getApiUrl()}${path}`;
     const res = await fetch(url, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
+        cache: 'no-store',
     });
     if (!res.ok) {
         const err = await res.json().catch(() => ({ message: res.statusText }));

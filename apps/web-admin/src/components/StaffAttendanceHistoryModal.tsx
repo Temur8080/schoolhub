@@ -28,26 +28,6 @@ interface HistoryData {
     month: string;
     totalRecords: number;
     days: HistoryDay[];
-    fleetEvents?: FleetEvent[];
-}
-interface FleetEvent {
-    id: string;
-    eventType: string;
-    message: string;
-    createdAt: string;
-    vehicle?: {
-        plateNumber: string;
-        brand?: string | null;
-        model?: string | null;
-    } | null;
-    fuelLocationName?: string | null;
-}
-function fleetEventLabel(type: string) {
-    if (type === 'OFF_ROUTE')
-        return 'Marshrutdan chiqish';
-    if (type === 'FUEL_VISIT')
-        return 'Yoqilg\'i quyish';
-    return type;
 }
 interface StaffAttendanceHistoryModalProps {
     orgId: string;
@@ -151,33 +131,11 @@ export default function StaffAttendanceHistoryModal({ orgId, staffId, staffName,
 
         <div className="attendance-history-modal__summary">
           Jami: <strong>{data?.totalRecords ?? 0}</strong> ta davomat qaydi
-          {(data?.fleetEvents?.length ?? 0) > 0 && (<> · <strong>{data!.fleetEvents!.length}</strong> ta avtopark voqeasi</>)}
         </div>
 
         <div className="attendance-history-modal__body">
           {error && <div className="alert alert-error">{error}</div>}
-          {loading ? (<p className="cell-muted">Yuklanmoqda...</p>) : !data?.days.length && !data?.fleetEvents?.length ? (<p className="cell-muted">Bu davrda qaydlar yo&apos;q</p>) : (<div className="attendance-history-list">
-              {!!data?.fleetEvents?.length && (<section style={{ marginBottom: 20 }}>
-                  <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10 }}>
-                    Avtopark voqealari
-                  </h3>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    {data.fleetEvents.map((ev) => (<article key={ev.id} className="attendance-history-day" style={{ borderLeft: ev.eventType === 'OFF_ROUTE' ? '4px solid #DC2626' : '4px solid #2563EB' }}>
-                        <div className="attendance-history-day__head">
-                          <h3 className="attendance-history-day__date" style={{ fontSize: 14 }}>
-                            {fleetEventLabel(ev.eventType)}
-                          </h3>
-                          <span className="attendance-history-day__count">
-                            {new Date(ev.createdAt).toLocaleString('uz-UZ')}
-                          </span>
-                        </div>
-                        <p style={{ margin: '6px 0 0', fontSize: 13 }}>{ev.message}</p>
-                        {ev.vehicle && (<p style={{ margin: '4px 0 0', fontSize: 12, color: '#64748b' }}>
-                            Mashina: {ev.vehicle.plateNumber}
-                          </p>)}
-                      </article>))}
-                  </div>
-                </section>)}
+          {loading ? (<p className="cell-muted">Yuklanmoqda...</p>) : !data?.days.length ? (<p className="cell-muted">Bu davrda qaydlar yo&apos;q</p>) : (<div className="attendance-history-list">
               {data?.days.map((day) => (<article key={`${day.date}-${day.scheduleId}`} className="attendance-history-day">
                   <div className="attendance-history-day__head">
                     <h3 className="attendance-history-day__date">{formatDayLabel(day.date)}</h3>

@@ -3,11 +3,13 @@ import { PrismaService } from '../prisma/prisma.service';
 import { IntegrationService } from '../integration/integration.service';
 import { CreateStudentDto, UpdateStudentDto, EnrollStudentDto, UploadDocumentDto, SetStudentCredentialsDto, StaffReferralStudentDto, } from './students.dto';
 import { normalizePhone, MAX_GROUP_SIZE } from '@avtomaktab/shared';
-import { DocumentType, StaffPayrollAdjustmentType, StudentStatus, UserRole, } from '@prisma/client';
+import { DocumentType, StaffPayrollAdjustmentType, StudentStatus, UserRole, AttendanceStatus, LessonType, ContractStatus, } from '@prisma/client';
 import { hashPassword, normalizeLogin } from '../common/password.util';
 import { BranchScopeService } from '../common/branch-scope.service';
 import { JwtPayload } from '../common/current-user.decorator';
 import { InAppNotificationsService } from '../notifications/in-app-notifications.service';
+import { ContractsService } from '../contracts/contracts.service';
+import { isGroupFinished } from '../common/student-access.service';
 import { v4 as uuidv4 } from 'uuid';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -35,7 +37,13 @@ export const STAFF_REFERRAL_ROLES: UserRole[] = [
 ];
 @Injectable()
 export class StudentsService {
-    constructor(private prisma: PrismaService, private integration: IntegrationService, private branchScope: BranchScopeService, private inAppNotifications: InAppNotificationsService) { }
+    constructor(
+        private prisma: PrismaService,
+        private integration: IntegrationService,
+        private branchScope: BranchScopeService,
+        private inAppNotifications: InAppNotificationsService,
+        private contracts: ContractsService,
+    ) { }
     private async nextGroupLogin(organizationId: string, groupName: string): Promise<string> {
         const slug = groupNameToSlug(groupName);
         const prefix = `${slug}-`;
@@ -205,6 +213,9 @@ export class StudentsService {
         }
         if (group && group._count.students >= group.maxStudents) {
             throw new BadRequestException(`Guruh to‘liq (maksimum ${group.maxStudents} o‘quvchi)`);
+        }
+        if (group && isGroupFinished(group)) {
+            throw new BadRequestException('Tugatilgan guruhga o‘quvchi qo‘shib bo‘lmaydi');
         }
         const { login, password } = await this.resolveStudentCredentials(organizationId, { login: dto.login, password: dto.password }, group?.name);
         const passwordHash = await hashPassword(password);
@@ -459,6 +470,11 @@ export class StudentsService {
                             updatedAt: true,
                         },
                     },
+                    contracts: {
+                        select: { id: true, status: true, createdAt: true, signedAt: true },
+                        orderBy: { createdAt: 'desc' },
+                        take: 1,
+                    },
                     _count: { select: { payments: true } },
                 },
                 orderBy: { createdAt: 'desc' },
@@ -620,6 +636,9 @@ export class StudentsService {
         });
         if (!group)
             throw new NotFoundException('Guruh topilmadi');
+        if (isGroupFinished(group)) {
+            throw new BadRequestException('Tugatilgan guruhga o‘quvchi qo‘shib bo‘lmaydi');
+        }
         if (group._count.students >= group.maxStudents) {
             throw new BadRequestException(`Guruh to'liq (maksimum ${MAX_GROUP_SIZE} o'quvchi)`);
         }
@@ -635,12 +654,11 @@ export class StudentsService {
         });
         await this.integration.syncStudentEnrolled(student.organizationId, updated);
         if (dto.createContract) {
-            await this.prisma.contract.create({
-                data: {
-                    studentId: id,
-                    number: `CNT-${Date.now()}`,
-                },
-            });
+            try {
+                await this.contracts.sendToStudent(student.organizationId, id, user, {});
+            }
+            catch {
+            }
         }
         return updated;
     }
@@ -765,6 +783,47 @@ export class StudentsService {
         }
         throw new BadRequestException('Faqat JPEG, PNG yoki WEBP formatidagi rasm qabul qilinadi');
     }
+    private detectOfficeDocument(file: Express.Multer.File) {
+        const bytes = file.buffer;
+        const name = (file.originalname || '').toLowerCase();
+        const head = bytes.subarray(0, Math.min(bytes.length, 16)).toString('latin1');
+        if (head.includes('%PDF') || name.endsWith('.pdf')) {
+            return { mimeType: 'application/pdf', extension: '.pdf' };
+        }
+        const ole = bytes.length >= 8 &&
+            bytes[0] === 0xd0 &&
+            bytes[1] === 0xcf &&
+            bytes[2] === 0x11 &&
+            bytes[3] === 0xe0;
+        if (name.endsWith('.doc') || (ole && !name.endsWith('.xls') && !name.endsWith('.ppt'))) {
+            return { mimeType: 'application/msword', extension: '.doc' };
+        }
+        const zip = bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b;
+        const zipHint = zip
+            ? bytes.subarray(0, Math.min(bytes.length, 8000)).toString('latin1')
+            : '';
+        if (name.endsWith('.docx') ||
+            (zip && (zipHint.includes('word/') || zipHint.includes('wordprocessingml')))) {
+            return {
+                mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                extension: '.docx',
+            };
+        }
+        return null;
+    }
+    private detectUpload(file: Express.Multer.File, selfService = false) {
+        try {
+            return this.detectImage(file);
+        }
+        catch (error) {
+            if (selfService)
+                throw error;
+            const document = this.detectOfficeDocument(file);
+            if (document)
+                return document;
+            throw new BadRequestException('JPEG, PNG, WEBP, PDF yoki Word (DOC, DOCX) qabul qilinadi');
+        }
+    }
     private async assertDocumentStudent(studentId: string, user: JwtPayload, organizationId?: string) {
         const student = await this.prisma.student.findUnique({
             where: { id: studentId },
@@ -804,8 +863,16 @@ export class StudentsService {
     }
     async listDocuments(studentId: string, user: JwtPayload, organizationId?: string) {
         await this.assertDocumentStudent(studentId, user, organizationId);
+        const hideUnsentContract = user.role === UserRole.STUDENT &&
+            !(await this.prisma.contract.findFirst({
+                where: { studentId },
+                select: { id: true },
+            }));
         return this.prisma.document.findMany({
-            where: { studentId },
+            where: {
+                studentId,
+                ...(hideUnsentContract ? { type: { not: DocumentType.CONTRACT } } : {}),
+            },
             select: {
                 id: true,
                 type: true,
@@ -828,7 +895,7 @@ export class StudentsService {
             dto.type !== DocumentType.MEDICAL_086) {
             throw new ForbiddenException('Bu turdagi hujjatni yuklash mumkin emas');
         }
-        const detected = this.detectImage(file);
+        const detected = this.detectUpload(file, selfService);
         const relativePath = [
             student.organizationId,
             student.id,
@@ -907,6 +974,14 @@ export class StudentsService {
         });
         if (!document)
             throw new NotFoundException('Hujjat topilmadi');
+        if (document.type === DocumentType.CONTRACT && user.role === UserRole.STUDENT) {
+            const sent = await this.prisma.contract.findFirst({
+                where: { studentId },
+                select: { id: true },
+            });
+            if (!sent)
+                throw new ForbiddenException('Shartnoma hali yuborilmagan');
+        }
         const absolutePath = this.resolveStoredFile(document.fileUrl);
         try {
             const buffer = await fs.promises.readFile(absolutePath);
@@ -956,6 +1031,67 @@ export class StudentsService {
                 ...p,
                 amount: Number(p.amount),
             })),
+        };
+    }
+    async getStudySummary(user: JwtPayload) {
+        if (!user.studentId)
+            throw new BadRequestException('O‘quvchi profili topilmadi');
+        const student = await this.prisma.student.findUnique({
+            where: { id: user.studentId },
+            include: {
+                group: {
+                    select: {
+                        id: true,
+                        name: true,
+                        category: true,
+                        startDate: true,
+                        endDate: true,
+                        isActive: true,
+                    },
+                },
+            },
+        });
+        if (!student)
+            throw new NotFoundException('O‘quvchi topilmadi');
+        const finished = student.status === StudentStatus.GRADUATED
+            || Boolean(student.graduatedAt)
+            || isGroupFinished(student.group);
+        const attendances = await this.prisma.attendance.findMany({
+            where: {
+                studentId: student.id,
+                status: { in: [AttendanceStatus.PRESENT, AttendanceStatus.LATE] },
+            },
+            select: {
+                schedule: { select: { lessonType: true } },
+            },
+        });
+        let theoryAttended = 0;
+        let practicalAttended = 0;
+        for (const row of attendances) {
+            if (row.schedule.lessonType === LessonType.THEORY)
+                theoryAttended += 1;
+            else if (row.schedule.lessonType === LessonType.PRACTICAL)
+                practicalAttended += 1;
+        }
+        const pendingContracts = await this.prisma.contract.count({
+            where: { studentId: student.id, status: ContractStatus.SENT },
+        });
+        return {
+            studentId: student.id,
+            status: student.status,
+            groupId: student.group?.id ?? null,
+            groupName: student.group?.name ?? null,
+            category: student.category,
+            startDate: student.group?.startDate ?? student.enrolledAt ?? null,
+            endDate: student.group?.endDate ?? student.graduatedAt ?? null,
+            finished,
+            lessonsAttended: theoryAttended + practicalAttended,
+            theoryAttended,
+            practicalAttended,
+            pendingContracts,
+            disciplineScore: student.disciplineScore,
+            expelledAt: student.expelledAt,
+            expelReason: student.expelReason,
         };
     }
 }

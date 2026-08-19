@@ -25,38 +25,23 @@ class StudentLocationSharingService extends ChangeNotifier {
   String? lessonLabel;
   String? _lastErrorShown;
 
-  bool get isTracking => enabled || lessonTracking;
+  bool get isTracking => lessonTracking && _stream != null;
 
   Future<void> initialize() async {
     if (_initialized) return;
     _initialized = true;
-    await ensureMandatory();
     await _refreshLessonTracking();
     _lessonCheckTimer?.cancel();
-    _lessonCheckTimer = Timer.periodic(const Duration(seconds: 90), (_) {
+    _lessonCheckTimer = Timer.periodic(const Duration(seconds: 45), (_) {
       unawaited(_refreshLessonTracking());
     });
   }
 
-  /// GPS o‘quvchilar uchun majburiy — har doim yoqiladi.
+  /// Dars oynasida GPS yoqiladi; darsdan tashqari o‘chiq.
   Future<void> ensureMandatory() async {
     error = null;
     _notifyUi(force: true);
-    try {
-      await _ensureAlwaysPermission();
-      final response = await ApiClient.post('/app/student/location-sharing', {
-        'enabled': true,
-      });
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw Exception('Joylashuv ulashishni yoqib bo‘lmadi');
-      }
-      enabled = true;
-      await _startTracking(requireAlwaysPermission: true);
-    } catch (exception) {
-      error = exception.toString().replaceFirst('Exception: ', '');
-      enabled = false;
-      _notifyUi(force: true);
-    }
+    await _refreshLessonTracking();
   }
 
   Future<void> stopForLogout() async {
@@ -88,25 +73,19 @@ class StudentLocationSharingService extends ChangeNotifier {
               .trim();
       final was = lessonTracking;
       lessonTracking = required;
+      enabled = required;
       lessonLabel = required
           ? (name?.isNotEmpty == true
               ? 'Dars GPS: $name'
               : 'Dars davomida GPS yoqilgan')
-          : null;
-      if (required && !was) {
+          : 'GPS faqat dars vaqtida';
+      if (required) {
         await _startTracking(
-          requireAlwaysPermission: enabled,
+          requireAlwaysPermission: false,
           lessonMode: true,
         );
-      } else if (!required && was && !enabled) {
+      } else {
         await _stopTracking();
-      } else if (required && _stream == null) {
-        await _startTracking(
-          requireAlwaysPermission: enabled,
-          lessonMode: true,
-        );
-      } else if (enabled && _stream == null) {
-        await _startTracking(requireAlwaysPermission: true);
       }
       _notifyUi(force: was != required);
     } catch (_) {}
@@ -210,7 +189,7 @@ class StudentLocationSharingService extends ChangeNotifier {
   }
 
   Future<void> _pingOnce() async {
-    if ((!enabled && !lessonTracking) || sending) return;
+    if (!lessonTracking || sending) return;
     try {
       final position = await LocationService.tryGetCurrentPosition(
         skipPermissionCheck: true,
@@ -221,7 +200,7 @@ class StudentLocationSharingService extends ChangeNotifier {
   }
 
   Future<void> _post(Position position) async {
-    if ((!enabled && !lessonTracking) || sending) return;
+    if (!lessonTracking || sending) return;
     sending = true;
     try {
       final response = await ApiClient.post('/app/student/location', {

@@ -1,0 +1,339 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+
+import '../../l10n/l10n.dart';
+import '../../services/api_client.dart';
+import '../../theme/app_colors.dart';
+import '../../widgets/empty_state.dart';
+import '../../widgets/loading_view.dart';
+import '../../widgets/premium_card.dart';
+import '../../widgets/premium_scaffold.dart';
+
+enum _NotifyScope { student, group, all }
+
+class TeacherNotifyStudentsScreen extends StatefulWidget {
+  const TeacherNotifyStudentsScreen({super.key});
+
+  @override
+  State<TeacherNotifyStudentsScreen> createState() =>
+      _TeacherNotifyStudentsScreenState();
+}
+
+class _TeacherNotifyStudentsScreenState
+    extends State<TeacherNotifyStudentsScreen> {
+  bool _loading = true;
+  bool _sending = false;
+  String? _error;
+  List<Map<String, dynamic>> _students = [];
+  _NotifyScope _scope = _NotifyScope.student;
+  String? _studentId;
+  String? _groupId;
+  final _titleCtrl = TextEditingController();
+  final _bodyCtrl = TextEditingController();
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _bodyCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    final res = await ApiClient.get('/app/teacher/students');
+    if (!mounted) return;
+    if (res.statusCode != 200) {
+      setState(() {
+        _loading = false;
+        _error = context.l10n.notifyStudentsLoadFailed;
+      });
+      return;
+    }
+    final decoded = jsonDecode(res.body);
+    setState(() {
+      _students = decoded is List ? decoded.cast<Map<String, dynamic>>() : [];
+      _loading = false;
+    });
+  }
+
+  List<Map<String, String>> get _groups {
+    final map = <String, String>{};
+    for (final s in _students) {
+      final g = s['group'];
+      if (g is Map) {
+        final id = g['id']?.toString();
+        final name = g['name']?.toString() ?? '';
+        if (id != null && id.isNotEmpty) map[id] = name;
+      }
+    }
+    final list = map.entries
+        .map((e) => {'id': e.key, 'name': e.value})
+        .toList()
+      ..sort((a, b) => a['name']!.compareTo(b['name']!));
+    return list;
+  }
+
+  List<Map<String, dynamic>> get _filteredStudents {
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return _students;
+    return _students.where((s) {
+      final name =
+          '${s['firstName'] ?? ''} ${s['lastName'] ?? ''} ${s['phone'] ?? ''} ${s['group']?['name'] ?? ''}'
+              .toLowerCase();
+      return name.contains(q);
+    }).toList();
+  }
+
+  int get _groupCount {
+    if (_groupId == null) return 0;
+    return _students.where((s) => s['group']?['id']?.toString() == _groupId).length;
+  }
+
+  Future<void> _send() async {
+    final l10n = context.l10n;
+    final title = _titleCtrl.text.trim();
+    final body = _bodyCtrl.text.trim();
+    if (title.isEmpty || body.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.notifyStudentsNeedText)),
+      );
+      return;
+    }
+    if (_scope == _NotifyScope.student && (_studentId == null || _studentId!.isEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.notifyStudentsNeedStudent)),
+      );
+      return;
+    }
+    if (_scope == _NotifyScope.group && (_groupId == null || _groupId!.isEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.notifyStudentsNeedGroup)),
+      );
+      return;
+    }
+    setState(() => _sending = true);
+    final res = await ApiClient.post('/app/teacher/notify-students', {
+      'title': title,
+      'body': body,
+      if (_scope == _NotifyScope.all) 'all': true,
+      if (_scope == _NotifyScope.group) 'groupId': _groupId,
+      if (_scope == _NotifyScope.student) 'studentIds': [_studentId],
+    });
+    if (!mounted) return;
+    setState(() => _sending = false);
+    if (res.statusCode >= 200 && res.statusCode < 300) {
+      var sent = _scope == _NotifyScope.student
+          ? 1
+          : _scope == _NotifyScope.group
+              ? _groupCount
+              : _students.length;
+      try {
+        final decoded = jsonDecode(res.body);
+        if (decoded is Map) sent = (decoded['sent'] as num?)?.toInt() ?? sent;
+      } catch (_) {}
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.notifyStudentsSent(sent))),
+      );
+      Navigator.pop(context);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.notifyStudentsFailed)),
+      );
+    }
+  }
+
+  Widget _scopeButton({
+    required String label,
+    required _NotifyScope scope,
+  }) {
+    final selected = _scope == scope;
+    return Expanded(
+      child: FilledButton(
+        style: FilledButton.styleFrom(
+          backgroundColor: selected ? AppColors.accent : AppColors.primarySoft,
+          foregroundColor: selected ? Colors.white : AppColors.text,
+          elevation: 0,
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        onPressed: () => setState(() => _scope = scope),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return PremiumScaffold(
+      title: l10n.notifyStudentsTitle,
+      subtitle: l10n.notifyStudentsSubtitle,
+      body: _loading
+          ? LoadingView(message: l10n.loading)
+          : _error != null
+              ? EmptyState(
+                  icon: Icons.error_outline,
+                  title: _error!,
+                  action: FilledButton(onPressed: _load, child: Text(l10n.retry)),
+                )
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+                  children: [
+                    Row(
+                      children: [
+                        _scopeButton(
+                          label: l10n.notifyStudentsOne,
+                          scope: _NotifyScope.student,
+                        ),
+                        const SizedBox(width: 8),
+                        _scopeButton(
+                          label: l10n.notifyStudentsGroup,
+                          scope: _NotifyScope.group,
+                        ),
+                        const SizedBox(width: 8),
+                        _scopeButton(
+                          label: l10n.notifyStudentsAll,
+                          scope: _NotifyScope.all,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    if (_scope == _NotifyScope.all)
+                      PremiumCard(
+                        child: ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(Icons.groups_outlined,
+                              color: AppColors.accent),
+                          title: Text(l10n.notifyStudentsAll),
+                          subtitle: Text(
+                            l10n.notifyStudentsAllHint(_students.length),
+                          ),
+                        ),
+                      )
+                    else if (_scope == _NotifyScope.group) ...[
+                      if (_groups.isEmpty)
+                        EmptyState(
+                          icon: Icons.groups_outlined,
+                          title: l10n.notifyStudentsEmpty,
+                        )
+                      else
+                        RadioGroup<String>(
+                          groupValue: _groupId,
+                          onChanged: (v) => setState(() => _groupId = v),
+                          child: Column(
+                            children: [
+                              for (final g in _groups)
+                                RadioListTile<String>(
+                                  value: g['id']!,
+                                  title: Text(g['name'] ?? ''),
+                                  subtitle: Text(
+                                    l10n.notifyStudentsAllHint(
+                                      _students
+                                          .where(
+                                            (s) =>
+                                                s['group']?['id']?.toString() ==
+                                                g['id'],
+                                          )
+                                          .length,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                    ] else ...[
+                      TextField(
+                        onChanged: (v) => setState(() => _query = v),
+                        decoration: InputDecoration(
+                          prefixIcon: const Icon(Icons.search),
+                          hintText: l10n.notifyStudentsSearch,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      if (_filteredStudents.isEmpty)
+                        EmptyState(
+                          icon: Icons.school_outlined,
+                          title: l10n.notifyStudentsEmpty,
+                        )
+                      else
+                        RadioGroup<String>(
+                          groupValue: _studentId,
+                          onChanged: (v) => setState(() => _studentId = v),
+                          child: Column(
+                            children: [
+                              for (final s in _filteredStudents)
+                                RadioListTile<String>(
+                                  value: '${s['id']}',
+                                  title: Text(
+                                    '${s['firstName'] ?? ''} ${s['lastName'] ?? ''}'
+                                        .trim(),
+                                  ),
+                                  subtitle: Text(
+                                    [
+                                      if (s['group']?['name'] != null)
+                                        '${s['group']['name']}',
+                                      if (s['phone'] != null) '${s['phone']}',
+                                    ].join(' · '),
+                                    style: TextStyle(
+                                      color: AppColors.textMuted,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                    ],
+                    const SizedBox(height: 12),
+                    PremiumCard(
+                      child: Column(
+                        children: [
+                          TextField(
+                            controller: _titleCtrl,
+                            maxLength: 80,
+                            decoration: InputDecoration(
+                              labelText: l10n.notifyStudentsSubject,
+                            ),
+                          ),
+                          TextField(
+                            controller: _bodyCtrl,
+                            maxLength: 1000,
+                            maxLines: 4,
+                            decoration: InputDecoration(
+                              labelText: l10n.notifyStudentsBody,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: _sending ? null : _send,
+                      child: Text(
+                        _sending ? l10n.loading : l10n.notifyStudentsSend,
+                      ),
+                    ),
+                  ],
+                ),
+    );
+  }
+}

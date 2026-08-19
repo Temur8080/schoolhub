@@ -630,6 +630,29 @@ class AppLocalizations {
   String get studentSubtitleLessons => t('studentSubtitleLessons');
   String get studentSubtitleTests => t('studentSubtitleTests');
   String get studentSubtitleProfile => t('studentSubtitleProfile');
+  String get studentHomeSubtitle => t('studentHomeSubtitle');
+  String get studentChartAttendance => t('studentChartAttendance');
+  String get studentChartWeek => t('studentChartWeek');
+  String get studentUpcomingEmpty => t('studentUpcomingEmpty');
+  String get studentHomeOverdue => t('studentHomeOverdue');
+  String weekdayShort(int weekday) {
+    switch (weekday) {
+      case DateTime.monday:
+        return t('wdMon');
+      case DateTime.tuesday:
+        return t('wdTue');
+      case DateTime.wednesday:
+        return t('wdWed');
+      case DateTime.thursday:
+        return t('wdThu');
+      case DateTime.friday:
+        return t('wdFri');
+      case DateTime.saturday:
+        return t('wdSat');
+      default:
+        return t('wdSun');
+    }
+  }
   String get studentGreetingHello => t('studentGreetingHello');
   String get studentDefaultName => t('studentDefaultName');
   String get studentMastery => t('studentMastery');
@@ -716,6 +739,9 @@ class AppLocalizations {
   String get lessonCheckInFailed => t('lessonCheckInFailed');
   String get lessonCheckOutFailed => t('lessonCheckOutFailed');
   String get lessonRateInstructor => t('lessonRateInstructor');
+  String get lessonChangeRating => t('lessonChangeRating');
+  String get lessonAutoAttendanceHint => t('lessonAutoAttendanceHint');
+  String get lessonFilterAll => t('lessonFilterAll');
   String get lessonRateTitle => t('lessonRateTitle');
   String get lessonCommentHint => t('lessonCommentHint');
   String get lessonRateThanks => t('lessonRateThanks');
@@ -1113,6 +1139,27 @@ class AppLocalizations {
   String get mechanicDepartureCleared => t('mechanicDepartureCleared');
   String get mechanicDepartureAllowed => t('mechanicDepartureAllowed');
   String get mechanicDeparturePending => t('mechanicDeparturePending');
+  String get mechanicAlertsTitle => t('mechanicAlertsTitle');
+  String get mechanicVehicleHistoryTitle => t('mechanicVehicleHistoryTitle');
+  String mechanicDepartureAlertSummary(int assigned, int extra) => tr(
+    'mechanicDepartureAlertSummary',
+    {'assigned': '$assigned', 'extra': '$extra'},
+  );
+  String get mechanicTabDepartures => t('mechanicTabDepartures');
+  String get mechanicTabPractical => t('mechanicTabPractical');
+  String get mechanicPracticalTitle => t('mechanicPracticalTitle');
+  String get mechanicPracticalSubtitle => t('mechanicPracticalSubtitle');
+  String get mechanicPracticalAdd => t('mechanicPracticalAdd');
+  String get mechanicPracticalEdit => t('mechanicPracticalEdit');
+  String get mechanicPracticalStart => t('mechanicPracticalStart');
+  String get mechanicPracticalArea => t('mechanicPracticalArea');
+  String get mechanicPracticalEmpty => t('mechanicPracticalEmpty');
+  String get mechanicPracticalNeedData => t('mechanicPracticalNeedData');
+  String get mechanicPracticalNeedArea => t('mechanicPracticalNeedArea');
+  String get mechanicPracticalDeleteTitle => t('mechanicPracticalDeleteTitle');
+  String get mechanicPracticalDeleteBody => t('mechanicPracticalDeleteBody');
+  String get mechanicPracticalLive => t('mechanicPracticalLive');
+  String get mechanicHomePracticalHint => t('mechanicHomePracticalHint');
 
   String fleetTabLabel(String id) {
     switch (id) {
@@ -1232,6 +1279,122 @@ class AppLocalizations {
   String get camerasExpand => t('camerasExpand');
   String get camerasCredentialsNeeded => t('camerasCredentialsNeeded');
   String get camerasRtspLive => t('camerasRtspLive');
+
+  String get ratingTitle => t('ratingTitle');
+  String get ratingSubtitle => t('ratingSubtitle');
+  String get ratingMenuSubtitle => t('ratingMenuSubtitle');
+  String get ratingStudentSubtitle => t('ratingStudentSubtitle');
+  String get ratingScaleHint => t('ratingScaleHint');
+  String get ratingBandYomon => t('ratingBandYomon');
+  String get ratingBandYaxshi => t('ratingBandYaxshi');
+  String get ratingBandAlo => t('ratingBandAlo');
+  String get ratingLoadFailed => t('ratingLoadFailed');
+  String get ratingMyScore => t('ratingMyScore');
+  String get ratingStaffList => t('ratingStaffList');
+  String get ratingEmpty => t('ratingEmpty');
+  String ratingRateTitle(String name) => tr('ratingRateTitle', {'name': name});
+  String ratingBreakdown(int staff, int lessons) =>
+      tr('ratingBreakdown', {'staff': '$staff', 'lessons': '$lessons'});
+  String ratingYouGave(int rating) =>
+      tr('ratingYouGave', {'rating': '$rating'});
+
+  String get notifyStudentsTitle => t('notifyStudentsTitle');
+  String get notifyStudentsSubtitle => t('notifyStudentsSubtitle');
+  String get notifyStudentsMenuSubtitle => t('notifyStudentsMenuSubtitle');
+  String get notifyStudentsLoadFailed => t('notifyStudentsLoadFailed');
+  String get notifyStudentsNeedText => t('notifyStudentsNeedText');
+  String get notifyStudentsNeedTarget => t('notifyStudentsNeedTarget');
+  String notifyStudentsSent(int n) => tr('notifyStudentsSent', {'n': '$n'});
+  String get notifyStudentsFailed => t('notifyStudentsFailed');
+  String get notifyStudentsSubject => t('notifyStudentsSubject');
+  String get notifyStudentsBody => t('notifyStudentsBody');
+  String get notifyStudentsAll => t('notifyStudentsAll');
+  String notifyStudentsAllHint(int n) =>
+      tr('notifyStudentsAllHint', {'n': '$n'});
+  String get notifyStudentsSearch => t('notifyStudentsSearch');
+  String get notifyStudentsEmpty => t('notifyStudentsEmpty');
+  String get notifyStudentsSend => t('notifyStudentsSend');
+  String get notifyStudentsOne => t('notifyStudentsOne');
+  String get notifyStudentsGroup => t('notifyStudentsGroup');
+  String get notifyStudentsOrg => t('notifyStudentsOrg');
+  String get notifyStudentsNeedStudent => t('notifyStudentsNeedStudent');
+  String get notifyStudentsNeedGroup => t('notifyStudentsNeedGroup');
+
+  String get studyStart => t('studyStart');
+  String get studyEnd => t('studyEnd');
+  String get studyPeriod => t('studyPeriod');
+  String get studyLessonsAttended => t('studyLessonsAttended');
+  String get studyTheory => t('studyTheory');
+  String get studyPractical => t('studyPractical');
+  String get studyNoGroup => t('studyNoGroup');
+  String get studyEndedTitle => t('studyEndedTitle');
+  String get studyEndedMessage => t('studyEndedMessage');
+  String get studyContract => t('studyContract');
+  String get studyContractSubtitle => t('studyContractSubtitle');
+  String get studyContractEmpty => t('studyContractEmpty');
+  String get studyContractAccept => t('studyContractAccept');
+  String get studyContractAccepted => t('studyContractAccepted');
+  String get studyContractPending => t('studyContractPending');
+  String get studyContractSentBack => t('studyContractSentBack');
+  String get studyContractFailed => t('studyContractFailed');
+  String get studyContractViewFile => t('studyContractViewFile');
+  String get studyContractSignTitle => t('studyContractSignTitle');
+  String get studyContractDraw => t('studyContractDraw');
+  String get studyContractClear => t('studyContractClear');
+  String get studyContractUseSign => t('studyContractUseSign');
+  String get studyContractConfirm => t('studyContractConfirm');
+  String get studyContractSignStart => t('studyContractSignStart');
+  String get studyContractPlaceHint => t('studyContractPlaceHint');
+  String studyLessonsCount(int n) => tr('studyLessonsCount', {'n': '$n'});
+  String studyPendingContracts(int n) =>
+      tr('studyPendingContracts', {'n': '$n'});
+
+  String get standingTitle => t('standingTitle');
+  String get standingSubtitle => t('standingSubtitle');
+  String get standingStaffTitle => t('standingStaffTitle');
+  String get standingStaffSubtitle => t('standingStaffSubtitle');
+  String get standingScoreTitle => t('standingScoreTitle');
+  String get standingBandOk => t('standingBandOk');
+  String get standingBandWatch => t('standingBandWatch');
+  String get standingBandDanger => t('standingBandDanger');
+  String get standingBandExpelled => t('standingBandExpelled');
+  String standingRemaining(int n) => tr('standingRemaining', {'n': '$n'});
+  String get standingExpelledHint => t('standingExpelledHint');
+  String get standingAttendance => t('standingAttendance');
+  String standingAttendanceHint(int attended, int planned) => tr(
+        'standingAttendanceHint',
+        {'attended': '$attended', 'planned': '$planned'},
+      );
+  String get standingPresent => t('standingPresent');
+  String get standingLate => t('standingLate');
+  String get standingAbsent => t('standingAbsent');
+  String get standingPayments => t('standingPayments');
+  String standingDebt(String amount) => tr('standingDebt', {'amount': amount});
+  String standingOverdue(int n) => tr('standingOverdue', {'n': '$n'});
+  String standingDaysOverdue(int n) => tr('standingDaysOverdue', {'n': '$n'});
+  String get standingHistory => t('standingHistory');
+  String get standingHistoryEmpty => t('standingHistoryEmpty');
+  String get standingEventAbsence => t('standingEventAbsence');
+  String get standingEventLate => t('standingEventLate');
+  String get standingEventPayWarn => t('standingEventPayWarn');
+  String get standingEventPay => t('standingEventPay');
+  String get standingEventWarn => t('standingEventWarn');
+  String get standingEventPenalty => t('standingEventPenalty');
+  String get standingEventExpel => t('standingEventExpel');
+  String get standingZeroPoints => t('standingZeroPoints');
+  String get standingRevoked => t('standingRevoked');
+  String get standingRulesHint => t('standingRulesHint');
+  String get standingLoadFailed => t('standingLoadFailed');
+  String get standingIssueTitle => t('standingIssueTitle');
+  String get standingKindWarn => t('standingKindWarn');
+  String get standingKindPenalty => t('standingKindPenalty');
+  String get standingPointsHint => t('standingPointsHint');
+  String get standingReasonHint => t('standingReasonHint');
+  String get standingReasonShort => t('standingReasonShort');
+  String get standingIssued => t('standingIssued');
+  String get standingIssueFailed => t('standingIssueFailed');
+  String get lessonRateWindowClosed => t('lessonRateWindowClosed');
+  String lessonRateHoursLeft(int n) => tr('lessonRateHoursLeft', {'n': '$n'});
 }
 
 class _AppLocalizationsDelegate

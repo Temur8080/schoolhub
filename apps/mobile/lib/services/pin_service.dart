@@ -48,11 +48,12 @@ class PinService {
 
   static String _hash(String pin, String salt) {
     final payload = utf8.encode('$salt::$pin');
-    var h = 0xcbf29ce484222325;
+    // Keep the hash 32-bit so it works consistently on Flutter web/JS too.
+    var h = 0x811c9dc5;
     for (final b in payload) {
       h ^= b;
-      h = (h * 0x100000001b3) & 0xFFFFFFFFFFFFFFFF;
+      h = (h * 0x01000193) & 0xffffffff;
     }
-    return h.toRadixString(16).padLeft(16, '0');
+    return h.toRadixString(16).padLeft(8, '0');
   }
 }

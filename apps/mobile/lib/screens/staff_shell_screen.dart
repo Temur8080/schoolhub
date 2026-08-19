@@ -16,7 +16,7 @@ import 'staff_main_tab.dart';
 import 'staff_settings_tab.dart';
 import 'group_leader_tracking_screen.dart';
 import 'instructor_live_lesson_screen.dart';
-import 'mechanic_departure_screen.dart';
+import 'mechanic_work_hub.dart';
 import 'admin/admin_hub_screen.dart';
 
 class StaffShellScreen extends StatefulWidget {
@@ -102,7 +102,7 @@ class _StaffShellScreenState extends State<StaffShellScreen>
           id: 'departures',
           icon: Icons.assignment_turned_in_outlined,
           selectedIcon: Icons.assignment_turned_in_rounded,
-          builder: () => const MechanicDepartureScreen(embedded: true),
+          builder: () => const MechanicWorkHub(embedded: true),
         ),
       );
     }
@@ -285,7 +285,7 @@ class _StaffShellScreenState extends State<StaffShellScreen>
       case 'attendance':
         return l10n.tabAttendance;
       case 'departures':
-        return l10n.mechanicDepartureTitle;
+        return l10n.mechanicTabDepartures;
       case 'students':
         return l10n.tabStudents;
       case 'live-lesson':
@@ -308,6 +308,8 @@ class _StaffShellScreenState extends State<StaffShellScreen>
         return l10n.titleHome;
       case 'admin':
         return l10n.titleAdmin;
+      case 'departures':
+        return l10n.mechanicPracticalTitle;
       case 'attendance':
         return l10n.titleAttendance;
       case 'students':
@@ -332,6 +334,8 @@ class _StaffShellScreenState extends State<StaffShellScreen>
         return null;
       case 'admin':
         return l10n.subtitleAdmin;
+      case 'departures':
+        return l10n.mechanicPracticalSubtitle;
       case 'attendance':
         return l10n.subtitleAttendance;
       case 'students':

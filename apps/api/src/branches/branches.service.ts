@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateBranchDto, UpdateBranchDto } from './branches.dto';
 import { BranchScopeService } from '../common/branch-scope.service';
@@ -7,11 +7,25 @@ import { JwtPayload } from '../common/current-user.decorator';
 export class BranchesService {
     constructor(private prisma: PrismaService, private branchScope: BranchScopeService) { }
     async create(organizationId: string, dto: CreateBranchDto, user?: JwtPayload) {
-        if (user?.organizationId && user.organizationId !== organizationId) {
-            throw new ForbiddenException('Boshqa tashkilotga filial yaratib bo\'lmaydi');
+        if (user?.role !== 'SUPER_ADMIN') {
+            throw new ForbiddenException('Filial qo‘shish faqat Super Admin uchun');
         }
+        const org = await this.prisma.organization.findUnique({
+            where: { id: organizationId },
+            select: { id: true },
+        });
+        if (!org)
+            throw new NotFoundException('Tashkilot topilmadi');
+        const name = dto.name.trim();
+        if (!name)
+            throw new BadRequestException('Filial nomi majburiy');
         return this.prisma.branch.create({
-            data: { ...dto, organizationId },
+            data: {
+                name,
+                address: dto.address?.trim() || undefined,
+                phone: dto.phone?.trim() || undefined,
+                organizationId,
+            },
         });
     }
     async findByOrg(organizationId: string, user?: JwtPayload, includeInactive = false) {

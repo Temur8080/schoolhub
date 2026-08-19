@@ -1,0 +1,724 @@
+import 'package:flutter/material.dart';
+
+import '../l10n/l10n.dart';
+import '../services/admin_org.dart';
+import '../theme/app_colors.dart';
+import '../utils/app_datetime.dart';
+import '../widgets/loading_view.dart';
+import '../widgets/premium_card.dart';
+import 'admin/admin_widgets.dart';
+
+class MechanicPracticalScreen extends StatefulWidget {
+  final bool embedded;
+  final EdgeInsets contentPadding;
+
+  const MechanicPracticalScreen({
+    super.key,
+    this.embedded = false,
+    this.contentPadding = EdgeInsets.zero,
+  });
+
+  @override
+  State<MechanicPracticalScreen> createState() =>
+      _MechanicPracticalScreenState();
+}
+
+class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
+  List<Map<String, dynamic>> _sessions = [];
+  List<Map<String, dynamic>> _instructors = [];
+  List<Map<String, dynamic>> _vehicles = [];
+  List<Map<String, dynamic>> _students = [];
+  List<Map<String, dynamic>> _areas = [];
+  List<Map<String, dynamic>> _routes = [];
+  bool _loading = true;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    final orgId = await AdminOrg.orgId();
+    if (orgId == null) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = context.l10n.fleetOrgNotFound;
+      });
+      return;
+    }
+    final amp = AdminOrg.branchQuery(leadingAmp: true);
+    final bq = AdminOrg.branchQuery();
+    final now = DateTime.now();
+    final from = DateTime(now.year, now.month, now.day).toIso8601String();
+    final to = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).add(const Duration(days: 21)).toIso8601String();
+    final results = await Future.wait([
+      AdminOrg.getJson(
+        '/organizations/$orgId/bookings/practical?from=$from&to=$to$amp',
+      ),
+      AdminOrg.getJson('/app/instructors'),
+      AdminOrg.getJson('/app/vehicles'),
+      AdminOrg.getJson('/organizations/$orgId/students?limit=200$amp'),
+      AdminOrg.getJson('/organizations/$orgId/telematics/practice-areas$bq'),
+      AdminOrg.getJson('/organizations/$orgId/telematics/routes'),
+    ]);
+    if (!mounted) return;
+    if (!results[0].ok) {
+      setState(() {
+        _loading = false;
+        _error = results[0].error;
+      });
+      return;
+    }
+    setState(() {
+      _sessions = AdminOrg.asList(
+        results[0].data,
+      ).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      _instructors = AdminOrg.asList(
+        results[1].data,
+      ).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      _vehicles = AdminOrg.asList(
+        results[2].data,
+      ).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      _students = AdminOrg.asList(results[3].data)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .where((s) {
+            final st = s['status']?.toString();
+            return st == null || st == 'ACTIVE' || st == 'ENROLLED';
+          })
+          .toList();
+      _areas = AdminOrg.asList(results[4].data)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .where((a) => a['isActive'] != false)
+          .toList();
+      _routes = AdminOrg.asList(results[5].data)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .where((r) => r['isActive'] != false)
+          .toList();
+      _loading = false;
+    });
+  }
+
+    String? _vehicleIdForInstructor(String? instructorId) {
+    if (instructorId == null || instructorId.isEmpty) return null;
+    for (final v in _vehicles) {
+      final assigned = v['assignedInstructorId']?.toString() ??
+          (v['assignedInstructor'] as Map?)?['id']?.toString();
+      if (assigned == instructorId) return v['id']?.toString();
+    }
+    return null;
+  }
+
+  String? _soleAreaId() {
+    if (_areas.length != 1) return null;
+    return _areas.first['id']?.toString();
+  }
+
+  String _person(Map? p) {
+    if (p == null) return '—';
+    final name = '${p['firstName'] ?? ''} ${p['lastName'] ?? ''}'.trim();
+    return name.isEmpty ? '—' : name;
+  }
+
+  String _when(Map<String, dynamic> s) {
+    final start = AppDateTime.tryParseLocal(s['startAt']?.toString());
+    final end = AppDateTime.tryParseLocal(s['endAt']?.toString());
+    if (start == null) return '—';
+    final date = AppDateTime.date(start);
+    final range = end == null
+        ? AppDateTime.time(start)
+        : '${AppDateTime.time(start)} – ${AppDateTime.time(end)}';
+    return '$date · $range';
+  }
+
+  List<String> _bookingIds(Map<String, dynamic> session) {
+    final raw = session['bookingIds'];
+    if (raw is List) {
+      return raw.map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
+    }
+    return AdminOrg.asList(session['students'])
+        .whereType<Map>()
+        .map((e) => e['bookingId']?.toString() ?? '')
+        .where((e) => e.isNotEmpty)
+        .toList();
+  }
+
+  void _snack(String msg, {bool error = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        backgroundColor: error ? AppColors.danger : null,
+      ),
+    );
+  }
+
+  Future<void> _delete(Map<String, dynamic> session) async {
+    final l10n = context.l10n;
+    final ids = _bookingIds(session);
+    if (ids.isEmpty) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.mechanicPracticalDeleteTitle),
+        content: Text(l10n.mechanicPracticalDeleteBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(l10n.deleteAction),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final orgId = await AdminOrg.orgId();
+    if (orgId == null) return;
+    setState(() => _busy = true);
+    final res = await AdminOrg.deleteJson(
+      '/organizations/$orgId/bookings/session',
+      {'bookingIds': ids},
+    );
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!res.ok) {
+      _snack(res.error ?? l10n.mechanicSaveFailed, error: true);
+      return;
+    }
+    _snack(l10n.mechanicDeleted);
+    await _load();
+  }
+
+  Future<void> _openForm({Map<String, dynamic>? session}) async {
+    final l10n = context.l10n;
+    if (_vehicles.isEmpty || _instructors.isEmpty || _students.isEmpty) {
+      _snack(l10n.mechanicPracticalNeedData, error: true);
+      return;
+    }
+
+    final existingStudents = AdminOrg.asList(
+      session?['students'],
+    ).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+    String? vehicleId =
+        (session?['vehicle'] as Map?)?['id']?.toString() ??
+        _vehicles.first['id']?.toString();
+    String? instructorId = (session?['instructor'] as Map?)?['id']?.toString();
+    String? areaId =
+        (session?['practiceArea'] as Map?)?['id']?.toString() ??
+        _soleAreaId();
+    String? routeId = (session?['route'] as Map?)?['id']?.toString();
+    final selectedStudentIds = <String>{
+      for (final s in existingStudents)
+        if ((s['id'] ?? '').toString().isNotEmpty) s['id'].toString(),
+    };
+    if (selectedStudentIds.isEmpty && _students.isNotEmpty) {
+      selectedStudentIds.add(_students.first['id'].toString());
+    }
+
+    DateTime start =
+        AppDateTime.tryParseLocal(session?['startAt']?.toString()) ??
+        DateTime.now().add(const Duration(hours: 1));
+    start = DateTime(
+      start.year,
+      start.month,
+      start.day,
+      start.hour,
+      start.minute,
+    );
+    DateTime end =
+        AppDateTime.tryParseLocal(session?['endAt']?.toString()) ??
+        start.add(const Duration(hours: 1));
+
+    Map<String, dynamic>? vehicleOf(String? id) {
+      for (final v in _vehicles) {
+        if (v['id']?.toString() == id) return v;
+      }
+      return null;
+    }
+
+    void applyVehicle(String? id, void Function(void Function()) setLocal) {
+      vehicleId = id;
+      final v = vehicleOf(id);
+      final assigned =
+          (v?['assignedInstructor'] as Map?)?['id']?.toString() ??
+          v?['assignedInstructorId']?.toString();
+      if (assigned != null && assigned.isNotEmpty) {
+        instructorId = assigned;
+      }
+      final defaultRoute =
+          v?['defaultRouteId']?.toString() ??
+          (v?['defaultRoute'] as Map?)?['id']?.toString();
+      if (defaultRoute != null && defaultRoute.isNotEmpty) {
+        routeId = defaultRoute;
+      }
+      setLocal(() {});
+    }
+
+    if (instructorId == null || instructorId!.isEmpty) {
+      applyVehicle(vehicleId, (_) {});
+      instructorId ??= _instructors.first['id']?.toString();
+    }
+    if (!_instructors.any((i) => i['id']?.toString() == instructorId)) {
+      instructorId = _instructors.first['id']?.toString();
+    }
+    if (!_vehicles.any((v) => v['id']?.toString() == vehicleId)) {
+      vehicleId = _vehicles.first['id']?.toString();
+    }
+
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setLocal) {
+            final bottom = MediaQuery.of(ctx).viewInsets.bottom;
+            final areaRoutes = _routes.where((r) {
+              if (areaId == null) return true;
+              final linked = r['practiceAreaId']?.toString();
+              return linked == null || linked.isEmpty || linked == areaId;
+            }).toList();
+            return Padding(
+              padding: EdgeInsets.fromLTRB(20, 16, 20, bottom + 20),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      session == null
+                          ? l10n.mechanicPracticalAdd
+                          : l10n.mechanicPracticalEdit,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.text,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(l10n.mechanicPracticalStart),
+                      subtitle: Text(
+                        '${AppDateTime.date(start)} · ${AppDateTime.time(start)}',
+                      ),
+                      trailing: const Icon(Icons.schedule_rounded),
+                      onTap: () async {
+                        final date = await showDatePicker(
+                          context: ctx,
+                          initialDate: start,
+                          firstDate: DateTime.now().subtract(
+                            const Duration(days: 1),
+                          ),
+                          lastDate: DateTime.now().add(
+                            const Duration(days: 90),
+                          ),
+                        );
+                        if (date == null || !ctx.mounted) return;
+                        final time = await showTimePicker(
+                          context: ctx,
+                          initialTime: TimeOfDay.fromDateTime(start),
+                        );
+                        if (time == null) return;
+                        setLocal(() {
+                          start = DateTime(
+                            date.year,
+                            date.month,
+                            date.day,
+                            time.hour,
+                            time.minute,
+                          );
+                          end = start.add(const Duration(hours: 1));
+                        });
+                      },
+                    ),
+                    DropdownButtonFormField<String>(
+                      key: ValueKey('vehicle-$vehicleId'),
+                      initialValue: vehicleId,
+                      decoration: InputDecoration(
+                        labelText: l10n.mechanicVehicle,
+                      ),
+                      items: [
+                        for (final v in _vehicles)
+                          DropdownMenuItem(
+                            value: v['id']?.toString(),
+                            child: Text(
+                              [v['plateNumber'], v['brand'], v['model']]
+                                  .where((e) => (e ?? '').toString().isNotEmpty)
+                                  .join(' '),
+                            ),
+                          ),
+                      ],
+                      onChanged: (v) => applyVehicle(v, setLocal),
+                    ),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<String>(
+                      key: ValueKey('instructor-$instructorId'),
+                      initialValue: instructorId,
+                      decoration: InputDecoration(
+                        labelText: l10n.mechanicAssignInstructor,
+                      ),
+                      items: [
+                        for (final i in _instructors)
+                          DropdownMenuItem(
+                            value: i['id']?.toString(),
+                            child: Text(_person(i)),
+                          ),
+                      ],
+                      onChanged: (v) {
+                        instructorId = v;
+                        areaId ??= _soleAreaId();
+                        final assignedVehicle = _vehicleIdForInstructor(v);
+                        if (assignedVehicle != null) {
+                          applyVehicle(assignedVehicle, setLocal);
+                          instructorId = v;
+                        } else {
+                          setLocal(() {});
+                        }
+                      },
+                    ),
+                    if (_areas.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      DropdownButtonFormField<String>(
+                        key: ValueKey('area-$areaId'),
+                        initialValue: areaId,
+                        decoration: InputDecoration(
+                          labelText: l10n.mechanicPracticalArea,
+                        ),
+                        items: [
+                          for (final a in _areas)
+                            DropdownMenuItem(
+                              value: a['id']?.toString(),
+                              child: Text(a['name']?.toString() ?? '—'),
+                            ),
+                        ],
+                        onChanged: (v) => setLocal(() {
+                          areaId = v;
+                          for (final r in areaRoutes) {
+                            if (r['practiceAreaId']?.toString() == v) {
+                              routeId = r['id']?.toString();
+                              break;
+                            }
+                          }
+                        }),
+                      ),
+                    ],
+                    if (areaRoutes.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      DropdownButtonFormField<String>(
+                        key: ValueKey('route-$routeId-$areaId'),
+                        initialValue:
+                            routeId != null &&
+                                areaRoutes.any(
+                                  (r) => r['id']?.toString() == routeId,
+                                )
+                            ? routeId
+                            : areaRoutes.first['id']?.toString(),
+                        decoration: InputDecoration(
+                          labelText: l10n.mechanicAssignRoute,
+                        ),
+                        items: [
+                          for (final r in areaRoutes)
+                            DropdownMenuItem(
+                              value: r['id']?.toString(),
+                              child: Text(r['name']?.toString() ?? '—'),
+                            ),
+                        ],
+                        onChanged: (v) => setLocal(() => routeId = v),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    Text(
+                      l10n.mechanicAssignedStudents,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.text,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 220),
+                      child: SingleChildScrollView(
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final s in _students)
+                              FilterChip(
+                                selected: selectedStudentIds.contains(
+                                  s['id']?.toString(),
+                                ),
+                                label: Text(_person(s)),
+                                onSelected: (on) {
+                                  final id = s['id']?.toString();
+                                  if (id == null) return;
+                                  setLocal(() {
+                                    if (on) {
+                                      selectedStudentIds.add(id);
+                                    } else if (selectedStudentIds.length > 1) {
+                                      selectedStudentIds.remove(id);
+                                    }
+                                  });
+                                },
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: Text(l10n.save),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: Text(l10n.cancel),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+    if (saved != true ||
+        vehicleId == null ||
+        instructorId == null ||
+        selectedStudentIds.isEmpty) {
+      return;
+    }
+    if (_areas.isNotEmpty && (areaId == null || areaId!.isEmpty)) {
+      _snack(l10n.mechanicPracticalNeedArea, error: true);
+      return;
+    }
+    final orgId = await AdminOrg.orgId();
+    if (orgId == null) return;
+    setState(() => _busy = true);
+    final payload = <String, dynamic>{
+      'instructorId': instructorId,
+      'vehicleId': vehicleId,
+      'startAt': start.toUtc().toIso8601String(),
+      'endAt': end.toUtc().toIso8601String(),
+      'studentIds': selectedStudentIds.toList(),
+      'practiceAreaId': ?areaId,
+      'routeId': ?routeId,
+    };
+    final ids = session == null ? const <String>[] : _bookingIds(session);
+    final res = session == null
+        ? await AdminOrg.postJson(
+            '/organizations/$orgId/bookings/session',
+            payload,
+          )
+        : await AdminOrg.patchJson('/organizations/$orgId/bookings/session', {
+            ...payload,
+            'bookingIds': ids,
+          });
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!res.ok) {
+      _snack(res.error ?? l10n.mechanicSaveFailed, error: true);
+      return;
+    }
+    _snack(l10n.mechanicSaved);
+    await _load();
+  }
+
+  Widget _sessionCard(AppLocalizations l10n, Map<String, dynamic> s) {
+    final vehicle = s['vehicle'] as Map?;
+    final instructor = s['instructor'] as Map?;
+    final students = AdminOrg.asList(
+      s['students'],
+    ).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+    final plate = vehicle?['plateNumber']?.toString() ?? '—';
+    final start = AppDateTime.tryParseLocal(s['startAt']?.toString());
+    final live =
+        start != null &&
+        start.isBefore(DateTime.now().add(const Duration(minutes: 10))) &&
+        (AppDateTime.tryParseLocal(s['endAt']?.toString()) ?? start).isAfter(
+          DateTime.now().subtract(const Duration(minutes: 5)),
+        );
+
+    return PremiumCard(
+      padding: const EdgeInsets.all(14),
+      onTap: _busy ? null : () => _openForm(session: s),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      plate,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
+                        color: AppColors.text,
+                      ),
+                    ),
+                    Text(
+                      _when(s),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (live)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.accent.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    l10n.mechanicPracticalLive,
+                    style: TextStyle(
+                      color: AppColors.accent,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 11.5,
+                    ),
+                  ),
+                ),
+              IconButton(
+                tooltip: l10n.deleteAction,
+                onPressed: _busy ? null : () => _delete(s),
+                icon: Icon(
+                  Icons.delete_outline_rounded,
+                  color: AppColors.danger,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            [
+              '${l10n.mechanicAssignInstructor}: ${_person(instructor)}',
+              '${s['occupancy'] ?? students.length}/${s['capacity'] ?? '—'}',
+              if ((s['practiceArea'] as Map?)?['name'] != null)
+                (s['practiceArea'] as Map)['name'],
+            ].join(' · '),
+            style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+          ),
+          if (students.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              students.map(_person).join(', '),
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.text,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final body = _loading
+        ? LoadingView(message: l10n.loading)
+        : Column(
+            children: [
+              if (_error != null) AdminErrorBanner(message: _error!),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l10n.mechanicPracticalSubtitle,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: _busy ? null : _load,
+                      icon: const Icon(Icons.refresh_rounded),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: _sessions.isEmpty
+                    ? AdminEmpty(
+                        message: l10n.mechanicPracticalEmpty,
+                        onRetry: _load,
+                      )
+                    : RefreshIndicator(
+                        onRefresh: _load,
+                        child: ListView.separated(
+                          padding: EdgeInsets.fromLTRB(
+                            16,
+                            8,
+                            16,
+                            widget.embedded
+                                ? widget.contentPadding.bottom + 88
+                                : 88,
+                          ),
+                          itemCount: _sessions.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 10),
+                          itemBuilder: (_, i) =>
+                              _sessionCard(l10n, _sessions[i]),
+                        ),
+                      ),
+              ),
+            ],
+          );
+
+    final fab = FloatingActionButton(
+      onPressed: _busy ? null : () => _openForm(),
+      child: const Icon(Icons.add_rounded),
+    );
+
+    if (widget.embedded) {
+      return Stack(
+        children: [
+          Padding(padding: widget.contentPadding, child: body),
+          Positioned(right: 16, bottom: 16, child: fab),
+        ],
+      );
+    }
+
+    return AdminPageScaffold(
+      title: l10n.mechanicPracticalTitle,
+      subtitle: l10n.mechanicPracticalSubtitle,
+      floatingActionButton: fab,
+      body: body,
+    );
+  }
+}

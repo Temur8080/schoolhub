@@ -26,6 +26,10 @@ import { CamerasModule } from './cameras/cameras.module';
 import { CommonModule } from './common/common.module';
 import { LocationsModule } from './locations/locations.module';
 import { PayrollModule } from './payroll/payroll.module';
+import { RatingsModule } from './ratings/ratings.module';
+import { OrgSettingsModule } from './org-settings/org-settings.module';
+import { ContractsModule } from './contracts/contracts.module';
+import { DisciplineModule } from './discipline/discipline.module';
 @Global()
 @Module({
     providers: [PrismaService],
@@ -62,6 +66,10 @@ export class PrismaModule {
         OnboardingModule,
         CamerasModule,
         PayrollModule,
+        RatingsModule,
+        OrgSettingsModule,
+        ContractsModule,
+        DisciplineModule,
     ],
 })
 export class AppModule {

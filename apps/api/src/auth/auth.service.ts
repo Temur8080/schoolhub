@@ -10,6 +10,7 @@ import { User, UserRole as PrismaUserRole, StaffOnboardingStatus, SmsTemplate } 
 import { STAFF_ROLES } from '@avtomaktab/shared';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PlatformSettingsService } from '../platform/platform-settings.service';
+import { StudentAccessService } from '../common/student-access.service';
 const PANEL_ROLES: PrismaUserRole[] = [
     PrismaUserRole.SUPER_ADMIN,
     PrismaUserRole.SUPPORT,
@@ -20,10 +21,12 @@ const PANEL_ROLES: PrismaUserRole[] = [
     PrismaUserRole.ACCOUNTANT,
     PrismaUserRole.THEORY_TEACHER,
     PrismaUserRole.INSTRUCTOR,
+    PrismaUserRole.MECHANIC,
 ];
 const APP_ROLES: PrismaUserRole[] = [
     PrismaUserRole.STUDENT,
     PrismaUserRole.INSTRUCTOR,
+    PrismaUserRole.MECHANIC,
     PrismaUserRole.REGISTRAR,
     PrismaUserRole.ACCOUNTANT,
     PrismaUserRole.THEORY_TEACHER,
@@ -36,7 +39,7 @@ const APP_ROLES: PrismaUserRole[] = [
 type LoginClient = 'panel' | 'app';
 @Injectable()
 export class AuthService {
-    constructor(private prisma: PrismaService, private jwt: JwtService, private config: ConfigService, private permissionsService: PermissionsService, private notifications: NotificationsService, private settings: PlatformSettingsService) { }
+    constructor(private prisma: PrismaService, private jwt: JwtService, private config: ConfigService, private permissionsService: PermissionsService, private notifications: NotificationsService, private settings: PlatformSettingsService, private studentAccess: StudentAccessService) { }
     private async isSmsMock() {
         return this.settings.getBool('SMS_MOCK', true);
     }
@@ -168,6 +171,9 @@ export class AuthService {
         if (user.organizationId && user.organization && !user.organization.isActive) {
             throw new UnauthorizedException('Tashkilot faol emas');
         }
+        if (user.role === PrismaUserRole.STUDENT) {
+            await this.studentAccess.assertCanAccessByUserId(user.id);
+        }
         await this.prisma.user.update({
             where: { id: user.id },
             data: { lastLoginAt: new Date() },
@@ -216,7 +222,12 @@ export class AuthService {
                 organization: { select: { lockedPermissions: true, isActive: true } },
             },
         });
-        return this.generateTokens(full!);
+        if (!full)
+            throw new UnauthorizedException('Foydalanuvchi topilmadi');
+        if (full.role === PrismaUserRole.STUDENT) {
+            await this.studentAccess.assertCanAccessByUserId(full.id);
+        }
+        return this.generateTokens(full);
     }
     private generateTokens(user: User & {
         studentProfile?: {
@@ -293,6 +304,9 @@ export class AuthService {
         });
         if (!user)
             throw new UnauthorizedException('Foydalanuvchi topilmadi');
+        if (user.role === UserRole.STUDENT) {
+            await this.studentAccess.assertCanAccessByUserId(user.id);
+        }
         const permissions = this.permissionsService.resolve(user.role as UserRole, this.permissionsService.parseJsonArray(user.permissions), this.permissionsService.parseJsonArray(user.organization?.lockedPermissions));
         return {
             id: user.id,

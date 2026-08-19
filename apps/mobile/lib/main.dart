@@ -55,6 +55,7 @@ class _AvtomaktabAppState extends State<AvtomaktabApp> {
   String _onboardingStatus = 'APPROVED';
   bool _staffGpsReady = false;
   bool _staffGpsChecking = false;
+  String? _loginNotice;
   Locale? _locale;
   ThemeMode _themeMode = ThemeMode.system;
 
@@ -104,6 +105,7 @@ class _AvtomaktabAppState extends State<AvtomaktabApp> {
     final meRes = await ApiClient.get('/app/me');
     if (!mounted) return;
     if (meRes.statusCode == 401 || meRes.statusCode == 403) {
+      final notice = ApiClient.studyEndedMessage(meRes);
       await ApiClient.clearAuth();
       await PinService.clearPin();
       setState(() {
@@ -114,6 +116,7 @@ class _AvtomaktabAppState extends State<AvtomaktabApp> {
         _role = '';
         _onboardingStatus = 'APPROVED';
         _staffGpsReady = false;
+        _loginNotice = notice;
       });
       return;
     }
@@ -282,9 +285,13 @@ class _AvtomaktabAppState extends State<AvtomaktabApp> {
   Widget _authHome() {
     if (!_loggedIn) {
       return LoginScreen(
-        onLogin: _onLogin,
+        onLogin: () {
+          setState(() => _loginNotice = null);
+          _onLogin();
+        },
         onLanguageChanged: _onLanguageChanged,
         onThemeChanged: _onThemeChanged,
+        initialError: _loginNotice,
       );
     }
     if (!_pinUnlocked) {
@@ -338,6 +345,7 @@ class _AvtomaktabAppState extends State<AvtomaktabApp> {
           onLogin: _onLogin,
           onLanguageChanged: _onLanguageChanged,
           onThemeChanged: _onThemeChanged,
+          initialError: _loginNotice,
         ),
       },
     );

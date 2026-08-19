@@ -7,7 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiClient {
 
-  static const _devHost = '192.168.1.9';
+  static const _devHost = '192.168.1.16';
 
   static const _apiMode = String.fromEnvironment(
     'API_MODE',
@@ -49,7 +49,11 @@ class ApiClient {
           ];
       }
     }
-    return [lan];
+    // Windows/desktop and iOS: try loopback first, then LAN IP.
+    if (kReleaseMode) {
+      return [prod, 'http://127.0.0.1:3001/api/v1', lan];
+    }
+    return ['http://127.0.0.1:3001/api/v1', 'http://localhost:3001/api/v1', lan];
   }
 
   static String get baseUrl => _resolvedBaseUrl ?? _baseUrlCandidates.first;
@@ -185,9 +189,21 @@ class ApiClient {
     return '$baseUrl/organizations/$orgId/cameras/$cameraId/live?token=$encoded';
   }
 
+  static Future<String?> authorizedMediaUrl(String path) async {
+    final token = await getToken();
+    if (token == null || path.isEmpty) return null;
+    if (_resolvedBaseUrl == null) await ping();
+    final encoded = Uri.encodeComponent(token);
+    if (path.startsWith('http://') || path.startsWith('https://')) {
+      final sep = path.contains('?') ? '&' : '?';
+      return '$path${sep}token=$encoded';
+    }
+    return '$baseUrl$path?token=$encoded';
+  }
+
   static const _defaultTimeout = Duration(seconds: 15);
 
-  static Future<http.Response> get(String path) async {
+  static Future<http.Response> get(String path, {Duration? timeout}) async {
     final token = await getToken();
     return _send(
       (base) => http
@@ -198,14 +214,15 @@ class ApiClient {
               if (token != null) 'Authorization': 'Bearer $token',
             },
           )
-          .timeout(_defaultTimeout),
+          .timeout(timeout ?? _defaultTimeout),
     );
   }
 
   static Future<http.Response> post(
     String path,
-    Map<String, dynamic> body,
-  ) async {
+    Map<String, dynamic> body, {
+    Duration? timeout,
+  }) async {
     final token = await getToken();
     return _send(
       (base) => http
@@ -217,7 +234,7 @@ class ApiClient {
             },
             body: jsonEncode(body),
           )
-          .timeout(_defaultTimeout),
+          .timeout(timeout ?? _defaultTimeout),
     );
   }
 
@@ -240,7 +257,10 @@ class ApiClient {
     );
   }
 
-  static Future<http.Response> delete(String path) async {
+  static Future<http.Response> delete(
+    String path, [
+    Map<String, dynamic>? body,
+  ]) async {
     final token = await getToken();
     return _send(
       (base) => http
@@ -250,6 +270,7 @@ class ApiClient {
               'Content-Type': 'application/json',
               if (token != null) 'Authorization': 'Bearer $token',
             },
+            body: body == null ? null : jsonEncode(body),
           )
           .timeout(_defaultTimeout),
     );
@@ -283,6 +304,31 @@ class ApiClient {
     if (message is String) return message;
     if (message is List && message.isNotEmpty) return message.first.toString();
     return 'Kirish muvaffaqiyatsiz (${res.statusCode})';
+  }
+
+  static String? messageFromBody(String raw) {
+    try {
+      final body = jsonDecode(raw);
+      if (body is Map && body['message'] != null) {
+        final message = body['message'];
+        if (message is String) return message;
+        if (message is List && message.isNotEmpty) return message.first.toString();
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  static String? studyEndedMessage(http.Response res) {
+    if (res.statusCode != 401 && res.statusCode != 403) return null;
+    final msg = messageFromBody(res.body) ?? '';
+    if (msg.contains('STUDY_ENDED')) {
+      return msg.replaceFirst(RegExp(r'^STUDY_ENDED:\s*'), '');
+    }
+    return null;
+  }
+
+  static String displayAuthError(String raw) {
+    return raw.replaceFirst(RegExp(r'^STUDY_ENDED:\s*'), '');
   }
 
   static Future<Map<String, dynamic>> login(

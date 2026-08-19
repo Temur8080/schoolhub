@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../services/admin_org.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/premium_card.dart';
+import '../../utils/app_datetime.dart';
 import 'admin_widgets.dart';
 
 class AdminStaffAttendanceScreen extends StatefulWidget {
@@ -116,7 +117,15 @@ class _AdminStaffAttendanceScreenState extends State<AdminStaffAttendanceScreen>
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                '${r['status'] ?? r['checkType'] ?? '—'} · ${r['checkedAt'] ?? r['checkInAt'] ?? ''}',
+                                () {
+                                  final at = AppDateTime.tryParseLocal(
+                                    '${r['checkedAt'] ?? r['checkInTime'] ?? r['checkInAt'] ?? ''}',
+                                  );
+                                  final time = at != null
+                                      ? AppDateTime.dateTime(at)
+                                      : '${r['checkInTime'] ?? r['checkedAt'] ?? '—'}';
+                                  return '${r['status'] ?? r['checkType'] ?? '—'} · $time';
+                                }(),
                                 style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
                               ),
                             ],

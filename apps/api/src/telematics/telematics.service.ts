@@ -6,10 +6,10 @@ import { GpsAlertType, UserRole, VehicleEventType, VehicleStatus, Prisma } from 
 import { randomUUID } from 'crypto';
 import { TelematicsRealtimeService } from './telematics-realtime.service';
 import { computeRouteProgress, LatLng } from '../common/route-progress.util';
-import { fetchDrivingRoute, fetchDrivingRouteAlternatives } from '../common/osrm.util';
+import { fetchDrivingRoute, fetchDrivingRouteAlternatives, snapTrailToRoads, snapSegmentToRoad, isOnDrivingRoad } from '../common/osrm.util';
 import { BranchScopeService } from '../common/branch-scope.service';
 import { JwtPayload } from '../common/current-user.decorator';
-import { distanceMeters, pointInPolygon, polygonCentroid, LatLngPoint } from '../common/geo.util';
+import { distanceMeters, pointInPolygon, polygonCentroid, LatLngPoint, bearingDegrees, lerpHeading, isImplausibleGpsJump, cleanGpsTrail, tashkentParts, tashkentDateTime } from '../common/geo.util';
 import { InAppNotificationsService } from '../notifications/in-app-notifications.service';
 import { VehiclesService } from '../vehicles/vehicles.service';
 const LIVE_STAFF_ROLES: UserRole[] = [
@@ -19,6 +19,17 @@ const LIVE_STAFF_ROLES: UserRole[] = [
 @Injectable()
 export class TelematicsService {
     private readonly routeGeometryCache = new Map<string, LatLng[]>();
+    private readonly lastHeadingByDevice = new Map<string, number>();
+    private readonly snappedTrailCache = new Map<string, { at: number; points: LatLng[] }>();
+    private readonly snapTrailJobs = new Map<string, Promise<void>>();
+    private readonly offRoadStreak = new Map<string, number>();
+    private readonly nearestRoadCache = new Map<string, {
+        at: number;
+        lat: number;
+        lng: number;
+        distanceM: number;
+        status: 'on' | 'off' | 'unknown';
+    }>();
     constructor(
         private prisma: PrismaService,
         private realtime: TelematicsRealtimeService,
@@ -142,6 +153,7 @@ export class TelematicsService {
                 staffByVehicle.set(s.vehicleId, s);
             }
         }
+        await Promise.all(devices.map((d) => this.refreshSnappedTrail(d.id)));
         let offlineVehicleIdx = 0;
         const vehicles = allVehicles.map((v) => {
             const d = deviceByVehicleId.get(v.id);
@@ -180,7 +192,7 @@ export class TelematicsService {
             let hasGps = false;
             let trackingSource: string | null = null;
             let speed: number | null = d?.lastSpeed ?? null;
-            let heading: number | null = latest?.heading ?? null;
+            let heading: number | null = latest?.heading ?? this.lastHeadingByDevice.get(d?.id ?? '') ?? null;
             let lastSeenAt: Date | string | null = d?.lastSeenAt ?? null;
             let isApproximate = true;
             if (deviceHasGps) {
@@ -198,12 +210,33 @@ export class TelematicsService {
                 trackingSource = 'phone';
                 lastSeenAt = phoneLive.liveUpdatedAt ?? null;
                 speed = null;
-                heading = null;
+                heading = heading ?? this.lastHeadingByDevice.get(d?.id ?? '') ?? null;
             }
             else {
                 const pos = this.offsetFromCenter(mapCenter, offlineVehicleIdx++, 0.0018, 0);
                 lat = pos.lat;
                 lng = pos.lng;
+            }
+            if ((heading == null || heading === 0) && trail.length >= 2) {
+                const a = trail[trail.length - 2];
+                const b = trail[trail.length - 1];
+                if (distanceMeters(a.lat, a.lng, b.lat, b.lng) >= 6) {
+                    heading = bearingDegrees(a.lat, a.lng, b.lat, b.lng);
+                }
+            }
+            const snapped = d ? this.snappedTrailCache.get(d.id) : undefined;
+            const trailPoints = snapped && snapped.points.length >= 2 ? snapped.points : [];
+            if (hasGps && trailPoints.length >= 1) {
+                const last = trailPoints[trailPoints.length - 1];
+                if (distanceMeters(last.lat, last.lng, lat, lng) <= 220) {
+                    lat = last.lat;
+                    lng = last.lng;
+                }
+            }
+            else if (hasGps) {
+                const onRoad = this.displayPointOnRoad(lat, lng);
+                lat = onRoad.lat;
+                lng = onRoad.lng;
             }
             return {
                 deviceId: d?.id ?? null,
@@ -229,7 +262,7 @@ export class TelematicsService {
                         geofenceRadius: v.defaultRoute.geofenceRadius,
                     }
                     : null,
-                trail: trail.map((p) => ({ lat: p.lat, lng: p.lng })),
+                trail: trailPoints,
             };
         });
         return {
@@ -301,9 +334,26 @@ export class TelematicsService {
         };
     }
     async updateInstructorLocation(userId: string, organizationId: string, dto: InstructorLocationDto) {
+        const window = await this.getStaffGpsWindow(organizationId, userId);
+        if (!window.trackingRequired) {
+            return { ok: true, tracking: false, trackingRequired: false, reason: window.reason, nextStart: window.nextStart };
+        }
+        if (dto.accuracyMeters != null && dto.accuracyMeters > 85) {
+            return { ok: true, tracking: true, skipped: true, reason: 'accuracy' };
+        }
         const prevLive = await this.prisma.instructorLiveLocation.findUnique({
             where: { userId },
         });
+        if (prevLive && isImplausibleGpsJump({
+            fromLat: prevLive.lat,
+            fromLng: prevLive.lng,
+            toLat: dto.lat,
+            toLng: dto.lng,
+            dtSec: (Date.now() - prevLive.updatedAt.getTime()) / 1000,
+            accuracyMeters: dto.accuracyMeters,
+        })) {
+            return { ok: true, tracking: true, skipped: true, reason: 'jump' };
+        }
         const live = await this.prisma.instructorLiveLocation.upsert({
             where: { userId },
             create: {
@@ -529,6 +579,34 @@ export class TelematicsService {
                     speed = 0;
             }
         }
+        if (device.lastLat != null && device.lastLng != null && device.lastSeenAt) {
+            const dtSec = (Date.now() - device.lastSeenAt.getTime()) / 1000;
+            if (isImplausibleGpsJump({
+                fromLat: device.lastLat,
+                fromLng: device.lastLng,
+                toLat: params.lat,
+                toLng: params.lng,
+                dtSec,
+            })) {
+                return { ok: true, skipped: true, reason: 'jump' };
+            }
+        }
+        let heading = params.heading != null && params.heading >= 0 ? params.heading : undefined;
+        if ((heading == null || heading === 0) && device.lastLat != null && device.lastLng != null) {
+            const moved = distanceMeters(device.lastLat, device.lastLng, params.lat, params.lng);
+            if (moved >= 8) {
+                heading = bearingDegrees(device.lastLat, device.lastLng, params.lat, params.lng);
+            }
+        }
+        const prevHeading = this.lastHeadingByDevice.get(device.id);
+        if ((speed ?? 0) < 0.8 && prevHeading != null) {
+            heading = prevHeading;
+        }
+        else if (heading != null && prevHeading != null) {
+            heading = lerpHeading(prevHeading, heading, 0.45);
+        }
+        if (heading != null)
+            this.lastHeadingByDevice.set(device.id, heading);
         if (params.source === 'phone' && device.lastLat != null && device.lastLng != null) {
             const moved = distanceMeters(device.lastLat, device.lastLng, params.lat, params.lng);
             if (moved < 5 && (speed ?? 0) < 1) {
@@ -570,7 +648,7 @@ export class TelematicsService {
                     lng: params.lng,
                     speed: speed ?? 0,
                     speedKmh: (speed ?? 0) * 3.6,
-                    heading: params.heading,
+                    heading: heading ?? null,
                     lastSeenAt: now.toISOString(),
                     trackingSource: 'phone',
                 });
@@ -592,9 +670,11 @@ export class TelematicsService {
                 lat: params.lat,
                 lng: params.lng,
                 speed: speed ?? null,
-                heading: params.heading ?? null,
+                heading: heading ?? null,
             },
         });
+        void this.refreshSnappedTrail(device.id);
+        void this.appendSnappedSegment(device.id, { lat: params.lat, lng: params.lng });
         if (device.lastLat != null && device.lastLng != null) {
             const stepM = distanceMeters(device.lastLat, device.lastLng, params.lat, params.lng);
             if (stepM >= 5 && stepM < 500) {
@@ -610,31 +690,21 @@ export class TelematicsService {
             },
             include: { trainingRoute: true },
         });
-        const routeForCheck = activeSchedule?.trainingRoute ?? device.vehicle.defaultRoute ?? null;
+        const routeForCheck = activeSchedule?.trainingRoute ?? null;
         const instructorId = params.userId ??
             device.vehicle.assignedInstructorId ??
             activeSchedule?.instructorId ??
             null;
-        if (routeForCheck) {
-            const waypoints = routeForCheck.waypoints as Array<{
-                lat: number;
-                lng: number;
-            }>;
-            const progress = computeRouteProgress(waypoints, { lat: params.lat, lng: params.lng }, routeForCheck.geofenceRadius);
-            if (!progress.onRoute) {
-                await this.recordOffRouteEvent({
-                    organizationId: device.organizationId,
-                    deviceId: device.id,
-                    vehicleId: device.vehicleId,
-                    userId: instructorId,
-                    scheduleId: activeSchedule?.id,
-                    lat: params.lat,
-                    lng: params.lng,
-                    routeName: routeForCheck.name,
-                    deviationM: progress.deviationM,
-                });
-            }
-        }
+        void this.evaluateRoadAdherence({
+            organizationId: device.organizationId,
+            deviceId: device.id,
+            vehicleId: device.vehicleId,
+            userId: instructorId,
+            scheduleId: activeSchedule?.id,
+            lat: params.lat,
+            lng: params.lng,
+            speedMs: speed ?? 0,
+        });
         await this.checkFuelLocationVisit(device, params.lat, params.lng, instructorId);
         if (activeSchedule) {
             await this.trackPracticalLesson({
@@ -661,15 +731,11 @@ export class TelematicsService {
                 prevSeenAt: device.lastSeenAt,
                 routeId: routeForCheck?.id ?? null,
                 routeName: routeForCheck?.name ?? null,
-                onRoute: routeForCheck
-                    ? computeRouteProgress(routeForCheck.waypoints as Array<{
-                        lat: number;
-                        lng: number;
-                    }>, { lat: params.lat, lng: params.lng }, routeForCheck.geofenceRadius).onRoute
-                    : null,
+                onRoute: null,
             });
         }
         const now = new Date();
+        const display = this.displayPointOnRoad(params.lat, params.lng);
         this.realtime.emit({
             type: 'gps',
             organizationId: device.organizationId,
@@ -677,11 +743,11 @@ export class TelematicsService {
             vehicleId: device.vehicleId,
             plateNumber: device.vehicle.plateNumber,
             staffId: instructorId,
-            lat: params.lat,
-            lng: params.lng,
+            lat: display.lat,
+            lng: display.lng,
             speed: speed ?? undefined,
             speedKmh: speed != null ? speed * 3.6 : undefined,
-            heading: params.heading,
+            heading: heading ?? null,
             lastSeenAt: now.toISOString(),
             trackingSource: params.source ?? 'hardware',
             inVehicle: speed != null ? speed * 3.6 >= 10 : undefined,
@@ -723,6 +789,7 @@ export class TelematicsService {
                 lastName: true,
                 phone: true,
                 status: true,
+                userId: true,
                 group: { select: { id: true, name: true } },
                 liveLocation: {
                     select: {
@@ -754,6 +821,10 @@ export class TelematicsService {
             orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
             take: 800,
         });
+        const photoUserIds = await this.usersWithPhotos(
+            organizationId,
+            students.map((s) => s.userId).filter((id): id is string => !!id),
+        );
         let offlineIdx = 0;
         return students.map((student) => {
             const loc = student.liveLocation;
@@ -801,6 +872,10 @@ export class TelematicsService {
                 accuracyMeters: liveFresh ? loc?.accuracyMeters ?? null : null,
                 recordedAt,
                 inLesson: !!booking,
+                hasPhoto: !!(student.userId && photoUserIds.has(student.userId)),
+                photoUrl: student.userId && photoUserIds.has(student.userId)
+                    ? `/organizations/${organizationId}/telematics/avatar/student/${student.id}`
+                    : null,
                 lesson: booking
                     ? {
                         startAt: booking.startAt,
@@ -865,6 +940,10 @@ export class TelematicsService {
             },
             orderBy: { firstName: 'asc' },
         });
+        const photoUserIds = await this.usersWithPhotos(
+            organizationId,
+            staffUsers.map((p) => p.id),
+        );
         let offlineStaffIdx = 0;
         return staffUsers.map((person) => {
             const booking = person.instructorBookings[0];
@@ -928,6 +1007,10 @@ export class TelematicsService {
                     booking?.vehicle?.plateNumber ??
                     gpsByVehicle.get(vehicleId ?? '')?.plate ??
                     null,
+                hasPhoto: photoUserIds.has(person.id),
+                photoUrl: photoUserIds.has(person.id)
+                    ? `/organizations/${organizationId}/telematics/avatar/staff/${person.id}`
+                    : null,
                 studentName: booking?.student
                     ? `${booking.student.firstName} ${booking.student.lastName}`
                     : null,
@@ -1143,9 +1226,9 @@ export class TelematicsService {
             return cached;
         if (waypoints.length < 2)
             return waypoints;
-        const anchors = waypoints.length <= 2
+        const anchors = waypoints.length <= 12
             ? waypoints
-            : [waypoints[0], waypoints[waypoints.length - 1]];
+            : [waypoints[0], ...waypoints.filter((_, i) => i > 0 && i < waypoints.length - 1 && i % Math.ceil(waypoints.length / 10) === 0), waypoints[waypoints.length - 1]];
         const geometry = await fetchDrivingRoute(anchors);
         this.routeGeometryCache.set(routeId, geometry);
         return geometry;
@@ -1294,6 +1377,8 @@ export class TelematicsService {
             .filter((s): s is number => s != null && s > 0.5);
         const avgSpeedMs = speeds.length > 0 ? speeds.reduce((a, b) => a + b, 0) / speeds.length : null;
         const maxSpeedMs = speeds.length > 0 ? Math.max(...speeds) : null;
+        const cleaned = cleanGpsTrail(points);
+        const snapped = cleaned.length >= 2 ? await snapTrailToRoads(cleaned) : [];
         return {
             vehicleId,
             plateNumber: vehicle.plateNumber,
@@ -1304,12 +1389,14 @@ export class TelematicsService {
             avgSpeedKmh: avgSpeedMs != null ? Math.round(avgSpeedMs * 3.6 * 10) / 10 : null,
             maxSpeedKmh: maxSpeedMs != null ? Math.round(maxSpeedMs * 3.6 * 10) / 10 : null,
             trackingSource: vehicle.gpsDevice.provider ?? 'hardware',
-            trail: points.map((p) => ({
-                lat: p.lat,
-                lng: p.lng,
-                speed: p.speed,
-                recordedAt: p.recordedAt.toISOString(),
-            })),
+            trail: snapped.length >= 2
+                ? snapped.map((p, i) => ({
+                    lat: p.lat,
+                    lng: p.lng,
+                    speed: points[Math.min(i, points.length - 1)]?.speed ?? null,
+                    recordedAt: points[Math.min(i, points.length - 1)]?.recordedAt.toISOString() ?? start.toISOString(),
+                }))
+                : [],
         };
     }
     async getAlerts(organizationId: string, resolved = false, user?: JwtPayload, requestedBranchId?: string, filters?: {
@@ -1389,6 +1476,8 @@ export class TelematicsService {
             (await this.prisma.gpsAlert.create({
                 data: { deviceId, alertType, message, lat, lng, scheduleId, vehicleId, userId },
             }));
+        if (recent)
+            return alert;
         try {
             const device = await this.prisma.gpsDevice.findUnique({
                 where: { id: deviceId },
@@ -1438,7 +1527,9 @@ export class TelematicsService {
         routeName: string;
         deviationM: number;
     }) {
-        const message = `${params.routeName} marshrutidan ${params.deviationM} m uzoqlikda`;
+        const message = params.routeName === 'yo‘l tarmog‘i'
+            ? `Avtomobil yo‘lidan ${params.deviationM} m uzoqlikda`
+            : `${params.routeName} marshrutidan ${params.deviationM} m uzoqlikda`;
         await this.createAlert(params.deviceId, GpsAlertType.OFF_ROUTE, message, params.lat, params.lng, params.scheduleId, params.vehicleId, params.userId);
         const recentEvent = await this.prisma.vehicleEvent.findFirst({
             where: {
@@ -2265,21 +2356,254 @@ export class TelematicsService {
             },
         });
     }
-    private async isWithinWorkHours(organizationId: string, userId: string, at: Date) {
-        const dow = at.getDay();
-        const schedules = await this.prisma.staffWorkSchedule.findMany({
-            where: { organizationId, userId, isActive: true, dayOfWeek: dow },
-        });
-        if (!schedules.length)
-            return true;
-        const mins = at.getHours() * 60 + at.getMinutes();
-        return schedules.some((s) => {
+    async getStaffGpsWindow(organizationId: string, userId: string, at = new Date()) {
+        const parts = tashkentParts(at);
+        const mins = parts.hour * 60 + parts.minute;
+        const graceBefore = 15;
+        const graceAfter = 30;
+        const [schedules, lesson, anyScheduleCount] = await Promise.all([
+            this.prisma.staffWorkSchedule.findMany({
+                where: { organizationId, userId, isActive: true, dayOfWeek: parts.dayOfWeek },
+                select: { startTime: true, endTime: true },
+            }),
+            this.prisma.lessonBooking.findFirst({
+                where: {
+                    organizationId,
+                    instructorId: userId,
+                    status: { in: ['CONFIRMED', 'PENDING'] },
+                    startAt: { lte: new Date(at.getTime() + 30 * 60 * 1000) },
+                    endAt: { gte: at },
+                },
+                select: { startAt: true, endAt: true },
+                orderBy: { startAt: 'asc' },
+            }),
+            this.prisma.staffWorkSchedule.count({
+                where: { organizationId, userId, isActive: true },
+            }),
+        ]);
+        if (lesson) {
+            return {
+                trackingRequired: true,
+                reason: 'lesson' as const,
+                until: lesson.endAt.toISOString(),
+                nextStart: null as string | null,
+            };
+        }
+        if (!anyScheduleCount) {
+            const inDefault = mins >= 7 * 60 && mins <= 20 * 60;
+            const until = tashkentDateTime(parts.year, parts.month, parts.day, 20, 0);
+            const next = tashkentDateTime(parts.year, parts.month, parts.day, 7, 0);
+            if (mins > 20 * 60)
+                next.setUTCDate(next.getUTCDate() + 1);
+            return {
+                trackingRequired: inDefault,
+                reason: inDefault ? 'work' as const : 'off' as const,
+                until: inDefault ? until.toISOString() : null,
+                nextStart: inDefault ? null : next.toISOString(),
+            };
+        }
+        for (const s of schedules) {
             const [sh, sm] = s.startTime.split(':').map(Number);
             const [eh, em] = s.endTime.split(':').map(Number);
-            const from = sh * 60 + sm;
-            const to = eh * 60 + em;
-            return mins >= from && mins <= to;
+            const from = sh * 60 + (sm || 0) - graceBefore;
+            const to = eh * 60 + (em || 0) + graceAfter;
+            if (mins >= from && mins <= to) {
+                const until = tashkentDateTime(parts.year, parts.month, parts.day, eh, em || 0);
+                until.setMinutes(until.getMinutes() + graceAfter);
+                return {
+                    trackingRequired: true,
+                    reason: 'work' as const,
+                    until: until.toISOString(),
+                    nextStart: null as string | null,
+                };
+            }
+        }
+        let nextStart: string | null = null;
+        const upcoming = schedules
+            .map((s) => {
+                const [sh, sm] = s.startTime.split(':').map(Number);
+                return sh * 60 + (sm || 0) - graceBefore;
+            })
+            .filter((m) => m > mins)
+            .sort((a, b) => a - b)[0];
+        if (upcoming != null) {
+            const hh = Math.floor(upcoming / 60);
+            const mm = upcoming % 60;
+            nextStart = tashkentDateTime(parts.year, parts.month, parts.day, hh, mm).toISOString();
+        }
+        return {
+            trackingRequired: false,
+            reason: 'off' as const,
+            until: null as string | null,
+            nextStart,
+        };
+    }
+    async getMapAvatar(organizationId: string, kind: 'staff' | 'student', id: string): Promise<Buffer | null> {
+        if (kind === 'staff') {
+            const user = await this.prisma.user.findFirst({
+                where: { id, organizationId },
+                select: { profilePhotoBase64: true },
+            });
+            return this.decodeProfilePhoto(user?.profilePhotoBase64);
+        }
+        const student = await this.prisma.student.findFirst({
+            where: { id, organizationId },
+            select: { user: { select: { profilePhotoBase64: true } } },
         });
+        return this.decodeProfilePhoto(student?.user?.profilePhotoBase64);
+    }
+    private decodeProfilePhoto(raw?: string | null): Buffer | null {
+        const value = raw?.trim();
+        if (!value)
+            return null;
+        const comma = value.indexOf(',');
+        const b64 = value.startsWith('data:') && comma >= 0 ? value.slice(comma + 1) : value;
+        try {
+            const buf = Buffer.from(b64, 'base64');
+            return buf.length > 40 ? buf : null;
+        }
+        catch {
+            return null;
+        }
+    }
+    private async usersWithPhotos(organizationId: string, userIds: string[]): Promise<Set<string>> {
+        const ids = [...new Set(userIds.filter(Boolean))];
+        if (!ids.length)
+            return new Set();
+        const rows = await this.prisma.$queryRaw<Array<{ id: string }>>(
+            Prisma.sql`
+                SELECT id FROM "User"
+                WHERE "organizationId" = ${organizationId}
+                  AND id IN (${Prisma.join(ids)})
+                  AND "profilePhotoBase64" IS NOT NULL
+                  AND length("profilePhotoBase64") > 40
+            `,
+        );
+        return new Set(rows.map((r) => r.id));
+    }
+    private displayPointOnRoad(lat: number, lng: number): LatLng {
+        const cached = this.nearestRoadCache.get(this.nearestKey(lat, lng));
+        if (cached && cached.status === 'on') {
+            return { lat: cached.lat, lng: cached.lng };
+        }
+        return { lat, lng };
+    }
+    private refreshSnappedTrail(deviceId: string): Promise<void> {
+        const cached = this.snappedTrailCache.get(deviceId);
+        if (cached && cached.points.length >= 2 && Date.now() - cached.at < 8000) {
+            return Promise.resolve();
+        }
+        const existing = this.snapTrailJobs.get(deviceId);
+        if (existing)
+            return existing;
+        const job = this.buildSnappedTrail(deviceId).finally(() => {
+            this.snapTrailJobs.delete(deviceId);
+        });
+        this.snapTrailJobs.set(deviceId, job);
+        return job;
+    }
+    private async buildSnappedTrail(deviceId: string) {
+        try {
+            const points = await this.prisma.gpsTrackPoint.findMany({
+                where: { deviceId },
+                orderBy: { recordedAt: 'desc' },
+                take: 80,
+                select: { lat: true, lng: true },
+            });
+            const chronological = cleanGpsTrail([...points].reverse());
+            if (chronological.length < 2)
+                return;
+            const trail = await snapTrailToRoads(chronological);
+            if (trail.length >= 2) {
+                this.snappedTrailCache.set(deviceId, { at: Date.now(), points: trail });
+            }
+        }
+        catch {
+        }
+    }
+    private async appendSnappedSegment(deviceId: string, to: LatLng) {
+        const cached = this.snappedTrailCache.get(deviceId);
+        if (!cached || cached.points.length < 1)
+            return;
+        const from = cached.points[cached.points.length - 1];
+        if (distanceMeters(from.lat, from.lng, to.lat, to.lng) < 12)
+            return;
+        try {
+            const segment = await snapSegmentToRoad(from, to);
+            if (segment.length < 2)
+                return;
+            const merged = [...cached.points];
+            for (const p of segment.slice(1)) {
+                const last = merged[merged.length - 1];
+                if (last && Math.abs(last.lat - p.lat) < 1e-6 && Math.abs(last.lng - p.lng) < 1e-6)
+                    continue;
+                merged.push(p);
+            }
+            this.snappedTrailCache.set(deviceId, {
+                at: Date.now(),
+                points: merged.slice(-280),
+            });
+        }
+        catch {
+        }
+    }
+    private nearestKey(lat: number, lng: number) {
+        return `${lat.toFixed(4)},${lng.toFixed(4)}`;
+    }
+    private async evaluateRoadAdherence(params: {
+        organizationId: string;
+        deviceId: string;
+        vehicleId: string;
+        userId: string | null;
+        scheduleId?: string;
+        lat: number;
+        lng: number;
+        speedMs: number;
+    }) {
+        if (params.speedMs < 1.4)
+            return;
+        const key = this.nearestKey(params.lat, params.lng);
+        let nearest = this.nearestRoadCache.get(key);
+        if (!nearest || Date.now() - nearest.at > 60_000) {
+            const hit = await isOnDrivingRoad({ lat: params.lat, lng: params.lng }, 100);
+            nearest = {
+                at: Date.now(),
+                lat: hit.snapped?.lat ?? params.lat,
+                lng: hit.snapped?.lng ?? params.lng,
+                distanceM: hit.distanceM,
+                status: hit.status,
+            };
+            this.nearestRoadCache.set(key, nearest);
+            if (this.nearestRoadCache.size > 400) {
+                const first = this.nearestRoadCache.keys().next().value;
+                if (first)
+                    this.nearestRoadCache.delete(first);
+            }
+        }
+        if (nearest.status !== 'off' || nearest.distanceM <= 100) {
+            this.offRoadStreak.set(params.deviceId, 0);
+            return;
+        }
+        const n = (this.offRoadStreak.get(params.deviceId) ?? 0) + 1;
+        this.offRoadStreak.set(params.deviceId, n);
+        if (n < 6)
+            return;
+        this.offRoadStreak.set(params.deviceId, 0);
+        await this.recordOffRouteEvent({
+            organizationId: params.organizationId,
+            deviceId: params.deviceId,
+            vehicleId: params.vehicleId,
+            userId: params.userId,
+            scheduleId: params.scheduleId,
+            lat: params.lat,
+            lng: params.lng,
+            routeName: 'yo‘l tarmog‘i',
+            deviationM: nearest.distanceM,
+        });
+    }
+    private async isWithinWorkHours(organizationId: string, userId: string, at: Date) {
+        const window = await this.getStaffGpsWindow(organizationId, userId, at);
+        return window.trackingRequired;
     }
     private async bumpDailyCounter(userId: string, organizationId: string, field: 'fuelVisitCount' | 'speedingCount' | 'offRouteCount') {
         const date = this.dayStart();
@@ -2488,13 +2812,17 @@ export class TelematicsService {
                 orderBy: { recordedAt: 'asc' },
                 select: { lat: true, lng: true, speed: true, recordedAt: true },
             });
+            const cleaned = cleanGpsTrail(points);
+            const snapped = cleaned.length >= 2 ? await snapTrailToRoads(cleaned) : [];
             return {
                 vehicleId: d.vehicleId,
-                points: points.map((p) => ({
+                points: snapped.map((p, i) => ({
                     lat: p.lat,
                     lng: p.lng,
-                    speedKmh: p.speed != null ? Math.round(p.speed * 3.6 * 10) / 10 : null,
-                    recordedAt: p.recordedAt.toISOString(),
+                    speedKmh: points[Math.min(i, points.length - 1)]?.speed != null
+                        ? Math.round(points[Math.min(i, points.length - 1)]!.speed! * 3.6 * 10) / 10
+                        : null,
+                    recordedAt: points[Math.min(i, points.length - 1)]?.recordedAt.toISOString() ?? start.toISOString(),
                 })),
             };
         }));

@@ -31,6 +31,12 @@ enum StudentStatus {
   SUSPENDED
 }
 
+enum ContractStatus {
+  SENT
+  ACCEPTED
+  REJECTED
+}
+
 enum TransmissionType {
   AUTOMATIC
   MANUAL
@@ -184,6 +190,19 @@ enum AppNotificationType {
   STAFF_ATTENDANCE
   SYSTEM
   LESSON_REMINDER
+  TEACHER_MESSAGE
+  CONTRACT
+  DISCIPLINE
+}
+
+enum DisciplineEventType {
+  ABSENCE
+  LATE_BATCH
+  LATE_PAYMENT_WARNING
+  LATE_PAYMENT
+  MANUAL_WARNING
+  MANUAL_PENALTY
+  EXPULSION
 }
 
 enum VehicleEventType {
@@ -276,6 +295,15 @@ model Organization {
 
   referralBonusAmount Decimal          @default(100000) @db.Decimal(12, 2)
 
+  defaultBaseSalary             Decimal           @default(0) @db.Decimal(12, 2)
+  defaultSalaryPeriod           StaffSalaryPeriod @default(MONTH)
+  defaultLatePenaltyPerMinute   Decimal           @default(0) @db.Decimal(12, 2)
+  defaultLateGraceMinutes       Int               @default(5)
+  defaultMaxLatePenalty         Decimal           @default(0) @db.Decimal(12, 2)
+  defaultOvertimeBonusPerMinute Decimal           @default(0) @db.Decimal(12, 2)
+  defaultOvertimeGraceMinutes   Int               @default(0)
+  overtimeBonusEnabled          Boolean           @default(false)
+
   telegramBotToken    String?
   telegramBotUsername String?
 
@@ -311,6 +339,7 @@ model Organization {
   securityCameras        SecurityCamera[]
   cameraRooms            CameraRoom[]
   lessonReviews          LessonReview[]
+  staffRatings           StaffRating[]
   studentLiveLocations   StudentLiveLocation[]
   staffMonitoringSettings StaffMonitoringSettings[]
   staffDailyActivities   StaffDailyActivity[]
@@ -320,6 +349,8 @@ model Organization {
   practicalVisits        PracticalVisit[]
   practicalLessonMetrics PracticalLessonMetric[]
   vehicleServiceRecords  VehicleServiceRecord[]
+  contracts              Contract[]
+  disciplineEvents       StudentDisciplineEvent[]
 }
 
 model Subscription {
@@ -392,8 +423,9 @@ model User {
   lateGraceMinutes     Int                   @default(0)
   maxLatePenalty       Decimal               @default(0) @db.Decimal(12, 2)
   overtimeBonusPerMinute Decimal             @default(0) @db.Decimal(12, 2)
-  overtimeGraceMinutes Int                   @default(0)
-  profileCompletedAt   DateTime?
+  overtimeGraceMinutes   Int                   @default(0)
+  overtimeBonusEnabled   Boolean               @default(false)
+  profileCompletedAt     DateTime?
   approvedAt           DateTime?
   approvedById         String?
   oneIdSub             String?
@@ -430,6 +462,11 @@ model User {
   referredStudents       Student[]                @relation("StudentReferredBy")
   vehicleServiceRecords  VehicleServiceRecord[]   @relation("VehicleServiceCreatedBy")
   clearedDepartures      LessonBooking[]          @relation("BookingDepartureClearedBy")
+  staffRatingsGiven      StaffRating[]            @relation("StaffRatingRater")
+  staffRatingsReceived   StaffRating[]            @relation("StaffRatingSubject")
+  sentContracts          Contract[]               @relation("ContractSender")
+  disciplineIssued       StudentDisciplineEvent[] @relation("DisciplineIssuer")
+  disciplineRevoked      StudentDisciplineEvent[] @relation("DisciplineRevoker")
 }
 
 model OtpCode {
@@ -471,6 +508,9 @@ model Student {
   totalFee         Decimal         @default(0) @db.Decimal(12, 2)
   paidAmount       Decimal         @default(0) @db.Decimal(12, 2)
   notes            String?
+  disciplineScore  Int             @default(0)
+  expelledAt       DateTime?
+  expelReason      String?
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
 
@@ -491,6 +531,7 @@ model Student {
   schedules      Schedule[]
   lessonReviews  LessonReview[]
   liveLocation   StudentLiveLocation?
+  disciplineEvents StudentDisciplineEvent[]
 
   @@unique([organizationId, phone])
   @@index([organizationId, pinfl])
@@ -515,15 +556,30 @@ model Document {
 }
 
 model Contract {
-  id        String    @id @default(uuid())
-  studentId String
-  number    String
-  signedAt  DateTime?
-  fileUrl   String?
-  eImzoId   String?
-  createdAt DateTime  @default(now())
+  id             String         @id @default(uuid())
+  organizationId String
+  studentId      String
+  groupId        String?
+  sentByUserId   String?
+  number         String
+  title          String         @default("O'qish shartnomasi")
+  body           String         @default("") @db.Text
+  status         ContractStatus @default(SENT)
+  signedAt       DateTime?
+  viewedAt       DateTime?
+  studentNote    String?
+  fileUrl        String?
+  eImzoId        String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
 
-  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  student      Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  group        Group?       @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  sentBy       User?        @relation("ContractSender", fields: [sentByUserId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, status])
+  @@index([studentId, status])
 }
 
 model Course {
@@ -588,6 +644,7 @@ model Group {
   schedules     Schedule[]
   examResults   ExamResult[]
   cameraRooms   CameraRoom[]
+  contracts     Contract[]
 
   @@index([leaderId])
 }
@@ -672,6 +729,7 @@ model Schedule {
   gpsAlerts              GpsAlert[]
   practicalVisits        PracticalVisit[]
   practicalLessonMetric  PracticalLessonMetric?
+  lessonReviews          LessonReview[]
 }
 
 model Attendance {
@@ -1371,10 +1429,37 @@ model InstructorAvailability {
   @@unique([instructorId, dayOfWeek])
 }
 
+model StudentDisciplineEvent {
+  id             String               @id @default(uuid())
+  organizationId String
+  studentId      String
+  type           DisciplineEventType
+  points         Int                  @default(0)
+  reason         String
+  sourceKey      String
+  scheduleId     String?
+  installmentId  String?
+  issuedById     String?
+  revokedAt      DateTime?
+  revokedById    String?
+  revokeReason   String?
+  createdAt      DateTime             @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  student      Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  issuedBy     User?        @relation("DisciplineIssuer", fields: [issuedById], references: [id], onDelete: SetNull)
+  revokedBy    User?        @relation("DisciplineRevoker", fields: [revokedById], references: [id], onDelete: SetNull)
+
+  @@unique([studentId, sourceKey])
+  @@index([organizationId, createdAt])
+  @@index([studentId, revokedAt])
+}
+
 model LessonReview {
   id             String   @id @default(uuid())
   organizationId String
-  bookingId      String   @unique
+  bookingId      String?  @unique
+  scheduleId     String?
   studentId      String
   instructorId   String
   rating         Int
@@ -1383,12 +1468,34 @@ model LessonReview {
   updatedAt      DateTime @updatedAt
 
   organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  booking      LessonBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  booking      LessonBooking? @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  schedule     Schedule?     @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
   student      Student       @relation(fields: [studentId], references: [id], onDelete: Cascade)
   instructor   User          @relation("InstructorLessonReviews", fields: [instructorId], references: [id], onDelete: Cascade)
 
+  @@unique([studentId, scheduleId])
   @@index([instructorId, createdAt])
   @@index([studentId, createdAt])
+  @@index([scheduleId])
+}
+
+model StaffRating {
+  id             String   @id @default(uuid())
+  organizationId String
+  subjectUserId  String
+  raterUserId    String
+  rating         Int
+  comment        String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  subject      User         @relation("StaffRatingSubject", fields: [subjectUserId], references: [id], onDelete: Cascade)
+  rater        User         @relation("StaffRatingRater", fields: [raterUserId], references: [id], onDelete: Cascade)
+
+  @@unique([subjectUserId, raterUserId])
+  @@index([organizationId, subjectUserId])
+  @@index([raterUserId])
 }
 
 model CrmLead {

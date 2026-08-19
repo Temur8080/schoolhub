@@ -1,7 +1,14 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
-type SalaryPeriod = 'HOUR' | 'DAY' | 'WEEK' | 'MONTH';
+import {
+    PayrollSettingsForm,
+    PayrollSettingsValues,
+    payrollSettingsFromNumbers,
+    payrollSettingsToPayload,
+    periodUnitLabel,
+    SalaryPeriod,
+} from '@/components/PayrollSettingsForm';
 type Adjustment = {
     id: string;
     type: 'BONUS' | 'FINE';
@@ -28,6 +35,7 @@ type PayrollReport = {
         maxLatePenalty: number;
         overtimeBonusPerMinute: number;
         overtimeGraceMinutes: number;
+        overtimeBonusEnabled: boolean;
     };
     attendance: {
         attendedDays: number;
@@ -92,16 +100,6 @@ const MONTHS = [
     'Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun',
     'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr',
 ];
-const PERIOD_OPTIONS: Array<{
-    value: SalaryPeriod;
-    label: string;
-    hint: string;
-}> = [
-    { value: 'HOUR', label: 'Soat', hint: 'Haqiqiy ishlangan soat × stavka' },
-    { value: 'DAY', label: 'Kun', hint: 'Har kelgan ish kuni uchun' },
-    { value: 'WEEK', label: 'Hafta', hint: 'Haftalik ÷ ish kunlari (kuniga)' },
-    { value: 'MONTH', label: 'Oy', hint: 'Oylik ÷ oy ish kunlari (kuniga)' },
-];
 const PAYOUT_METHODS: Array<{
     value: Payout['method'];
     label: string;
@@ -113,18 +111,6 @@ const PAYOUT_METHODS: Array<{
 ];
 function money(v: number) {
     return `${Math.round(v).toLocaleString('uz-UZ')} so‘m`;
-}
-function periodUnitLabel(p: SalaryPeriod) {
-    switch (p) {
-        case 'HOUR':
-            return 'soatiga';
-        case 'DAY':
-            return 'kuniga';
-        case 'WEEK':
-            return 'haftasiga';
-        default:
-            return 'oyiga';
-    }
 }
 function payoutStatusLabel(status: 'UNPAID' | 'PARTIAL' | 'PAID') {
     switch (status) {
@@ -145,13 +131,7 @@ export function StaffPayrollPanel({ orgId, staffId, }: {
     const [month, setMonth] = useState(now.getMonth() + 1);
     const [report, setReport] = useState<PayrollReport | null>(null);
     const [history, setHistory] = useState<HistoryItem[]>([]);
-    const [baseSalary, setBaseSalary] = useState('');
-    const [salaryPeriod, setSalaryPeriod] = useState<SalaryPeriod>('MONTH');
-    const [latePenalty, setLatePenalty] = useState('');
-    const [lateGrace, setLateGrace] = useState('5');
-    const [maxLatePenalty, setMaxLatePenalty] = useState('');
-    const [overtimeBonus, setOvertimeBonus] = useState('');
-    const [overtimeGrace, setOvertimeGrace] = useState('0');
+    const [payrollSettings, setPayrollSettings] = useState<PayrollSettingsValues>(payrollSettingsFromNumbers({}));
     const [adjType, setAdjType] = useState<'BONUS' | 'FINE'>('BONUS');
     const [adjAmount, setAdjAmount] = useState('');
     const [adjReason, setAdjReason] = useState('');
@@ -175,13 +155,7 @@ export function StaffPayrollPanel({ orgId, staffId, }: {
             ]);
             setReport(r);
             setHistory(h.items ?? []);
-            setBaseSalary(String(r.settings.baseSalary ?? 0));
-            setSalaryPeriod(r.settings.salaryPeriod ?? 'MONTH');
-            setLatePenalty(String(r.settings.latePenaltyPerMinute ?? 0));
-            setLateGrace(String(r.settings.lateGraceMinutes ?? 5));
-            setMaxLatePenalty(String(r.settings.maxLatePenalty ?? 0));
-            setOvertimeBonus(String(r.settings.overtimeBonusPerMinute ?? 0));
-            setOvertimeGrace(String(r.settings.overtimeGraceMinutes ?? 0));
+            setPayrollSettings(payrollSettingsFromNumbers(r.settings));
             const remaining = r.payout?.remainingAmount ?? 0;
             setPayoutAmount(remaining > 0 ? String(remaining) : '');
         }
@@ -209,15 +183,7 @@ export function StaffPayrollPanel({ orgId, staffId, }: {
         try {
             await api(`/organizations/${orgId}/staff/${staffId}/payroll-settings`, {
                 method: 'PATCH',
-                body: JSON.stringify({
-                    baseSalary: Number(baseSalary) || 0,
-                    salaryPeriod,
-                    latePenaltyPerMinute: Number(latePenalty) || 0,
-                    lateGraceMinutes: Number(lateGrace) || 0,
-                    maxLatePenalty: Number(maxLatePenalty) || 0,
-                    overtimeBonusPerMinute: Number(overtimeBonus) || 0,
-                    overtimeGraceMinutes: Number(overtimeGrace) || 0,
-                }),
+                body: JSON.stringify(payrollSettingsToPayload(payrollSettings)),
             });
             setOk('Ish haqqi sozlamalari saqlandi');
             await load();
@@ -348,7 +314,6 @@ export function StaffPayrollPanel({ orgId, staffId, }: {
     }
     const calc = report?.calculation;
     const att = report?.attendance;
-    const selectedPeriod = PERIOD_OPTIONS.find((p) => p.value === salaryPeriod);
     return (<section className="staff-section payroll-panel">
       <div className="staff-section-head">
         <div className="staff-section-icon staff-section-icon--green">₸</div>
@@ -364,77 +329,13 @@ export function StaffPayrollPanel({ orgId, staffId, }: {
         {error && <div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>}
         {ok && <div className="alert alert-success" style={{ marginBottom: 12 }}>{ok}</div>}
 
-        <form onSubmit={saveSettings} className="payroll-settings-form">
-          <div className="payroll-period-pick">
-            <span className="field-label">Ish haqqi davri</span>
-            <div className="payroll-period-options">
-              {PERIOD_OPTIONS.map((opt) => (<button key={opt.value} type="button" className={`payroll-period-option${salaryPeriod === opt.value ? ' is-active' : ''}`} onClick={() => setSalaryPeriod(opt.value)}>
-                  <strong>{opt.label}</strong>
-                  <small>{opt.hint}</small>
-                </button>))}
-            </div>
-          </div>
-
-          <div className="payroll-settings-grid">
-            <div>
-              <label className="field-label" htmlFor="baseSalary">
-                Stavka ({periodUnitLabel(salaryPeriod)})
-              </label>
-              <input id="baseSalary" className="input" type="number" min={0} step={1000} value={baseSalary} onChange={(e) => setBaseSalary(e.target.value)} placeholder="0"/>
-              <p className="payroll-field-hint">
-                {selectedPeriod?.hint}
-              </p>
-            </div>
-
-            <div>
-              <label className="field-label" htmlFor="lateGrace">
-                Jarimasiz limit (daqiqa)
-              </label>
-              <input id="lateGrace" className="input" type="number" min={0} max={180} step={1} value={lateGrace} onChange={(e) => setLateGrace(e.target.value)} placeholder="5"/>
-              <p className="payroll-field-hint">
-                Kechikish va erta ketish uchun grace (masalan 5)
-              </p>
-            </div>
-
-            <div>
-              <label className="field-label" htmlFor="latePenalty">
-                Jarima (1 daqiqa)
-              </label>
-              <input id="latePenalty" className="input" type="number" min={0} step={100} value={latePenalty} onChange={(e) => setLatePenalty(e.target.value)} placeholder="0"/>
-              <p className="payroll-field-hint">Kechikish + erta ketish daqiqasi</p>
-            </div>
-
-            <div>
-              <label className="field-label" htmlFor="maxLatePenalty">
-                Kunlik maksimal jarima
-              </label>
-              <input id="maxLatePenalty" className="input" type="number" min={0} step={1000} value={maxLatePenalty} onChange={(e) => setMaxLatePenalty(e.target.value)} placeholder="0"/>
-              <p className="payroll-field-hint">0 = cheklov yo‘q (bir kun uchun)</p>
-            </div>
-
-            <div>
-              <label className="field-label" htmlFor="overtimeBonus">
-                Overtime bonus (1 daqiqa)
-              </label>
-              <input id="overtimeBonus" className="input" type="number" min={0} step={100} value={overtimeBonus} onChange={(e) => setOvertimeBonus(e.target.value)} placeholder="0"/>
-              <p className="payroll-field-hint">Smnadan tashqari ishlagan daqiqa</p>
-            </div>
-
-            <div>
-              <label className="field-label" htmlFor="overtimeGrace">
-                Overtime grace (daqiqa)
-              </label>
-              <input id="overtimeGrace" className="input" type="number" min={0} max={480} step={1} value={overtimeGrace} onChange={(e) => setOvertimeGrace(e.target.value)} placeholder="0"/>
-              <p className="payroll-field-hint">Shu daqiqagacha overtime bonus yo‘q</p>
-            </div>
-          </div>
-
-          <div className="payroll-settings-actions">
-            <button type="submit" className="btn btn-primary" disabled={saving}>
-              {saving ? 'Saqlanmoqda...' : 'Sozlamalarni saqlash'}
-            </button>
-          </div>
-        </form>
+        <PayrollSettingsForm
+          values={payrollSettings}
+          onChange={setPayrollSettings}
+          onSubmit={saveSettings}
+          saving={saving}
+          idPrefix={`staff-${staffId}`}
+        />
 
         <div className="payroll-toolbar">
           <div className="payroll-toolbar__period">

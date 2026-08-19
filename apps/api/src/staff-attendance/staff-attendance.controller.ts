@@ -148,9 +148,9 @@ export class StaffAttendanceController {
         return this.service.getStaffAttendanceHistory(organizationId, userId, user, month);
     }
     @Post('organizations/:organizationId/staff-attendance/admin-check')
-    @Roles(UserRole.DIRECTOR)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR)
     @RequirePermissions(Permission.STAFF_MANAGE)
-    @ApiOperation({ summary: 'Direktor tomonidan kelish/ketish belgilash' })
+    @ApiOperation({ summary: 'Direktor/Moderator tomonidan kelish/ketish belgilash' })
     adminCheck(
     @Param('organizationId')
     organizationId: string, 

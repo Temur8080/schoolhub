@@ -63,6 +63,19 @@ export class UsersService {
         if (!firstName || !lastName) {
             throw new BadRequestException('Ism va familiya majburiy');
         }
+        const orgDefaults = await this.prisma.organization.findUnique({
+            where: { id: organizationId },
+            select: {
+                defaultBaseSalary: true,
+                defaultSalaryPeriod: true,
+                defaultLatePenaltyPerMinute: true,
+                defaultLateGraceMinutes: true,
+                defaultMaxLatePenalty: true,
+                defaultOvertimeBonusPerMinute: true,
+                defaultOvertimeGraceMinutes: true,
+                overtimeBonusEnabled: true,
+            },
+        });
         return this.prisma.user.create({
             data: {
                 organizationId,
@@ -77,9 +90,17 @@ export class UsersService {
                 permissions: assignedPerms,
                 isActive: true,
                 onboardingStatus: StaffOnboardingStatus.APPROVED,
-                authAllowPassword: false,
+                authAllowPassword: true,
                 authAllowFingerprint: dto.authAllowFingerprint ?? false,
                 authAllowFaceId: dto.authAllowFaceId ?? true,
+                baseSalary: orgDefaults?.defaultBaseSalary ?? 0,
+                salaryPeriod: orgDefaults?.defaultSalaryPeriod ?? 'MONTH',
+                latePenaltyPerMinute: orgDefaults?.defaultLatePenaltyPerMinute ?? 0,
+                lateGraceMinutes: orgDefaults?.defaultLateGraceMinutes ?? 5,
+                maxLatePenalty: orgDefaults?.defaultMaxLatePenalty ?? 0,
+                overtimeBonusPerMinute: orgDefaults?.defaultOvertimeBonusPerMinute ?? 0,
+                overtimeGraceMinutes: orgDefaults?.defaultOvertimeGraceMinutes ?? 0,
+                overtimeBonusEnabled: orgDefaults?.overtimeBonusEnabled ?? false,
             },
             select: {
                 ...this.staffSelect(),
@@ -227,6 +248,9 @@ export class UsersService {
                 data: { userId: null },
             });
             await tx.lessonReview.deleteMany({ where: { instructorId: staffId } });
+            await tx.staffRating.deleteMany({
+                where: { OR: [{ subjectUserId: staffId }, { raterUserId: staffId }] },
+            });
             await tx.lessonBooking.deleteMany({ where: { instructorId: staffId } });
             await tx.instructorAvailability.deleteMany({ where: { instructorId: staffId } });
             await tx.groupInstructor.deleteMany({ where: { instructorId: staffId } });

@@ -9,7 +9,7 @@ export interface RoadGeometryResult {
     distanceM: number;
 }
 export const ROUTE_LINE = {
-    active: '#F9A800',
+    active: '#2563EB',
     dark: '#1F2937',
     remaining: '#CBD5E1',
     done: '#16A34A',
@@ -147,7 +147,7 @@ export function drawRoadRoute(group: L.LayerGroup, points: MapPoint[], options?:
         number
     ]), {
         color: options?.color ?? ROUTE_LINE.active,
-        weight: options?.weight ?? 6,
+        weight: options?.weight ?? 3,
         opacity: options?.opacity ?? 0.95,
         lineJoin: 'round',
         lineCap: 'round',

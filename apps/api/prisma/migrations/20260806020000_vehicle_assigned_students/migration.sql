@@ -1,0 +1,2 @@
+-- No-op migration placeholder.
+-- The original SQL file was missing; later migrations already represent the current schema state.

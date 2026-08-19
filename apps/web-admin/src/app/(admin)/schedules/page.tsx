@@ -5,7 +5,7 @@ import { useBranchContext } from '@/lib/branch-context';
 import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
 import { RowActions } from '@/components/ui/RowActions';
 import { statusLabel } from '@/lib/status-labels';
-import { canManageSchedule } from '@/lib/permissions';
+import { canManageSchedule, canOrganizePracticalSchedule } from '@/lib/permissions';
 const LESSON_TYPE_LABELS: Record<string, string> = {
     THEORY: 'Nazariy',
     PRACTICAL: 'Amaliy',
@@ -34,6 +34,12 @@ interface VehicleOption {
     brand?: string;
     model?: string;
     studentCapacity?: number;
+    assignedInstructorId?: string | null;
+    assignedInstructor?: {
+        id: string;
+        firstName: string;
+        lastName: string;
+    } | null;
 }
 interface PracticeAreaOption {
     id: string;
@@ -159,6 +165,15 @@ function toggleId(list: string[], id: string) {
 function toggleDay(list: number[], day: number) {
     return list.includes(day) ? list.filter((item) => item !== day) : [...list, day].sort((a, b) => a - b);
 }
+function instructorAssignedVehicleId(vehicles: VehicleOption[], instructorId: string) {
+    if (!instructorId)
+        return '';
+    const assigned = vehicles.filter((v) => (v.assignedInstructorId ?? v.assignedInstructor?.id) === instructorId);
+    return assigned[0]?.id ?? '';
+}
+function solePracticeAreaId(areas: PracticeAreaOption[]) {
+    return areas.length === 1 ? areas[0].id : '';
+}
 function formatDateShort(iso: string) {
     return new Date(iso).toLocaleDateString('uz-UZ', { day: '2-digit', month: 'short' });
 }
@@ -175,7 +190,7 @@ function toLocalInput(iso: string) {
 export default function SchedulesPage() {
     const user = getUser();
     const orgId = user?.organizationId;
-    const canManage = canManageSchedule(user?.permissions);
+    const canManage = canOrganizePracticalSchedule(user?.role, user?.permissions) || canManageSchedule(user?.permissions);
     const { activeBranchId, branchQuery, createBranchId, } = useBranchContext();
     const [groups, setGroups] = useState<Group[]>([]);
     const [schedules, setSchedules] = useState<Schedule[]>([]);
@@ -192,6 +207,7 @@ export default function SchedulesPage() {
     const [filterYear, setFilterYear] = useState(() => new Date().getFullYear());
     const [filterMonth, setFilterMonth] = useState(() => new Date().getMonth() + 1);
     const [createGroupId, setCreateGroupId] = useState('');
+    const [createGroupIds, setCreateGroupIds] = useState<string[]>([]);
     const [creatingTheory, setCreatingTheory] = useState(false);
     const [creatingPractical, setCreatingPractical] = useState(false);
     const [creatingMonthly, setCreatingMonthly] = useState(false);
@@ -242,10 +258,10 @@ export default function SchedulesPage() {
             .then((items) => setPracticeAreas(items.filter((a) => a.isActive !== false)))
             .catch(() => setPracticeAreas([]));
     }
-    async function loadApproaches(practiceAreaId: string, vehicleId?: string) {
+    async function loadApproaches(practiceAreaId: string, vehicleId?: string): Promise<ApproachOption[]> {
         if (!orgId || !practiceAreaId) {
             setApproaches([]);
-            return;
+            return [];
         }
         setApproachesLoading(true);
         try {
@@ -308,6 +324,41 @@ export default function SchedulesPage() {
             .then((res) => setStudents(res.data ?? []))
             .catch(console.error);
     }
+    function loadStudentsForGroups(groupIds: string[], keepStudentIds?: string[]) {
+        if (!orgId || !groupIds.length) {
+            setStudents([]);
+            if (keepStudentIds)
+                setPracticalForm((f) => ({ ...f, studentIds: [] }));
+            return;
+        }
+        Promise.all(groupIds.map((groupId) => {
+            const params = new URLSearchParams({ groupId, limit: '100' });
+            if (activeBranchId)
+                params.set('branchId', activeBranchId);
+            return api<{ data: StudentOption[] }>(`/organizations/${orgId}/students?${params}`)
+                .then((res) => res.data ?? [])
+                .catch(() => [] as StudentOption[]);
+        })).then((lists) => {
+            const seen = new Set<string>();
+            const merged: StudentOption[] = [];
+            for (const list of lists) {
+                for (const student of list) {
+                    if (seen.has(student.id))
+                        continue;
+                    seen.add(student.id);
+                    merged.push(student);
+                }
+            }
+            setStudents(merged);
+            if (keepStudentIds) {
+                const allowed = new Set(merged.map((s) => s.id));
+                setPracticalForm((f) => ({
+                    ...f,
+                    studentIds: f.studentIds.filter((id) => allowed.has(id)),
+                }));
+            }
+        });
+    }
     useEffect(() => {
         if (!orgId)
             return;
@@ -341,9 +392,33 @@ export default function SchedulesPage() {
         ? (groups.find((g) => g.id === selectedGroup)?.name ?? '')
         : 'Barcha guruhlar';
     const createGroupName = groups.find((g) => g.id === createGroupId)?.name ?? '';
+    const createGroupNames = groups
+        .filter((g) => createGroupIds.includes(g.id))
+        .map((g) => g.name)
+        .join(', ');
     const showGroupCol = !selectedGroup;
     const theoryStaff = [...teachers, ...instructors.filter((i) => !teachers.some((t) => t.id === i.id))];
     const selectedVehicle = vehicles.find((v) => v.id === practicalForm.vehicleId || v.id === monthlyForm.vehicleId);
+
+    function applyInstructorChoice<T extends {
+        instructorId: string;
+        vehicleId: string;
+        practiceAreaId: string;
+        studentIds: string[];
+    }>(form: T, instructorId: string): T {
+        const vehicleId = instructorAssignedVehicleId(vehicles, instructorId);
+        const cap = vehicles.find((v) => v.id === vehicleId)?.studentCapacity;
+        const studentIds = cap && form.studentIds.length > cap
+            ? form.studentIds.slice(0, cap)
+            : form.studentIds;
+        return {
+            ...form,
+            instructorId,
+            vehicleId,
+            practiceAreaId: form.practiceAreaId || solePracticeAreaId(practiceAreas),
+            studentIds,
+        };
+    }
 
     function pickCreateGroupId() {
         if (selectedGroup)
@@ -352,10 +427,17 @@ export default function SchedulesPage() {
     }
     function applyCreateGroup(groupId: string) {
         setCreateGroupId(groupId);
+        setCreateGroupIds(groupId ? [groupId] : []);
         if (groupId)
             loadStudents(groupId);
         else
             setStudents([]);
+    }
+    function applyPracticalGroups(groupIds: string[]) {
+        const unique = [...new Set(groupIds)];
+        setCreateGroupIds(unique);
+        setCreateGroupId(unique[0] ?? '');
+        loadStudentsForGroups(unique, unique);
     }
     function openCreateTheory() {
         setCreatingTheory(true);
@@ -366,9 +448,12 @@ export default function SchedulesPage() {
     function openCreatePractical() {
         setEditingPractical(null);
         setCreatingPractical(true);
-        setPracticalForm(emptyPractical);
+        setPracticalForm({
+            ...emptyPractical,
+            practiceAreaId: solePracticeAreaId(practiceAreas),
+        });
         setApproaches([]);
-        applyCreateGroup(pickCreateGroupId());
+        applyPracticalGroups(selectedGroup ? [selectedGroup] : (groups[0] ? [groups[0].id] : []));
         setError('');
     }
     function openCreateMonthly() {
@@ -378,6 +463,7 @@ export default function SchedulesPage() {
             ...emptyMonthly,
             year: now.getFullYear(),
             month: now.getMonth() + 1,
+            practiceAreaId: solePracticeAreaId(practiceAreas),
         });
         setApproaches([]);
         setPlanResult('');
@@ -405,10 +491,10 @@ export default function SchedulesPage() {
         setEditingPractical(session);
         setCreatingPractical(false);
         setError('');
-        const groupId = session.students.find((s) => s.group?.id)?.group?.id
-            ?? selectedGroup
-            ?? '';
-        applyCreateGroup(groupId);
+        const groupIds = [...new Set(session.students
+            .map((s) => s.group?.id)
+            .filter((id): id is string => !!id))];
+        applyPracticalGroups(groupIds.length ? groupIds : (selectedGroup ? [selectedGroup] : []));
         setPracticalForm({
             studentIds: session.students.map((s) => s.id),
             instructorId: session.instructor.id,
@@ -649,7 +735,7 @@ export default function SchedulesPage() {
                 <span>{student.firstName} {student.lastName}</span>
               </label>);
             })}
-          {!students.length && <div className="cell-muted">Guruhda o&apos;quvchi yo&apos;q</div>}
+          {!students.length && <div className="cell-muted">{createGroupIds.length ? 'Tanlangan guruhlarda o‘quvchi yo‘q' : 'Guruh tanlang'}</div>}
         </div>
       </div>);
     }
@@ -900,7 +986,7 @@ export default function SchedulesPage() {
       </PageBody>
 
       {canManage && creatingTheory && (<div className="modal-overlay" onClick={() => setCreatingTheory(false)} role="presentation">
-          <div className="modal-panel sch-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+          <div className="modal-panel form-modal sch-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
             <div className="modal-header">
               <div>
                 <h2 className="sch-modal__title">Nazariy dars</h2>
@@ -964,6 +1050,8 @@ export default function SchedulesPage() {
                 <label className="field-label">Joy</label>
                 <input className="input" value={theoryForm.location} onChange={(e) => setTheoryForm((f) => ({ ...f, location: e.target.value }))}/>
               </div>
+            </div>
+            <div className="form-modal__footer">
               <button type="button" className="btn btn-primary" onClick={saveTheory} disabled={saving || !createGroupId || !theoryForm.startAt || !theoryForm.endAt}>
                 {saving ? 'Saqlanmoqda...' : 'Yaratish'}
               </button>
@@ -972,11 +1060,11 @@ export default function SchedulesPage() {
         </div>)}
 
       {canManage && (creatingPractical || editingPractical) && (<div className="modal-overlay" onClick={() => { setCreatingPractical(false); setEditingPractical(null); }} role="presentation">
-          <div className="modal-panel sch-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+          <div className="modal-panel form-modal sch-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
             <div className="modal-header">
               <div>
                 <h2 className="sch-modal__title">{editingPractical ? 'Amaliy darsni tahrirlash' : 'Amaliy dars'}</h2>
-                <div className="cell-muted">{editingPractical ? groupName : (createGroupName || 'Guruh tanlang')}</div>
+                <div className="cell-muted">{editingPractical ? groupName : (createGroupNames || 'Guruh tanlang')}</div>
               </div>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setCreatingPractical(false); setEditingPractical(null); }}>✕</button>
             </div>
@@ -984,25 +1072,32 @@ export default function SchedulesPage() {
               {error && <div className="alert alert-error">{error}</div>}
               {!editingPractical && (
                 <div>
-                  <label className="field-label">Guruh</label>
-                  <select
-                    className="select"
-                    value={createGroupId}
-                    onChange={(e) => {
-                      applyCreateGroup(e.target.value);
-                      setPracticalForm((f) => ({ ...f, studentIds: [] }));
-                    }}
-                  >
-                    <option value="">Tanlang</option>
-                    {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-                  </select>
+                  <label className="field-label">
+                    Guruhlar · {createGroupIds.length} tanlandi
+                  </label>
+                  <div className="sch-checklist">
+                    {groups.map((g) => {
+                      const checked = createGroupIds.includes(g.id);
+                      return (
+                        <label key={g.id} className={`sch-checklist__item${checked ? ' is-checked' : ''}`}>
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => applyPracticalGroups(toggleId(createGroupIds, g.id))}
+                          />
+                          <span>{g.name}</span>
+                        </label>
+                      );
+                    })}
+                    {!groups.length && <div className="cell-muted">Guruh yo‘q</div>}
+                  </div>
                 </div>
               )}
               <StudentMultiSelect value={practicalForm.studentIds} capacity={vehicles.find((v) => v.id === practicalForm.vehicleId)?.studentCapacity} onChange={(studentIds) => setPracticalForm((f) => ({ ...f, studentIds }))}/>
               <div className="sch-modal__row">
                 <div>
                   <label className="field-label">Instruktor</label>
-                  <select className="select" value={practicalForm.instructorId} onChange={(e) => setPracticalForm((f) => ({ ...f, instructorId: e.target.value }))}>
+                  <select className="select" value={practicalForm.instructorId} onChange={(e) => setPracticalForm((f) => applyInstructorChoice(f, e.target.value))}>
                     <option value="">Tanlang</option>
                     {instructors.map((person) => (<option key={person.id} value={person.id}>{person.firstName} {person.lastName}</option>))}
                   </select>
@@ -1072,6 +1167,8 @@ export default function SchedulesPage() {
                   />
                 </div>
               </div>
+            </div>
+            <div className="form-modal__footer">
               <button type="button" className="btn btn-primary" onClick={savePractical} disabled={saving
                 || (!editingPractical && !createGroupId)
                 || !practicalForm.studentIds.length
@@ -1087,7 +1184,7 @@ export default function SchedulesPage() {
         </div>)}
 
       {canManage && creatingMonthly && (<div className="modal-overlay" onClick={() => setCreatingMonthly(false)} role="presentation">
-          <div className="modal-panel sch-modal sch-modal--wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+          <div className="modal-panel form-modal sch-modal sch-modal--wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
             <div className="modal-header">
               <div>
                 <h2 className="sch-modal__title">Oylik amaliy grafik</h2>
@@ -1116,7 +1213,15 @@ export default function SchedulesPage() {
               <div className="sch-modal__row">
                 <div>
                   <label className="field-label">Instruktor</label>
-                  <select className="select" value={monthlyForm.instructorId} onChange={(e) => setMonthlyForm((f) => ({ ...f, instructorId: e.target.value }))}>
+                  <select className="select" value={monthlyForm.instructorId} onChange={(e) => {
+                    const instructorId = e.target.value;
+                    setMonthlyForm((f) => {
+                      const next = applyInstructorChoice(f, instructorId);
+                      if (next.practiceAreaId)
+                        void loadApproaches(next.practiceAreaId, next.vehicleId || undefined);
+                      return next;
+                    });
+                  }}>
                     <option value="">Tanlang</option>
                     {instructors.map((person) => (<option key={person.id} value={person.id}>{person.firstName} {person.lastName}</option>))}
                   </select>
@@ -1231,7 +1336,7 @@ export default function SchedulesPage() {
                 </div>
               )}
             </div>
-            <div className="sch-modal__footer">
+            <div className="form-modal__footer">
               <button type="button" className="btn btn-primary" style={{ width: '100%' }} onClick={saveMonthly} disabled={saving
                 || !createGroupId
                 || !monthlyForm.studentIds.length
@@ -1246,7 +1351,7 @@ export default function SchedulesPage() {
         </div>)}
 
       {canManage && editing && (<div className="modal-overlay" onClick={() => setEditing(null)} role="presentation">
-          <div className="modal-panel sch-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+          <div className="modal-panel form-modal sch-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
             <div className="modal-header">
               <h2 className="sch-modal__title">Darsni tahrirlash</h2>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditing(null)}>✕</button>
@@ -1267,6 +1372,8 @@ export default function SchedulesPage() {
                 <label className="field-label">Joy</label>
                 <input className="input" value={form.location} onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))}/>
               </div>
+            </div>
+            <div className="form-modal__footer">
               <button type="button" className="btn btn-primary" onClick={saveEdit} disabled={saving}>
                 {saving ? 'Saqlanmoqda...' : 'Saqlash'}
               </button>

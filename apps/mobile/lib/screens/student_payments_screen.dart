@@ -10,6 +10,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/loading_view.dart';
 import '../widgets/premium_card.dart';
 import '../widgets/premium_scaffold.dart';
+import '../utils/app_datetime.dart';
 
 class StudentPaymentsScreen extends StatefulWidget {
   const StudentPaymentsScreen({super.key});
@@ -223,7 +224,14 @@ class _StudentPaymentsScreenState extends State<StudentPaymentsScreen> {
       body: _loading
           ? LoadingView(message: l10n.loading)
           : _error != null
-              ? EmptyState(icon: Icons.error_outline, title: _error!)
+              ? EmptyState(
+                  icon: Icons.error_outline,
+                  title: _error!,
+                  action: FilledButton(
+                    onPressed: _load,
+                    child: Text(l10n.retry),
+                  ),
+                )
               : RefreshIndicator(
                   onRefresh: _load,
                   color: AppColors.primary,
@@ -301,7 +309,9 @@ class _StudentPaymentsScreenState extends State<StudentPaymentsScreen> {
                         )
                       else
                         ...payments.map((p) {
-                          final at = DateTime.tryParse('${p['paidAt'] ?? p['createdAt'] ?? ''}');
+                          final at = AppDateTime.tryParseLocal(
+                            '${p['paidAt'] ?? p['createdAt'] ?? ''}',
+                          );
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 8),
                             child: PremiumCard(
@@ -321,8 +331,7 @@ class _StudentPaymentsScreenState extends State<StudentPaymentsScreen> {
                                           [
                                             _statusLabel('${p['status']}'),
                                             if (p['provider'] != null) _providerLabel('${p['provider']}'),
-                                            if (at != null)
-                                              '${at.day.toString().padLeft(2, '0')}.${at.month.toString().padLeft(2, '0')}.${at.year}',
+                                            if (at != null) AppDateTime.date(at),
                                           ].join(' · '),
                                           style: TextStyle(fontSize: 12, color: AppColors.textMuted),
                                         ),

@@ -1,0 +1,2 @@
+-- No-op migration placeholder.
+-- The original SQL file was missing; this keeps Prisma migration history consistent.

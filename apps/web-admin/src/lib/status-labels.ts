@@ -44,7 +44,7 @@ const VEHICLE_STATUS_LABELS: Record<string, string> = {
     INACTIVE: 'Nofaol',
 };
 const GPS_ALERT_LABELS: Record<string, string> = {
-    OFF_ROUTE: 'Marshrutdan chiqish',
+    OFF_ROUTE: 'Yo‘ldan chiqish',
     PERSONAL_USE: 'Shaxsiy foydalanish',
     SPEEDING: 'Tezlik oshirish',
     DEVICE_OFFLINE: 'Qurilma o‘chiq',

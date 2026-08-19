@@ -4,7 +4,7 @@ import { SubscriptionPlan } from '@prisma/client';
 import { Permission } from '@avtomaktab/shared';
 import { PlatformService } from './platform.service';
 import { PlatformSettingsService } from './platform-settings.service';
-import { RequirePermissions } from '../common/decorators';
+import { Public, RequirePermissions } from '../common/decorators';
 import { CurrentUser, type JwtPayload } from '../common/current-user.decorator';
 import { IsEnum } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
@@ -74,6 +74,7 @@ export class PlatformController {
         return this.settings.updateMany('PLATFORM', '', values, user?.sub);
     }
     @Get('plans')
+    @Public()
     getPlans() {
         return this.service.getPlans();
     }

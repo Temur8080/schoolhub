@@ -249,7 +249,9 @@ PY"""
         )
         run(
             client,
-            f"cd {APP_DIR} && npm run build --workspace=@avtomaktab/shared && "
+            f"cd {APP_DIR} && "
+            f"export NODE_OPTIONS='--max-old-space-size=3072' && "
+            f"npm run build --workspace=@avtomaktab/shared && "
             f"npm run db:generate --workspace=@avtomaktab/api && "
             f"npm run build --workspace=@avtomaktab/api && "
             f"npm run build --workspace=@avtomaktab/web-admin",

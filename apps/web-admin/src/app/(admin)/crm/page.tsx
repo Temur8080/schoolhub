@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { api, getUser } from '@/lib/api';
+import { FormRow, FormSection, Modal } from '@/components/ui/Modal';
 import { PageHeader, StatusBadge } from '@/components/ui/PageHeader';
 import { DataTable, PageBody, PageShell, PersonCell } from '@/components/ui/DataTable';
 import { RowActions } from '@/components/ui/RowActions';
@@ -344,37 +345,40 @@ export default function CrmPage() {
         </DataTable>
       </PageBody>
 
-      {editing && (<div className="modal-overlay" onClick={() => setEditing(null)} role="presentation">
-          <div className="modal-panel" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-            <div className="modal-header">
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Arizani tahrirlash</h2>
-              <button type="button" className="btn btn-secondary" onClick={() => setEditing(null)}>✕</button>
-            </div>
-            <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {error && <div className="alert alert-error">{error}</div>}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                <div>
-                  <label className="field-label">Ism</label>
-                  <input className="input" value={form.firstName} onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))}/>
-                </div>
-                <div>
-                  <label className="field-label">Familiya</label>
-                  <input className="input" value={form.lastName} onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))}/>
-                </div>
+      {editing && (
+        <Modal
+          title="Arizani tahrirlash"
+          subtitle={`${form.firstName} ${form.lastName}`.trim() || 'Lead'}
+          onClose={() => setEditing(null)}
+          size="sm"
+          footer={(
+            <button type="button" className="btn btn-primary" onClick={saveEdit} disabled={saving}>
+              {saving ? 'Saqlanmoqda...' : 'Saqlash'}
+            </button>
+          )}
+        >
+          {error && <div className="alert alert-error">{error}</div>}
+          <FormSection title="Asosiy">
+            <FormRow>
+              <div>
+                <label className="field-label">Ism</label>
+                <input className="input" value={form.firstName} onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))}/>
               </div>
               <div>
-                <label className="field-label">Telefon</label>
-                <input className="input" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}/>
+                <label className="field-label">Familiya</label>
+                <input className="input" value={form.lastName} onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))}/>
               </div>
-              <div>
-                <label className="field-label">Manba</label>
-                <input className="input" value={form.source} onChange={(e) => setForm((f) => ({ ...f, source: e.target.value }))}/>
-              </div>
-              <button type="button" className="btn btn-primary" onClick={saveEdit} disabled={saving}>
-                {saving ? 'Saqlanmoqda...' : 'Saqlash'}
-              </button>
+            </FormRow>
+            <div>
+              <label className="field-label">Telefon</label>
+              <input className="input" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}/>
             </div>
-          </div>
-        </div>)}
+            <div>
+              <label className="field-label">Manba</label>
+              <input className="input" value={form.source} onChange={(e) => setForm((f) => ({ ...f, source: e.target.value }))}/>
+            </div>
+          </FormSection>
+        </Modal>
+      )}
     </PageShell>);
 }

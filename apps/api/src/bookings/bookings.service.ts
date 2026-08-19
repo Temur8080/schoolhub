@@ -1,19 +1,281 @@
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { InAppNotificationsService } from '../notifications/in-app-notifications.service';
 import { ResourceAccessService } from '../common/resource-access.service';
 import { BranchScopeService } from '../common/branch-scope.service';
 import { CreateBookingDto, CreateMonthlyPlanDto, CreatePracticalSessionDto, PracticalLessonsQueryDto, SetAvailabilityDto, StudentLessonCheckDto, SubmitLessonReviewDto, MechanicSwapStudentDto, MechanicClearDepartureDto, MechanicDeparturesQueryDto, } from './bookings.dto';
-import { SmsTemplate, UserRole, StudentStatus } from '@prisma/client';
-import { canManageSchedule, Permission, hasPermission } from '@avtomaktab/shared';
+import { AppNotificationType, Prisma, SmsTemplate, UserRole, StudentStatus, VehicleEventType } from '@prisma/client';
+import { canOrganizePracticalSchedule, Permission, hasPermission } from '@avtomaktab/shared';
 import { JwtPayload } from '../common/current-user.decorator';
 import { v4 as uuidv4 } from 'uuid';
+import { assertLessonReviewWindow, lessonReviewState } from '../common/lesson-review.util';
 @Injectable()
 export class BookingsService {
-    constructor(private prisma: PrismaService, private notifications: NotificationsService, private access: ResourceAccessService, private branchScope: BranchScopeService) { }
+    constructor(private prisma: PrismaService, private notifications: NotificationsService, private inAppNotifications: InAppNotificationsService, private access: ResourceAccessService, private branchScope: BranchScopeService) { }
+    private canOrganizePractical(user: JwtPayload) {
+        return canOrganizePracticalSchedule(user.role, (user.permissions ?? []) as Permission[]);
+    }
+
     private timeToMinutes(value: string) {
         const [hours, minutes] = value.split(':').map(Number);
         return hours * 60 + minutes;
+    }
+    private distanceMeters(aLat: number, aLng: number, bLat: number, bLng: number) {
+        const toRad = (d: number) => (d * Math.PI) / 180;
+        const dLat = toRad(bLat - aLat);
+        const dLng = toRad(bLng - aLng);
+        const lat1 = toRad(aLat);
+        const lat2 = toRad(bLat);
+        const h =
+            Math.sin(dLat / 2) ** 2 +
+                Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+        return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(h)));
+    }
+    private fullName(person: {
+        firstName?: string | null;
+        lastName?: string | null;
+    } | null | undefined) {
+        const name = `${person?.firstName ?? ''} ${person?.lastName ?? ''}`.trim();
+        return name || 'O‘quvchi';
+    }
+    private async getOfficePresence(
+        organizationId: string,
+        branchId?: string,
+    ) {
+        const office = await this.prisma.staffWorkSchedule.findFirst({
+            where: { organizationId, isActive: true },
+            orderBy: { updatedAt: 'desc' },
+            select: {
+                locationLat: true,
+                locationLng: true,
+                radiusMeters: true,
+            },
+        });
+        if (office?.locationLat == null || office.locationLng == null) {
+            return new Map<string, {
+                id: string;
+                firstName: string;
+                lastName: string;
+                phone: string;
+                group: { id: string; name: string; } | null;
+                recordedAt: Date | null;
+                distanceMeters: number;
+            }>();
+        }
+        const radius = Math.max(office.radiusMeters ?? 10, 25);
+        const rows = await this.prisma.studentLiveLocation.findMany({
+            where: {
+                organizationId,
+                recordedAt: { gte: new Date(Date.now() - 10 * 60 * 1000) },
+                lat: { not: null },
+                lng: { not: null },
+                student: {
+                    status: { in: [StudentStatus.ACTIVE, StudentStatus.ENROLLED] },
+                    ...(branchId ? this.branchScope.listBranchWhere(branchId) : {}),
+                },
+            },
+            select: {
+                studentId: true,
+                lat: true,
+                lng: true,
+                accuracyMeters: true,
+                recordedAt: true,
+                student: {
+                    select: {
+                        id: true,
+                        firstName: true,
+                        lastName: true,
+                        phone: true,
+                        group: { select: { id: true, name: true } },
+                    },
+                },
+            },
+        });
+        const present = new Map<string, {
+            id: string;
+            firstName: string;
+            lastName: string;
+            phone: string;
+            group: { id: string; name: string; } | null;
+            recordedAt: Date | null;
+            distanceMeters: number;
+        }>();
+        for (const row of rows) {
+            if (row.lat == null || row.lng == null)
+                continue;
+            if (row.accuracyMeters != null && row.accuracyMeters > 80)
+                continue;
+            const distance = this.distanceMeters(row.lat, row.lng, office.locationLat, office.locationLng);
+            if (distance > radius)
+                continue;
+            present.set(row.studentId, {
+                id: row.student.id,
+                firstName: row.student.firstName,
+                lastName: row.student.lastName,
+                phone: row.student.phone,
+                group: row.student.group,
+                recordedAt: row.recordedAt,
+                distanceMeters: Math.round(distance),
+            });
+        }
+        return present;
+    }
+    private async notifyMechanicAlert(params: {
+        organizationId: string;
+        vehicleId: string | null;
+        title: string;
+        body: string;
+        payload?: Record<string, unknown>;
+    }) {
+        const recipients = await this.prisma.user.findMany({
+            where: {
+                organizationId: params.organizationId,
+                isActive: true,
+                role: { in: [UserRole.MECHANIC, UserRole.DIRECTOR, UserRole.MODERATOR] },
+            },
+            select: { id: true },
+        });
+        await this.inAppNotifications.notifyUsers({
+            organizationId: params.organizationId,
+            userIds: recipients.map((r) => r.id),
+            title: params.title,
+            body: params.body,
+            type: AppNotificationType.SYSTEM,
+            payload: {
+                href: '/notifications',
+                vehicleId: params.vehicleId,
+                kind: 'mechanic_departure_alert',
+                ...(params.payload ?? {}),
+            },
+        });
+    }
+    private async addVehicleHistory(params: {
+        organizationId: string;
+        vehicleId: string | null;
+        userId?: string | null;
+        message: string;
+        metadata?: Record<string, unknown>;
+    }) {
+        if (!params.vehicleId)
+            return;
+        await this.prisma.vehicleEvent.create({
+            data: {
+                organizationId: params.organizationId,
+                vehicleId: params.vehicleId,
+                userId: params.userId ?? undefined,
+                eventType: VehicleEventType.IN_VEHICLE,
+                message: params.message,
+                metadata: params.metadata as Prisma.InputJsonValue | undefined,
+            },
+        });
+    }
+    private async buildMechanicInsights(params: {
+        organizationId: string;
+        branchId?: string;
+        sessions: Array<{
+            id: string;
+            bookingIds: string[];
+            startAt: Date;
+            endAt: Date;
+            vehicle: { id: string; plateNumber: string; brand: string | null; model: string | null; studentCapacity: number; } | null;
+            students: Array<{
+                bookingId: string;
+                scheduleId: string | null;
+                id: string;
+                firstName: string;
+                lastName: string;
+                phone: string | null;
+                status: string;
+                group: { id: string; name: string; } | null;
+                boarded: boolean;
+                attendanceStatus: string | null;
+            }>;
+        }>;
+    }) {
+        const officePresence = await this.getOfficePresence(params.organizationId, params.branchId);
+        const vehicleIds = [...new Set(params.sessions.map((s) => s.vehicle?.id).filter(Boolean))] as string[];
+        const historyRows = vehicleIds.length
+            ? await this.prisma.vehicleEvent.findMany({
+                where: {
+                    organizationId: params.organizationId,
+                    vehicleId: { in: vehicleIds },
+                    eventType: VehicleEventType.IN_VEHICLE,
+                },
+                orderBy: { createdAt: 'desc' },
+                take: Math.min(vehicleIds.length * 8, 80),
+            })
+            : [];
+        const historyByVehicle = new Map<string, typeof historyRows>();
+        for (const row of historyRows) {
+            const list = historyByVehicle.get(row.vehicleId) ?? [];
+            list.push(row);
+            historyByVehicle.set(row.vehicleId, list);
+        }
+        const overlappingBusyIds = new Set<string>();
+        for (const session of params.sessions) {
+            for (const student of session.students) {
+                overlappingBusyIds.add(student.id);
+            }
+        }
+        return params.sessions.map((session) => {
+            const assignedIds = new Set(session.students.map((s) => s.id));
+            const assignedInOffice = session.students
+                .map((student) => {
+                const present = officePresence.get(student.id);
+                if (!present)
+                    return null;
+                return {
+                    id: student.id,
+                    firstName: student.firstName,
+                    lastName: student.lastName,
+                    phone: student.phone,
+                    group: student.group,
+                    distanceMeters: present.distanceMeters,
+                    recordedAt: present.recordedAt?.toISOString() ?? null,
+                };
+            })
+                .filter(Boolean);
+            const extraOfficeStudents = [...officePresence.values()]
+                .filter((student) => !assignedIds.has(student.id) && !overlappingBusyIds.has(student.id))
+                .slice(0, 6)
+                .map((student) => ({
+                id: student.id,
+                firstName: student.firstName,
+                lastName: student.lastName,
+                phone: student.phone,
+                group: student.group,
+                distanceMeters: student.distanceMeters,
+                recordedAt: student.recordedAt?.toISOString() ?? null,
+            }));
+            const alerts = [];
+            if (assignedInOffice.length > 0) {
+                alerts.push({
+                    kind: 'ASSIGNED_STILL_IN_OFFICE',
+                    severity: 'warning',
+                    message: `${assignedInOffice.map((s) => this.fullName(s)).join(', ')} ofis hududida qolgan`,
+                });
+            }
+            if (extraOfficeStudents.length > 0) {
+                alerts.push({
+                    kind: 'UNASSIGNED_STUDENT_AVAILABLE',
+                    severity: 'info',
+                    message: `${extraOfficeStudents.map((s) => this.fullName(s)).join(', ')} bu mashinaga belgilanmagan, lekin ofisda bor`,
+                });
+            }
+            return {
+                sessionId: session.id,
+                alerts,
+                assignedInOffice,
+                extraOfficeStudents,
+                vehicleHistory: (historyByVehicle.get(session.vehicle?.id ?? '') ?? []).slice(0, 6).map((row) => ({
+                    id: row.id,
+                    message: row.message,
+                    createdAt: row.createdAt.toISOString(),
+                    metadata: row.metadata,
+                })),
+            };
+        });
     }
     private async assertInstructor(instructorId: string, organizationId?: string) {
         const instructor = await this.prisma.user.findUnique({
@@ -371,8 +633,7 @@ export class BookingsService {
     }) {
         this.access.assertOrgAccess(user, organizationId);
         if (user.role !== UserRole.STUDENT) {
-            const perms = (user.permissions ?? []) as Permission[];
-            if (!canManageSchedule(perms)) {
+            if (!this.canOrganizePractical(user)) {
                 throw new ForbiddenException('Amaliy darsni faqat jadval tashkilotchilari band qilishi mumkin');
             }
         }
@@ -409,11 +670,13 @@ export class BookingsService {
         if (!student || student.organizationId !== organizationId) {
             throw new NotFoundException('O‘quvchi topilmadi');
         }
+        const fleetCanReassign = this.canOrganizePractical(user) && user.role !== UserRole.INSTRUCTOR;
         if (dto.vehicleId &&
             (!vehicle ||
                 vehicle.organizationId !== organizationId ||
                 vehicle.status !== 'ACTIVE' ||
-                (vehicle.assignedInstructorId &&
+                (!fleetCanReassign &&
+                    vehicle.assignedInstructorId &&
                     vehicle.assignedInstructorId !== instructor.id))) {
             throw new BadRequestException('Tanlangan avtomobil bu instruktor uchun mavjud emas');
         }
@@ -536,7 +799,7 @@ export class BookingsService {
         skipAvailability?: boolean;
     }) {
         this.access.assertOrgAccess(user, organizationId);
-        if (!canManageSchedule((user.permissions ?? []) as Permission[])) {
+        if (!this.canOrganizePractical(user)) {
             throw new ForbiddenException('Amaliy darsni faqat jadval tashkilotchilari yaratishi mumkin');
         }
         const uniqueStudentIds = [...new Set(dto.studentIds)];
@@ -595,7 +858,7 @@ export class BookingsService {
     }
     async deletePracticalSession(organizationId: string, bookingIds: string[], user: JwtPayload) {
         this.access.assertOrgAccess(user, organizationId);
-        if (!canManageSchedule((user.permissions ?? []) as Permission[])) {
+        if (!this.canOrganizePractical(user)) {
             throw new ForbiddenException('Amaliy darsni faqat jadval tashkilotchilari o‘chira oladi');
         }
         const uniqueIds = [...new Set(bookingIds.filter(Boolean))];
@@ -636,7 +899,7 @@ export class BookingsService {
         branchId?: string;
     }, user: JwtPayload) {
         this.access.assertOrgAccess(user, organizationId);
-        if (!canManageSchedule((user.permissions ?? []) as Permission[])) {
+        if (!this.canOrganizePractical(user)) {
             throw new ForbiddenException('Amaliy darsni faqat jadval tashkilotchilari tahrirlashi mumkin');
         }
         const existing = await this.prisma.lessonBooking.findMany({
@@ -756,7 +1019,7 @@ export class BookingsService {
     }
     async createMonthlyPlan(organizationId: string, dto: CreateMonthlyPlanDto, user: JwtPayload) {
         this.access.assertOrgAccess(user, organizationId);
-        if (!canManageSchedule((user.permissions ?? []) as Permission[])) {
+        if (!this.canOrganizePractical(user)) {
             throw new ForbiddenException('Oylik grafikni faqat jadval tashkilotchilari yaratishi mumkin');
         }
         if (!dto.practiceAreaId) {
@@ -835,7 +1098,7 @@ export class BookingsService {
                         ...(to ? { lte: new Date(to) } : {}),
                     },
                 }
-                : { startAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } }),
+                : { startAt: { gte: new Date(Date.now() - 730 * 24 * 60 * 60 * 1000) } }),
         };
         const [practical, theory] = await Promise.all([
             this.prisma.lessonBooking.findMany({
@@ -885,13 +1148,20 @@ export class BookingsService {
                                 markedAt: true,
                             },
                         },
+                        lessonReviews: {
+                            where: { studentId: student.id },
+                            select: { rating: true, comment: true },
+                            take: 1,
+                        },
                     },
                     orderBy: { startAt: 'asc' },
                 })
                 : Promise.resolve([]),
         ]);
         return {
-            practical: practical.map((item) => ({
+            practical: practical.map((item) => {
+                const reviewState = lessonReviewState(item.endAt);
+                return {
                 id: item.id,
                 bookingId: item.id,
                 type: 'PRACTICAL' as const,
@@ -909,8 +1179,13 @@ export class BookingsService {
                 review: item.review
                     ? { rating: item.review.rating, comment: item.review.comment }
                     : null,
-            })),
-            theory: theory.map((item) => ({
+                canRate: reviewState.canRate && Boolean(item.instructor),
+                rateUntil: reviewState.rateUntil,
+                };
+            }),
+            theory: theory.map((item) => {
+                const reviewState = lessonReviewState(item.endAt);
+                return {
                 id: item.id,
                 type: 'THEORY' as const,
                 scheduleId: item.id,
@@ -922,7 +1197,16 @@ export class BookingsService {
                 location: item.location,
                 group: item.group,
                 attendance: item.attendances?.[0] ?? null,
-            })),
+                review: item.lessonReviews?.[0]
+                    ? {
+                        rating: item.lessonReviews[0].rating,
+                        comment: item.lessonReviews[0].comment,
+                    }
+                    : null,
+                canRate: reviewState.canRate && Boolean(item.instructor),
+                rateUntil: reviewState.rateUntil,
+                };
+            }),
         };
     }
     async studentCheckIn(scheduleId: string, user: JwtPayload, dto: StudentLessonCheckDto) {
@@ -987,7 +1271,7 @@ export class BookingsService {
         const schedule = await this.prisma.schedule.findUnique({
             where: { id: scheduleId },
             include: {
-                lessonBooking: { select: { studentId: true } },
+                lessonBooking: { select: { id: true, studentId: true } },
                 group: { select: { id: true } },
             },
         });
@@ -1123,20 +1407,42 @@ export class BookingsService {
         if (booking.status === 'CANCELLED' || booking.endAt > new Date()) {
             throw new BadRequestException('Faqat yakunlangan darsni baholash mumkin');
         }
-        if (booking.review) {
-            throw new BadRequestException('Bu dars avval baholangan');
-        }
+        assertLessonReviewWindow(booking.endAt);
         const review = await this.prisma.$transaction(async (tx) => {
-            const created = await tx.lessonReview.create({
-                data: {
-                    organizationId: booking.organizationId,
-                    bookingId: booking.id,
-                    studentId: booking.studentId,
-                    instructorId: booking.instructorId,
-                    rating: dto.rating,
-                    comment: dto.comment?.trim() || null,
-                },
-            });
+            const data = {
+                organizationId: booking.organizationId,
+                bookingId: booking.id,
+                scheduleId: booking.scheduleId,
+                studentId: booking.studentId,
+                instructorId: booking.instructorId,
+                rating: dto.rating,
+                comment: dto.comment?.trim() || null,
+            };
+            const saved = booking.review
+                ? await tx.lessonReview.update({
+                    where: { id: booking.review.id },
+                    data: {
+                        rating: data.rating,
+                        comment: data.comment,
+                        scheduleId: data.scheduleId,
+                    },
+                })
+                : booking.scheduleId
+                    ? await tx.lessonReview.upsert({
+                        where: {
+                            studentId_scheduleId: {
+                                studentId: booking.studentId,
+                                scheduleId: booking.scheduleId,
+                            },
+                        },
+                        create: data,
+                        update: {
+                            rating: data.rating,
+                            comment: data.comment,
+                            bookingId: booking.id,
+                        },
+                    })
+                    : await tx.lessonReview.create({ data });
             if (booking.status !== 'COMPLETED') {
                 await tx.lessonBooking.update({
                     where: { id: booking.id },
@@ -1149,7 +1455,7 @@ export class BookingsService {
                     });
                 }
             }
-            return created;
+            return saved;
         });
         const aggregate = await this.prisma.lessonReview.aggregate({
             where: { instructorId: booking.instructorId },
@@ -1162,6 +1468,56 @@ export class BookingsService {
             reviewCount: aggregate._count.rating,
         };
     }
+
+    async submitScheduleReview(scheduleId: string, dto: SubmitLessonReviewDto, user: JwtPayload) {
+        const { schedule, studentId } = await this.assertStudentLessonAccess(scheduleId, user);
+        assertLessonReviewWindow(schedule.endAt);
+        const instructorId = schedule.instructorId;
+        if (!instructorId) {
+            throw new BadRequestException('Bu darsda ustoz biriktirilmagan');
+        }
+        const bookingId = schedule.lessonBooking?.id ?? null;
+        if (schedule.lessonType === 'PRACTICAL' && bookingId) {
+            return this.submitReview(bookingId, dto, user);
+        }
+        const student = await this.prisma.student.findUnique({
+            where: { id: studentId },
+            select: { organizationId: true },
+        });
+        const organizationId = student?.organizationId ?? user.organizationId;
+        if (!organizationId) {
+            throw new BadRequestException('Tashkilot topilmadi');
+        }
+        const review = await this.prisma.lessonReview.upsert({
+            where: {
+                studentId_scheduleId: { studentId, scheduleId },
+            },
+            create: {
+                organizationId,
+                bookingId,
+                scheduleId,
+                studentId,
+                instructorId,
+                rating: dto.rating,
+                comment: dto.comment?.trim() || null,
+            },
+            update: {
+                rating: dto.rating,
+                comment: dto.comment?.trim() || null,
+            },
+        });
+        const aggregate = await this.prisma.lessonReview.aggregate({
+            where: { instructorId },
+            _avg: { rating: true },
+            _count: { rating: true },
+        });
+        return {
+            ...review,
+            instructorRating: aggregate._avg.rating ?? dto.rating,
+            reviewCount: aggregate._count.rating,
+        };
+    }
+
     async verifyQrAttendance(scheduleId: string, qrCode: string, studentId: string, markedById: string) {
         const schedule = await this.prisma.schedule.findUnique({ where: { id: scheduleId } });
         if (!schedule)
@@ -1387,6 +1743,12 @@ export class BookingsService {
             take: 300,
         });
 
+        const sessionInsights = await this.buildMechanicInsights({
+            organizationId,
+            branchId: scopedBranchId,
+            sessions: sessionList,
+        });
+        const insightMap = new Map(sessionInsights.map((item) => [item.sessionId, item]));
         return {
             date: day.toISOString().slice(0, 10),
             sessions: sessionList.map((s) => ({
@@ -1407,6 +1769,10 @@ export class BookingsService {
                 students: s.students,
                 isUpcoming:
                     s.startAt <= windowEnd && s.endAt >= windowStart,
+                alerts: insightMap.get(s.id)?.alerts ?? [],
+                assignedInOffice: insightMap.get(s.id)?.assignedInOffice ?? [],
+                extraOfficeStudents: insightMap.get(s.id)?.extraOfficeStudents ?? [],
+                vehicleHistory: insightMap.get(s.id)?.vehicleHistory ?? [],
             })),
             swapCandidates: candidates,
         };
@@ -1526,7 +1892,18 @@ export class BookingsService {
             }
             return next;
         });
-
+        await this.addVehicleHistory({
+            organizationId,
+            vehicleId: booking.vehicleId,
+            userId: user.sub,
+            message: `${this.fullName({ firstName: updated.student.firstName, lastName: updated.student.lastName })} mexanik tomonidan mashg‘ulotga almashtirildi`,
+            metadata: {
+                kind: 'mechanic_student_swapped',
+                bookingId: updated.id,
+                previousStudentId: booking.studentId,
+                newStudentId: dto.newStudentId,
+            },
+        });
         return {
             ok: true,
             bookingId: updated.id,
@@ -1588,12 +1965,114 @@ export class BookingsService {
                 status: 'CONFIRMED',
             },
         });
+        const detailedSession = await this.prisma.lessonBooking.findMany({
+            where: { id: { in: ids }, organizationId },
+            select: {
+                id: true,
+                studentId: true,
+                vehicleId: true,
+                startAt: true,
+                endAt: true,
+                student: {
+                    select: {
+                        id: true,
+                        firstName: true,
+                        lastName: true,
+                        phone: true,
+                        group: { select: { id: true, name: true } },
+                    },
+                },
+                vehicle: { select: { plateNumber: true } },
+            },
+        });
+        const officePresence = await this.getOfficePresence(organizationId);
+        const assignedInOffice = detailedSession
+            .filter((row) => officePresence.has(row.studentId))
+            .map((row) => ({
+            id: row.student.id,
+            firstName: row.student.firstName,
+            lastName: row.student.lastName,
+        }));
+        const sessionStudentIds = new Set(detailedSession.map((row) => row.studentId));
+        const extraOfficeStudents = [...officePresence.values()]
+            .filter((row) => !sessionStudentIds.has(row.id))
+            .slice(0, 6);
+        const plate = detailedSession[0]?.vehicle?.plateNumber ?? 'Mashina';
+        await this.addVehicleHistory({
+            organizationId,
+            vehicleId: seed.vehicleId,
+            userId: user.sub,
+            message: `${plate} uchun chiqishga ruxsat berildi`,
+            metadata: {
+                kind: 'mechanic_departure_cleared',
+                bookingIds: ids,
+                assignedCount: detailedSession.length,
+            },
+        });
+        if (assignedInOffice.length) {
+            const names = assignedInOffice.map((s) => this.fullName(s)).join(', ');
+            await this.addVehicleHistory({
+                organizationId,
+                vehicleId: seed.vehicleId,
+                userId: user.sub,
+                message: `${names} ofis hududida qolgan`,
+                metadata: {
+                    kind: 'mechanic_missing_assigned_student',
+                    bookingIds: ids,
+                    studentIds: assignedInOffice.map((s) => s.id),
+                },
+            });
+            await this.notifyMechanicAlert({
+                organizationId,
+                vehicleId: seed.vehicleId,
+                title: 'O‘quvchi ofisda qoldi',
+                body: `${plate}: ${names} mashinaga belgilangani bilan ofis hududida qolgan.`,
+                payload: {
+                    bookingIds: ids,
+                    studentIds: assignedInOffice.map((s) => s.id),
+                },
+            });
+        }
+        if (extraOfficeStudents.length) {
+            const names = extraOfficeStudents.map((s) => this.fullName(s)).join(', ');
+            await this.addVehicleHistory({
+                organizationId,
+                vehicleId: seed.vehicleId,
+                userId: user.sub,
+                message: `${names} bu mashinaga belgilanmagan, lekin ofisda bor`,
+                metadata: {
+                    kind: 'mechanic_unassigned_student_available',
+                    bookingIds: ids,
+                    studentIds: extraOfficeStudents.map((s) => s.id),
+                },
+            });
+            await this.notifyMechanicAlert({
+                organizationId,
+                vehicleId: seed.vehicleId,
+                title: 'Qo‘shimcha o‘quvchi bor',
+                body: `${plate}: ${names} ofis hududida bor, lekin bu chiqishga belgilanmagan.`,
+                payload: {
+                    bookingIds: ids,
+                    studentIds: extraOfficeStudents.map((s) => s.id),
+                },
+            });
+        }
 
         return {
             ok: true,
             cleared: ids.length,
             bookingIds: ids,
             departureClearedAt: now.toISOString(),
+            assignedInOffice,
+            extraOfficeStudents: extraOfficeStudents.map((s) => ({
+                id: s.id,
+                firstName: s.firstName,
+                lastName: s.lastName,
+                phone: s.phone,
+                group: s.group,
+                distanceMeters: s.distanceMeters,
+                recordedAt: s.recordedAt?.toISOString() ?? null,
+            })),
         };
     }
 }

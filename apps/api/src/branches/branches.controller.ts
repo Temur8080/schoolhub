@@ -12,9 +12,9 @@ import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
 export class BranchesController {
     constructor(private service: BranchesService) { }
     @Post()
-    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR)
-    @RequirePermissions(Permission.STAFF_MANAGE)
-    @ApiOperation({ summary: 'Filial yaratish' })
+    @Roles(UserRole.SUPER_ADMIN)
+    @RequirePermissions(Permission.PLATFORM_ALL)
+    @ApiOperation({ summary: 'Filial yaratish (faqat Super Admin)' })
     create(
     @Param('organizationId')
     organizationId: string, 

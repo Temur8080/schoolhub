@@ -320,13 +320,25 @@ export class VehiclesService {
             return { notified: false, status };
 
         const instructorId = vehicle.assignedInstructorId;
-        if (!instructorId)
-            return { notified: false, status, reason: 'no_instructor' };
+        const mechanics = await this.prisma.user.findMany({
+            where: {
+                organizationId: vehicle.organizationId,
+                role: UserRole.MECHANIC,
+                isActive: true,
+            },
+            select: { id: true },
+        });
+        const userIds = [...new Set([
+            ...(instructorId ? [instructorId] : []),
+            ...mechanics.map((m) => m.id),
+        ])];
+        if (!userIds.length)
+            return { notified: false, status, reason: 'no_targets' };
 
         const label = [vehicle.plateNumber, vehicle.brand, vehicle.model].filter(Boolean).join(' ');
         await this.notifications.notifyUsers({
             organizationId: vehicle.organizationId,
-            userIds: [instructorId],
+            userIds,
             type: AppNotificationType.SYSTEM,
             title: 'Yoqilg‘i quyish kerak',
             body: `${label}: ${status.drivenKm} km yurildi (limit ${status.intervalKm} km). Yoqilg‘i shahobchasiga boring.`,

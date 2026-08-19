@@ -71,9 +71,9 @@ export const MAP_LAYER_LABELS: Record<MapLayerKind, string> = {
     satellite: 'Sun\'iy yo\'ldosh',
 };
 export function nextMapLayer(kind: MapLayerKind): MapLayerKind {
-    if (kind === 'standard')
-        return 'detailed';
     if (kind === 'detailed')
+        return 'standard';
+    if (kind === 'standard')
         return 'satellite';
-    return 'standard';
+    return 'detailed';
 }

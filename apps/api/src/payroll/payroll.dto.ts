@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength, } from 'class-validator';
+import { IsBoolean, IsEnum, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength, } from 'class-validator';
 import { StaffPayrollAdjustmentType, StaffPayrollPayoutMethod, StaffSalaryPeriod } from '@prisma/client';
 import { Type } from 'class-transformer';
 export class UpdateStaffPayrollSettingsDto {
@@ -45,6 +45,10 @@ export class UpdateStaffPayrollSettingsDto {
     @Min(0)
     @Max(480)
     overtimeGraceMinutes?: number;
+    @ApiPropertyOptional({ description: 'Erta kelish / kech ketish bonus yoqilganmi' })
+    @IsOptional()
+    @IsBoolean()
+    overtimeBonusEnabled?: boolean;
 }
 export class CreateStaffPayrollAdjustmentDto {
     @ApiProperty({ enum: StaffPayrollAdjustmentType })

@@ -160,7 +160,10 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
           child: Text(
             'Bu rol uchun boshqaruv modullari yo\'q',
             textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.textMuted, fontWeight: FontWeight.w600),
+            style: TextStyle(
+              color: AppColors.textMuted,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       );

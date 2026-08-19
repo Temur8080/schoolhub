@@ -26,6 +26,7 @@ export class StudentsController {
         return this.service.create(organizationId, dto, user);
     }
     @Get()
+    @Roles(UserRole.MECHANIC, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.GROUP_LEADER, UserRole.SUPER_ADMIN, UserRole.REGISTRAR)
     @RequirePermissions(Permission.STUDENTS_MANAGE)
     @ApiOperation({ summary: 'O\'quvchilar ro\'yxati' })
     findAll(
@@ -126,11 +127,11 @@ export class StudentsController {
         return this.service.regenerateCredentials(organizationId, id, user);
     }
     @Post(':id/documents')
-    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER)
+    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER)
     @RequirePermissions(Permission.STUDENTS_MANAGE)
     @ApiConsumes('multipart/form-data')
     @UseInterceptors(FileInterceptor('file', {
-        limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+        limits: { fileSize: 20 * 1024 * 1024, files: 1 },
     }))
     @ApiOperation({ summary: 'Hujjat yuklash' })
     addDocument(

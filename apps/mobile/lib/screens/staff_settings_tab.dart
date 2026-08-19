@@ -16,7 +16,10 @@ import '../widgets/staff_avatar.dart';
 import '../widgets/staff_identity_card.dart';
 import 'profile/staff_payroll_screen.dart';
 import 'profile/staff_profile_screens.dart';
+import 'profile/staff_rating_screen.dart';
+import 'profile/staff_student_discipline_screen.dart';
 import 'profile/staff_student_referral_screen.dart';
+import 'profile/teacher_notify_students_screen.dart';
 
 class StaffSettingsTab extends StatefulWidget {
   final Map<String, dynamic>? user;
@@ -280,6 +283,53 @@ class _StaffSettingsTabState extends State<StaffSettingsTab> {
                 );
               },
             ),
+            SettingsTile(
+              icon: Icons.star_outline_rounded,
+              iconColor: AppColors.accent,
+              iconBg: AppColors.primarySoft,
+              title: l10n.ratingTitle,
+              subtitle: l10n.ratingMenuSubtitle,
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const StaffRatingScreen(),
+                  ),
+                );
+              },
+            ),
+            if (RoleAccess.canDisciplineStudents(_user))
+              SettingsTile(
+                icon: Icons.shield_outlined,
+                iconColor: AppColors.accent,
+                iconBg: AppColors.primarySoft,
+                title: l10n.standingStaffTitle,
+                subtitle: l10n.standingStaffSubtitle,
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const StaffStudentDisciplineScreen(),
+                    ),
+                  );
+                },
+              ),
+            if (RoleAccess.canNotifyStudents(_user))
+              SettingsTile(
+                icon: Icons.campaign_outlined,
+                iconColor: AppColors.accent,
+                iconBg: AppColors.primarySoft,
+                title: l10n.notifyStudentsTitle,
+                subtitle: l10n.notifyStudentsMenuSubtitle,
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const TeacherNotifyStudentsScreen(),
+                    ),
+                  );
+                },
+              ),
             SettingsTile(
               icon: Icons.payments_outlined,
               iconColor: AppColors.accent,

@@ -36,6 +36,86 @@ export class LocationsService {
             endAt: { gte: now },
         };
     }
+
+    private async findStudentGpsSession(studentId: string, organizationId: string, now = new Date()) {
+        const booking = await this.prisma.lessonBooking.findFirst({
+            where: {
+                studentId,
+                organizationId,
+                status: { in: ['PENDING', 'CONFIRMED'] },
+                ...this.lessonWindow(now),
+            },
+            select: {
+                id: true,
+                scheduleId: true,
+                startAt: true,
+                endAt: true,
+                instructorId: true,
+                vehicleId: true,
+                vehicle: {
+                    select: { id: true, plateNumber: true, brand: true, model: true },
+                },
+                instructor: {
+                    select: { id: true, firstName: true, lastName: true },
+                },
+                student: {
+                    select: { firstName: true, lastName: true },
+                },
+            },
+            orderBy: { startAt: 'asc' },
+        });
+        if (booking) {
+            return {
+                trackingRequired: true,
+                reason: 'lesson' as const,
+                bookingRow: booking,
+                booking: {
+                    id: booking.id,
+                    scheduleId: booking.scheduleId,
+                    startAt: booking.startAt,
+                    endAt: booking.endAt,
+                    instructor: booking.instructor,
+                    vehicle: booking.vehicle,
+                },
+            };
+        }
+        const student = await this.prisma.student.findUnique({
+            where: { id: studentId },
+            select: { groupId: true },
+        });
+        const theory = student?.groupId
+            ? await this.prisma.schedule.findFirst({
+                where: {
+                    groupId: student.groupId,
+                    lessonType: 'THEORY',
+                    ...this.lessonWindow(now),
+                },
+                select: { id: true, startAt: true, endAt: true },
+                orderBy: { startAt: 'asc' },
+            })
+            : null;
+        if (theory) {
+            return {
+                trackingRequired: true,
+                reason: 'theory' as const,
+                bookingRow: null,
+                booking: {
+                    id: theory.id,
+                    scheduleId: theory.id,
+                    startAt: theory.startAt,
+                    endAt: theory.endAt,
+                    instructor: null,
+                    vehicle: null,
+                },
+            };
+        }
+        return {
+            trackingRequired: false,
+            reason: 'off' as const,
+            bookingRow: null,
+            booking: null,
+        };
+    }
     private requireStudent(user: JwtPayload) {
         if (!user.studentId || !user.organizationId) {
             throw new ForbiddenException('O‘quvchi profili topilmadi');
@@ -63,60 +143,26 @@ export class LocationsService {
     }
     async setStudentSharing(user: JwtPayload, dto: SetStudentLocationSharingDto) {
         const identity = this.requireStudent(user);
-        if (dto.enabled === false) {
-            throw new BadRequestException(
-                'O‘quvchi GPS majburiy — joylashuv ulashishni o‘chirib bo‘lmaydi',
-            );
-        }
         return this.prisma.studentLiveLocation.upsert({
             where: { studentId: identity.studentId },
             create: {
                 ...identity,
-                sharingEnabled: true,
+                sharingEnabled: dto.enabled !== false,
             },
-            update: { sharingEnabled: true },
+            update: { sharingEnabled: dto.enabled !== false },
             select: { sharingEnabled: true, updatedAt: true },
         });
     }
     async getStudentLessonTracking(user: JwtPayload) {
         const identity = this.requireStudent(user);
         const now = new Date();
-        const booking = await this.prisma.lessonBooking.findFirst({
-            where: {
-                studentId: identity.studentId,
-                organizationId: identity.organizationId,
-                status: { in: ['PENDING', 'CONFIRMED'] },
-                ...this.lessonWindow(now),
-            },
-            select: {
-                id: true,
-                scheduleId: true,
-                startAt: true,
-                endAt: true,
-                instructorId: true,
-                vehicle: {
-                    select: { id: true, plateNumber: true, brand: true, model: true },
-                },
-                instructor: {
-                    select: { id: true, firstName: true, lastName: true },
-                },
-            },
-            orderBy: { startAt: 'asc' },
-        });
+        const session = await this.findStudentGpsSession(identity.studentId, identity.organizationId, now);
         return {
-            active: !!booking,
-            trackingRequired: !!booking,
-            intervalSeconds: booking ? 10 : 60,
-            booking: booking
-                ? {
-                    id: booking.id,
-                    scheduleId: booking.scheduleId,
-                    startAt: booking.startAt,
-                    endAt: booking.endAt,
-                    instructor: booking.instructor,
-                    vehicle: booking.vehicle,
-                }
-                : null,
+            active: session.trackingRequired,
+            trackingRequired: session.trackingRequired,
+            intervalSeconds: session.trackingRequired ? 10 : 60,
+            reason: session.reason,
+            booking: session.booking,
             serverTime: now,
         };
     }
@@ -134,42 +180,18 @@ export class LocationsService {
             throw new BadRequestException('Joylashuv vaqti noto‘g‘ri');
         }
         const now = new Date();
-        const [state, activeBooking] = await Promise.all([
-            this.prisma.studentLiveLocation.findUnique({
-                where: { studentId: identity.studentId },
-                select: { sharingEnabled: true },
-            }),
-            this.prisma.lessonBooking.findFirst({
-                where: {
-                    studentId: identity.studentId,
-                    organizationId: identity.organizationId,
-                    status: { in: ['PENDING', 'CONFIRMED'] },
-                    ...this.lessonWindow(now),
-                },
-                select: {
-                    id: true,
-                    scheduleId: true,
-                    instructorId: true,
-                    startAt: true,
-                    endAt: true,
-                    vehicleId: true,
-                    student: {
-                        select: { firstName: true, lastName: true },
-                    },
-                },
-                orderBy: { startAt: 'asc' },
-            }),
-        ]);
-        const lessonTracking = !!activeBooking;
-        if (!state?.sharingEnabled && !lessonTracking) {
-            throw new ForbiddenException('Joylashuv ulashish yoqilmagan va faol dars yo‘q');
+        const session = await this.findStudentGpsSession(identity.studentId, identity.organizationId, now);
+        if (!session.trackingRequired) {
+            throw new ForbiddenException('GPS faqat dars vaqtida yoqiladi');
         }
+        const activeBooking = session.bookingRow;
+        const lessonTracking = true;
         await this.prisma.studentLiveLocation.upsert({
             where: { studentId: identity.studentId },
             create: {
                 studentId: identity.studentId,
                 organizationId: identity.organizationId,
-                sharingEnabled: state?.sharingEnabled ?? false,
+                sharingEnabled: true,
                 lat: dto.lat,
                 lng: dto.lng,
                 accuracyMeters: dto.accuracyMeters,
@@ -182,6 +204,19 @@ export class LocationsService {
                 recordedAt,
             },
         });
+        try {
+            await this.applyOfficeLessonAttendance({
+                organizationId: identity.organizationId,
+                studentId: identity.studentId,
+                userId: user.sub,
+                lat: dto.lat,
+                lng: dto.lng,
+                accuracyMeters: dto.accuracyMeters,
+                recordedAt,
+            });
+        }
+        catch {
+        }
         let attendance: {
             status: AttendanceStatus | null;
             distanceMeters: number | null;
@@ -339,7 +374,7 @@ export class LocationsService {
                     studentId: input.studentId,
                 },
             },
-            select: { status: true, notes: true },
+            select: { status: true, notes: true, checkedInAt: true },
         });
         if (existing && (existing.status === 'ABSENT' || existing.status === 'EXCUSED')) {
             return {
@@ -348,7 +383,7 @@ export class LocationsService {
                 trackStatus,
             };
         }
-        if (existing?.status === 'PRESENT') {
+        if (existing?.checkedInAt) {
             return {
                 status: existing.status,
                 distanceMeters: Math.round(distanceMeters),
@@ -399,6 +434,152 @@ export class LocationsService {
             distanceMeters: Math.round(distanceMeters),
             trackStatus,
         };
+    }
+
+    private async applyOfficeLessonAttendance(input: {
+        organizationId: string;
+        studentId: string;
+        userId: string;
+        lat: number;
+        lng: number;
+        accuracyMeters?: number;
+        recordedAt: Date;
+    }) {
+        const office = await this.prisma.staffWorkSchedule.findFirst({
+            where: {
+                organizationId: input.organizationId,
+                isActive: true,
+            },
+            orderBy: { updatedAt: 'desc' },
+            select: {
+                locationLat: true,
+                locationLng: true,
+                radiusMeters: true,
+            },
+        });
+        if (office?.locationLat == null || office?.locationLng == null)
+            return;
+        const radius = Math.max(office.radiusMeters ?? 10, 25);
+        const distanceMeters = this.distanceMeters(
+            input.lat,
+            input.lng,
+            office.locationLat,
+            office.locationLng,
+        );
+        const accuracyOk =
+            input.accuracyMeters == null || input.accuracyMeters <= 80;
+        const inside = distanceMeters <= radius && accuracyOk;
+        const now = input.recordedAt;
+        const window = {
+            startAt: { lte: new Date(now.getTime() + 30 * 60 * 1000) },
+            endAt: { gte: new Date(now.getTime() - 60 * 60 * 1000) },
+        };
+        const student = await this.prisma.student.findUnique({
+            where: { id: input.studentId },
+            select: { groupId: true },
+        });
+        const [practical, theory] = await Promise.all([
+            this.prisma.lessonBooking.findMany({
+                where: {
+                    studentId: input.studentId,
+                    organizationId: input.organizationId,
+                    status: { not: 'CANCELLED' },
+                    scheduleId: { not: null },
+                    ...window,
+                },
+                select: { scheduleId: true },
+            }),
+            student?.groupId
+                ? this.prisma.schedule.findMany({
+                    where: {
+                        groupId: student.groupId,
+                        lessonType: 'THEORY',
+                        ...window,
+                    },
+                    select: { id: true },
+                })
+                : Promise.resolve([]),
+        ]);
+        const scheduleIds = [
+            ...practical.map((row) => row.scheduleId).filter((id): id is string => !!id),
+            ...theory.map((row) => row.id),
+        ];
+        const uniqueIds = [...new Set(scheduleIds)];
+        if (!uniqueIds.length)
+            return;
+        const notes = `Ofis GPS (${Math.round(distanceMeters)} m)`;
+        await Promise.all(uniqueIds.map(async (scheduleId) => {
+            const existing = await this.prisma.attendance.findUnique({
+                where: {
+                    scheduleId_studentId: {
+                        scheduleId,
+                        studentId: input.studentId,
+                    },
+                },
+                select: {
+                    status: true,
+                    checkedInAt: true,
+                    checkedOutAt: true,
+                },
+            });
+            if (existing && (existing.status === 'ABSENT' || existing.status === 'EXCUSED')) {
+                return;
+            }
+            if (inside) {
+                if (!existing) {
+                    await this.prisma.attendance.create({
+                        data: {
+                            scheduleId,
+                            studentId: input.studentId,
+                            status: 'PRESENT',
+                            markedById: input.userId,
+                            checkedInAt: now,
+                            gpsLat: input.lat,
+                            gpsLng: input.lng,
+                            notes,
+                        },
+                    });
+                    return;
+                }
+                await this.prisma.attendance.update({
+                    where: {
+                        scheduleId_studentId: {
+                            scheduleId,
+                            studentId: input.studentId,
+                        },
+                    },
+                    data: {
+                        status: existing.checkedInAt ? existing.status : 'PRESENT',
+                        markedById: input.userId,
+                        checkedInAt: existing.checkedInAt ?? now,
+                        checkedOutAt: null,
+                        gpsLat: input.lat,
+                        gpsLng: input.lng,
+                        notes,
+                        markedAt: now,
+                    },
+                });
+                return;
+            }
+            if (!existing?.checkedInAt)
+                return;
+            await this.prisma.attendance.update({
+                where: {
+                    scheduleId_studentId: {
+                        scheduleId,
+                        studentId: input.studentId,
+                    },
+                },
+                data: {
+                    checkedOutAt: now,
+                    markedById: input.userId,
+                    gpsLat: input.lat,
+                    gpsLng: input.lng,
+                    notes,
+                    markedAt: now,
+                },
+            });
+        }));
     }
 
     async getInstructorLiveLesson(user: JwtPayload) {

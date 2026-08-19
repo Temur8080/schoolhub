@@ -85,9 +85,10 @@ class AdminOrg {
   }
 
   static Future<({bool ok, dynamic data, String? error})> deleteJson(
-    String path,
-  ) async {
-    final res = await ApiClient.delete(path);
+    String path, [
+    Map<String, dynamic>? body,
+  ]) async {
+    final res = await ApiClient.delete(path, body);
     dynamic data;
     try {
       data = jsonDecode(res.body);

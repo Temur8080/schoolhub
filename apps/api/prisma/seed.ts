@@ -131,7 +131,7 @@ async function main() {
     { phone: '+998901000005', firstName: 'Nodira', lastName: 'Toshmatova', role: UserRole.THEORY_TEACHER, organizationId: org.id, branchId: branch.id, position: 'Nazariy o\'qituvchi', permissions: ['LMS_MANAGE', 'SCHEDULE_MANAGE', 'STUDENTS_MANAGE'] },
     { phone: '+998901000006', login: 'demo-instructor', passwordHash: instructorHash, firstName: 'Jasur', lastName: 'Mirzayev', role: UserRole.INSTRUCTOR, organizationId: org.id, branchId: branch.id, position: 'Instruktor', permissions: ['SCHEDULE_MANAGE', 'FLEET_MANAGE'] },
     { phone: '+998901000007', login: 'demo-instructor-2', passwordHash: instructorHash, firstName: 'Bobur', lastName: 'Saidov', role: UserRole.INSTRUCTOR, organizationId: org.id, branchId: branch.id, position: 'Instruktor', permissions: ['SCHEDULE_MANAGE', 'FLEET_MANAGE'] },
-    { phone: '+998901000016', login: 'demo-mechanic', passwordHash: instructorHash, firstName: 'Sardor', lastName: 'Umarov', role: UserRole.MECHANIC, organizationId: org.id, branchId: branch.id, position: 'Mexanik', permissions: ['VEHICLES_MANAGE', 'FLEET_MANAGE', 'REPORTS_VIEW'] },
+    { phone: '+998901000016', login: 'demo-mechanic', passwordHash: instructorHash, firstName: 'Sardor', lastName: 'Umarov', role: UserRole.MECHANIC, organizationId: org.id, branchId: branch.id, position: 'Mexanik', permissions: ['VEHICLES_MANAGE', 'FLEET_MANAGE', 'REPORTS_VIEW', 'SCHEDULE_VIEW', 'SCHEDULE_MANAGE'] },
   ];
 
   for (const u of users) {
@@ -146,7 +146,7 @@ async function main() {
         passwordHash: (u as { passwordHash?: string }).passwordHash,
         onboardingStatus: 'APPROVED' as const,
         isActive: true,
-        authAllowPassword: false,
+        authAllowPassword: Boolean((u as { passwordHash?: string }).passwordHash),
         authAllowFaceId: true,
         authAllowFingerprint: false,
         faceIdEnrolled: true,
@@ -184,7 +184,10 @@ async function main() {
 
   const group = await prisma.group.upsert({
     where: { id: '00000000-0000-0000-0000-000000000010' },
-    update: {},
+    update: {
+      startDate: new Date(),
+      endDate: new Date(Date.now() + 120 * 24 * 60 * 60 * 1000),
+    },
     create: {
       id: '00000000-0000-0000-0000-000000000010',
       organizationId: org.id,
@@ -195,6 +198,7 @@ async function main() {
       theoryTeacherId: teacher!.id,
       maxStudents: 24,
       startDate: new Date(),
+      endDate: new Date(Date.now() + 120 * 24 * 60 * 60 * 1000),
       instructors: {
         create: [
           { instructorId: instructor1!.id },

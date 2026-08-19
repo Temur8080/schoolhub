@@ -1,10 +1,12 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, getApiUrl, getToken, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
 import { DataTable, PageBody, PageShell, PersonCell } from '@/components/ui/DataTable';
 import StaffAttendanceHistoryModal from '@/components/StaffAttendanceHistoryModal';
+import StaffFleetHistoryModal from '@/components/StaffFleetHistoryModal';
 import { formatAttendanceDelta, } from '@/lib/attendance-format';
+import { Permission, hasPermission } from '@/lib/permissions';
 interface DashboardStats {
     total: number;
     atWork: number;
@@ -78,6 +80,99 @@ function attendanceStatusLabel(status: AttendanceRow['status']) {
         default: return 'Smena yo\'q';
     }
 }
+function BonusModal({
+    orgId,
+    row,
+    date,
+    onClose,
+    onDone,
+}: {
+    orgId: string;
+    row: AttendanceRow;
+    date: string;
+    onClose: () => void;
+    onDone: () => void;
+}) {
+    const [amount, setAmount] = useState('');
+    const [reason, setReason] = useState('');
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState('');
+    const inputRef = useRef<HTMLInputElement>(null);
+    useEffect(() => { inputRef.current?.focus(); }, []);
+    const [year, month] = date.split('-').map(Number);
+    async function handleSubmit(e: React.FormEvent) {
+        e.preventDefault();
+        const amt = Number(amount);
+        if (!amt || amt <= 0) { setError('Miqdor 0 dan katta bo\'lishi kerak'); return; }
+        if (!reason.trim() || reason.trim().length < 2) { setError('Sabab kamida 2 ta belgi'); return; }
+        setSaving(true);
+        setError('');
+        try {
+            await api(`/organizations/${orgId}/staff/${row.id}/payroll/adjustments`, {
+                method: 'POST',
+                body: JSON.stringify({
+                    type: 'BONUS',
+                    amount: amt,
+                    reason: reason.trim(),
+                    periodYear: year,
+                    periodMonth: month,
+                }),
+            });
+            onDone();
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Xatolik');
+            setSaving(false);
+        }
+    }
+    return (
+        <div className="modal-overlay" onClick={onClose}>
+            <div className="modal modal--sm" onClick={(e) => e.stopPropagation()}>
+                <div className="modal__header">
+                    <h3 className="modal__title">Bonus qo&apos;shish</h3>
+                    <button type="button" className="modal__close" onClick={onClose}>✕</button>
+                </div>
+                <div className="modal__body">
+                    <p className="bonus-modal-staff">
+                        {row.firstName} {row.lastName} — {date}
+                    </p>
+                    {error && <div className="alert alert-error" style={{ marginBottom: 10 }}>{error}</div>}
+                    <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        <div>
+                            <label className="field-label">Bonus miqdori (so&apos;m)</label>
+                            <input
+                                ref={inputRef}
+                                className="input"
+                                type="number"
+                                min={1}
+                                step={1000}
+                                value={amount}
+                                onChange={(e) => setAmount(e.target.value)}
+                                placeholder="50 000"
+                            />
+                        </div>
+                        <div>
+                            <label className="field-label">Sabab</label>
+                            <input
+                                className="input"
+                                type="text"
+                                maxLength={300}
+                                value={reason}
+                                onChange={(e) => setReason(e.target.value)}
+                                placeholder="Erta keldi va qo'shimcha ish bajarди"
+                            />
+                        </div>
+                        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                            <button type="button" className="btn btn-ghost" onClick={onClose}>Bekor</button>
+                            <button type="submit" className="btn btn-primary" disabled={saving}>
+                                {saving ? 'Saqlanmoqda...' : 'Bonus qo\'shish'}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    );
+}
 function statusTextClass(status: AttendanceRow['status']) {
     switch (status) {
         case 'AT_WORK': return 'attendance-status attendance-status--work';
@@ -89,6 +184,10 @@ function statusTextClass(status: AttendanceRow['status']) {
 export default function StaffAttendancePage() {
     const user = getUser();
     const orgId = user?.organizationId;
+    const canViewFleetHistory = hasPermission(user?.permissions ?? [], [
+        Permission.FLEET_MANAGE,
+        Permission.VEHICLES_MANAGE,
+    ]);
     const { activeBranchId, showBranchColumn, } = useBranchContext();
     const branchId = activeBranchId;
     const [date, setDate] = useState(todayInputValue());
@@ -97,6 +196,8 @@ export default function StaffAttendancePage() {
     const [loading, setLoading] = useState(true);
     const [acting, setActing] = useState<string | null>(null);
     const [historyStaff, setHistoryStaff] = useState<AttendanceRow | null>(null);
+    const [fleetHistoryStaff, setFleetHistoryStaff] = useState<AttendanceRow | null>(null);
+    const [bonusTarget, setBonusTarget] = useState<AttendanceRow | null>(null);
     const load = useCallback(() => {
         if (!orgId)
             return;
@@ -251,6 +352,12 @@ export default function StaffAttendancePage() {
                       <button type="button" className="attendance-action-text" disabled={!row.canCheckOut || checkOutBusy} onClick={() => handleCheck(row, 'CHECK_OUT')}>
                         {checkOutBusy ? '...' : 'Ketdi'}
                       </button>
+                      <button type="button" className="attendance-action-text attendance-action-text--bonus" onClick={() => setBonusTarget(row)} title="Bonus qo'shish">
+                        +Bonus
+                      </button>
+                      {canViewFleetHistory && (<button type="button" className="attendance-action-text" onClick={() => setFleetHistoryStaff(row)} title="Avtopark tarixi">
+                          Avtopark
+                        </button>)}
                     </div>
                   </td>
                 </tr>);
@@ -260,5 +367,15 @@ export default function StaffAttendancePage() {
       </PageBody>
 
       {historyStaff && orgId && (<StaffAttendanceHistoryModal orgId={orgId} staffId={historyStaff.id} staffName={`${historyStaff.firstName} ${historyStaff.lastName}`} showLocationInLabels={showBranchColumn} onClose={() => setHistoryStaff(null)}/>)}
+      {fleetHistoryStaff && orgId && (<StaffFleetHistoryModal orgId={orgId} staffId={fleetHistoryStaff.id} staffName={`${fleetHistoryStaff.firstName} ${fleetHistoryStaff.lastName}`} onClose={() => setFleetHistoryStaff(null)}/>)}
+      {bonusTarget && orgId && (
+        <BonusModal
+          orgId={orgId}
+          row={bonusTarget}
+          date={date}
+          onClose={() => setBonusTarget(null)}
+          onDone={() => { setBonusTarget(null); load(); }}
+        />
+      )}
     </PageShell>);
 }

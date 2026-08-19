@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import '../services/admin_org.dart';
 import '../theme/app_colors.dart';
+import '../utils/app_datetime.dart';
 import '../widgets/loading_view.dart';
 import '../widgets/premium_card.dart';
 import 'admin/admin_widgets.dart';
@@ -94,10 +95,9 @@ class _MechanicDepartureScreenState extends State<MechanicDepartureScreen> {
 
   String _timeRange(Map<String, dynamic> s) {
     String fmt(String? iso) {
-      if (iso == null || iso.isEmpty) return '—';
-      final d = DateTime.tryParse(iso)?.toLocal();
+      final d = AppDateTime.tryParseLocal(iso);
       if (d == null) return '—';
-      return '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+      return AppDateTime.time(d);
     }
     return '${fmt(s['startAt']?.toString())} – ${fmt(s['endAt']?.toString())}';
   }
@@ -291,7 +291,24 @@ class _MechanicDepartureScreenState extends State<MechanicDepartureScreen> {
       _snack(res.error ?? l10n.mechanicSaveFailed, error: true);
       return;
     }
-    _snack(l10n.mechanicDepartureCleared);
+    final data = res.data is Map<String, dynamic>
+        ? res.data as Map<String, dynamic>
+        : (res.data is Map ? Map<String, dynamic>.from(res.data as Map) : null);
+    final assignedInOffice =
+        AdminOrg.asList(data?['assignedInOffice']).whereType<Map>().length;
+    final extraOfficeStudents =
+        AdminOrg.asList(data?['extraOfficeStudents']).whereType<Map>().length;
+    if (assignedInOffice > 0 || extraOfficeStudents > 0) {
+      _snack(
+        l10n.mechanicDepartureAlertSummary(
+          assignedInOffice,
+          extraOfficeStudents,
+        ),
+        error: true,
+      );
+    } else {
+      _snack(l10n.mechanicDepartureCleared);
+    }
     await _load();
   }
 
@@ -301,6 +318,14 @@ class _MechanicDepartureScreenState extends State<MechanicDepartureScreen> {
     final instructor = session['instructor'] as Map?;
     final route = session['route'] as Map?;
     final area = session['practiceArea'] as Map?;
+    final alerts = AdminOrg.asList(session['alerts'])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    final history = AdminOrg.asList(session['vehicleHistory'])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
     final students = AdminOrg.asList(session['students'])
         .whereType<Map>()
         .map((e) => Map<String, dynamic>.from(e))
@@ -374,6 +399,40 @@ class _MechanicDepartureScreenState extends State<MechanicDepartureScreen> {
             ].join(' · '),
             style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
           ),
+          if (alerts.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(
+              l10n.mechanicAlertsTitle,
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                color: AppColors.text,
+              ),
+            ),
+            const SizedBox(height: 8),
+            ...alerts.map((alert) {
+              final severity = alert['severity']?.toString();
+              final color = severity == 'warning'
+                  ? AppColors.warning
+                  : AppColors.accent;
+              return Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  alert['message']?.toString() ?? '',
+                  style: TextStyle(
+                    color: color,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12.5,
+                  ),
+                ),
+              );
+            }),
+          ],
           const SizedBox(height: 12),
           Text(
             l10n.mechanicAssignedStudents,
@@ -443,6 +502,31 @@ class _MechanicDepartureScreenState extends State<MechanicDepartureScreen> {
               ),
             );
           }),
+          if (history.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              l10n.mechanicVehicleHistoryTitle,
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                color: AppColors.text,
+              ),
+            ),
+            const SizedBox(height: 8),
+            ...history.map((item) {
+              final when =
+                  AppDateTime.tryParseLocal(item['createdAt']?.toString());
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  '${when == null ? '—' : AppDateTime.dateTime(when)} · ${item['message'] ?? ''}',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              );
+            }),
+          ],
           if (!cleared) ...[
             const SizedBox(height: 4),
             SizedBox(

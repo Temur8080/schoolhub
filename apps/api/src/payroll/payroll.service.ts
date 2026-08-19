@@ -112,6 +112,7 @@ export class PayrollService {
                 maxLatePenalty: true,
                 overtimeBonusPerMinute: true,
                 overtimeGraceMinutes: true,
+                overtimeBonusEnabled: true,
             },
         });
         if (!staff)
@@ -242,6 +243,9 @@ export class PayrollService {
         if (dto.overtimeGraceMinutes !== undefined) {
             data.overtimeGraceMinutes = dto.overtimeGraceMinutes;
         }
+        if (dto.overtimeBonusEnabled !== undefined) {
+            (data as Record<string, unknown>).overtimeBonusEnabled = dto.overtimeBonusEnabled;
+        }
         if (Object.keys(data).length === 0) {
             throw new BadRequestException('Yangilash uchun maydon yo‘q');
         }
@@ -257,6 +261,7 @@ export class PayrollService {
                 maxLatePenalty: true,
                 overtimeBonusPerMinute: true,
                 overtimeGraceMinutes: true,
+                overtimeBonusEnabled: true,
             },
         });
         return {
@@ -268,6 +273,7 @@ export class PayrollService {
             maxLatePenalty: this.num(updated.maxLatePenalty),
             overtimeBonusPerMinute: this.num(updated.overtimeBonusPerMinute),
             overtimeGraceMinutes: updated.overtimeGraceMinutes,
+            overtimeBonusEnabled: updated.overtimeBonusEnabled,
         };
     }
     async createAdjustment(organizationId: string, staffId: string, actorId: string, dto: CreateStaffPayrollAdjustmentDto) {
@@ -536,6 +542,7 @@ export class PayrollService {
         const maxLatePenalty = this.num(staff.maxLatePenalty);
         const overtimeBonusPerMinute = this.num(staff.overtimeBonusPerMinute);
         const overtimeGraceMinutes = staff.overtimeGraceMinutes ?? 0;
+        const overtimeBonusEnabled = staff.overtimeBonusEnabled ?? false;
         const grace = staff.lateGraceMinutes ?? 0;
         const salaryPeriod = staff.salaryPeriod ?? StaffSalaryPeriod.MONTH;
         const byDay = this.buildDayMap(schedules, records as AttendanceRow[], period.year, period.month);
@@ -588,12 +595,12 @@ export class PayrollService {
                 chargeableEarly += fine.chargeableEarly;
                 if (fine.capped)
                     latePenaltyCappedDays += 1;
-                day.overtimeBonus = this.dayOvertimeBonus({
+                day.overtimeBonus = overtimeBonusEnabled ? this.dayOvertimeBonus({
                     workedMinutes: day.workedMinutes,
                     shiftMinutes: day.shiftMinutes,
                     overtimeGraceMinutes,
                     overtimeBonusPerMinute,
-                });
+                }) : 0;
                 overtimeBonusTotal += day.overtimeBonus;
             }
         }
@@ -780,6 +787,7 @@ export class PayrollService {
                 maxLatePenalty: true,
                 overtimeBonusPerMinute: true,
                 overtimeGraceMinutes: true,
+                overtimeBonusEnabled: true,
             },
             orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
         });
@@ -894,6 +902,7 @@ export class PayrollService {
             const maxLatePenalty = this.num(s.maxLatePenalty);
             const overtimeBonusPerMinute = this.num(s.overtimeBonusPerMinute);
             const overtimeGraceMinutes = s.overtimeGraceMinutes ?? 0;
+            const overtimeBonusEnabled = s.overtimeBonusEnabled ?? false;
             const grace = s.lateGraceMinutes ?? 0;
             const salaryPeriod = s.salaryPeriod ?? StaffSalaryPeriod.MONTH;
             const byDay = this.buildDayMap(schedules, records, period.year, period.month);
@@ -929,12 +938,14 @@ export class PayrollService {
                         maxDailyFine: maxLatePenalty,
                     });
                     latePenalty += fine.amount;
-                    overtimeBonusTotal += this.dayOvertimeBonus({
-                        workedMinutes: day.workedMinutes,
-                        shiftMinutes: day.shiftMinutes,
-                        overtimeGraceMinutes,
-                        overtimeBonusPerMinute,
-                    });
+                    if (overtimeBonusEnabled) {
+                        overtimeBonusTotal += this.dayOvertimeBonus({
+                            workedMinutes: day.workedMinutes,
+                            shiftMinutes: day.shiftMinutes,
+                            overtimeGraceMinutes,
+                            overtimeBonusPerMinute,
+                        });
+                    }
                 }
             }
             const absentDays = Math.max(0, expectedDays - attendedDays);
@@ -960,6 +971,11 @@ export class PayrollService {
                 branchName: s.branch?.name ?? null,
                 baseSalary,
                 salaryPeriod,
+                latePenaltyPerMinute,
+                lateGraceMinutes: grace,
+                maxLatePenalty,
+                overtimeBonusPerMinute,
+                overtimeGraceMinutes,
                 attendedDays,
                 expectedDays,
                 absentDays,

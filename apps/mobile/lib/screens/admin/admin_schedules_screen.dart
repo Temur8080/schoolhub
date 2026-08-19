@@ -145,9 +145,20 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
                         child: Text('${i['firstName'] ?? ''} ${i['lastName'] ?? ''}'),
                       ),
                   ],
-                  onChanged: (v) => setLocal(() => instructorId = v),
+                  onChanged: (v) => setLocal(() {
+                    instructorId = v;
+                    for (final veh in _vehicles) {
+                      final assigned = veh['assignedInstructorId']?.toString() ??
+                          (veh['assignedInstructor'] as Map?)?['id']?.toString();
+                      if (assigned == v) {
+                        vehicleId = veh['id']?.toString();
+                        break;
+                      }
+                    }
+                  }),
                 ),
                 DropdownButtonFormField<String>(
+                  key: ValueKey('vehicle-$vehicleId'),
                   initialValue: vehicleId,
                   decoration: const InputDecoration(labelText: 'Mashina'),
                   items: [

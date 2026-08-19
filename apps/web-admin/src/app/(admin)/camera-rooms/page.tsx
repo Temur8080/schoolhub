@@ -5,7 +5,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { DataTable } from '@/components/ui/DataTable';
 import { RowActions } from '@/components/ui/RowActions';
 import { Spinner } from '@/components/ui/Spinner';
-import { Modal } from '@/components/ui/Modal';
+import { FormSection, Modal } from '@/components/ui/Modal';
 import { api, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
 interface CameraRoom {
@@ -244,51 +244,60 @@ export default function CameraRoomsPage() {
           </tbody>
         </DataTable>)}
 
-      {showModal && (<Modal title={editing ? 'Xonani tahrirlash' : 'Yangi xona'} onClose={closeModal} maxWidth={440}>
+      {showModal && (
+        <Modal
+          title={editing ? 'Xonani tahrirlash' : 'Yangi xona'}
+          subtitle={editing ? editing.name : 'Nom, guruh va kamerani tanlang.'}
+          onClose={closeModal}
+          size="sm"
+          footer={(
+            <>
+              <button type="button" className="btn btn-secondary" onClick={closeModal} disabled={saving}>Bekor</button>
+              <button type="button" className="btn btn-primary" onClick={() => void save()} disabled={saving || !form.name.trim()}>
+                {saving ? 'Saqlanmoqda...' : editing ? 'Saqlash' : 'Xona yaratish'}
+              </button>
+            </>
+          )}
+        >
           {error && <div className="alert alert-error">{error}</div>}
-          <div>
-            <label className="field-label">Xona nomi</label>
-            <input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Masalan: Dars xonasi 1" autoFocus disabled={saving} onKeyDown={(e) => {
-                if (e.key === 'Enter')
-                    void save();
-            }}/>
-          </div>
-          <div>
-            <label className="field-label">Guruh</label>
-            <select className="select" value={form.groupId} onChange={(e) => setForm({ ...form, groupId: e.target.value })} disabled={saving || groups.length === 0}>
-              <option value="">{groups.length ? 'Tanlanmagan' : 'Avval guruh yarating'}</option>
-              {groups.map((g) => (<option key={g.id} value={g.id}>{g.name}</option>))}
-            </select>
-            {groups.length === 0 && (<p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
-                Guruh yo&apos;q.{' '}
-                <Link href="/groups" className="camera-link-btn" onClick={closeModal}>
-                  Guruhlar →
-                </Link>
-              </p>)}
-          </div>
-          <div>
-            <label className="field-label">Kamera</label>
-            <select className="select" value={form.cameraId} onChange={(e) => setForm({ ...form, cameraId: e.target.value })} disabled={saving || cameras.length === 0}>
-              <option value="">{cameras.length ? 'Tanlanmagan' : 'Avval kamera ulang'}</option>
-              {cameras.map((c) => (<option key={c.id} value={c.id}>
-                  {c.name}{c.ipAddress ? ` (${c.ipAddress})` : ''}
-                </option>))}
-            </select>
-            {cameras.length === 0 && (<p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
-                Kamera yo&apos;q.{' '}
-                <Link href="/cameras" className="camera-link-btn" onClick={closeModal}>
-                  Kameralar →
-                </Link>
-              </p>)}
-          </div>
-          <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
-            <button type="button" className="btn btn-primary" onClick={() => void save()} disabled={saving || !form.name.trim()}>
-              {saving ? 'Saqlanmoqda...' : editing ? 'Saqlash' : 'Xona yaratish'}
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={closeModal} disabled={saving}>
-              Bekor
-            </button>
-          </div>
-        </Modal>)}
+          <FormSection title="Asosiy">
+            <div>
+              <label className="field-label">Xona nomi</label>
+              <input className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Masalan: Dars xonasi 1" autoFocus disabled={saving} onKeyDown={(e) => {
+                  if (e.key === 'Enter')
+                      void save();
+              }}/>
+            </div>
+            <div>
+              <label className="field-label">Guruh</label>
+              <select className="select" value={form.groupId} onChange={(e) => setForm({ ...form, groupId: e.target.value })} disabled={saving || groups.length === 0}>
+                <option value="">{groups.length ? 'Tanlanmagan' : 'Avval guruh yarating'}</option>
+                {groups.map((g) => (<option key={g.id} value={g.id}>{g.name}</option>))}
+              </select>
+              {groups.length === 0 && (<p className="form-modal__hint">
+                  Guruh yo&apos;q.{' '}
+                  <Link href="/groups" className="camera-link-btn" onClick={closeModal}>
+                    Guruhlar →
+                  </Link>
+                </p>)}
+            </div>
+            <div>
+              <label className="field-label">Kamera</label>
+              <select className="select" value={form.cameraId} onChange={(e) => setForm({ ...form, cameraId: e.target.value })} disabled={saving || cameras.length === 0}>
+                <option value="">{cameras.length ? 'Tanlanmagan' : 'Avval kamera ulang'}</option>
+                {cameras.map((c) => (<option key={c.id} value={c.id}>
+                    {c.name}{c.ipAddress ? ` (${c.ipAddress})` : ''}
+                  </option>))}
+              </select>
+              {cameras.length === 0 && (<p className="form-modal__hint">
+                  Kamera yo&apos;q.{' '}
+                  <Link href="/cameras" className="camera-link-btn" onClick={closeModal}>
+                    Kameralar →
+                  </Link>
+                </p>)}
+            </div>
+          </FormSection>
+        </Modal>
+      )}
     </div>);
 }

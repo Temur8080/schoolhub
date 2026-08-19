@@ -6,7 +6,7 @@ const nextConfig = {
     return [
       { source: '/routes', destination: '/fleet', permanent: true },
       { source: '/staff-schedules', destination: '/staff', permanent: true },
-      { source: '/branches', destination: '/dashboard', permanent: true },
+      { source: '/branches', destination: '/settings?tab=filiallar', permanent: true },
     ];
   },
 };

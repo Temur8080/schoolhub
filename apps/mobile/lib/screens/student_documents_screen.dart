@@ -3,15 +3,19 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/l10n.dart';
 import '../services/api_client.dart';
 import '../theme/app_colors.dart';
 import '../widgets/premium_card.dart';
 import '../widgets/premium_scaffold.dart';
+import 'contract_sign_screen.dart';
 
 class StudentDocumentsScreen extends StatefulWidget {
-  const StudentDocumentsScreen({super.key});
+  final bool openContract;
+
+  const StudentDocumentsScreen({super.key, this.openContract = false});
 
   @override
   State<StudentDocumentsScreen> createState() => _StudentDocumentsScreenState();
@@ -22,7 +26,9 @@ class _StudentDocumentsScreenState extends State<StudentDocumentsScreen> {
   final Map<String, XFile> _selected = {};
   final Set<String> _uploading = {};
   List<dynamic> _documents = [];
+  Map<String, dynamic>? _pendingContract;
   bool _loading = true;
+  bool _openedSign = false;
 
   static const _types = [
     _DocumentKind(
@@ -33,6 +39,11 @@ class _StudentDocumentsScreenState extends State<StudentDocumentsScreen> {
       type: 'MEDICAL_086',
       icon: Icons.medical_information_outlined,
     ),
+    _DocumentKind(
+      type: 'CONTRACT',
+      icon: Icons.description_outlined,
+      viewOnly: true,
+    ),
   ];
 
   String _titleFor(AppLocalizations l10n, String type) {
@@ -41,6 +52,8 @@ class _StudentDocumentsScreenState extends State<StudentDocumentsScreen> {
         return l10n.docPassport;
       case 'MEDICAL_086':
         return l10n.docMedical086;
+      case 'CONTRACT':
+        return l10n.studyContract;
       default:
         return type;
     }
@@ -52,6 +65,8 @@ class _StudentDocumentsScreenState extends State<StudentDocumentsScreen> {
         return l10n.docPassportHint;
       case 'MEDICAL_086':
         return l10n.docMedical086Hint;
+      case 'CONTRACT':
+        return l10n.studyContractSubtitle;
       default:
         return '';
     }
@@ -64,14 +79,50 @@ class _StudentDocumentsScreenState extends State<StudentDocumentsScreen> {
   }
 
   Future<void> _load() async {
-    final response = await ApiClient.get('/app/student/documents');
+    final results = await Future.wait([
+      ApiClient.get('/app/student/documents'),
+      ApiClient.get('/app/student/contracts'),
+    ]);
     if (!mounted) return;
+    final docsRes = results[0];
+    final contractsRes = results[1];
+    List<dynamic> documents = [];
+    Map<String, dynamic>? pending;
+    if (docsRes.statusCode == 200) {
+      documents = jsonDecode(docsRes.body) as List<dynamic>;
+    }
+    if (contractsRes.statusCode == 200) {
+      final list = jsonDecode(contractsRes.body);
+      if (list is List) {
+        for (final item in list) {
+          if (item is Map && item['status']?.toString() == 'SENT') {
+            pending = Map<String, dynamic>.from(item);
+            break;
+          }
+        }
+      }
+    }
     setState(() {
-      _documents = response.statusCode == 200
-          ? jsonDecode(response.body) as List<dynamic>
-          : [];
+      _documents = documents;
+      _pendingContract = pending;
       _loading = false;
     });
+    if (widget.openContract && pending != null && !_openedSign) {
+      _openedSign = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openSign();
+      });
+    }
+  }
+
+  Future<void> _openSign() async {
+    final id = _pendingContract?['id']?.toString();
+    if (id == null) return;
+    final signed = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => ContractSignScreen(contractId: id)),
+    );
+    if (signed == true && mounted) await _load();
   }
 
   Map<String, dynamic>? _documentFor(String type) {
@@ -162,11 +213,33 @@ class _StudentDocumentsScreenState extends State<StudentDocumentsScreen> {
     }
   }
 
-  Future<void> _previewUploaded(Map<String, dynamic> document) async {
+  Future<void> _openUploaded(Map<String, dynamic> document) async {
     final l10n = context.l10n;
     final messenger = ScaffoldMessenger.of(context);
+    final id = document['id']?.toString();
+    if (id == null) return;
+    final mime = document['mimeType']?.toString() ?? '';
+    final isImage = mime.startsWith('image/');
+    if (!isImage) {
+      final url = await ApiClient.authorizedMediaUrl(
+        '/app/student/documents/$id/content',
+      );
+      if (!mounted) return;
+      if (url == null) {
+        messenger.showSnackBar(SnackBar(content: Text(l10n.docOpenFailed)));
+        return;
+      }
+      final ok = await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!ok && mounted) {
+        messenger.showSnackBar(SnackBar(content: Text(l10n.docOpenFailed)));
+      }
+      return;
+    }
     final response = await ApiClient.get(
-      '/app/student/documents/${document['id']}/content',
+      '/app/student/documents/$id/content',
     );
     if (!mounted) return;
     if (response.statusCode != 200) {
@@ -294,13 +367,31 @@ class _StudentDocumentsScreenState extends State<StudentDocumentsScreen> {
                   ),
                 ),
                 StatusChip(
-                  label: document == null ? l10n.docNotUploaded : l10n.docUploaded,
-                  color: document == null
-                      ? AppColors.warning
-                      : AppColors.success,
-                  bg: document == null
-                      ? AppColors.warningSoft
-                      : AppColors.successSoft,
+                  label: kind.viewOnly
+                      ? (_pendingContract != null
+                          ? l10n.studyContractPending
+                          : document == null
+                              ? l10n.docNotUploaded
+                              : l10n.studyContractAccepted)
+                      : (document == null ? l10n.docNotUploaded : l10n.docUploaded),
+                  color: kind.viewOnly
+                      ? (_pendingContract != null
+                          ? AppColors.warning
+                          : document == null
+                              ? AppColors.warning
+                              : AppColors.success)
+                      : (document == null
+                          ? AppColors.warning
+                          : AppColors.success),
+                  bg: kind.viewOnly
+                      ? (_pendingContract != null
+                          ? AppColors.warningSoft
+                          : document == null
+                              ? AppColors.warningSoft
+                              : AppColors.successSoft)
+                      : (document == null
+                          ? AppColors.warningSoft
+                          : AppColors.successSoft),
                 ),
               ],
             ),
@@ -331,47 +422,72 @@ class _StudentDocumentsScreenState extends State<StudentDocumentsScreen> {
               ),
             ],
             const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: uploading ? null : () => _chooseImage(kind.type),
-                    icon: Icon(
-                      document == null
-                          ? Icons.add_a_photo_outlined
-                          : Icons.change_circle_outlined,
-                    ),
-                    label: Text(
-                      document == null ? l10n.docChooseImage : l10n.docReplace,
-                    ),
-                  ),
-                ),
-                if (document != null && selected == null) ...[
-                  const SizedBox(width: 8),
-                  IconButton.filledTonal(
-                    tooltip: l10n.docView,
-                    onPressed: () => _previewUploaded(document),
+            if (kind.viewOnly)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: document == null
+                        ? null
+                        : () => _openUploaded(document),
                     icon: const Icon(Icons.visibility_outlined),
-                  ),
-                ],
-                if (selected != null) ...[
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: uploading ? null : () => _upload(kind.type),
-                      icon: uploading
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.cloud_upload_outlined),
-                      label: Text(uploading ? l10n.docUploading : l10n.docUpload),
+                    label: Text(
+                      document == null
+                          ? l10n.studyContractPending
+                          : l10n.docView,
                     ),
                   ),
+                  if (_pendingContract != null) ...[
+                    const SizedBox(height: 8),
+                    FilledButton(
+                      onPressed: _openSign,
+                      child: Text(l10n.studyContractConfirm),
+                    ),
+                  ],
                 ],
-              ],
-            ),
+              )
+            else
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: uploading ? null : () => _chooseImage(kind.type),
+                      icon: Icon(
+                        document == null
+                            ? Icons.add_a_photo_outlined
+                            : Icons.change_circle_outlined,
+                      ),
+                      label: Text(
+                        document == null ? l10n.docChooseImage : l10n.docReplace,
+                      ),
+                    ),
+                  ),
+                  if (document != null && selected == null) ...[
+                    const SizedBox(width: 8),
+                    IconButton.filledTonal(
+                      tooltip: l10n.docView,
+                      onPressed: () => _openUploaded(document),
+                      icon: const Icon(Icons.visibility_outlined),
+                    ),
+                  ],
+                  if (selected != null) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: uploading ? null : () => _upload(kind.type),
+                        icon: uploading
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.cloud_upload_outlined),
+                        label: Text(uploading ? l10n.docUploading : l10n.docUpload),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
           ],
         ),
       ),
@@ -382,9 +498,11 @@ class _StudentDocumentsScreenState extends State<StudentDocumentsScreen> {
 class _DocumentKind {
   final String type;
   final IconData icon;
+  final bool viewOnly;
 
   const _DocumentKind({
     required this.type,
     required this.icon,
+    this.viewOnly = false,
   });
 }

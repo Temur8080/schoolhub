@@ -5,7 +5,7 @@ import { CreateGroupDto, UpdateGroupDto } from './groups.dto';
 import { MAX_GROUP_SIZE } from '@avtomaktab/shared';
 import { BranchScopeService } from '../common/branch-scope.service';
 import { JwtPayload } from '../common/current-user.decorator';
-import { UserRole } from '@prisma/client';
+import { StudentStatus, UserRole } from '@prisma/client';
 @Injectable()
 export class GroupsService {
     constructor(private prisma: PrismaService, private integration: IntegrationService, private branchScope: BranchScopeService) { }
@@ -24,6 +24,31 @@ export class GroupsService {
         if (!leader)
             throw new BadRequestException('Faol guruh rahbari topilmadi');
     }
+    private parseDate(value: string, label: string): Date {
+        const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim());
+        if (m) {
+            return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+        }
+        const d = new Date(value);
+        if (Number.isNaN(d.getTime())) {
+            throw new BadRequestException(`${label} noto‘g‘ri`);
+        }
+        return d;
+    }
+    private assertDateRange(start: Date, end: Date) {
+        if (end.getTime() < start.getTime()) {
+            throw new BadRequestException('Tugash sanasi boshlanishidan oldin bo‘lmasligi kerak');
+        }
+    }
+    private async graduateGroupStudents(groupId: string, at = new Date()) {
+        await this.prisma.student.updateMany({
+            where: {
+                groupId,
+                status: { notIn: [StudentStatus.DROPPED, StudentStatus.GRADUATED] },
+            },
+            data: { status: StudentStatus.GRADUATED, graduatedAt: at },
+        });
+    }
     async create(organizationId: string, dto: CreateGroupDto) {
         const maxStudents = Math.min(dto.maxStudents || MAX_GROUP_SIZE, MAX_GROUP_SIZE);
         await this.assertLeader(organizationId, dto.leaderId);
@@ -32,10 +57,15 @@ export class GroupsService {
         if (dto.branchId) {
             await this.branchScope.assertBranchInOrg(organizationId, dto.branchId);
         }
-        const { instructorIds, ...groupData } = dto;
+        const startDate = this.parseDate(dto.startDate, 'Boshlanish sanasi');
+        const endDate = this.parseDate(dto.endDate, 'Tugash sanasi');
+        this.assertDateRange(startDate, endDate);
+        const { instructorIds, startDate: _s, endDate: _e, ...groupData } = dto;
         const group = await this.prisma.group.create({
             data: {
                 ...groupData,
+                startDate,
+                endDate,
                 organizationId,
                 maxStudents,
                 instructors: instructorIds?.length
@@ -102,19 +132,28 @@ export class GroupsService {
         return group;
     }
     async update(organizationId: string, id: string, dto: UpdateGroupDto) {
-        await this.findOne(id, organizationId);
+        const existing = await this.findOne(id, organizationId);
         await this.assertLeader(organizationId, dto.leaderId);
         await this.assertTheoryTeacher(organizationId, dto.theoryTeacherId);
         await this.assertInstructors(organizationId, dto.instructorIds);
         if (dto.maxStudents && dto.maxStudents > MAX_GROUP_SIZE) {
             throw new BadRequestException(`Maksimum guruh hajmi: ${MAX_GROUP_SIZE}`);
         }
-        const { instructorIds, ...rest } = dto;
+        const { instructorIds, startDate, endDate, ...rest } = dto;
         const data: Record<string, unknown> = { ...rest };
         if (dto.leaderId === '')
             data.leaderId = null;
         if (dto.theoryTeacherId === '')
             data.theoryTeacherId = null;
+        const nextStart = startDate ? this.parseDate(startDate, 'Boshlanish sanasi') : existing.startDate;
+        const nextEnd = endDate ? this.parseDate(endDate, 'Tugash sanasi') : existing.endDate;
+        if (startDate)
+            data.startDate = nextStart;
+        if (endDate)
+            data.endDate = nextEnd;
+        if (nextStart && nextEnd)
+            this.assertDateRange(nextStart, nextEnd);
+        const becomingInactive = dto.isActive === false && existing.isActive;
         const group = await this.prisma.group.update({
             where: { id },
             data: data as never,
@@ -133,13 +172,23 @@ export class GroupsService {
                 });
             }
         }
+        if (becomingInactive) {
+            await this.graduateGroupStudents(id);
+        }
         return group;
     }
     async remove(organizationId: string, id: string) {
-        await this.findOne(id, organizationId);
+        const group = await this.findOne(id, organizationId);
+        const now = new Date();
+        await this.graduateGroupStudents(id, now);
         return this.prisma.group.update({
             where: { id },
-            data: { isActive: false },
+            data: {
+                isActive: false,
+                endDate: group.endDate && group.endDate.getTime() < now.getTime()
+                    ? group.endDate
+                    : now,
+            },
         });
     }
     async removeStudent(organizationId: string, groupId: string, studentId: string, user: JwtPayload) {

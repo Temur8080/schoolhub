@@ -15,12 +15,14 @@ class LoginScreen extends StatefulWidget {
   final VoidCallback onLogin;
   final ValueChanged<AppLanguage>? onLanguageChanged;
   final ValueChanged<AppThemeMode>? onThemeChanged;
+  final String? initialError;
 
   const LoginScreen({
     super.key,
     required this.onLogin,
     this.onLanguageChanged,
     this.onThemeChanged,
+    this.initialError,
   });
 
   @override
@@ -41,6 +43,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
+    _error = widget.initialError;
     _checkApi();
     _loadPrefs();
     // Fake GPS tekshiruvi login bosilganda — ochilishni sekinlashtirmaydi.
@@ -60,6 +63,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final next =
         AppLanguage.values[(_language.index + 1) % AppLanguage.values.length];
     await AppPreferences.setLanguage(next);
+    if (!mounted) return;
     setState(() => _language = next);
     widget.onLanguageChanged?.call(next);
   }
@@ -68,6 +72,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final next = AppThemeMode
         .values[(_themeMode.index + 1) % AppThemeMode.values.length];
     await AppPreferences.setThemeMode(next);
+    if (!mounted) return;
     setState(() => _themeMode = next);
     widget.onThemeChanged?.call(next);
   }
@@ -143,7 +148,10 @@ class _LoginScreenState extends State<LoginScreen> {
       );
       await _finishLogin(result);
     } catch (e) {
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      setState(() =>
+          _error = ApiClient.displayAuthError(
+            e.toString().replaceFirst('Exception: ', ''),
+          ));
       _checkApi();
     } finally {
       if (mounted) setState(() => _loading = false);

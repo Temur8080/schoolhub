@@ -12,6 +12,7 @@ import '../services/location_service.dart';
 import '../widgets/loading_view.dart';
 import '../widgets/face_id_verify_dialog.dart';
 import '../widgets/premium_card.dart';
+import '../utils/app_datetime.dart';
 
 class StaffAttendanceScreen extends StatefulWidget {
   const StaffAttendanceScreen({super.key});
@@ -32,6 +33,7 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
   bool _mockDetected = false;
   Position? _position;
   Timer? _pollTimer;
+  Timer? _clockTimer;
   bool _hasMultipleBranches = false;
 
   @override
@@ -40,12 +42,16 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
     _pollTimer = Timer.periodic(const Duration(seconds: 90), (_) {
       if (mounted) _load(silent: true);
     });
+    _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
     _init();
   }
 
   @override
   void dispose() {
     _pollTimer?.cancel();
+    _clockTimer?.cancel();
     super.dispose();
   }
 
@@ -140,13 +146,7 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
     );
   }
 
-  String get _clockText {
-    final now = DateTime.now();
-    final h = now.hour.toString().padLeft(2, '0');
-    final m = now.minute.toString().padLeft(2, '0');
-    final s = now.second.toString().padLeft(2, '0');
-    return '$h:$m:$s';
-  }
+  String get _clockText => AppDateTime.timeWithSeconds(DateTime.now());
 
   Future<void> _init() async {
     await _loadBranchContext();
@@ -318,9 +318,11 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
       );
       await _load();
     } catch (e) {
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      if (mounted) {
+        setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      }
     } finally {
-      setState(() => _checking = false);
+      if (mounted) setState(() => _checking = false);
     }
   }
 
@@ -581,13 +583,12 @@ class _AttendanceRecordTile extends StatelessWidget {
     final l10n = context.l10n;
     final isIn = record['checkType'] == 'CHECK_IN';
     final type = isIn ? l10n.staffCheckIn : l10n.staffCheckOut;
-    final at = DateTime.tryParse(record['checkedAt'] as String? ?? '');
+    final at = AppDateTime.tryParseLocal(record['checkedAt'] as String?);
     final time = at == null
         ? ''
         : showDate
-        ? '${at.day.toString().padLeft(2, '0')}.${at.month.toString().padLeft(2, '0')} '
-              '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}'
-        : '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+        ? AppDateTime.dateTime(at)
+        : AppDateTime.time(at);
     final delta = (record['scheduleDeltaMinutes'] as num?)?.toInt();
     final loc = record['schedule']?['locationName'] as String? ?? '';
     final photo = record['photoBase64'] as String?;

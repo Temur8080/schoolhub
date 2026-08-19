@@ -6,6 +6,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { PermissionsService } from '../common/permissions.service';
 import { UserRole, STAFF_ROLES } from '@avtomaktab/shared';
 import { StaffOnboardingStatus } from '@prisma/client';
+import { StudentAccessService } from '../common/student-access.service';
 export interface AuthUserPayload {
     sub: string;
     phone: string;
@@ -19,7 +20,7 @@ export interface AuthUserPayload {
 }
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-    constructor(config: ConfigService, private prisma: PrismaService, private permissionsService: PermissionsService) {
+    constructor(config: ConfigService, private prisma: PrismaService, private permissionsService: PermissionsService, private studentAccess: StudentAccessService) {
         super({
             jwtFromRequest: ExtractJwt.fromExtractors([
                 ExtractJwt.fromAuthHeaderAsBearerToken(),
@@ -64,6 +65,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         }
         if (user.isAccessLocked) {
             throw new UnauthorizedException('Hisob bloklangan');
+        }
+        if (user.role === UserRole.STUDENT) {
+            await this.studentAccess.assertCanAccessByUserId(user.id);
         }
         const permissions = this.permissionsService.resolve(user.role as UserRole, this.permissionsService.parseJsonArray(user.permissions), this.permissionsService.parseJsonArray(user.organization?.lockedPermissions));
         let branchId = user.branchId ?? undefined;

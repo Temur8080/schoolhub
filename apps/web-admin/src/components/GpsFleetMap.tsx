@@ -4,7 +4,8 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { api, getUser, getToken, getApiUrl } from '@/lib/api';
 import { fitMapToPoints, HAZORASP_CENTER } from '@/lib/map-region';
-import { staffMapIcon, studentMapIcon, vehicleMapIcon, offsetStaffLatLng, fuelMapIcon, officeMapIcon, speedToKmh } from '@/lib/map-markers';
+import { staffMapIcon, studentMapIcon, vehicleMapIcon, fuelMapIcon, officeMapIcon, speedToKmh, clusterMapIcon } from '@/lib/map-markers';
+import { mapPinScale, spiderfyPoints } from '@/lib/map-layout';
 import { ROUTE_LINE, resolveRoadGeometry } from '@/lib/route-map';
 import { type MapLayerKind, type MapTheme } from '@/lib/map-tiles';
 import { syncMapBasemap } from '@/lib/map-leaflet';
@@ -63,6 +64,8 @@ export interface GpsStaff {
     source?: string | null;
     vehicleId?: string | null;
     vehiclePlate?: string | null;
+    hasPhoto?: boolean;
+    photoUrl?: string | null;
 }
 export interface GpsStudent {
     studentId: string;
@@ -80,6 +83,8 @@ export interface GpsStudent {
     isApproximate?: boolean;
     source?: string | null;
     inLesson?: boolean;
+    hasPhoto?: boolean;
+    photoUrl?: string | null;
     lesson?: {
         startAt: string;
         endAt: string;
@@ -147,6 +152,9 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
     const vehicleMarkersRef = useRef<Map<string, L.Marker>>(new Map());
     const staffMarkersRef = useRef<Map<string, L.Marker>>(new Map());
     const studentMarkersRef = useRef<Map<string, L.Marker>>(new Map());
+    const vehicleTrailsRef = useRef<Map<string, L.Polyline>>(new Map());
+    const clusterLayerRef = useRef<L.LayerGroup | null>(null);
+    const zoomRef = useRef(14);
     const [vehicles, setVehicles] = useState<GpsVehicle[]>([]);
     const [staff, setStaff] = useState<GpsStaff[]>([]);
     const [students, setStudents] = useState<GpsStudent[]>([]);
@@ -156,7 +164,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
     const [selected, setSelected] = useState<MapSelection>(null);
     const [live, setLive] = useState(true);
     const [lastUpdate, setLastUpdate] = useState('');
-    const [mapLayer, setMapLayer] = useState<MapLayerKind>('standard');
+    const [mapLayer, setMapLayer] = useState<MapLayerKind>('detailed');
     const mapTheme: MapTheme = 'light';
     const selectedRef = useRef<MapSelection>(null);
     const focusSelectionRef = useRef<(kind: MapSelectionKind, id: string, lat: number, lng: number) => void>(() => { });
@@ -340,13 +348,13 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
             L.polyline(road.map((p) => [p.lat, p.lng] as [
                 number,
                 number
-            ]), { color: '#94a3b8', weight: 10, opacity: 0.3 }).addTo(group);
+            ]), { color: '#94a3b8', weight: 5, opacity: 0.28 }).addTo(group);
             L.polyline(road.map((p) => [p.lat, p.lng] as [
                 number,
                 number
             ]), {
                 color: ROUTE_LINE.active,
-                weight: 6,
+                weight: 3,
                 opacity: 0.95,
                 lineJoin: 'round',
                 lineCap: 'round',
@@ -355,124 +363,192 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
                 .addTo(group);
         }
     }, []);
+    const avatarSrc = (path?: string | null) => {
+        if (!path)
+            return undefined;
+        const token = getToken();
+        if (!token)
+            return undefined;
+        return `${getApiUrl()}${path}?token=${encodeURIComponent(token)}`;
+    };
+    const applyPinScale = (map: L.Map) => {
+        const zoom = map.getZoom();
+        zoomRef.current = zoom;
+        map.getContainer().style.setProperty('--map-pin-scale', String(mapPinScale(zoom)));
+    };
     const updateMapMarkers = useCallback((vehicleList: GpsVehicle[], staffList: GpsStaff[], studentList: GpsStudent[]) => {
         const map = mapRef.current;
         const trails = trailsLayerRef.current;
         if (!map || !trails)
             return;
-        trails.clearLayers();
-        for (const v of vehicleList) {
-            if (v.trail && v.trail.length > 1 && v.hasGps) {
-                L.polyline(v.trail.map((p) => [p.lat, p.lng] as [
-                    number,
-                    number
-                ]), { color: '#16A34A', weight: 3, opacity: 0.65 }).addTo(trails);
+        applyPinScale(map);
+        const zoom = map.getZoom();
+        const liveVehicles = studentsOnly ? [] : vehicleList.filter((v) => v.hasGps && !v.isApproximate);
+        const liveStaff = studentsOnly ? [] : staffList.filter((s) => s.hasLiveGps && !s.isApproximate);
+        const liveStudents = studentList.filter((s) => s.hasLiveGps && !s.isApproximate);
+        type LaidItem = {
+            key: string;
+            kind: MapSelectionKind;
+            lat: number;
+            lng: number;
+            vehicle?: GpsVehicle;
+            staff?: GpsStaff;
+            student?: GpsStudent;
+        };
+        const raw: LaidItem[] = [
+            ...liveVehicles.map((v) => ({ key: `v:${v.vehicleId}`, kind: 'vehicle' as const, lat: v.lat, lng: v.lng, vehicle: v })),
+            ...liveStaff.map((s) => ({ key: `s:${s.staffId}`, kind: 'staff' as const, lat: s.lat, lng: s.lng, staff: s })),
+            ...liveStudents.map((s) => ({ key: `u:${s.studentId}`, kind: 'student' as const, lat: s.lat, lng: s.lng, student: s })),
+        ];
+        const laid = spiderfyPoints(raw, zoom);
+        const clusterGroup = clusterLayerRef.current;
+        clusterGroup?.clearLayers();
+        const shownVehicles = new Set<string>();
+        const shownStaff = new Set<string>();
+        const shownStudents = new Set<string>();
+        const setIconIfChanged = (marker: L.Marker, icon: L.DivIcon, iconKey: string) => {
+            if ((marker as L.Marker & { _iconKey?: string })._iconKey === iconKey)
+                return;
+            marker.setIcon(icon);
+            (marker as L.Marker & { _iconKey?: string })._iconKey = iconKey;
+        };
+        for (const item of laid) {
+            if (item.clustered && item.clusterCount && clusterGroup) {
+        const clusterKind = item.kind === 'vehicle' || item.kind === 'staff' || item.kind === 'student'
+            ? item.kind
+            : 'mixed';
+        L.marker([item.lat, item.lng], {
+            icon: clusterMapIcon(item.clusterCount, clusterKind),
+                    zIndexOffset: 8000,
+                })
+                    .on('click', () => map.setView([item.lat, item.lng], Math.min(zoom + 2, 17), { animate: true }))
+                    .addTo(clusterGroup);
+                continue;
             }
-            const pos: L.LatLngExpression = [v.lat, v.lng];
-            const existing = vehicleMarkersRef.current.get(v.vehicleId);
-            const look = markerLook('vehicle', v.vehicleId);
-            const icon = vehicleMapIcon(v.heading ?? 0, v.plateNumber, !v.hasGps, speedToKmh(v.speed), look);
-            const z = look.selected ? 7000 : 1000;
-            if (existing) {
-                existing.setLatLng(pos);
-                existing.setIcon(icon);
-                existing.setZIndexOffset(z);
-                existing.off('click');
-                existing.on('click', () => focusSelectionRef.current('vehicle', v.vehicleId, v.lat, v.lng));
+            if (item.kind === 'vehicle' && item.vehicle) {
+                const v = item.vehicle;
+                shownVehicles.add(v.vehicleId);
+                const look = markerLook('vehicle', v.vehicleId);
+                const heading = Math.round(v.heading ?? 0);
+                const iconKey = `${heading}|${v.plateNumber}|${v.hasGps}|${speedToKmh(v.speed)}|${look.selected}|${look.dimmed}`;
+                const icon = vehicleMapIcon(v.heading ?? 0, v.plateNumber, !v.hasGps, speedToKmh(v.speed), look);
+                const existing = vehicleMarkersRef.current.get(v.vehicleId);
+                const z = look.selected ? 7000 : 1000;
+                if (existing) {
+                    existing.setLatLng([item.lat, item.lng]);
+                    setIconIfChanged(existing, icon, iconKey);
+                    existing.setZIndexOffset(z);
+                }
+                else {
+                    const m = L.marker([item.lat, item.lng], { icon, zIndexOffset: z }).addTo(map);
+                    (m as L.Marker & { _iconKey?: string })._iconKey = iconKey;
+                    m.on('click', () => focusSelectionRef.current('vehicle', v.vehicleId, v.lat, v.lng));
+                    vehicleMarkersRef.current.set(v.vehicleId, m);
+                }
+                continue;
             }
-            else {
-                const m = L.marker(pos, { icon, zIndexOffset: z }).addTo(map);
-                m.on('click', () => focusSelectionRef.current('vehicle', v.vehicleId, v.lat, v.lng));
-                vehicleMarkersRef.current.set(v.vehicleId, m);
+            if (item.kind === 'staff' && item.staff) {
+                const s = item.staff;
+                shownStaff.add(s.staffId);
+                const look = markerLook('staff', s.staffId);
+                const photo = avatarSrc(s.photoUrl);
+                const iconKey = `${s.firstName}|${s.roleLabel}|${s.isApproximate}|${look.selected}|${look.dimmed}|${photo ?? ''}`;
+                const icon = staffMapIcon(s.firstName, s.roleLabel, s.isApproximate, look, photo);
+                const existing = staffMarkersRef.current.get(s.staffId);
+                const z = look.selected ? 7100 : 2000;
+                if (existing) {
+                    existing.setLatLng([item.lat, item.lng]);
+                    setIconIfChanged(existing, icon, iconKey);
+                    existing.setZIndexOffset(z);
+                }
+                else {
+                    const m = L.marker([item.lat, item.lng], { icon, zIndexOffset: z })
+                        .bindTooltip(`${s.firstName} ${s.lastName} · ${s.roleLabel}${s.vehiclePlate ? ` · ${s.vehiclePlate}` : ''}`)
+                        .addTo(map);
+                    (m as L.Marker & { _iconKey?: string })._iconKey = iconKey;
+                    m.on('click', () => focusSelectionRef.current('staff', s.staffId, s.lat, s.lng));
+                    staffMarkersRef.current.set(s.staffId, m);
+                }
+                continue;
+            }
+            if (item.kind === 'student' && item.student) {
+                const s = item.student;
+                shownStudents.add(s.studentId);
+                const subtitle = s.inLesson ? 'Darsda' : s.group?.name ? s.group.name : 'O‘quvchi';
+                const look = markerLook('student', s.studentId);
+                const photo = avatarSrc(s.photoUrl);
+                const iconKey = `${s.firstName}|${subtitle}|${s.isApproximate}|${s.inLesson}|${look.selected}|${look.dimmed}|${photo ?? ''}`;
+                const icon = studentMapIcon(s.firstName, subtitle, s.isApproximate, s.inLesson, look, photo);
+                const existing = studentMarkersRef.current.get(s.studentId);
+                const z = look.selected ? 7200 : 2500;
+                if (existing) {
+                    existing.setLatLng([item.lat, item.lng]);
+                    setIconIfChanged(existing, icon, iconKey);
+                    existing.setZIndexOffset(z);
+                }
+                else {
+                    const m = L.marker([item.lat, item.lng], { icon, zIndexOffset: z })
+                        .bindTooltip(`${s.firstName} ${s.lastName} · ${subtitle}`)
+                        .addTo(map);
+                    (m as L.Marker & { _iconKey?: string })._iconKey = iconKey;
+                    m.on('click', () => focusSelectionRef.current('student', s.studentId, s.lat, s.lng));
+                    studentMarkersRef.current.set(s.studentId, m);
+                }
             }
         }
-        const vehicleIdSet = new Set(vehicleList.map((v) => v.vehicleId));
         for (const [id, marker] of vehicleMarkersRef.current) {
-            if (!vehicleIdSet.has(id)) {
+            if (!shownVehicles.has(id)) {
                 marker.remove();
                 vehicleMarkersRef.current.delete(id);
             }
         }
-        for (const [idx, s] of staffList.entries()) {
-            const [lat, lng] = offsetStaffLatLng(s.lat, s.lng, vehicleList, idx);
-            const pos: L.LatLngExpression = [lat, lng];
-            const label = `${s.firstName} ${s.lastName}`;
-            const existing = staffMarkersRef.current.get(s.staffId);
-            const look = markerLook('staff', s.staffId);
-            const icon = staffMapIcon(s.firstName, s.roleLabel, s.isApproximate, look);
-            const z = look.selected ? 7100 : 2000;
-            if (existing) {
-                existing.setLatLng(pos);
-                existing.setIcon(icon);
-                existing.setZIndexOffset(z);
-                existing.off('click');
-                existing.on('click', () => focusSelectionRef.current('staff', s.staffId, s.lat, s.lng));
-            }
-            else {
-                const m = L.marker(pos, { icon, zIndexOffset: z })
-                    .bindTooltip(`${label} · ${s.roleLabel}${s.vehiclePlate ? ` · ${s.vehiclePlate}` : ''}`)
-                    .addTo(map);
-                m.on('click', () => focusSelectionRef.current('staff', s.staffId, s.lat, s.lng));
-                staffMarkersRef.current.set(s.staffId, m);
-            }
-        }
-        const staffIds = new Set(staffList.map((s) => s.staffId));
         for (const [id, marker] of staffMarkersRef.current) {
-            if (!staffIds.has(id)) {
+            if (!shownStaff.has(id)) {
                 marker.remove();
                 staffMarkersRef.current.delete(id);
             }
         }
-        for (const [idx, s] of studentList.entries()) {
-            const [lat, lng] = offsetStaffLatLng(s.lat, s.lng, vehicleList, idx + staffList.length);
-            const pos: L.LatLngExpression = [lat, lng];
-            const label = `${s.firstName} ${s.lastName}`;
-            const subtitle = s.inLesson
-                ? 'Darsda'
-                : s.group?.name
-                    ? s.group.name
-                    : 'O‘quvchi';
-            const existing = studentMarkersRef.current.get(s.studentId);
-            const look = markerLook('student', s.studentId);
-            const icon = studentMapIcon(s.firstName, subtitle, s.isApproximate, s.inLesson, look);
-            const z = look.selected ? 7200 : 2500;
-            if (existing) {
-                existing.setLatLng(pos);
-                existing.setIcon(icon);
-                existing.setZIndexOffset(z);
-                existing.setTooltipContent(`${label} · ${subtitle}${s.hasLiveGps && !s.isApproximate ? ' · GPS' : ''}`);
-                existing.off('click');
-                existing.on('click', () => focusSelectionRef.current('student', s.studentId, s.lat, s.lng));
-            }
-            else {
-                const m = L.marker(pos, { icon, zIndexOffset: z })
-                    .bindTooltip(`${label} · ${subtitle}${s.hasLiveGps && !s.isApproximate ? ' · GPS' : ''}`)
-                    .addTo(map);
-                m.on('click', () => focusSelectionRef.current('student', s.studentId, s.lat, s.lng));
-                studentMarkersRef.current.set(s.studentId, m);
-            }
-        }
-        const studentIds = new Set(studentList.map((s) => s.studentId));
         for (const [id, marker] of studentMarkersRef.current) {
-            if (!studentIds.has(id)) {
+            if (!shownStudents.has(id)) {
                 marker.remove();
                 studentMarkersRef.current.delete(id);
             }
         }
-        const gpsVehiclePts = vehicleList
-            .filter((v) => v.hasGps)
-            .map((v) => [v.lat, v.lng] as L.LatLngExpression);
-        const liveStaffPts = staffList
-            .filter((s) => s.hasLiveGps && !s.isApproximate)
-            .map((s) => [s.lat, s.lng] as L.LatLngExpression);
-        const liveStudentPts = studentList
-            .filter((s) => s.hasLiveGps && !s.isApproximate)
-            .map((s) => [s.lat, s.lng] as L.LatLngExpression);
+        const shownTrail = new Set<string>();
+        for (const v of liveVehicles) {
+            if (!v.trail || v.trail.length < 2)
+                continue;
+            shownTrail.add(v.vehicleId);
+            const latlngs = v.trail.map((p) => [p.lat, p.lng] as [number, number]);
+            const existing = vehicleTrailsRef.current.get(v.vehicleId);
+            if (existing) {
+                existing.setLatLngs(latlngs);
+            }
+            else {
+                const line = L.polyline(latlngs, {
+                    color: '#16A34A',
+                    weight: 4,
+                    opacity: 0.85,
+                    lineJoin: 'round',
+                    lineCap: 'round',
+                }).addTo(trails);
+                vehicleTrailsRef.current.set(v.vehicleId, line);
+            }
+        }
+        for (const [id, line] of vehicleTrailsRef.current) {
+            if (!shownTrail.has(id)) {
+                line.remove();
+                vehicleTrailsRef.current.delete(id);
+            }
+        }
+        const gpsVehiclePts = liveVehicles.map((v) => [v.lat, v.lng] as L.LatLngExpression);
+        const liveStaffPts = liveStaff.map((s) => [s.lat, s.lng] as L.LatLngExpression);
+        const liveStudentPts = liveStudents.map((s) => [s.lat, s.lng] as L.LatLngExpression);
         const closePts = [...gpsVehiclePts, ...liveStaffPts, ...liveStudentPts];
         const fallbackPts: L.LatLngExpression[] = [
-            ...vehicleList.map((v) => [v.lat, v.lng] as L.LatLngExpression),
+            ...vehicleList.filter((v) => v.hasGps).map((v) => [v.lat, v.lng] as L.LatLngExpression),
             ...staffList.filter((s) => !s.isApproximate).map((s) => [s.lat, s.lng] as L.LatLngExpression),
-            ...studentList.map((s) => [s.lat, s.lng] as L.LatLngExpression),
+            ...studentList.filter((s) => !s.isApproximate).map((s) => [s.lat, s.lng] as L.LatLngExpression),
         ];
         const fitPts = closePts.length > 0 ? closePts : fallbackPts;
         if (!initialFitDoneRef.current) {
@@ -509,14 +585,24 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
         if (!containerRef.current || mapRef.current)
             return;
         const map = L.map(containerRef.current, { zoomControl: false, attributionControl: false });
-        basemapRef.current = syncMapBasemap(map, basemapRef.current, 'standard', 'light');
+        basemapRef.current = syncMapBasemap(map, basemapRef.current, 'detailed', 'light');
         map.setView([HAZORASP_CENTER.lat, HAZORASP_CENTER.lng], 14, { animate: false });
         trailsLayerRef.current = L.layerGroup().addTo(map);
         routesLayerRef.current = L.layerGroup().addTo(map);
         fuelLayerRef.current = L.layerGroup().addTo(map);
         practiceLayerRef.current = L.layerGroup().addTo(map);
         officeLayerRef.current = L.layerGroup().addTo(map);
+        clusterLayerRef.current = L.layerGroup().addTo(map);
         mapRef.current = map;
+        applyPinScale(map);
+        const onZoom = () => {
+            applyPinScale(map);
+            window.clearTimeout((map as L.Map & { _zoomTimer?: number })._zoomTimer);
+            (map as L.Map & { _zoomTimer?: number })._zoomTimer = window.setTimeout(() => {
+                updateMapMarkers(vehiclesRef.current, staffRef.current, studentsRef.current);
+            }, 80);
+        };
+        map.on('zoomend', onZoom);
         const fixSize = () => map.invalidateSize({ animate: false });
         requestAnimationFrame(() => {
             fixSize();
@@ -527,11 +613,13 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
         return () => {
             window.clearTimeout(t1);
             window.clearTimeout(t2);
+            map.off('zoomend', onZoom);
             map.remove();
             mapRef.current = null;
             vehicleMarkersRef.current.clear();
             staffMarkersRef.current.clear();
             studentMarkersRef.current.clear();
+            vehicleTrailsRef.current.clear();
         };
     }, []);
     useEffect(() => {
@@ -679,10 +767,6 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
                                         heading: payload.heading ?? v.heading,
                                         lastSeenAt: payload.lastSeenAt ?? v.lastSeenAt,
                                         trackingSource: payload.trackingSource ?? v.trackingSource,
-                                        trail: [
-                                            ...(v.trail ?? []).slice(-38),
-                                            { lat: payload.lat, lng: payload.lng },
-                                        ],
                                     }
                                     : v);
                             }

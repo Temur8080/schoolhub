@@ -29,6 +29,7 @@ export const SCHEDULE_ORGANIZER_ROLES: UserRole[] = [
     UserRole.MODERATOR,
     UserRole.REGISTRAR,
     UserRole.GROUP_LEADER,
+    UserRole.MECHANIC,
 ];
 export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, Permission[]> = {
     [UserRole.SUPER_ADMIN]: ALL_PERMISSIONS,
@@ -72,6 +73,8 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, Permission[]> = {
         Permission.VEHICLES_MANAGE,
         Permission.FLEET_MANAGE,
         Permission.REPORTS_VIEW,
+        Permission.SCHEDULE_VIEW,
+        Permission.SCHEDULE_MANAGE,
     ],
     [UserRole.STUDENT]: [],
     [UserRole.PARENT]: [],
@@ -145,4 +148,17 @@ export function canViewSchedule(effective: Permission[] = []): boolean {
 }
 export function canManageSchedule(effective: Permission[] = []): boolean {
     return hasPermission(effective, Permission.SCHEDULE_MANAGE);
+}
+/** Mexanik avtopark masʼuli — amaliy mashg‘ulotni mashina bilan belgilaydi. */
+export function canOrganizePracticalSchedule(
+    role: UserRole | string | undefined,
+    effective: Permission[] = [],
+): boolean {
+    if (role === UserRole.MECHANIC ||
+        role === UserRole.DIRECTOR ||
+        role === UserRole.MODERATOR ||
+        role === UserRole.SUPER_ADMIN) {
+        return true;
+    }
+    return canManageSchedule(effective);
 }

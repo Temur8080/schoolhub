@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
@@ -11,6 +12,7 @@ import 'location_service.dart';
 
 enum StaffGpsReadyStatus {
   ready,
+  idle,
   locationServiceDisabled,
   permissionDenied,
   permissionForever,
@@ -22,6 +24,7 @@ enum StaffGpsReadyStatus {
 extension StaffGpsReadyStatusX on StaffGpsReadyStatus {
   String get message => switch (this) {
         StaffGpsReadyStatus.ready => 'Fon GPS faol',
+        StaffGpsReadyStatus.idle => 'GPS hozir kerak emas (ish/dars vaqtidan tashqari)',
         StaffGpsReadyStatus.locationServiceDisabled =>
           'Telefon GPS o‘chiq. Sozlamalardan joylashuvni yoqing.',
         StaffGpsReadyStatus.permissionDenied =>
@@ -36,7 +39,9 @@ extension StaffGpsReadyStatusX on StaffGpsReadyStatus {
           'Fon GPS ishga tushmadi. Qayta urinib ko‘ring.',
       };
 
-  bool get isReady => this == StaffGpsReadyStatus.ready;
+  bool get isReady =>
+      this == StaffGpsReadyStatus.ready || this == StaffGpsReadyStatus.idle;
+  bool get isTracking => this == StaffGpsReadyStatus.ready;
 }
 
 /// Stream asosiy manba; foreground faqat tirik ushlab turadi (stale ping).
@@ -71,6 +76,7 @@ class StaffLocationService {
 
   static StreamSubscription<Position>? _positionStream;
   static Timer? _fallbackTimer;
+  static Timer? _windowTimer;
   static bool _starting = false;
   static bool _serviceInited = false;
   static DateTime? _lastPostedAt;
@@ -79,6 +85,7 @@ class StaffLocationService {
   static double? _lastPostedLng;
   static bool _posting = false;
   static bool _permissionOk = false;
+  static bool _trackingRequired = true;
 
   static ForegroundTaskOptions get _taskOptions => ForegroundTaskOptions(
         eventAction: ForegroundTaskEventAction.repeat(_fgKeepAliveMs),
@@ -127,6 +134,12 @@ class StaffLocationService {
 
     await AppPreferences.setStaffBgGpsEnabled(true);
     await initPlugin();
+    _ensureWindowTimer();
+    final required = await _refreshTrackingWindow();
+    if (!required) {
+      await stop();
+      return StaffGpsReadyStatus.idle;
+    }
 
     if (!await Geolocator.isLocationServiceEnabled()) {
       return StaffGpsReadyStatus.locationServiceDisabled;
@@ -193,6 +206,12 @@ class StaffLocationService {
 
   static Future<StaffGpsReadyStatus> ensureHealthy() async {
     if (kIsWeb) return StaffGpsReadyStatus.ready;
+    _ensureWindowTimer();
+    final required = await _refreshTrackingWindow();
+    if (!required) {
+      await stop();
+      return StaffGpsReadyStatus.idle;
+    }
 
     if (!await Geolocator.isLocationServiceEnabled()) {
       return StaffGpsReadyStatus.locationServiceDisabled;
@@ -289,6 +308,12 @@ class StaffLocationService {
 
   static Future<void> start() async {
     if (kIsWeb) return;
+    _ensureWindowTimer();
+    final required = await _refreshTrackingWindow();
+    if (!required) {
+      await stop();
+      return;
+    }
     try {
       await _startStrict();
     } catch (_) {}
@@ -307,7 +332,41 @@ class StaffLocationService {
   }
 
   static Future<void> stopForLogout() async {
+    _windowTimer?.cancel();
+    _windowTimer = null;
     await stop();
+  }
+
+  static void _ensureWindowTimer() {
+    _windowTimer ??= Timer.periodic(const Duration(seconds: 60), (_) {
+      unawaited(_applyTrackingWindow());
+    });
+  }
+
+  static Future<void> _applyTrackingWindow() async {
+    final required = await _refreshTrackingWindow();
+    if (!required) {
+      await stop();
+      return;
+    }
+    if (_positionStream == null) {
+      await start();
+    }
+  }
+
+  static Future<bool> _refreshTrackingWindow() async {
+    try {
+      final res = await ApiClient.get('/app/staff/gps-tracking');
+      if (res.statusCode != 200) {
+        _trackingRequired = true;
+        return true;
+      }
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      _trackingRequired = data['trackingRequired'] == true;
+      return _trackingRequired;
+    } catch (_) {
+      return _trackingRequired;
+    }
   }
 
   static Future<void> setEnabled(bool value) async {
@@ -417,6 +476,7 @@ class StaffLocationService {
 
   static Future<void> _postPosition(Position pos, {required bool force}) async {
     if (_posting) return;
+    if (!_trackingRequired && !force) return;
 
     final now = DateTime.now();
     if (!force && _lastPostedAt != null) {

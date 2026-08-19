@@ -38,14 +38,12 @@ export class CreateGroupDto {
     @Min(1)
     @Max(MAX_GROUP_SIZE)
     maxStudents?: number;
-    @ApiPropertyOptional()
-    @IsOptional()
+    @ApiProperty({ example: '2026-09-01' })
     @IsDateString()
-    startDate?: string;
-    @ApiPropertyOptional()
-    @IsOptional()
+    startDate!: string;
+    @ApiProperty({ example: '2026-12-31' })
     @IsDateString()
-    endDate?: string;
+    endDate!: string;
 }
 export class UpdateGroupDto {
     @ApiPropertyOptional()
@@ -74,4 +72,12 @@ export class UpdateGroupDto {
     @IsOptional()
     @IsBoolean()
     isActive?: boolean;
+    @ApiPropertyOptional({ example: '2026-09-01' })
+    @IsOptional()
+    @IsDateString()
+    startDate?: string;
+    @ApiPropertyOptional({ example: '2026-12-31' })
+    @IsOptional()
+    @IsDateString()
+    endDate?: string;
 }

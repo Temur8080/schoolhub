@@ -24,6 +24,8 @@ interface Group {
     theoryTeacher?: PersonRef | null;
     leader?: PersonRef | null;
     instructors?: Array<{ instructor: PersonRef }>;
+    startDate?: string | null;
+    endDate?: string | null;
 }
 
 interface StaffCandidate {
@@ -40,7 +42,39 @@ const emptyCreate = {
     theoryTeacherId: '',
     instructorIds: [] as string[],
     leaderId: '',
+    startDate: '',
+    endDate: '',
 };
+
+function toDateInput(value?: string | null) {
+    if (!value) return '';
+    return value.slice(0, 10);
+}
+
+function formatDate(value?: string | null) {
+    const raw = toDateInput(value);
+    if (!raw) return '—';
+    const [y, m, d] = raw.split('-');
+    if (!y || !m || !d) return '—';
+    return `${d}.${m}.${y}`;
+}
+
+function localToday() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+}
+
+function localPlusMonths(months: number) {
+    const d = new Date();
+    d.setMonth(d.getMonth() + months);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+}
 
 function personName(p?: PersonRef | null) {
     if (!p) return '';
@@ -64,6 +98,8 @@ export default function GroupsPage() {
         theoryTeacherId: '',
         instructorIds: [] as string[],
         leaderId: '',
+        startDate: '',
+        endDate: '',
     });
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
@@ -143,7 +179,7 @@ export default function GroupsPage() {
 
     function openCreate() {
         setCreating(true);
-        setCreateForm(emptyCreate);
+        setCreateForm({ ...emptyCreate, startDate: localToday(), endDate: localPlusMonths(4) });
         setError('');
     }
 
@@ -155,6 +191,8 @@ export default function GroupsPage() {
             theoryTeacherId: g.theoryTeacher?.id ?? '',
             instructorIds: (g.instructors ?? []).map((x) => x.instructor.id),
             leaderId: g.leader?.id ?? '',
+            startDate: toDateInput(g.startDate),
+            endDate: toDateInput(g.endDate),
         });
         setError('');
     }
@@ -165,6 +203,10 @@ export default function GroupsPage() {
 
     async function saveCreate() {
         if (!orgId) return;
+        if (!createForm.startDate || !createForm.endDate) {
+            setError('Boshlanish va tugash sanalari majburiy');
+            return;
+        }
         setSaving(true);
         setError('');
         try {
@@ -178,6 +220,8 @@ export default function GroupsPage() {
                     instructorIds: createForm.instructorIds.length ? createForm.instructorIds : undefined,
                     leaderId: createForm.leaderId || undefined,
                     branchId: createBranchId || undefined,
+                    startDate: createForm.startDate,
+                    endDate: createForm.endDate,
                 }),
             });
             setCreating(false);
@@ -202,6 +246,8 @@ export default function GroupsPage() {
                     theoryTeacherId: form.theoryTeacherId || '',
                     instructorIds: form.instructorIds,
                     leaderId: form.leaderId || '',
+                    startDate: form.startDate,
+                    endDate: form.endDate,
                 }),
             });
             setEditing(null);
@@ -270,23 +316,25 @@ export default function GroupsPage() {
                         ))}
                     </select>
                 </div>
-                {instructors.length > 0 && (
-                    <div>
-                        <div className="field-label" style={{ marginBottom: 8 }}>Instruktorlar (amaliy)</div>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 160, overflow: 'auto' }}>
+                <div>
+                    <div className="field-label">Instruktorlar (amaliy)</div>
+                    {instructors.length === 0 ? (
+                        <p className="group-modal__hint">Hozircha instruktorlar yo‘q</p>
+                    ) : (
+                        <div className="group-modal__checks">
                             {instructors.map((t) => (
-                                <label key={t.id} style={{ display: 'flex', gap: 8, fontSize: 14, alignItems: 'center' }}>
+                                <label key={t.id} className="group-modal__check">
                                     <input
                                         type="checkbox"
                                         checked={instructorIds.includes(t.id)}
                                         onChange={() => onInstructorsChange(toggleInstructor(instructorIds, t.id))}
                                     />
-                                    {t.firstName} {t.lastName}
+                                    <span>{t.firstName} {t.lastName}</span>
                                 </label>
                             ))}
                         </div>
-                    </div>
-                )}
+                    )}
+                </div>
             </>
         );
     }
@@ -348,6 +396,7 @@ export default function GroupsPage() {
                         <tr>
                             <th>Guruh</th>
                             <th>Toifa</th>
+                            <th>Muddat</th>
                             <th>Holat</th>
                             <th>To&apos;ldirilganlik</th>
                             <th>O&apos;qituvchi</th>
@@ -374,6 +423,7 @@ export default function GroupsPage() {
                                         </Link>
                                     </td>
                                     <td><span className="badge badge-blue">{g.category}</span></td>
+                                    <td className="cell-muted">{formatDate(g.startDate)} — {formatDate(g.endDate)}</td>
                                     <td>
                                         <span className={`badge ${isActive ? 'badge-green' : 'badge-amber'}`}>
                                             {isActive ? 'Faol' : 'Tugatilgan'}
@@ -398,7 +448,7 @@ export default function GroupsPage() {
                                                     onEdit={() => openEdit(g)}
                                                     onDelete={() => completeGroup(g.id)}
                                                     deleteTitle="Tugatish"
-                                                    confirmMessage="Guruhni tugatilgan deb belgilaysizmi?"
+                                                    confirmMessage="Guruhni tugatilgan deb belgilaysizmi? O‘quvchilar profiliga kira olmaydi."
                                                 />
                                             ) : (
                                                 <RowActions
@@ -408,14 +458,14 @@ export default function GroupsPage() {
                                                     confirmMessage="Guruhni qayta faollashtirasizmi?"
                                                 />
                                             )
-                                        ) : '—'}
+                                        ) : null}
                                     </td>
                                 </tr>
                             );
                         })}
                         {!filtered.length && (
                             <tr>
-                                <td colSpan={7} className="empty">
+                                <td colSpan={8} className="empty">
                                     {groups.length === 0 ? 'Guruhlar yo‘q' : 'Filter bo‘yicha natija topilmadi'}
                                 </td>
                             </tr>
@@ -426,48 +476,73 @@ export default function GroupsPage() {
 
             {creating && (
                 <div className="modal-overlay" onClick={() => setCreating(false)} role="presentation">
-                    <div className="modal-panel" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+                    <div className="modal-panel group-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="new-group-title">
                         <div className="modal-header">
-                            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Yangi guruh</h2>
-                            <button type="button" className="btn btn-secondary" onClick={() => setCreating(false)}>✕</button>
+                            <div>
+                                <h2 id="new-group-title" style={{ margin: 0, fontWeight: 700 }}>Yangi guruh</h2>
+                                <p className="group-modal__sub">Nom, muddat va xodimlarni kiriting.</p>
+                            </div>
+                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setCreating(false)}>✕</button>
                         </div>
-                        <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                        <div className="group-modal__body">
                             {error && <div className="alert alert-error">{error}</div>}
-                            <div>
-                                <label className="field-label">Nomi</label>
-                                <input className="input" value={createForm.name} onChange={(e) => setCreateForm((f) => ({ ...f, name: e.target.value }))} placeholder="Masalan: B-12" />
-                            </div>
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                            <section className="group-modal__section">
+                                <h3 className="group-modal__section-title">Asosiy</h3>
                                 <div>
-                                    <label className="field-label">Toifa</label>
-                                    <LicenseCategorySelect
-                                        value={createForm.category}
-                                        onChange={(category) => setCreateForm((f) => ({ ...f, category }))}
-                                    />
+                                    <label className="field-label">Nomi *</label>
+                                    <input className="input" value={createForm.name} onChange={(e) => setCreateForm((f) => ({ ...f, name: e.target.value }))} placeholder="Masalan: B-12" />
                                 </div>
+                                <div className="group-modal__row">
+                                    <div>
+                                        <label className="field-label">Toifa *</label>
+                                        <LicenseCategorySelect
+                                            value={createForm.category}
+                                            onChange={(category) => setCreateForm((f) => ({ ...f, category }))}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="field-label">Maks. o&apos;quvchilar</label>
+                                        <input className="input" type="number" min={1} max={24} value={createForm.maxStudents} onChange={(e) => setCreateForm((f) => ({ ...f, maxStudents: Number(e.target.value) }))} />
+                                    </div>
+                                </div>
+                            </section>
+                            <section className="group-modal__section">
+                                <h3 className="group-modal__section-title">O‘qish muddati</h3>
+                                <p className="group-modal__hint">Boshlanish va tugash sanalari majburiy. Muddat tugagach o‘quvchilar profilga kira olmaydi.</p>
+                                <div className="group-modal__row">
+                                    <div>
+                                        <label className="field-label">Boshlanish *</label>
+                                        <input className="input" type="date" required value={createForm.startDate} onChange={(e) => setCreateForm((f) => ({ ...f, startDate: e.target.value }))} />
+                                    </div>
+                                    <div>
+                                        <label className="field-label">Tugash *</label>
+                                        <input className="input" type="date" required value={createForm.endDate} onChange={(e) => setCreateForm((f) => ({ ...f, endDate: e.target.value }))} />
+                                    </div>
+                                </div>
+                            </section>
+                            <section className="group-modal__section">
+                                <h3 className="group-modal__section-title">Xodimlar</h3>
                                 <div>
-                                    <label className="field-label">Maks. o&apos;quvchilar</label>
-                                    <input className="input" type="number" min={1} max={24} value={createForm.maxStudents} onChange={(e) => setCreateForm((f) => ({ ...f, maxStudents: Number(e.target.value) }))} />
+                                    <label className="field-label">Guruh rahbari</label>
+                                    <select className="select" value={createForm.leaderId} onChange={(e) => setCreateForm((f) => ({ ...f, leaderId: e.target.value }))}>
+                                        <option value="">Biriktirilmagan</option>
+                                        {leaders.map((leader) => (
+                                            <option key={leader.id} value={leader.id}>
+                                                {leader.firstName} {leader.lastName}
+                                            </option>
+                                        ))}
+                                    </select>
                                 </div>
-                            </div>
-                            <TeacherFields
-                                theoryTeacherId={createForm.theoryTeacherId}
-                                instructorIds={createForm.instructorIds}
-                                onTheoryChange={(theoryTeacherId) => setCreateForm((f) => ({ ...f, theoryTeacherId }))}
-                                onInstructorsChange={(instructorIds) => setCreateForm((f) => ({ ...f, instructorIds }))}
-                            />
-                            <div>
-                                <label className="field-label">Guruh rahbari</label>
-                                <select className="select" value={createForm.leaderId} onChange={(e) => setCreateForm((f) => ({ ...f, leaderId: e.target.value }))}>
-                                    <option value="">Biriktirilmagan</option>
-                                    {leaders.map((leader) => (
-                                        <option key={leader.id} value={leader.id}>
-                                            {leader.firstName} {leader.lastName}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-                            <button type="button" className="btn btn-primary" onClick={saveCreate} disabled={saving || !createForm.name.trim()}>
+                                <TeacherFields
+                                    theoryTeacherId={createForm.theoryTeacherId}
+                                    instructorIds={createForm.instructorIds}
+                                    onTheoryChange={(theoryTeacherId) => setCreateForm((f) => ({ ...f, theoryTeacherId }))}
+                                    onInstructorsChange={(instructorIds) => setCreateForm((f) => ({ ...f, instructorIds }))}
+                                />
+                            </section>
+                        </div>
+                        <div className="group-modal__footer">
+                            <button type="button" className="btn btn-primary" onClick={saveCreate} disabled={saving || !createForm.name.trim() || !createForm.startDate || !createForm.endDate}>
                                 {saving ? 'Saqlanmoqda...' : 'Guruhni yaratish'}
                             </button>
                         </div>
@@ -477,39 +552,63 @@ export default function GroupsPage() {
 
             {editing && (
                 <div className="modal-overlay" onClick={() => setEditing(null)} role="presentation">
-                    <div className="modal-panel" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+                    <div className="modal-panel group-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="edit-group-title">
                         <div className="modal-header">
-                            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Guruhni tahrirlash</h2>
-                            <button type="button" className="btn btn-secondary" onClick={() => setEditing(null)}>✕</button>
+                            <div>
+                                <h2 id="edit-group-title" style={{ margin: 0, fontWeight: 700 }}>Guruhni tahrirlash</h2>
+                                <p className="group-modal__sub">{editing.name}</p>
+                            </div>
+                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditing(null)}>✕</button>
                         </div>
-                        <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                        <div className="group-modal__body">
                             {error && <div className="alert alert-error">{error}</div>}
-                            <div>
-                                <label className="field-label">Nomi</label>
-                                <input className="input" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
-                            </div>
-                            <div>
-                                <label className="field-label">Maks. o&apos;quvchilar</label>
-                                <input className="input" type="number" min={1} max={24} value={form.maxStudents} onChange={(e) => setForm((f) => ({ ...f, maxStudents: Number(e.target.value) }))} />
-                            </div>
-                            <TeacherFields
-                                theoryTeacherId={form.theoryTeacherId}
-                                instructorIds={form.instructorIds}
-                                onTheoryChange={(theoryTeacherId) => setForm((f) => ({ ...f, theoryTeacherId }))}
-                                onInstructorsChange={(instructorIds) => setForm((f) => ({ ...f, instructorIds }))}
-                            />
-                            <div>
-                                <label className="field-label">Guruh rahbari</label>
-                                <select className="select" value={form.leaderId} onChange={(e) => setForm((f) => ({ ...f, leaderId: e.target.value }))}>
-                                    <option value="">Biriktirilmagan</option>
-                                    {leaders.map((leader) => (
-                                        <option key={leader.id} value={leader.id}>
-                                            {leader.firstName} {leader.lastName}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-                            <button type="button" className="btn btn-primary" onClick={saveEdit} disabled={saving}>
+                            <section className="group-modal__section">
+                                <h3 className="group-modal__section-title">Asosiy</h3>
+                                <div>
+                                    <label className="field-label">Nomi *</label>
+                                    <input className="input" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
+                                </div>
+                                <div>
+                                    <label className="field-label">Maks. o&apos;quvchilar</label>
+                                    <input className="input" type="number" min={1} max={24} value={form.maxStudents} onChange={(e) => setForm((f) => ({ ...f, maxStudents: Number(e.target.value) }))} />
+                                </div>
+                            </section>
+                            <section className="group-modal__section">
+                                <h3 className="group-modal__section-title">O‘qish muddati</h3>
+                                <div className="group-modal__row">
+                                    <div>
+                                        <label className="field-label">Boshlanish *</label>
+                                        <input className="input" type="date" required value={form.startDate} onChange={(e) => setForm((f) => ({ ...f, startDate: e.target.value }))} />
+                                    </div>
+                                    <div>
+                                        <label className="field-label">Tugash *</label>
+                                        <input className="input" type="date" required value={form.endDate} onChange={(e) => setForm((f) => ({ ...f, endDate: e.target.value }))} />
+                                    </div>
+                                </div>
+                            </section>
+                            <section className="group-modal__section">
+                                <h3 className="group-modal__section-title">Xodimlar</h3>
+                                <div>
+                                    <label className="field-label">Guruh rahbari</label>
+                                    <select className="select" value={form.leaderId} onChange={(e) => setForm((f) => ({ ...f, leaderId: e.target.value }))}>
+                                        <option value="">Biriktirilmagan</option>
+                                        {leaders.map((leader) => (
+                                            <option key={leader.id} value={leader.id}>
+                                                {leader.firstName} {leader.lastName}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <TeacherFields
+                                    theoryTeacherId={form.theoryTeacherId}
+                                    instructorIds={form.instructorIds}
+                                    onTheoryChange={(theoryTeacherId) => setForm((f) => ({ ...f, theoryTeacherId }))}
+                                    onInstructorsChange={(instructorIds) => setForm((f) => ({ ...f, instructorIds }))}
+                                />
+                            </section>
+                        </div>
+                        <div className="group-modal__footer">
+                            <button type="button" className="btn btn-primary" onClick={saveEdit} disabled={saving || !form.name.trim() || !form.startDate || !form.endDate}>
                                 {saving ? 'Saqlanmoqda...' : 'Saqlash'}
                             </button>
                         </div>

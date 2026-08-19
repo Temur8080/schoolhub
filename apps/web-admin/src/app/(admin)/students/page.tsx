@@ -8,6 +8,7 @@ import { StatusBadge } from '@/components/ui/PageHeader';
 import { DataTable, PageBody, PageShell, PersonCell } from '@/components/ui/DataTable';
 import { RowActions } from '@/components/ui/RowActions';
 import { STUDENT_STATUS_LABELS, TRANSMISSION_LABELS, FUEL_TYPE_LABELS, DRIVER_GENDER_LABELS } from '@/lib/status-labels';
+import { FormRow, FormSection, Modal } from '@/components/ui/Modal';
 import { LicenseCategorySelect } from '@/components/LicenseCategorySelect';
 import {
     StudentDrivingPrefs,
@@ -51,6 +52,7 @@ interface Student {
         role: string;
     } | null;
     documents: StudentDocument[];
+    contracts?: { id: string; status: string; createdAt: string; signedAt?: string | null }[];
 }
 interface Group {
     id: string;
@@ -64,6 +66,11 @@ interface StudentDocument {
     sizeBytes?: number | null;
     uploadedAt: string;
 }
+
+function latestContractOf(student: Pick<Student, 'contracts'>) {
+    return [...(student.contracts ?? [])]
+        .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
+}
 const STATUSES = Object.keys(STUDENT_STATUS_LABELS).filter((s) => s !== 'DROPPED');
 
 type PaymentFilter = '' | 'PAID' | 'PARTIAL' | 'UNPAID';
@@ -73,6 +80,61 @@ function CopyIcon() {
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <rect x="9" y="9" width="13" height="13" rx="2"/>
         <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+      </svg>
+    );
+}
+
+function EyeIcon() {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+        <circle cx="12" cy="12" r="3"/>
+      </svg>
+    );
+}
+
+function DownloadIcon() {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="7 10 12 15 17 10"/>
+        <line x1="12" y1="15" x2="12" y2="3"/>
+      </svg>
+    );
+}
+
+function RefreshIcon() {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <polyline points="23 4 23 10 17 10"/>
+        <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+      </svg>
+    );
+}
+
+function UploadIcon() {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="17 8 12 3 7 8"/>
+        <line x1="12" y1="3" x2="12" y2="15"/>
+      </svg>
+    );
+}
+
+function SendIcon() {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <line x1="22" y1="2" x2="11" y2="13"/>
+        <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+      </svg>
+    );
+}
+
+function CheckIcon() {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <polyline points="20 6 9 17 4 12"/>
       </svg>
     );
 }
@@ -103,6 +165,7 @@ function paymentBucket(s: Student): PaymentFilter {
 export default function StudentsPage() {
     const user = getUser();
     const orgId = user?.organizationId;
+    const canSendContract = ['DIRECTOR', 'MODERATOR', 'GROUP_LEADER', 'SUPER_ADMIN'].includes(user?.role ?? '');
     const router = useRouter();
     const searchParams = useSearchParams();
     const { activeBranchId, branchQuery, createBranchId, } = useBranchContext();
@@ -156,6 +219,7 @@ export default function StudentsPage() {
         password: string;
     } | null>(null);
     const [credBusyId, setCredBusyId] = useState<string | null>(null);
+    const [sendingContract, setSendingContract] = useState(false);
     function load() {
         if (!orgId)
             return;
@@ -165,11 +229,44 @@ export default function StudentsPage() {
         api<{
             data: Student[];
         }>(`/organizations/${orgId}/students?${studentParams}`)
-            .then((res) => setStudents(res.data.filter((s) => s.status !== 'DROPPED')))
+            .then((res) => {
+                const next = res.data.filter((s) => s.status !== 'DROPPED');
+                setStudents(next);
+                setDocumentStudent((prev) => (prev ? next.find((s) => s.id === prev.id) ?? prev : null));
+            })
             .catch(console.error);
         api<Group[]>(`/organizations/${orgId}/groups${branchQuery}`).then(setGroups).catch(console.error);
     }
     useEffect(() => { load(); }, [orgId, activeBranchId, branchQuery]);
+
+    async function refreshDocumentStudent(studentId: string) {
+        if (!orgId)
+            return;
+        const fresh = await api<Student>(`/organizations/${orgId}/students/${studentId}`);
+        const latest = latestContractOf(fresh);
+        const contracts = latest ? [latest] : [];
+        setDocumentStudent((prev) => {
+            if (!prev || prev.id !== studentId)
+                return prev;
+            return { ...prev, documents: fresh.documents ?? prev.documents, contracts };
+        });
+        setStudents((prev) => prev.map((row) => (
+            row.id !== studentId
+                ? row
+                : { ...row, documents: fresh.documents ?? row.documents, contracts }
+        )));
+    }
+
+    useEffect(() => {
+        if (!documentStudent || !orgId)
+            return;
+        const studentId = documentStudent.id;
+        void refreshDocumentStudent(studentId);
+        const timer = window.setInterval(() => {
+            void refreshDocumentStudent(studentId);
+        }, 8000);
+        return () => window.clearInterval(timer);
+    }, [documentStudent?.id, orgId]);
 
     useEffect(() => {
         const groupId = searchParams.get('groupId');
@@ -390,11 +487,18 @@ export default function StudentsPage() {
             const body = new FormData();
             body.append('type', type);
             body.append('file', file);
-            await api(`/organizations/${orgId}/students/${student.id}/documents`, {
+            const uploaded = await api<StudentDocument>(`/organizations/${orgId}/students/${student.id}/documents`, {
                 method: 'POST',
                 body,
             });
-            setDocumentStudent(null);
+            setDocumentStudent((prev) => {
+                if (!prev)
+                    return prev;
+                return {
+                    ...prev,
+                    documents: [uploaded, ...(prev.documents ?? []).filter((item) => item.type !== type && item.id !== uploaded.id)],
+                };
+            });
             load();
         }
         catch (e) {
@@ -402,6 +506,23 @@ export default function StudentsPage() {
         }
         finally {
             setOpeningDocument(null);
+        }
+    }
+    async function sendContract(student: Student) {
+        if (!orgId)
+            return;
+        setSendingContract(true);
+        setError('');
+        try {
+            await api(`/organizations/${orgId}/students/${student.id}/contracts`, {
+                method: 'POST',
+                body: JSON.stringify({}),
+            });
+            load();
+        } catch (e) {
+            setError(e instanceof Error ? e.message : 'Xatolik');
+        } finally {
+            setSendingContract(false);
         }
     }
     async function openDocument(student: Student, document: StudentDocument, download = false) {
@@ -546,14 +667,32 @@ export default function StudentsPage() {
                       setError('');
                       setDocumentStudent(s);
                     }}
-                    title="Hujjatlarni ko‘rish"
+                    title="Pasport, 086 va shartnoma"
                   >
                     <span className={s.documents?.some((d) => d.type === 'PASSPORT') ? 'is-ok' : 'is-miss'}>P</span>
                     <span className={s.documents?.some((d) => d.type === 'MEDICAL_086') ? 'is-ok' : 'is-miss'}>086</span>
+                    <span
+                      className={
+                        latestContractOf(s)?.status === 'ACCEPTED'
+                          ? 'is-ok'
+                          : s.documents?.some((d) => d.type === 'CONTRACT')
+                            ? 'is-wait'
+                            : 'is-miss'
+                      }
+                      title={
+                        latestContractOf(s)?.status === 'ACCEPTED'
+                          ? 'Shartnoma imzolangan'
+                          : latestContractOf(s)?.status === 'SENT'
+                            ? 'Shartnoma yuborilgan, imzo kutilmoqda'
+                            : 'Shartnoma yo‘q'
+                      }
+                    >SH</span>
                   </button>
                 </td>
                 <td className="col-actions">
-                  <RowActions onEdit={() => openEdit(s)} onDelete={() => deleteStudent(s.id)}/>
+                  <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center' }}>
+                    <RowActions onEdit={() => openEdit(s)} onDelete={() => deleteStudent(s.id)}/>
+                  </div>
                 </td>
               </tr>))}
           </tbody>
@@ -568,7 +707,7 @@ export default function StudentsPage() {
                   {documentStudent.firstName} {documentStudent.lastName}
                 </h2>
                 <div className="cell-muted" style={{ marginTop: 4 }}>
-                  Pasport va tibbiy ma&apos;lumotnoma
+                  Pasport, tibbiy ma&apos;lumotnoma va shartnoma
                 </div>
               </div>
               <button type="button" className="btn btn-secondary" onClick={() => setDocumentStudent(null)}>✕</button>
@@ -576,316 +715,381 @@ export default function StudentsPage() {
             <div style={{ padding: '20px 24px', display: 'grid', gap: 12 }}>
               {error && <div className="alert alert-error">{error}</div>}
               {[
-                { type: 'PASSPORT', label: 'Pasport' },
-                { type: 'MEDICAL_086', label: '086-shakl tibbiy ma’lumotnoma' },
-                { type: 'MEDICAL_083', label: '083-shakl (eski tur)' },
+                { type: 'PASSPORT', label: 'Pasport', accept: 'image/jpeg,image/png,image/webp' },
+                { type: 'MEDICAL_086', label: '086-shakl tibbiy ma’lumotnoma', accept: 'image/jpeg,image/png,image/webp' },
+                { type: 'MEDICAL_083', label: '083-shakl (eski tur)', accept: 'image/jpeg,image/png,image/webp' },
+                { type: 'CONTRACT', label: 'O‘qish shartnomasi', accept: 'application/pdf,.pdf,application/msword,.doc,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx,image/jpeg,image/png,image/webp' },
             ].map((slot) => {
                 const document = documentStudent.documents
                     ?.filter((item) => item.type === slot.type)
                     .sort((a, b) => Date.parse(b.uploadedAt) - Date.parse(a.uploadedAt))[0];
+                const latestContract = latestContractOf(documentStudent);
+                const contractSent = slot.type === 'CONTRACT' && latestContract?.status === 'SENT';
+                const contractAccepted = slot.type === 'CONTRACT' && latestContract?.status === 'ACCEPTED';
+                const canSend = slot.type === 'CONTRACT' &&
+                    canSendContract &&
+                    document &&
+                    documentStudent.status !== 'GRADUATED' &&
+                    documentStudent.status !== 'DROPPED' &&
+                    !contractSent;
                 return (<div key={slot.type} style={{
-                        border: '1px solid var(--border)',
+                        border: contractAccepted ? '1px solid #86efac' : '1px solid var(--border)',
+                        background: contractAccepted ? 'rgba(22, 163, 74, 0.06)' : undefined,
                         borderRadius: 14,
                         padding: 16,
                         display: 'flex',
                         alignItems: 'center',
                         gap: 14,
+                        flexWrap: 'wrap',
                     }}>
-                    <div style={{ fontSize: 28 }}>{document ? '✅' : '📄'}</div>
+                    <div style={{ fontSize: 28 }}>{contractAccepted ? '✍️' : document ? '✅' : '📄'}</div>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div className="cell-primary">{slot.label}</div>
                       <div className="cell-muted" style={{ marginTop: 4 }}>
                         {document
                         ? `${document.fileName} · ${new Date(document.uploadedAt).toLocaleDateString('uz-UZ')}`
                         : 'Hali yuklanmagan'}
+                        {contractAccepted
+                          ? ` · Imzolangan${latestContract?.signedAt ? ` · ${new Date(latestContract.signedAt).toLocaleDateString('uz-UZ')}` : ''}`
+                          : contractSent ? ' · O‘quvchiga yuborilgan, imzo kutilmoqda' : ''}
                       </div>
                     </div>
-                    {document && (<div style={{ display: 'flex', gap: 8 }}>
-                        <button type="button" className="btn btn-secondary" disabled={openingDocument === document.id} onClick={() => openDocument(documentStudent, document)}>
-                          Ko&apos;rish
+                    {document && (<div style={{ display: 'flex', gap: 6, flexWrap: 'nowrap' }}>
+                        <button
+                          type="button"
+                          className="icon-btn icon-btn-schedule"
+                          disabled={openingDocument === document.id}
+                          title="Ko‘rish"
+                          aria-label="Ko‘rish"
+                          onClick={() => openDocument(documentStudent, document)}
+                        >
+                          <EyeIcon />
                         </button>
-                        <button type="button" className="btn btn-secondary" disabled={openingDocument === document.id} onClick={() => openDocument(documentStudent, document, true)}>
-                          Yuklab olish
+                        <button
+                          type="button"
+                          className="icon-btn icon-btn-copy"
+                          disabled={openingDocument === document.id}
+                          title="Yuklab olish"
+                          aria-label="Yuklab olish"
+                          onClick={() => openDocument(documentStudent, document, true)}
+                        >
+                          <DownloadIcon />
                         </button>
                       </div>)}
-                    <label className="btn btn-primary" style={{ cursor: 'pointer' }}>
-                      {document ? 'Yangilash' : 'Yuklash'}
-                      <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={openingDocument === slot.type} onChange={(event) => uploadDocument(documentStudent, slot.type, event.target.files?.[0])}/>
+                    <label
+                      className="icon-btn icon-btn-edit"
+                      style={{ cursor: openingDocument === slot.type ? 'wait' : 'pointer' }}
+                      title={document ? 'Yangilash' : 'Yuklash'}
+                      aria-label={document ? 'Yangilash' : 'Yuklash'}
+                    >
+                      {document ? <RefreshIcon /> : <UploadIcon />}
+                      <input type="file" accept={slot.accept} hidden disabled={openingDocument === slot.type} onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = '';
+                        void uploadDocument(documentStudent, slot.type, file);
+                      }}/>
                     </label>
+                    {slot.type === 'CONTRACT' && canSendContract && (
+                      <button
+                        type="button"
+                        className="icon-btn icon-btn-schedule"
+                        disabled={!canSend || sendingContract}
+                        title={!document ? 'Avval shartnoma faylini yuklang' : sendingContract ? 'Yuborilmoqda...' : contractAccepted ? 'Qayta yuborish' : contractSent ? 'Yuborilgan' : 'Yuborish'}
+                        aria-label={sendingContract ? 'Yuborilmoqda...' : contractAccepted ? 'Qayta yuborish' : contractSent ? 'Yuborilgan' : 'Yuborish'}
+                        onClick={() => void sendContract(documentStudent)}
+                      >
+                        {sendingContract ? (
+                          <span className="icon-btn__spin" aria-hidden />
+                        ) : contractAccepted ? (
+                          <SendIcon />
+                        ) : contractSent ? (
+                          <CheckIcon />
+                        ) : (
+                          <SendIcon />
+                        )}
+                      </button>
+                    )}
                   </div>);
             })}
             </div>
           </div>
         </div>)}
 
-      {createdCreds && (<div className="modal-overlay" onClick={() => setCreatedCreds(null)} role="presentation">
-          <div className="modal-panel" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-            <div className="modal-header">
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Login va parol</h2>
-              <button type="button" className="btn btn-secondary" onClick={() => setCreatedCreds(null)}>✕</button>
-            </div>
-            <div style={{ padding: '20px 24px', display: 'grid', gap: 12 }}>
-              <p style={{ margin: 0, color: '#64748b', fontSize: 14 }}>
-                {createdCreds.name} uchun mobil ilova kirish ma’lumotlari. Keyin ham o‘quvchilar ro‘yxatida ko‘rinadi.
-              </p>
-              <div>
-                <label className="field-label">Login</label>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <code className="input" style={{ flex: 1, display: 'flex', alignItems: 'center' }}>{createdCreds.login}</code>
-                  <CopyButton text={createdCreds.login} />
-                </div>
+      {createdCreds && (
+        <Modal
+          title="Login va parol"
+          subtitle={`${createdCreds.name} uchun mobil ilova kirish ma’lumotlari.`}
+          onClose={() => setCreatedCreds(null)}
+          size="sm"
+          footer={(
+            <button type="button" className="btn btn-primary" onClick={() => setCreatedCreds(null)}>Tushunarli</button>
+          )}
+        >
+          <FormSection title="Kirish">
+            <div>
+              <label className="field-label">Login</label>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <code className="input" style={{ flex: 1, display: 'flex', alignItems: 'center' }}>{createdCreds.login}</code>
+                <CopyButton text={createdCreds.login} />
               </div>
-              <div>
-                <label className="field-label">Parol</label>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <code className="input" style={{ flex: 1, display: 'flex', alignItems: 'center' }}>{createdCreds.password}</code>
-                  <CopyButton text={createdCreds.password} />
-                </div>
-              </div>
-              <button type="button" className="btn btn-primary" onClick={() => setCreatedCreds(null)}>Tushunarli</button>
             </div>
-          </div>
-        </div>)}
+            <div>
+              <label className="field-label">Parol</label>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <code className="input" style={{ flex: 1, display: 'flex', alignItems: 'center' }}>{createdCreds.password}</code>
+                <CopyButton text={createdCreds.password} />
+              </div>
+            </div>
+          </FormSection>
+        </Modal>
+      )}
 
-      {creating && (<div className="modal-overlay" onClick={() => setCreating(false)} role="presentation">
-          <div className="modal-panel student-modal" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-            <div className="modal-header">
-              <h2 style={{ margin: 0, fontWeight: 700 }}>Yangi o&apos;quvchi</h2>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setCreating(false)}>✕</button>
-            </div>
-            <div className="student-modal__body">
-              {error && <div className="alert alert-error">{error}</div>}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <div>
-                  <label className="field-label">Ism</label>
-                  <input className="input" value={createForm.firstName} onChange={(e) => setCreateForm((f) => ({ ...f, firstName: e.target.value }))}/>
-                </div>
-                <div>
-                  <label className="field-label">Familiya</label>
-                  <input className="input" value={createForm.lastName} onChange={(e) => setCreateForm((f) => ({ ...f, lastName: e.target.value }))}/>
-                </div>
+      {creating && (
+        <Modal
+          title="Yangi o‘quvchi"
+          subtitle="Shaxs, guruh va to‘lov ma’lumotlarini kiriting."
+          onClose={() => setCreating(false)}
+          footer={(
+            <button type="button" className="btn btn-primary" onClick={createStudent} disabled={saving ||
+              !createForm.firstName ||
+              !createForm.lastName ||
+              !createForm.middleName ||
+              !createForm.phone ||
+              !createForm.groupId ||
+              createForm.totalFee.trim() === '' ||
+              Number(createForm.totalFee) < 0 ||
+              (createForm.paidAmount.trim() !== '' && Number(createForm.paidAmount) < 0)}>
+              {saving ? 'Saqlanmoqda...' : 'O‘quvchini yaratish'}
+            </button>
+          )}
+        >
+          {error && <div className="alert alert-error">{error}</div>}
+          <FormSection title="Shaxs">
+            <FormRow>
+              <div>
+                <label className="field-label">Ism</label>
+                <input className="input" value={createForm.firstName} onChange={(e) => setCreateForm((f) => ({ ...f, firstName: e.target.value }))}/>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <div>
-                  <label className="field-label">Sharif</label>
-                  <input className="input" value={createForm.middleName} onChange={(e) => setCreateForm((f) => ({ ...f, middleName: e.target.value }))}/>
-                </div>
-                <div>
-                  <label className="field-label">Telefon</label>
-                  <input className="input" placeholder="+998901234567" value={createForm.phone} onChange={(e) => setCreateForm((f) => ({ ...f, phone: e.target.value }))}/>
-                </div>
+              <div>
+                <label className="field-label">Familiya</label>
+                <input className="input" value={createForm.lastName} onChange={(e) => setCreateForm((f) => ({ ...f, lastName: e.target.value }))}/>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <div>
-                  <label className="field-label">Tug‘ilgan kun</label>
-                  <input className="input" type="date" value={createForm.birthDate} onChange={(e) => setCreateForm((f) => ({ ...f, birthDate: e.target.value }))}/>
-                </div>
-                <div>
-                  <label className="field-label">Toifa</label>
-                  <LicenseCategorySelect
-                    value={createForm.category}
-                    onChange={(category) => setCreateForm((f) => ({ ...f, category }))}
-                  />
-                </div>
+            </FormRow>
+            <FormRow>
+              <div>
+                <label className="field-label">Sharif</label>
+                <input className="input" value={createForm.middleName} onChange={(e) => setCreateForm((f) => ({ ...f, middleName: e.target.value }))}/>
               </div>
-              <StudentDrivingPrefs
-                value={createForm.prefs}
-                onChange={(prefs: StudentDrivingPrefsValue) => setCreateForm((f) => ({ ...f, prefs }))}
-              />
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <div>
-                  <label className="field-label">Manzil</label>
-                  <input className="input" value={createForm.address} onChange={(e) => setCreateForm((f) => ({ ...f, address: e.target.value }))}/>
-                </div>
-                <div>
-                  <label className="field-label">Guruh</label>
-                  <select className="select" value={createForm.groupId} onChange={(e) => setCreateForm((f) => ({ ...f, groupId: e.target.value }))} disabled={groups.length === 0}>
-                    <option value="">{groups.length ? 'Guruhni tanlang' : 'Avval guruh yarating'}</option>
-                    {groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
-                  </select>
-                  {groups.length === 0 && (<p style={{ margin: '4px 0 0', fontSize: 11, color: 'var(--text-muted)' }}>
-                      Guruh yo&apos;q.{' '}
-                      <Link href="/groups" className="camera-link-btn" onClick={() => setCreating(false)}>
-                        Guruhlar →
-                      </Link>
-                    </p>)}
-                </div>
+              <div>
+                <label className="field-label">Telefon</label>
+                <input className="input" placeholder="+998901234567" value={createForm.phone} onChange={(e) => setCreateForm((f) => ({ ...f, phone: e.target.value }))}/>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <div>
-                  <label className="field-label">To‘lov summasi (so‘m)</label>
-                  <input
-                    className="input"
-                    type="number"
-                    min={0}
-                    step={1000}
-                    placeholder="Masalan: 3500000"
-                    value={createForm.totalFee}
-                    onChange={(e) => setCreateForm((f) => ({ ...f, totalFee: e.target.value }))}
-                  />
-                </div>
-                <div>
-                  <label className="field-label">To‘langan (so‘m)</label>
-                  <input
-                    className="input"
-                    type="number"
-                    min={0}
-                    step={1000}
-                    placeholder="0"
-                    value={createForm.paidAmount}
-                    onChange={(e) => setCreateForm((f) => ({ ...f, paidAmount: e.target.value }))}
-                  />
-                </div>
+            </FormRow>
+            <FormRow>
+              <div>
+                <label className="field-label">Tug‘ilgan kun</label>
+                <input className="input" type="date" value={createForm.birthDate} onChange={(e) => setCreateForm((f) => ({ ...f, birthDate: e.target.value }))}/>
               </div>
-            </div>
-            <div className="student-modal__footer">
-              <button type="button" className="btn btn-primary" onClick={createStudent} disabled={saving ||
-                !createForm.firstName ||
-                !createForm.lastName ||
-                !createForm.middleName ||
-                !createForm.phone ||
-                !createForm.groupId ||
-                createForm.totalFee.trim() === '' ||
-                Number(createForm.totalFee) < 0 ||
-                (createForm.paidAmount.trim() !== '' && Number(createForm.paidAmount) < 0)}>
-                {saving ? 'Saqlanmoqda...' : 'O‘quvchini yaratish'}
-              </button>
-            </div>
-          </div>
-        </div>)}
+              <div>
+                <label className="field-label">Manzil</label>
+                <input className="input" value={createForm.address} onChange={(e) => setCreateForm((f) => ({ ...f, address: e.target.value }))}/>
+              </div>
+            </FormRow>
+          </FormSection>
+          <FormSection title="O‘qish">
+            <FormRow>
+              <div>
+                <label className="field-label">Toifa</label>
+                <LicenseCategorySelect
+                  value={createForm.category}
+                  onChange={(category) => setCreateForm((f) => ({ ...f, category }))}
+                />
+              </div>
+              <div>
+                <label className="field-label">Guruh</label>
+                <select className="select" value={createForm.groupId} onChange={(e) => setCreateForm((f) => ({ ...f, groupId: e.target.value }))} disabled={groups.length === 0}>
+                  <option value="">{groups.length ? 'Guruhni tanlang' : 'Avval guruh yarating'}</option>
+                  {groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
+                </select>
+                {groups.length === 0 && (<p className="form-modal__hint">
+                    Guruh yo&apos;q.{' '}
+                    <Link href="/groups" className="camera-link-btn" onClick={() => setCreating(false)}>
+                      Guruhlar →
+                    </Link>
+                  </p>)}
+              </div>
+            </FormRow>
+            <StudentDrivingPrefs
+              value={createForm.prefs}
+              onChange={(prefs: StudentDrivingPrefsValue) => setCreateForm((f) => ({ ...f, prefs }))}
+            />
+          </FormSection>
+          <FormSection title="To‘lov">
+            <FormRow>
+              <div>
+                <label className="field-label">To‘lov summasi (so‘m)</label>
+                <input
+                  className="input"
+                  type="number"
+                  min={0}
+                  step={1000}
+                  placeholder="Masalan: 3500000"
+                  value={createForm.totalFee}
+                  onChange={(e) => setCreateForm((f) => ({ ...f, totalFee: e.target.value }))}
+                />
+              </div>
+              <div>
+                <label className="field-label">To‘langan (so‘m)</label>
+                <input
+                  className="input"
+                  type="number"
+                  min={0}
+                  step={1000}
+                  placeholder="0"
+                  value={createForm.paidAmount}
+                  onChange={(e) => setCreateForm((f) => ({ ...f, paidAmount: e.target.value }))}
+                />
+              </div>
+            </FormRow>
+          </FormSection>
+        </Modal>
+      )}
 
-      {editing && (<div className="modal-overlay" onClick={() => setEditing(null)} role="presentation">
-          <div className="modal-panel student-modal" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-            <div className="modal-header">
-              <h2 style={{ margin: 0, fontWeight: 700 }}>O&apos;quvchini tahrirlash</h2>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditing(null)}>✕</button>
-            </div>
-            <div className="student-modal__body">
-              {error && <div className="alert alert-error">{error}</div>}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <div>
-                  <label className="field-label">Ism</label>
-                  <input className="input" value={form.firstName} onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))}/>
-                </div>
-                <div>
-                  <label className="field-label">Familiya</label>
-                  <input className="input" value={form.lastName} onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))}/>
-                </div>
+      {editing && (
+        <Modal
+          title="O‘quvchini tahrirlash"
+          subtitle={`${editing.firstName} ${editing.lastName}`}
+          onClose={() => setEditing(null)}
+          footer={(
+            <button type="button" className="btn btn-primary" onClick={saveEdit} disabled={saving || !form.firstName || !form.lastName || !form.phone}>
+              {saving ? 'Saqlanmoqda...' : 'Saqlash'}
+            </button>
+          )}
+        >
+          {error && <div className="alert alert-error">{error}</div>}
+          <FormSection title="Shaxs">
+            <FormRow>
+              <div>
+                <label className="field-label">Ism</label>
+                <input className="input" value={form.firstName} onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))}/>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <div>
-                  <label className="field-label">Sharif</label>
-                  <input className="input" value={form.middleName} onChange={(e) => setForm((f) => ({ ...f, middleName: e.target.value }))}/>
-                </div>
-                <div>
-                  <label className="field-label">Telefon</label>
-                  <input className="input" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}/>
-                </div>
+              <div>
+                <label className="field-label">Familiya</label>
+                <input className="input" value={form.lastName} onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))}/>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <div>
-                  <label className="field-label">Tug‘ilgan kun</label>
-                  <input className="input" type="date" value={form.birthDate} onChange={(e) => setForm((f) => ({ ...f, birthDate: e.target.value }))}/>
-                </div>
-                <div>
-                  <label className="field-label">Toifa</label>
-                  <LicenseCategorySelect
-                    value={form.category}
-                    onChange={(category) => setForm((f) => ({ ...f, category }))}
-                  />
-                </div>
+            </FormRow>
+            <FormRow>
+              <div>
+                <label className="field-label">Sharif</label>
+                <input className="input" value={form.middleName} onChange={(e) => setForm((f) => ({ ...f, middleName: e.target.value }))}/>
               </div>
-              <StudentDrivingPrefs
-                value={form.prefs}
-                onChange={(prefs: StudentDrivingPrefsValue) => setForm((f) => ({ ...f, prefs }))}
-              />
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <div>
-                  <label className="field-label">Manzil</label>
-                  <input className="input" value={form.address} onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}/>
-                </div>
-                <div>
-                  <label className="field-label">Holat</label>
-                  <select className="select" value={form.status} onChange={(e) => setForm((f) => ({ ...f, status: e.target.value }))}>
-                    {STATUSES.map((st) => (<option key={st} value={st}>{STUDENT_STATUS_LABELS[st] ?? st}</option>))}
-                  </select>
-                </div>
+              <div>
+                <label className="field-label">Telefon</label>
+                <input className="input" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}/>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <div>
-                  <label className="field-label">To‘lov summasi (so‘m)</label>
-                  <input
-                    className="input"
-                    type="number"
-                    min={0}
-                    step={1000}
-                    value={form.totalFee}
-                    onChange={(e) => setForm((f) => ({ ...f, totalFee: e.target.value }))}
-                  />
-                </div>
-                <div>
-                  <label className="field-label">To‘langan (so‘m)</label>
-                  <input
-                    className="input"
-                    type="number"
-                    min={0}
-                    step={1000}
-                    value={form.paidAmount}
-                    onChange={(e) => setForm((f) => ({ ...f, paidAmount: e.target.value }))}
-                  />
-                </div>
+            </FormRow>
+            <FormRow>
+              <div>
+                <label className="field-label">Tug‘ilgan kun</label>
+                <input className="input" type="date" value={form.birthDate} onChange={(e) => setForm((f) => ({ ...f, birthDate: e.target.value }))}/>
               </div>
-              <div className="student-creds-box">
-                <div className="student-creds-box__title">Mobil login / parol</div>
-                {editing.user?.login ? (
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                    <div>
-                      <label className="field-label">Login</label>
-                      <div style={{ display: 'flex', gap: 6 }}>
-                        <code className="input student-creds-box__value">{editing.user.login}</code>
-                        <CopyButton text={editing.user.login} />
-                      </div>
-                    </div>
-                    <div>
-                      <label className="field-label">Parol</label>
-                      <div style={{ display: 'flex', gap: 6 }}>
-                        {editing.user.appPasswordPlain ? (
-                          <>
-                            <code className="input student-creds-box__value">{editing.user.appPasswordPlain}</code>
-                            <CopyButton text={editing.user.appPasswordPlain} />
-                          </>
-                        ) : (
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            style={{ width: '100%' }}
-                            disabled={credBusyId === editing.id}
-                            onClick={() => ensureCredentials(editing)}
-                          >
-                            {credBusyId === editing.id ? '...' : 'Parolni ko‘rsatish'}
-                          </button>
-                        )}
-                      </div>
-                    </div>
+              <div>
+                <label className="field-label">Manzil</label>
+                <input className="input" value={form.address} onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}/>
+              </div>
+            </FormRow>
+          </FormSection>
+          <FormSection title="O‘qish">
+            <FormRow>
+              <div>
+                <label className="field-label">Toifa</label>
+                <LicenseCategorySelect
+                  value={form.category}
+                  onChange={(category) => setForm((f) => ({ ...f, category }))}
+                />
+              </div>
+              <div>
+                <label className="field-label">Holat</label>
+                <select className="select" value={form.status} onChange={(e) => setForm((f) => ({ ...f, status: e.target.value }))}>
+                  {STATUSES.map((st) => (<option key={st} value={st}>{STUDENT_STATUS_LABELS[st] ?? st}</option>))}
+                </select>
+              </div>
+            </FormRow>
+            <StudentDrivingPrefs
+              value={form.prefs}
+              onChange={(prefs: StudentDrivingPrefsValue) => setForm((f) => ({ ...f, prefs }))}
+            />
+          </FormSection>
+          <FormSection title="To‘lov">
+            <FormRow>
+              <div>
+                <label className="field-label">To‘lov summasi (so‘m)</label>
+                <input
+                  className="input"
+                  type="number"
+                  min={0}
+                  step={1000}
+                  value={form.totalFee}
+                  onChange={(e) => setForm((f) => ({ ...f, totalFee: e.target.value }))}
+                />
+              </div>
+              <div>
+                <label className="field-label">To‘langan (so‘m)</label>
+                <input
+                  className="input"
+                  type="number"
+                  min={0}
+                  step={1000}
+                  value={form.paidAmount}
+                  onChange={(e) => setForm((f) => ({ ...f, paidAmount: e.target.value }))}
+                />
+              </div>
+            </FormRow>
+          </FormSection>
+          <FormSection title="Mobil login / parol">
+            {editing.user?.login ? (
+              <FormRow>
+                <div>
+                  <label className="field-label">Login</label>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <code className="input student-creds-box__value">{editing.user.login}</code>
+                    <CopyButton text={editing.user.login} />
                   </div>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    disabled={credBusyId === editing.id || !editing.group}
-                    onClick={() => ensureCredentials(editing)}
-                  >
-                    {credBusyId === editing.id ? '...' : editing.group ? 'Login va parol yaratish' : 'Avval guruhga biriktirilsin'}
-                  </button>
-                )}
-              </div>
-            </div>
-            <div className="student-modal__footer">
-              <button type="button" className="btn btn-primary" onClick={saveEdit} disabled={saving || !form.firstName || !form.lastName || !form.phone}>
-                {saving ? 'Saqlanmoqda...' : 'Saqlash'}
+                </div>
+                <div>
+                  <label className="field-label">Parol</label>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    {editing.user.appPasswordPlain ? (
+                      <>
+                        <code className="input student-creds-box__value">{editing.user.appPasswordPlain}</code>
+                        <CopyButton text={editing.user.appPasswordPlain} />
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        style={{ width: '100%' }}
+                        disabled={credBusyId === editing.id}
+                        onClick={() => ensureCredentials(editing)}
+                      >
+                        {credBusyId === editing.id ? '...' : 'Parolni ko‘rsatish'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </FormRow>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={credBusyId === editing.id || !editing.group}
+                onClick={() => ensureCredentials(editing)}
+              >
+                {credBusyId === editing.id ? '...' : editing.group ? 'Login va parol yaratish' : 'Avval guruhga biriktirilsin'}
               </button>
-            </div>
-          </div>
-        </div>)}
+            )}
+          </FormSection>
+        </Modal>
+      )}
     </PageShell>);
 }

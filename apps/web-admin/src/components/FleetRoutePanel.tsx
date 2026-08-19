@@ -230,7 +230,7 @@ export default function FleetRoutePanel({ branchId = '' }: { branchId?: string }
         group.clearLayers();
         if (geometry.length < 2)
             return;
-        drawRoadRoute(group, geometry, { color: ROUTE_LINE.active, weight: 6 });
+        drawRoadRoute(group, geometry, { color: ROUTE_LINE.active, weight: 3 });
         const start = geometry[0];
         const end = geometry[geometry.length - 1];
         L.circleMarker([start.lat, start.lng], {
@@ -653,7 +653,7 @@ export default function FleetRoutePanel({ branchId = '' }: { branchId?: string }
             return;
         const map = L.map(mapElRef.current, { zoomControl: true, attributionControl: false });
         mapRef.current = map;
-        baseLayersRef.current = syncMapBasemap(map, [], 'standard', 'light');
+        baseLayersRef.current = syncMapBasemap(map, [], 'detailed', 'light');
         areasLayerRef.current = L.layerGroup().addTo(map);
         officeLayerRef.current = L.layerGroup().addTo(map);
         routeLayerRef.current = L.layerGroup().addTo(map);

@@ -32,12 +32,14 @@ const ORG_ROUTES = [
     '/payments',
     '/reports',
     '/branches',
+    '/settings',
     '/notifications',
 ];
 const FLEET_NAV_PERMS: Permission[] = [Permission.FLEET_MANAGE, Permission.STAFF_MANAGE, Permission.VEHICLES_MANAGE];
 const FLEET_NAV_ROLES = ['DIRECTOR', 'MODERATOR', 'INSTRUCTOR', 'MECHANIC'];
 const PAYROLL_NAV_PERMS: Permission[] = [Permission.STAFF_MANAGE, Permission.PAYMENTS_MANAGE];
 const PAYROLL_NAV_ROLES = ['DIRECTOR', 'MODERATOR', 'ACCOUNTANT'];
+const SETTINGS_NAV_ROLES = ['DIRECTOR', 'MODERATOR', 'INSTRUCTOR', 'THEORY_TEACHER', 'GROUP_LEADER'];
 const STAFF_NAV_ROLES = ['DIRECTOR'];
 const NAV_GROUPS: Array<{
     label: string;
@@ -66,7 +68,7 @@ const NAV_GROUPS: Array<{
         items: [
             { href: '/groups', label: 'Guruhlar', permission: Permission.GROUPS_MANAGE, roles: ['REGISTRAR', 'GROUP_LEADER'], orgOnly: true },
             { href: '/students', label: "O'quvchilar", permission: Permission.STUDENTS_MANAGE, roles: ['REGISTRAR', 'THEORY_TEACHER', 'GROUP_LEADER'], orgOnly: true },
-            { href: '/schedules', label: 'Jadval', permission: Permission.SCHEDULE_MANAGE, roles: ['REGISTRAR', 'INSTRUCTOR', 'THEORY_TEACHER', 'GROUP_LEADER'], orgOnly: true },
+            { href: '/schedules', label: 'Jadval', permission: Permission.SCHEDULE_MANAGE, roles: ['REGISTRAR', 'INSTRUCTOR', 'THEORY_TEACHER', 'GROUP_LEADER', 'MECHANIC'], orgOnly: true },
         ],
     },
     {
@@ -101,6 +103,17 @@ const NAV_GROUPS: Array<{
         label: 'Analitika',
         items: [
             { href: '/reports', label: 'Hisobotlar', permission: Permission.REPORTS_VIEW, roles: ['ACCOUNTANT', 'MODERATOR', 'MECHANIC'], orgOnly: true },
+        ],
+    },
+    {
+        label: 'Tashkilot',
+        items: [
+            {
+                href: '/settings',
+                label: 'Sozlamalar',
+                roles: SETTINGS_NAV_ROLES,
+                orgOnly: true,
+            },
         ],
     },
     {

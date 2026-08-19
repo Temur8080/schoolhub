@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { api, getUser } from '@/lib/api';
 import { PageHeader, StatusBadge } from '@/components/ui/PageHeader';
 import { PersonCell } from '@/components/ui/DataTable';
-import { Modal } from '@/components/ui/Modal';
+import { FormSection, Modal } from '@/components/ui/Modal';
 import { useBranchContext } from '@/lib/branch-context';
 import { formatSom } from '@/components/charts/Charts';
 import { downloadCsv, formatDateTime, formatMonthUz, localMonthValue, localToday, monthRange } from '@/lib/csv';
@@ -609,85 +609,93 @@ export default function PaymentsPage() {
       )}
 
       {pickerOpen && (
-        <Modal title="O‘quvchi tanlash" onClose={() => setPickerOpen(false)}>
-          <label className="field-label">Qidiruv</label>
-          <input
-            className="input"
-            autoFocus
-            placeholder="Ism yoki telefon (kamida 2 belgi)"
-            value={studentQ}
-            onChange={(e) => searchStudents(e.target.value)}
-          />
-          {searchingStudents && <p className="cell-muted">Qidirilmoqda…</p>}
-          <div className="pay-student-hits">
-            {studentHits.map((s) => {
-              const debt = Math.max(0, Number(s.totalFee || 0) - Number(s.paidAmount || 0));
-              return (
-                <button key={s.id} type="button" className="pay-student-hit" onClick={() => pickStudent(s)}>
-                  <PersonCell name={`${s.firstName} ${s.lastName}`} sub={s.phone} />
-                  <span className={debt > 0 ? 'pay-debt' : 'cell-muted'}>
-                    {debt > 0 ? `${formatSom(debt)} so‘m qarz` : 'Qarz yo‘q'}
-                  </span>
-                </button>
-              );
-            })}
-            {studentQ.trim().length >= 2 && !searchingStudents && studentHits.length === 0 && (
-              <div className="empty">Topilmadi</div>
-            )}
-          </div>
-          <p className="cell-muted" style={{ margin: 0, fontSize: 12 }}>
-            Yoki <Link href="/students">O‘quvchilar</Link> ro‘yxatidan oching.
-          </p>
+        <Modal title="O‘quvchi tanlash" subtitle="Ism yoki telefon bo‘yicha qidiring." onClose={() => setPickerOpen(false)}>
+          <FormSection title="Qidiruv">
+            <label className="field-label">Qidiruv</label>
+            <input
+              className="input"
+              autoFocus
+              placeholder="Ism yoki telefon (kamida 2 belgi)"
+              value={studentQ}
+              onChange={(e) => searchStudents(e.target.value)}
+            />
+            {searchingStudents && <p className="form-modal__hint">Qidirilmoqda…</p>}
+            <div className="pay-student-hits">
+              {studentHits.map((s) => {
+                const debt = Math.max(0, Number(s.totalFee || 0) - Number(s.paidAmount || 0));
+                return (
+                  <button key={s.id} type="button" className="pay-student-hit" onClick={() => pickStudent(s)}>
+                    <PersonCell name={`${s.firstName} ${s.lastName}`} sub={s.phone} />
+                    <span className={debt > 0 ? 'pay-debt' : 'cell-muted'}>
+                      {debt > 0 ? `${formatSom(debt)} so‘m qarz` : 'Qarz yo‘q'}
+                    </span>
+                  </button>
+                );
+              })}
+              {studentQ.trim().length >= 2 && !searchingStudents && studentHits.length === 0 && (
+                <div className="empty">Topilmadi</div>
+              )}
+            </div>
+            <p className="form-modal__hint">
+              Yoki <Link href="/students">O‘quvchilar</Link> ro‘yxatidan oching.
+            </p>
+          </FormSection>
         </Modal>
       )}
 
       {payFor && (
-        <Modal title={`To‘lov — ${payFor.firstName} ${payFor.lastName}`} onClose={() => setPayFor(null)}>
+        <Modal
+          title={`To‘lov — ${payFor.firstName} ${payFor.lastName}`}
+          subtitle={`Qarz: ${formatSom(payFor.debt)} so‘m`}
+          onClose={() => setPayFor(null)}
+          footer={(
+            <button type="button" className="btn btn-primary" onClick={submitPayment} disabled={saving}>
+              {saving
+                ? 'Saqlanmoqda...'
+                : provider === 'CASH' || provider === 'CARD'
+                  ? 'Qabul qilish'
+                  : 'To‘lov linki yaratish'}
+            </button>
+          )}
+        >
           {modalError && <div className="alert alert-error">{modalError}</div>}
-          <p className="cell-muted" style={{ margin: 0, fontSize: 13 }}>
-            Qarz: <b className="pay-debt">{formatSom(payFor.debt)} so‘m</b>
-            {payFor.phone ? ` · ${payFor.phone}` : ''} ·{' '}
-            <Link href="/students">Profil</Link>
-          </p>
-          <div>
-            <label className="field-label">Summa</label>
-            <input
-              className="input"
-              type="number"
-              min={1}
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="field-label">Usul</label>
-            <select className="input" value={provider} onChange={(e) => setProvider(e.target.value)}>
-              {PROVIDERS.map((p) => (
-                <option key={p.value} value={p.value}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="field-label">Izoh (ixtiyoriy)</label>
-            <input
-              className="input"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Masalan: oy uchun to‘lov"
-            />
-          </div>
-          <button type="button" className="btn btn-primary" onClick={submitPayment} disabled={saving}>
-            {saving
-              ? 'Saqlanmoqda...'
-              : provider === 'CASH' || provider === 'CARD'
-                ? 'Qabul qilish'
-                : 'To‘lov linki yaratish'}
-          </button>
+          <FormSection title="To‘lov">
+            <p className="form-modal__hint">
+              {payFor.phone ? `${payFor.phone} · ` : ''}
+              <Link href="/students">Profil</Link>
+            </p>
+            <div>
+              <label className="field-label">Summa</label>
+              <input
+                className="input"
+                type="number"
+                min={1}
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="field-label">Usul</label>
+              <select className="input" value={provider} onChange={(e) => setProvider(e.target.value)}>
+                {PROVIDERS.map((p) => (
+                  <option key={p.value} value={p.value}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="field-label">Izoh (ixtiyoriy)</label>
+              <input
+                className="input"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Masalan: oy uchun to‘lov"
+              />
+            </div>
+          </FormSection>
           {paymentUrl && (
-            <div style={{ marginTop: 12 }}>
-              <label className="field-label">To‘lov havolasi</label>
+            <FormSection title="To‘lov havolasi">
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 <input className="input" readOnly value={paymentUrl} style={{ flex: 1, fontSize: 12 }} />
                 <button
@@ -701,10 +709,10 @@ export default function PaymentsPage() {
                   Ochish
                 </a>
               </div>
-              <p className="cell-muted" style={{ margin: '8px 0 0', fontSize: 12 }}>
+              <p className="form-modal__hint">
                 O‘quvchiga yuboring. To‘lov tasdiqlangach holat avtomatik yangilanadi.
               </p>
-            </div>
+            </FormSection>
           )}
         </Modal>
       )}

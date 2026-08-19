@@ -3,38 +3,32 @@ import { PrismaService } from '../prisma/prisma.service';
 import { StaffCheckType, StaffOnboardingStatus, StaffVerifyMethod, UserRole } from '@prisma/client';
 import { STAFF_ROLES } from '@avtomaktab/shared';
 import { CreateStaffWorkScheduleDto, UpdateStaffWorkScheduleDto, StaffCheckDto, AdminStaffCheckDto, } from './staff-attendance.dto';
-import { distanceMeters, parseTimeToMinutes, nowMinutesLocal, todayDayOfWeek, formatTimeLocal, } from '../common/geo.util';
+import { distanceMeters, parseTimeToMinutes, nowMinutesLocal, todayDayOfWeek, formatTimeLocal, formatDateLocal, tashkentDayBounds, tashkentParts, tashkentDateTime, } from '../common/geo.util';
 import { JwtPayload } from '../common/current-user.decorator';
 import { BranchScopeService } from '../common/branch-scope.service';
 import { FaceMatchService } from '../common/face-match.service';
 import { StaffAttendanceLiveUpdate, StaffAttendanceRealtimeService, } from './staff-attendance-realtime.service';
 const MAX_GPS_ACCURACY_METERS = 50;
-const CHECK_IN_EARLY_MINUTES = 15;
-const CHECK_OUT_LATE_MINUTES = 30;
+const CHECK_IN_EARLY_MINUTES = 60;
+const CHECK_OUT_LATE_MINUTES = 120;
 type AttendanceRowStatus = 'AT_WORK' | 'ABSENT' | 'LEFT' | 'NO_SCHEDULE';
 function parseDashboardDate(dateStr?: string): Date {
     if (!dateStr)
         return new Date();
     const [y, m, d] = dateStr.split('-').map(Number);
-    return new Date(y, m - 1, d);
+    if (!y || !m || !d)
+        return new Date();
+    // Toshkent kalendar kuni — UTC+5, DST yo‘q.
+    return new Date(`${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}T12:00:00+05:00`);
 }
 function dayBounds(d: Date) {
-    const start = new Date(d);
-    start.setHours(0, 0, 0, 0);
-    const end = new Date(d);
-    end.setHours(23, 59, 59, 999);
-    return { start, end, dayOfWeek: d.getDay() };
+    return tashkentDayBounds(d);
 }
 function formatTimeFromDate(d: Date): string {
-    const h = d.getHours().toString().padStart(2, '0');
-    const m = d.getMinutes().toString().padStart(2, '0');
-    return `${h}:${m}`;
+    return formatTimeLocal(d);
 }
 function formatDateInput(d: Date): string {
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
+    return formatDateLocal(d);
 }
 @Injectable()
 export class StaffAttendanceService {
@@ -463,10 +457,10 @@ export class StaffAttendanceService {
     }
     async adminPerformCheck(organizationId: string, directorId: string, dto: AdminStaffCheckDto) {
         const director = await this.prisma.user.findFirst({
-            where: { id: directorId, organizationId, role: UserRole.DIRECTOR },
+            where: { id: directorId, organizationId, role: { in: [UserRole.DIRECTOR, UserRole.MODERATOR] } },
         });
         if (!director)
-            throw new ForbiddenException('Faqat direktor belgilay oladi');
+            throw new ForbiddenException('Faqat direktor yoki moderator belgilay oladi');
         const staffUser = await this.prisma.user.findFirst({
             where: {
                 id: dto.userId,
@@ -519,19 +513,22 @@ export class StaffAttendanceService {
                 throw new BadRequestException('Bugun ketish allaqachon qayd etilgan');
         }
         const now = new Date();
-        const checkedAt = new Date(targetDate);
-        if (targetDate.toDateString() === now.toDateString()) {
-            checkedAt.setHours(now.getHours(), now.getMinutes(), now.getSeconds(), 0);
+        const day = tashkentParts(targetDate);
+        let checkedAt: Date;
+        if (formatDateLocal(targetDate) === formatDateLocal(now)) {
+            const n = tashkentParts(now);
+            checkedAt = tashkentDateTime(day.year, day.month, day.day, n.hour, n.minute, n.second);
         }
         else if (dto.checkType === StaffCheckType.CHECK_IN) {
             const [h, m] = schedule.startTime.split(':').map(Number);
-            checkedAt.setHours(h, m, 0, 0);
+            checkedAt = tashkentDateTime(day.year, day.month, day.day, h, m, 0);
         }
         else {
             const [h, m] = schedule.endTime.split(':').map(Number);
-            checkedAt.setHours(h, m, 0, 0);
+            checkedAt = tashkentDateTime(day.year, day.month, day.day, h, m, 0);
         }
-        const checkedMin = checkedAt.getHours() * 60 + checkedAt.getMinutes();
+        const checkedParts = tashkentParts(checkedAt);
+        const checkedMin = checkedParts.hour * 60 + checkedParts.minute;
         const scheduleDeltaMinutes = dto.checkType === StaffCheckType.CHECK_IN
             ? checkedMin - parseTimeToMinutes(schedule.startTime)
             : checkedMin - parseTimeToMinutes(schedule.endTime);
@@ -601,10 +598,7 @@ export class StaffAttendanceService {
                 isActive: true,
             },
         });
-        const startOfDay = new Date();
-        startOfDay.setHours(0, 0, 0, 0);
-        const endOfDay = new Date();
-        endOfDay.setHours(23, 59, 59, 999);
+        const { start: startOfDay, end: endOfDay } = tashkentDayBounds();
         const todayRecords = await this.prisma.staffAttendanceRecord.findMany({
             where: {
                 userId: user.sub,
@@ -659,10 +653,7 @@ export class StaffAttendanceService {
         if (dist > schedule.radiusMeters) {
             throw new BadRequestException(`Ish joyidan juda uzoqdasiz (${Math.round(dist)} m). Ruxsat: ${schedule.radiusMeters} m radius`);
         }
-        const startOfDay = new Date();
-        startOfDay.setHours(0, 0, 0, 0);
-        const endOfDay = new Date();
-        endOfDay.setHours(23, 59, 59, 999);
+        const { start: startOfDay, end: endOfDay } = tashkentDayBounds();
         const todayForSchedule = await this.prisma.staffAttendanceRecord.findMany({
             where: {
                 userId: user.sub,

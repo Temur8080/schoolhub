@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { api, getUser } from '@/lib/api';
-import { Modal } from '@/components/ui/Modal';
+import { FormSection, Modal } from '@/components/ui/Modal';
 
 const PolygonDrawerMap = dynamic(() => import('@/components/PolygonDrawerMap'), { ssr: false });
 
@@ -187,9 +187,22 @@ export default function PracticeAreasPanel({ branchId = '' }: { branchId?: strin
             )}
 
             {showForm && (
-                <Modal title={editingId ? 'Poligonni tahrirlash' : 'Yangi mashq poligoni'} onClose={closeForm} maxWidth={960}>
+                <Modal
+                    title={editingId ? 'Poligonni tahrirlash' : 'Yangi mashq poligoni'}
+                    subtitle="Nom va xaritada chegara chizing."
+                    onClose={closeForm}
+                    size="xl"
+                    footer={(
+                        <>
+                            <button type="button" className="btn btn-secondary" onClick={closeForm} disabled={saving}>Bekor</button>
+                            <button type="button" className="btn btn-primary" onClick={save} disabled={saving || form.polygon.length < 3}>
+                                {saving ? 'Saqlanmoqda...' : 'Saqlash'}
+                            </button>
+                        </>
+                    )}
+                >
                     {error && <div className="alert alert-error">{error}</div>}
-                    <div style={{ display: 'grid', gap: 12 }}>
+                    <FormSection title="Asosiy">
                         <div>
                             <label className="field-label">Nomi</label>
                             <input
@@ -201,26 +214,14 @@ export default function PracticeAreasPanel({ branchId = '' }: { branchId?: strin
                                 autoFocus
                             />
                         </div>
-                        <div>
-                            <label className="field-label">Chegara (xaritada bosing)</label>
-                            <p style={{ margin: '0 0 8px', fontSize: 12, color: '#64748b' }}>
-                                Nuqtalarni bosing → «Yopish» → saqlang. Oxirgi nuqtani olib tashlash: «Ortga».
-                            </p>
-                            <PolygonDrawerMap
-                                polygon={form.polygon}
-                                onChange={(polygon) => setForm((f) => ({ ...f, polygon }))}
-                                height={420}
-                            />
-                        </div>
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                            <button type="button" className="btn btn-secondary" onClick={closeForm} disabled={saving}>
-                                Bekor
-                            </button>
-                            <button type="button" className="btn btn-primary" onClick={save} disabled={saving || form.polygon.length < 3}>
-                                {saving ? 'Saqlanmoqda...' : 'Saqlash'}
-                            </button>
-                        </div>
-                    </div>
+                    </FormSection>
+                    <FormSection title="Chegara" hint="Nuqtalarni bosing → «Yopish» → saqlang. Oxirgi nuqtani olib tashlash: «Ortga».">
+                        <PolygonDrawerMap
+                            polygon={form.polygon}
+                            onChange={(polygon) => setForm((f) => ({ ...f, polygon }))}
+                            height={420}
+                        />
+                    </FormSection>
                 </Modal>
             )}
         </div>

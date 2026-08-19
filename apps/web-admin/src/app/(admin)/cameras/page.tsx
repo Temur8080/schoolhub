@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { DataTable } from '@/components/ui/DataTable';
 import { Spinner } from '@/components/ui/Spinner';
-import { Modal } from '@/components/ui/Modal';
+import { FormSection, Modal } from '@/components/ui/Modal';
 import { CameraHlsPlayer } from '@/components/CameraHlsPlayer';
 import { api, getApiUrl, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
@@ -353,60 +353,69 @@ python -m avtomaktab_camera_agent
 
       {expandedCamera && (<CameraViewerModal orgId={orgId} camera={expandedCamera} onClose={() => setExpandedCamera(null)}/>)}
 
-      {showAgentModal && (<Modal title="PC agent token" onClose={() => setShowAgentModal(false)} maxWidth={480}>
-          {createdToken ? (<>
-              <p style={{ margin: 0, fontSize: 14, color: 'var(--text-muted)' }}>
-                Token faqat bir marta ko&apos;rsatiladi — nusxalab saqlang:
-              </p>
+      {showAgentModal && (
+        <Modal
+          title="PC agent token"
+          subtitle={createdToken ? 'Token faqat bir marta ko‘rsatiladi.' : 'Agent nomini kiriting.'}
+          onClose={() => setShowAgentModal(false)}
+          footer={createdToken ? (
+            <button type="button" className="btn btn-primary" onClick={() => setShowAgentModal(false)}>Yopish</button>
+          ) : (
+            <>
+              <button type="button" className="btn btn-secondary" onClick={() => setShowAgentModal(false)}>Bekor</button>
+              <button type="button" className="btn btn-primary" onClick={createAgent} disabled={!newAgentName.trim()}>Yaratish</button>
+            </>
+          )}
+        >
+          {createdToken ? (
+            <FormSection title="Token">
+              <p className="form-modal__hint">Nusxalab saqlang:</p>
               <textarea className="input" readOnly value={createdToken} rows={3} style={{ fontFamily: 'monospace', fontSize: 12 }}/>
-              <button type="button" className="btn btn-primary" onClick={() => setShowAgentModal(false)}>
-                Yopish
-              </button>
-            </>) : (<>
+            </FormSection>
+          ) : (
+            <FormSection title="Asosiy">
               <div>
                 <label className="field-label">Agent nomi</label>
                 <input className="input" value={newAgentName} onChange={(e) => setNewAgentName(e.target.value)} placeholder="Asosiy ofis PC" autoFocus/>
               </div>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button type="button" className="btn btn-primary" onClick={createAgent} disabled={!newAgentName.trim()}>
-                  Yaratish
-                </button>
-                <button type="button" className="btn btn-secondary" onClick={() => setShowAgentModal(false)}>
-                  Bekor
-                </button>
-              </div>
-            </>)}
-        </Modal>)}
+            </FormSection>
+          )}
+        </Modal>
+      )}
 
-      {credCamera && (<Modal title={credCamera.name} onClose={() => setCredCamera(null)} maxWidth={440}>
-          <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)' }}>
-            IP: <code>{credCamera.ipAddress ?? '—'}</code>
-          </p>
-          <div>
-            <label className="field-label">Login</label>
-            <input className="input" value={credForm.username} onChange={(e) => setCredForm({ ...credForm, username: e.target.value })}/>
-          </div>
-          <div>
-            <label className="field-label">Parol</label>
-            <input className="input" type="password" value={credForm.password} onChange={(e) => setCredForm({ ...credForm, password: e.target.value })} autoFocus/>
-          </div>
-          <div>
-            <label className="field-label">Kamera turi</label>
-            <select className="select" value={credForm.vendor} onChange={(e) => setCredForm({ ...credForm, vendor: e.target.value })}>
-              <option value="HIKVISION">Hikvision</option>
-              <option value="DAHUA">Dahua</option>
-              <option value="ONVIF">ONVIF</option>
-              <option value="GENERIC">Boshqa</option>
-            </select>
-          </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="btn btn-primary" onClick={saveCredentials} disabled={!credForm.password}>
-              Saqlash
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={() => setCredCamera(null)}>
-              Bekor
-            </button>
-          </div>
-        </Modal>)}
+      {credCamera && (
+        <Modal
+          title={credCamera.name}
+          subtitle={`IP: ${credCamera.ipAddress ?? '—'}`}
+          onClose={() => setCredCamera(null)}
+          size="sm"
+          footer={(
+            <>
+              <button type="button" className="btn btn-secondary" onClick={() => setCredCamera(null)}>Bekor</button>
+              <button type="button" className="btn btn-primary" onClick={saveCredentials} disabled={!credForm.password}>Saqlash</button>
+            </>
+          )}
+        >
+          <FormSection title="Kirish">
+            <div>
+              <label className="field-label">Login</label>
+              <input className="input" value={credForm.username} onChange={(e) => setCredForm({ ...credForm, username: e.target.value })}/>
+            </div>
+            <div>
+              <label className="field-label">Parol</label>
+              <input className="input" type="password" value={credForm.password} onChange={(e) => setCredForm({ ...credForm, password: e.target.value })} autoFocus/>
+            </div>
+            <div>
+              <label className="field-label">Kamera turi</label>
+              <select className="select" value={credForm.vendor} onChange={(e) => setCredForm({ ...credForm, vendor: e.target.value })}>
+                <option value="HIKVISION">Hikvision</option>
+                <option value="DAHUA">Dahua</option>
+                <option value="ONVIF">ONVIF</option>
+                <option value="GENERIC">Boshqa</option>
+              </select>
+            </div>
+          </FormSection>
+        </Modal>
+      )}
     </div>);
 }

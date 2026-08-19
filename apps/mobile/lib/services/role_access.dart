@@ -10,10 +10,7 @@ class RoleAccess {
     'MODERATOR',
   };
 
-  static const platformAdminRoles = {
-    'SUPER_ADMIN',
-    'SUPPORT',
-  };
+  static const platformAdminRoles = {'SUPER_ADMIN', 'SUPPORT'};
 
   static bool isStaff(String? role) =>
       role != null && staffRoles.contains(role);
@@ -33,9 +30,7 @@ class RoleAccess {
 
   static bool isOrgAdmin(Map<String, dynamic>? user) {
     final role = user?['role'] as String? ?? '';
-    return role == 'DIRECTOR' ||
-        role == 'MODERATOR' ||
-        isPlatformAdmin(user);
+    return role == 'DIRECTOR' || role == 'MODERATOR' || isPlatformAdmin(user);
   }
 
   static bool showPersonalAttendanceTab(Map<String, dynamic>? user) =>
@@ -66,51 +61,46 @@ class RoleAccess {
   static bool canManageStaff(Map<String, dynamic>? user) =>
       _roleOrPerm(user, const ['DIRECTOR'], 'STAFF_MANAGE');
 
-  static bool canManageStudents(Map<String, dynamic>? user) => _roleOrPerm(
-        user,
-        const [
-          'DIRECTOR',
-          'MODERATOR',
-          'REGISTRAR',
-          'THEORY_TEACHER',
-          'GROUP_LEADER',
-        ],
-        'STUDENTS_MANAGE',
-      );
+  static bool canManageStudents(Map<String, dynamic>? user) =>
+      _roleOrPerm(user, const [
+        'DIRECTOR',
+        'MODERATOR',
+        'REGISTRAR',
+        'THEORY_TEACHER',
+        'GROUP_LEADER',
+      ], 'STUDENTS_MANAGE');
 
   static bool canManageGroups(Map<String, dynamic>? user) => _roleOrPerm(
-        user,
-        const ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'GROUP_LEADER'],
-        'GROUPS_MANAGE',
-      );
+    user,
+    const ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'GROUP_LEADER'],
+    'GROUPS_MANAGE',
+  );
 
-  static bool canManageSchedule(Map<String, dynamic>? user) => _roleOrPerm(
-        user,
-        const [
-          'DIRECTOR',
-          'MODERATOR',
-          'REGISTRAR',
-          'INSTRUCTOR',
-          'THEORY_TEACHER',
-          'GROUP_LEADER',
-        ],
-        'SCHEDULE_MANAGE',
-      );
+  static bool canManageSchedule(Map<String, dynamic>? user) =>
+      _roleOrPerm(user, const [
+        'DIRECTOR',
+        'MODERATOR',
+        'REGISTRAR',
+        'INSTRUCTOR',
+        'THEORY_TEACHER',
+        'GROUP_LEADER',
+        'MECHANIC',
+      ], 'SCHEDULE_MANAGE');
 
   static bool canManageCrm(Map<String, dynamic>? user) => _roleOrPerm(
-        user,
-        const ['DIRECTOR', 'MODERATOR', 'REGISTRAR'],
-        'CRM_MANAGE',
-      );
+    user,
+    const ['DIRECTOR', 'MODERATOR', 'REGISTRAR'],
+    'CRM_MANAGE',
+  );
 
   static bool canManagePayments(Map<String, dynamic>? user) =>
       _roleOrPerm(user, const ['DIRECTOR', 'ACCOUNTANT'], 'PAYMENTS_MANAGE');
 
   static bool canViewReports(Map<String, dynamic>? user) => _roleOrPerm(
-        user,
-        const ['DIRECTOR', 'MODERATOR', 'ACCOUNTANT', 'MECHANIC'],
-        'REPORTS_VIEW',
-      );
+    user,
+    const ['DIRECTOR', 'MODERATOR', 'ACCOUNTANT', 'MECHANIC'],
+    'REPORTS_VIEW',
+  );
 
   static bool canManageBranches(Map<String, dynamic>? user) {
     if (isPlatformAdmin(user)) return true;
@@ -213,5 +203,33 @@ class RoleAccess {
     };
     if (role == null) return '';
     return labels[role] ?? role;
+  }
+
+  static bool canRateStaff(Map<String, dynamic>? user) {
+    if (isPlatformAdmin(user)) return true;
+    final role = user?['role'] as String? ?? '';
+    return role == 'DIRECTOR' || role == 'MODERATOR';
+  }
+
+  static bool canDisciplineStudents(Map<String, dynamic>? user) {
+    if (isPlatformAdmin(user)) return true;
+    final role = user?['role'] as String? ?? '';
+    return role == 'DIRECTOR' || role == 'MODERATOR' || role == 'GROUP_LEADER';
+  }
+
+  static bool canNotifyStudents(Map<String, dynamic>? user) {
+    if (isPlatformAdmin(user)) return true;
+    final role = user?['role'] as String? ?? '';
+    return role == 'INSTRUCTOR' ||
+        role == 'THEORY_TEACHER' ||
+        role == 'GROUP_LEADER' ||
+        role == 'DIRECTOR' ||
+        role == 'MODERATOR';
+  }
+
+  static bool canNotifyOrgStudents(Map<String, dynamic>? user) {
+    if (isPlatformAdmin(user)) return true;
+    final role = user?['role'] as String? ?? '';
+    return role == 'DIRECTOR' || role == 'MODERATOR';
   }
 }

@@ -48,7 +48,7 @@ export class ClientAppController {
     @Roles(...STAFF_REFERRAL_ROLES)
     @ApiConsumes('multipart/form-data')
     @UseInterceptors(FileInterceptor('file', {
-        limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+        limits: { fileSize: 20 * 1024 * 1024, files: 1 },
     }))
     @ApiOperation({ summary: 'Olib kelgan o‘quvchi hujjatini yuklash' })
     uploadReferralDocument(
@@ -63,7 +63,7 @@ export class ClientAppController {
         return this.students.addDocument(studentId, dto, file, user, user.organizationId ?? undefined);
     }
     @Get('instructors')
-    @Roles(UserRole.STUDENT, UserRole.INSTRUCTOR, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.THEORY_TEACHER)
+    @Roles(UserRole.STUDENT, UserRole.INSTRUCTOR, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.THEORY_TEACHER, UserRole.MECHANIC)
     @ApiOperation({ summary: 'Tashkilot instruktorlari (mobil bandlov)' })
     instructors(
     @CurrentUser()
@@ -85,7 +85,7 @@ export class ClientAppController {
         return this.users.findTheoryTeachersForApp(user.organizationId, user);
     }
     @Get('vehicles')
-    @Roles(UserRole.STUDENT, UserRole.INSTRUCTOR, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER)
+    @Roles(UserRole.STUDENT, UserRole.INSTRUCTOR, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.MECHANIC)
     @ApiOperation({ summary: 'Tashkilot avtomobillari (mobil bandlov)' })
     listVehicles(
     @CurrentUser()
@@ -95,8 +95,19 @@ export class ClientAppController {
         }
         return this.vehiclesService.findAll(user.organizationId, user);
     }
+    @Get('staff/gps-tracking')
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.ACCOUNTANT, UserRole.THEORY_TEACHER, UserRole.INSTRUCTOR, UserRole.MECHANIC)
+    @ApiOperation({ summary: 'Hodim GPS hozir kerakmi (ish/dars oynasi)' })
+    staffGpsTracking(
+    @CurrentUser()
+    user: JwtPayload) {
+        if (!user.organizationId) {
+            return { trackingRequired: false, reason: 'off' };
+        }
+        return this.telematics.getStaffGpsWindow(user.organizationId, user.sub);
+    }
     @Post(['instructor/location', 'staff/location'])
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.ACCOUNTANT, UserRole.THEORY_TEACHER, UserRole.INSTRUCTOR)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.ACCOUNTANT, UserRole.THEORY_TEACHER, UserRole.INSTRUCTOR, UserRole.MECHANIC)
     @ApiOperation({ summary: 'Hodim jonli joylashuvi (web xaritada real-time)' })
     instructorLocation(
     @CurrentUser()
@@ -133,7 +144,7 @@ export class ClientAppController {
     @Roles(UserRole.STUDENT)
     @ApiConsumes('multipart/form-data')
     @UseInterceptors(FileInterceptor('file', {
-        limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+        limits: { fileSize: 20 * 1024 * 1024, files: 1 },
     }))
     @ApiOperation({ summary: 'Pasport yoki 086 ma’lumotnoma rasmini yuklash' })
     uploadStudentDocument(
@@ -174,6 +185,14 @@ export class ClientAppController {
     @CurrentUser()
     user: JwtPayload) {
         return this.students.getStudentFinance(user);
+    }
+    @Get('student/study')
+    @Roles(UserRole.STUDENT)
+    @ApiOperation({ summary: 'O‘qish muddati va dars statistikasi' })
+    studentStudy(
+    @CurrentUser()
+    user: JwtPayload) {
+        return this.students.getStudySummary(user);
     }
     @Get('student/payments/providers')
     @Roles(UserRole.STUDENT)

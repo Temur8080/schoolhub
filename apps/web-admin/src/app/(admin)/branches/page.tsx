@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { api, getUser } from '@/lib/api';
 import { useBranchContext, type Branch } from '@/lib/branch-context';
+import { FormRow, FormSection, Modal } from '@/components/ui/Modal';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
 import { RowActions } from '@/components/ui/RowActions';
@@ -177,35 +178,34 @@ export default function BranchesPage() {
         </DataTable>
       </PageBody>
 
-      {(creating || editing) && (<div className="modal-overlay" onClick={() => { setCreating(false); setEditing(null); }} role="presentation">
-          <div className="modal-panel" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={creating ? 'Yangi filial' : 'Filialni tahrirlash'}>
-            <div className="modal-header">
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>
-                {creating ? 'Yangi filial' : 'Filialni tahrirlash'}
-              </h2>
-              <button type="button" className="btn btn-secondary" onClick={() => { setCreating(false); setEditing(null); }}>
-                ✕
-              </button>
+      {(creating || editing) && (
+        <Modal
+          title={creating ? 'Yangi filial' : 'Filialni tahrirlash'}
+          subtitle={creating ? 'Nom, manzil va telefon.' : (editing?.name ?? '')}
+          onClose={() => { setCreating(false); setEditing(null); }}
+          size="sm"
+          footer={(
+            <button type="button" className="btn btn-primary" onClick={creating ? saveCreate : saveEdit} disabled={saving || !form.name.trim()}>
+              {saving ? 'Saqlanmoqda...' : creating ? 'Yaratish' : 'Saqlash'}
+            </button>
+          )}
+        >
+          {error && <div className="alert alert-error">{error}</div>}
+          <FormSection title="Asosiy">
+            <div>
+              <label className="field-label">Nomi</label>
+              <input className="input" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Masalan: Chilonzor filiali"/>
             </div>
-            <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {error && <div className="alert alert-error">{error}</div>}
-              <div>
-                <label className="field-label">Nomi</label>
-                <input className="input" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Masalan: Chilonzor filiali"/>
-              </div>
-              <div>
-                <label className="field-label">Manzil</label>
-                <input className="input" value={form.address} onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))} placeholder="Ko‘cha, tuman"/>
-              </div>
-              <div>
-                <label className="field-label">Telefon</label>
-                <input className="input" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder="+998901234567"/>
-              </div>
-              <button type="button" className="btn btn-primary" onClick={creating ? saveCreate : saveEdit} disabled={saving || !form.name.trim()}>
-                {saving ? 'Saqlanmoqda...' : creating ? 'Yaratish' : 'Saqlash'}
-              </button>
+            <div>
+              <label className="field-label">Manzil</label>
+              <input className="input" value={form.address} onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))} placeholder="Ko‘cha, tuman"/>
             </div>
-          </div>
-        </div>)}
+            <div>
+              <label className="field-label">Telefon</label>
+              <input className="input" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder="+998901234567"/>
+            </div>
+          </FormSection>
+        </Modal>
+      )}
     </PageShell>);
 }

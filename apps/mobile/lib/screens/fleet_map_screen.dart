@@ -12,6 +12,7 @@ import '../services/api_client.dart';
 import '../services/osrm_service.dart';
 import '../services/sse_client.dart';
 import '../theme/app_colors.dart';
+import '../utils/map_layout.dart';
 import '../widgets/fleet_map_widgets.dart';
 import '../widgets/loading_view.dart';
 import '../widgets/premium_card.dart';
@@ -52,6 +53,10 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
   final _sse = SseClient();
   StreamSubscription<Map<String, dynamic>>? _sseSub;
   String? _lastUpdate;
+  double _zoom = MapRegion.defaultZoom;
+  Timer? _sseDebounce;
+  Timer? _zoomDebounce;
+  final Map<String, String> _photoUrls = {};
 
   @override
   void initState() {
@@ -77,6 +82,8 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _sseDebounce?.cancel();
+    _zoomDebounce?.cancel();
     _sseSub?.cancel();
     _sse.dispose();
     super.dispose();
@@ -138,44 +145,47 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
     final lng = (payload['lng'] as num?)?.toDouble();
     if (lat == null || lng == null) return;
 
-    setState(() {
-      _lastUpdate = payload['lastSeenAt'] as String? ?? DateTime.now().toIso8601String();
+    _lastUpdate = payload['lastSeenAt'] as String? ?? DateTime.now().toIso8601String();
 
-      final vehicleId = payload['vehicleId'] as String?;
-      if (vehicleId != null) {
-        _vehicles = _vehicles.map((raw) {
-          final v = Map<String, dynamic>.from(raw as Map);
-          if (v['vehicleId'] == vehicleId) {
-            v['lat'] = lat;
-            v['lng'] = lng;
-            v['hasGps'] = true;
-            v['isApproximate'] = false;
-            if (payload['speed'] != null) v['speed'] = payload['speed'];
-            if (payload['heading'] != null) v['heading'] = payload['heading'];
-            if (payload['lastSeenAt'] != null) v['lastSeenAt'] = payload['lastSeenAt'];
-            if (payload['trackingSource'] != null) {
-              v['trackingSource'] = payload['trackingSource'];
-            }
+    final vehicleId = payload['vehicleId'] as String?;
+    if (vehicleId != null) {
+      _vehicles = _vehicles.map((raw) {
+        final v = Map<String, dynamic>.from(raw as Map);
+        if (v['vehicleId'] == vehicleId) {
+          v['lat'] = lat;
+          v['lng'] = lng;
+          v['hasGps'] = true;
+          v['isApproximate'] = false;
+          if (payload['speed'] != null) v['speed'] = payload['speed'];
+          if (payload['heading'] != null) v['heading'] = payload['heading'];
+          if (payload['lastSeenAt'] != null) v['lastSeenAt'] = payload['lastSeenAt'];
+          if (payload['trackingSource'] != null) {
+            v['trackingSource'] = payload['trackingSource'];
           }
-          return v;
-        }).toList();
-      }
+        }
+        return v;
+      }).toList();
+    }
 
-      final staffId = payload['staffId'] as String?;
-      if (staffId != null) {
-        _staff = _staff.map((raw) {
-          final s = Map<String, dynamic>.from(raw as Map);
-          if (s['staffId'] == staffId) {
-            s['lat'] = lat;
-            s['lng'] = lng;
-            s['hasLiveGps'] = true;
-            s['isApproximate'] = false;
-            final src = payload['trackingSource'] as String?;
-            if (src == 'phone' || src == 'mobile') s['source'] = 'mobile';
-          }
-          return s;
-        }).toList();
-      }
+    final staffId = payload['staffId'] as String?;
+    if (staffId != null) {
+      _staff = _staff.map((raw) {
+        final s = Map<String, dynamic>.from(raw as Map);
+        if (s['staffId'] == staffId) {
+          s['lat'] = lat;
+          s['lng'] = lng;
+          s['hasLiveGps'] = true;
+          s['isApproximate'] = false;
+          final src = payload['trackingSource'] as String?;
+          if (src == 'phone' || src == 'mobile') s['source'] = 'mobile';
+        }
+        return s;
+      }).toList();
+    }
+
+    _sseDebounce?.cancel();
+    _sseDebounce = Timer(const Duration(milliseconds: 280), () {
+      if (mounted) setState(() {});
     });
   }
 
@@ -208,6 +218,7 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
           _loading = false;
           _error = null;
         });
+        unawaited(_resolvePhotos());
         _loadRouteGeometries();
         if (!silent) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -731,6 +742,8 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
                           ),
                           title: Text(
                             plate,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
                               color: night ? Colors.white : AppColors.text,
@@ -790,6 +803,8 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
                           ),
                           title: Text(
                             name.isEmpty ? l10n.staff : name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontWeight: FontWeight.w600,
                               color: night ? Colors.white : AppColors.text,
@@ -1055,14 +1070,13 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
           : const EdgeInsets.fromLTRB(16, 12, 16, 0),
       onFitPressed: _fitMapView,
       onMapReady: _onMapReady,
+      onZoomChanged: _onZoomChanged,
       children: [
         ..._buildPracticeAreaLayers(),
         ..._buildFuelLayers(),
         ..._buildRouteLayers(),
         ..._buildTrailLayers(),
-        ..._buildVehicleMarkers(),
-        ..._buildStaffMarkers(),
-        ..._buildStudentMarkers(),
+        ..._buildLiveMarkers(),
       ],
     );
   }
@@ -1148,7 +1162,7 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
         PolylineLayer(
           polylines: fleetRoutePolylines(
             road: waypoints,
-            lineColor: AppColors.accent.withValues(alpha: 0.75),
+            lineColor: FleetMapStyle.mapBlue(context).withValues(alpha: 0.85),
             casingColor: FleetMapStyle.routeCasingFor(context),
             mutedColor: FleetMapStyle.routeMutedFor(context),
           ),
@@ -1229,8 +1243,8 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
                 ),
               )
               .toList(),
-          color: AppColors.success.withValues(alpha: 0.55),
-          strokeWidth: 3,
+          color: AppColors.success.withValues(alpha: 0.75),
+          strokeWidth: 4,
         ),
       );
     }
@@ -1238,101 +1252,141 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
     return [PolylineLayer(polylines: polylines)];
   }
 
-  List<Widget> _buildStaffMarkers() {
-    final vehiclePoints = _mapVehicles
-        .map(
-          (v) => LatLng(
-            (v['lat'] as num).toDouble(),
-            (v['lng'] as num).toDouble(),
-          ),
-        )
-        .toList();
+  Future<void> _resolvePhotos() async {
+    final paths = <String>{};
+    for (final raw in [..._staff, ..._students]) {
+      final path = (raw as Map)['photoUrl'] as String?;
+      if (path != null && path.isNotEmpty) paths.add(path);
+    }
+    for (final path in paths) {
+      if (_photoUrls.containsKey(path)) continue;
+      final url = await ApiClient.authorizedMediaUrl(path);
+      if (url != null) _photoUrls[path] = url;
+    }
+    if (mounted) setState(() {});
+  }
 
+  void _onZoomChanged(double zoom) {
+    if ((zoom - _zoom).abs() < 0.08) return;
+    _zoomDebounce?.cancel();
+    _zoomDebounce = Timer(const Duration(milliseconds: 80), () {
+      if (!mounted) return;
+      setState(() => _zoom = zoom);
+    });
+  }
+
+  String? _photoFor(Map<String, dynamic> item) {
+    final path = item['photoUrl'] as String?;
+    if (path == null || path.isEmpty) return null;
+    return _photoUrls[path];
+  }
+
+  List<Widget> _buildLiveMarkers() {
+    final scale = mapPinScale(_zoom);
+    final box = (56 + 24 * scale).clamp(40, 80).toDouble();
+    final items = <Map<String, dynamic>>[
+      ..._mapVehicles
+          .where((v) => (v['hasGps'] as bool? ?? false) && (v['isApproximate'] as bool?) != true)
+          .map((v) => {...Map<String, dynamic>.from(v as Map), 'kind': 'vehicle'}),
+      ..._staff
+          .where((s) =>
+              (s['hasLiveGps'] as bool? ?? false) &&
+              (s['isApproximate'] as bool?) != true &&
+              s['lat'] != null &&
+              s['lng'] != null)
+          .map((s) => {...Map<String, dynamic>.from(s as Map), 'kind': 'staff'}),
+      ..._liveStudents.map((s) => {...Map<String, dynamic>.from(s as Map), 'kind': 'student'}),
+    ];
+    if (items.isEmpty) return [];
+    final laid = spiderfyPoints<Map<String, dynamic>>(
+      items,
+      (item) => LatLng(
+        (item['lat'] as num).toDouble(),
+        (item['lng'] as num).toDouble(),
+      ),
+      _zoom,
+    );
     return [
       MarkerLayer(
-        markers: _staff.asMap().entries.map((entry) {
-          final idx = entry.key;
-          final inst = entry.value;
-          var lat = (inst['lat'] as num).toDouble();
-          var lng = (inst['lng'] as num).toDouble();
-
-          final overlaps = vehiclePoints.any(
-            (v) =>
-                (v.latitude - lat).abs() < 0.00004 &&
-                (v.longitude - lng).abs() < 0.00004,
-          );
-          if (overlaps) {
-            final angle = idx * 72 * math.pi / 180;
-            lat += math.cos(angle) * 0.00018;
-            lng += math.sin(angle) * 0.00018;
+        markers: laid.map((entry) {
+          if (entry.isCluster) {
+            return Marker(
+              point: entry.point,
+              width: 40,
+              height: 40,
+              alignment: Alignment.center,
+              child: GestureDetector(
+                onTap: () => _withMap((c) => c.move(entry.point, (_zoom + 2).clamp(9, 17))),
+                child: Container(
+                  alignment: Alignment.center,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF0F172A),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(
+                    '${entry.clusterCount}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ),
+            );
           }
-
-          final name = inst['firstName'] as String? ?? '';
-          final role = inst['roleLabel'] as String? ?? '';
-
+          final item = entry.item;
+          final kind = item['kind'] as String;
+          if (kind == 'vehicle') {
+            final heading = (item['heading'] as num?)?.toDouble() ?? 0;
+            return Marker(
+              point: entry.point,
+              width: box,
+              height: box,
+              alignment: Alignment.center,
+              child: GestureDetector(
+                onTap: () => _showVehicleSheet(item),
+                child: Transform.rotate(
+                  angle: heading * math.pi / 180,
+                  child: FleetVehiclePin(
+                    hasGps: item['hasGps'] as bool? ?? true,
+                    onRoute: true,
+                    scale: scale,
+                  ),
+                ),
+              ),
+            );
+          }
+          if (kind == 'staff') {
+            return Marker(
+              point: entry.point,
+              width: box + 8,
+              height: box + 8,
+              alignment: Alignment.center,
+              child: GestureDetector(
+                onTap: () => _showStaffSheet(item),
+                child: FleetStaffPin(
+                  name: item['firstName'] as String? ?? '',
+                  role: item['roleLabel'] as String? ?? '',
+                  approximate: item['isApproximate'] as bool? ?? false,
+                  photoUrl: _photoFor(item),
+                  scale: scale,
+                ),
+              ),
+            );
+          }
           return Marker(
-            point: LatLng(lat, lng),
-            width: 72,
-            height: 72,
+            point: entry.point,
+            width: box + 8,
+            height: box + 8,
             alignment: Alignment.center,
             child: GestureDetector(
-              onTap: () => _showStaffSheet(inst as Map<String, dynamic>),
-              child: FleetStaffPin(
-                name: name,
-                role: role,
-                approximate: inst['isApproximate'] as bool? ?? false,
+              onTap: () => _showStudentSheet(item),
+              child: FleetStudentPin(
+                name: item['firstName'] as String? ?? '',
+                photoUrl: _photoFor(item),
+                scale: scale,
               ),
-            ),
-          );
-        }).toList(),
-      ),
-    ];
-  }
-
-  List<Widget> _buildVehicleMarkers() {
-    return [
-      MarkerLayer(
-        markers: _mapVehicles.map((v) {
-          final hasGps = v['hasGps'] as bool? ?? true;
-          final heading = (v['heading'] as num?)?.toDouble() ?? 0;
-          return Marker(
-            point: LatLng(
-              (v['lat'] as num).toDouble(),
-              (v['lng'] as num).toDouble(),
-            ),
-            width: 56,
-            height: 56,
-            child: GestureDetector(
-              onTap: () => _showVehicleSheet(v as Map<String, dynamic>),
-              child: Transform.rotate(
-                angle: heading * math.pi / 180,
-                child: FleetVehiclePin(hasGps: hasGps, onRoute: true),
-              ),
-            ),
-          );
-        }).toList(),
-      ),
-    ];
-  }
-
-  List<Widget> _buildStudentMarkers() {
-    if (_liveStudents.isEmpty) return [];
-    return [
-      MarkerLayer(
-        markers: _liveStudents.map((raw) {
-          final s = raw as Map<String, dynamic>;
-          final name = s['firstName'] as String? ?? '';
-          return Marker(
-            point: LatLng(
-              (s['lat'] as num).toDouble(),
-              (s['lng'] as num).toDouble(),
-            ),
-            width: 72,
-            height: 72,
-            alignment: Alignment.center,
-            child: GestureDetector(
-              onTap: () => _showStudentSheet(s),
-              child: FleetStudentPin(name: name),
             ),
           );
         }).toList(),

@@ -1,14 +1,16 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:geolocator/geolocator.dart';
 
 import '../l10n/l10n.dart';
 import '../services/api_client.dart';
 import '../theme/app_colors.dart';
+import '../utils/app_datetime.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/loading_view.dart';
 import '../widgets/premium_card.dart';
+import '../widgets/premium_scaffold.dart';
+import '../widgets/score_picker.dart';
 
 class StudentLessonsScreen extends StatefulWidget {
   const StudentLessonsScreen({super.key});
@@ -21,7 +23,7 @@ class _StudentLessonsScreenState extends State<StudentLessonsScreen> {
   bool _loading = true;
   String? _error;
   List<Map<String, dynamic>> _lessons = [];
-  String? _busyId;
+  String _filter = 'ALL';
 
   @override
   void initState() {
@@ -34,7 +36,7 @@ class _StudentLessonsScreenState extends State<StudentLessonsScreen> {
       _loading = true;
       _error = null;
     });
-    final from = DateTime.now().subtract(const Duration(days: 1));
+    final from = DateTime.now().subtract(const Duration(days: 730));
     final to = DateTime.now().add(const Duration(days: 45));
     final query = Uri(
       queryParameters: {
@@ -61,7 +63,7 @@ class _StudentLessonsScreenState extends State<StudentLessonsScreen> {
       ..sort((a, b) {
         final aAt = DateTime.tryParse('${a['startAt']}') ?? DateTime(1970);
         final bAt = DateTime.tryParse('${b['startAt']}') ?? DateTime(1970);
-        return aAt.compareTo(bAt);
+        return bAt.compareTo(aAt);
       });
     setState(() {
       _lessons = merged;
@@ -69,254 +71,34 @@ class _StudentLessonsScreenState extends State<StudentLessonsScreen> {
     });
   }
 
-  Future<Map<String, dynamic>> _gpsBody() async {
-    try {
-      final permission = await Geolocator.checkPermission();
-      var granted =
-          permission == LocationPermission.always ||
-          permission == LocationPermission.whileInUse;
-      if (!granted) {
-        final asked = await Geolocator.requestPermission();
-        granted =
-            asked == LocationPermission.always ||
-            asked == LocationPermission.whileInUse;
-      }
-      if (!granted) return {};
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-        ),
-      );
-      return {'gpsLat': position.latitude, 'gpsLng': position.longitude};
-    } catch (_) {
-      return {};
-    }
-  }
-
-  Future<void> _check(String scheduleId, {required bool checkIn}) async {
-    final l10n = context.l10n;
-    setState(() => _busyId = scheduleId);
-    final body = await _gpsBody();
-    final path = checkIn
-        ? '/app/student/lessons/$scheduleId/check-in'
-        : '/app/student/lessons/$scheduleId/check-out';
-    final response = await ApiClient.post(path, body);
-    if (!mounted) return;
-    setState(() => _busyId = null);
-    if (response.statusCode >= 200 && response.statusCode < 300) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            checkIn ? l10n.lessonCheckInMarked : l10n.lessonCheckOutMarked,
-          ),
-        ),
-      );
-      await _load();
-      return;
-    }
-    String message = checkIn
-        ? l10n.lessonCheckInFailed
-        : l10n.lessonCheckOutFailed;
-    try {
-      final decoded = jsonDecode(response.body);
-      if (decoded is Map && decoded['message'] != null) {
-        final raw = decoded['message'];
-        message = raw is List ? raw.join(', ') : '$raw';
-      }
-    } catch (_) {}
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+  List<Map<String, dynamic>> get _visible {
+    if (_filter == 'ALL') return _lessons;
+    return _lessons.where((l) => l['type'] == _filter).toList();
   }
 
   String _timeRange(Map<String, dynamic> lesson) {
-    final start = DateTime.tryParse('${lesson['startAt']}')?.toLocal();
-    final end = DateTime.tryParse('${lesson['endAt']}')?.toLocal();
+    final start = AppDateTime.tryParseLocal('${lesson['startAt']}');
+    final end = AppDateTime.tryParseLocal('${lesson['endAt']}');
     if (start == null) return '—';
-    final date =
-        '${start.day.toString().padLeft(2, '0')}.${start.month.toString().padLeft(2, '0')}.${start.year}';
-    final from =
-        '${start.hour.toString().padLeft(2, '0')}:${start.minute.toString().padLeft(2, '0')}';
-    final to = end == null
-        ? ''
-        : '–${end.hour.toString().padLeft(2, '0')}:${end.minute.toString().padLeft(2, '0')}';
-    return '$date · $from$to';
+    final to = end == null ? '' : '–${AppDateTime.time(end)}';
+    return '${AppDateTime.date(start)} · ${AppDateTime.time(start)}$to';
   }
 
-  Widget _buildBody() {
-    final l10n = context.l10n;
-    if (_loading) {
-      return LoadingView(message: l10n.lessonLoading);
-    }
-    if (_error != null) {
-      return EmptyState(
-        icon: Icons.error_outline,
-        title: _error!,
-        subtitle: l10n.examTryAgainHint,
-      );
-    }
-    if (_lessons.isEmpty) {
-      return EmptyState(
-        icon: Icons.event_busy_outlined,
-        title: l10n.lessonEmpty,
-        subtitle: l10n.lessonEmptyHint,
-      );
-    }
-
-    return RefreshIndicator(
-      onRefresh: _load,
-      color: AppColors.primary,
-      child: ListView.separated(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-        itemCount: _lessons.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 10),
-        itemBuilder: (context, index) {
-          final lesson = _lessons[index];
-          final isPractical = lesson['type'] == 'PRACTICAL';
-          final scheduleId = '${lesson['scheduleId'] ?? ''}';
-          final attendance = lesson['attendance'] as Map<String, dynamic>?;
-          final checkedIn = attendance?['checkedInAt'] != null;
-          final checkedOut = attendance?['checkedOutAt'] != null;
-          final instructor = lesson['instructor'] as Map<String, dynamic>?;
-          final vehicle = lesson['vehicle'] as Map<String, dynamic>?;
-          final route = lesson['route'] as Map<String, dynamic>?;
-          final busy = _busyId == scheduleId;
-
-          return PremiumCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isPractical
-                            ? AppColors.primarySoft
-                            : AppColors.sky.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        isPractical ? l10n.lessonPractical : l10n.lessonTheory,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: isPractical
-                              ? AppColors.primary
-                              : AppColors.sky,
-                        ),
-                      ),
-                    ),
-                    const Spacer(),
-                    Text(
-                      _timeRange(lesson),
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  '${lesson['title'] ?? (isPractical ? l10n.lessonPracticalTitle : l10n.lessonTheoryTitle)}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 16,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  [
-                    if (instructor != null)
-                      '${instructor['firstName'] ?? ''} ${instructor['lastName'] ?? ''}'
-                          .trim(),
-                    if (vehicle?['plateNumber'] != null)
-                      '${vehicle!['plateNumber']}',
-                    if (route?['name'] != null) '${route!['name']}',
-                    if (lesson['location'] != null &&
-                        '${lesson['location']}'.isNotEmpty)
-                      '${lesson['location']}',
-                  ].where((part) => part.isNotEmpty).join(' · '),
-                  style: TextStyle(color: AppColors.textMuted, fontSize: 13),
-                ),
-                if (checkedIn || checkedOut) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    checkedOut
-                        ? l10n.lessonCheckedInOut
-                        : l10n.lessonCheckedInPending,
-                    style: TextStyle(
-                      color: AppColors.success,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
-                    ),
-                  ),
-                ],
-                if (scheduleId.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FilledButton(
-                          onPressed: busy || checkedIn
-                              ? null
-                              : () => _check(scheduleId, checkIn: true),
-                          child: Text(
-                            busy && !checkedIn ? '...' : l10n.checkIn,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: busy || !checkedIn || checkedOut
-                              ? null
-                              : () => _check(scheduleId, checkIn: false),
-                          child: Text(
-                            busy && checkedIn ? '...' : l10n.checkOut,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-                if (isPractical && checkedOut) ...[
-                  const SizedBox(height: 10),
-                  if (lesson['review'] != null)
-                    Text(
-                      l10n.lessonRated(lesson['review']['rating'] as int? ?? 0),
-                      style: TextStyle(
-                        color: AppColors.accent,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13,
-                      ),
-                    )
-                  else
-                    OutlinedButton.icon(
-                      onPressed: () => _rateLesson(lesson),
-                      icon: const Icon(Icons.star_outline, size: 18),
-                      label: Text(l10n.lessonRateInstructor),
-                    ),
-                ],
-              ],
-            ),
-          );
-        },
-      ),
-    );
+  String _attTime(dynamic raw) {
+    final dt = AppDateTime.tryParseLocal('$raw');
+    if (dt == null) return '—';
+    return AppDateTime.dateTime(dt);
   }
 
   Future<void> _rateLesson(Map<String, dynamic> lesson) async {
     final l10n = context.l10n;
-    final bookingId = '${lesson['bookingId'] ?? lesson['id'] ?? ''}';
-    if (bookingId.isEmpty) return;
-    int rating = 5;
-    final commentCtrl = TextEditingController();
+    final scheduleId = '${lesson['scheduleId'] ?? ''}';
+    final bookingId = '${lesson['bookingId'] ?? ''}';
+    if (scheduleId.isEmpty && bookingId.isEmpty) return;
+    var rating = (lesson['review']?['rating'] as num?)?.toInt() ?? 8;
+    final commentCtrl = TextEditingController(
+      text: '${lesson['review']?['comment'] ?? ''}',
+    );
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -325,21 +107,29 @@ class _StudentLessonsScreenState extends State<StudentLessonsScreen> {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(5, (i) {
-                  final n = i + 1;
-                  return IconButton(
-                    onPressed: () => setLocal(() => rating = n),
-                    icon: Icon(
-                      n <= rating
-                          ? Icons.star_rounded
-                          : Icons.star_outline_rounded,
-                      color: AppColors.accent,
-                    ),
-                  );
-                }),
+              Text(
+                l10n.ratingScaleHint,
+                style: TextStyle(color: AppColors.textMuted, fontSize: 13),
               ),
+              const SizedBox(height: 12),
+              ScorePicker(
+                value: rating,
+                onChanged: (n) => setLocal(() => rating = n),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                ScoreScale.label(
+                  ScoreScale.band(rating),
+                  yomon: l10n.ratingBandYomon,
+                  yaxshi: l10n.ratingBandYaxshi,
+                  alo: l10n.ratingBandAlo,
+                ),
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: ScoreScale.color(rating),
+                ),
+              ),
+              const SizedBox(height: 12),
               TextField(
                 controller: commentCtrl,
                 decoration: InputDecoration(
@@ -364,7 +154,10 @@ class _StudentLessonsScreenState extends State<StudentLessonsScreen> {
       ),
     );
     if (ok != true) return;
-    final res = await ApiClient.post('/bookings/$bookingId/review', {
+    final path = scheduleId.isNotEmpty
+        ? '/app/student/lessons/$scheduleId/review'
+        : '/bookings/$bookingId/review';
+    final res = await ApiClient.post(path, {
       'rating': rating,
       if (commentCtrl.text.trim().isNotEmpty)
         'comment': commentCtrl.text.trim(),
@@ -382,6 +175,260 @@ class _StudentLessonsScreenState extends State<StudentLessonsScreen> {
     }
   }
 
+  Widget _buildBody() {
+    final l10n = context.l10n;
+    if (_loading) {
+      return LoadingView(message: l10n.lessonLoading);
+    }
+    if (_error != null) {
+      return EmptyState(
+        icon: Icons.error_outline,
+        title: _error!,
+        subtitle: l10n.examTryAgainHint,
+        action: FilledButton(onPressed: _load, child: Text(l10n.retry)),
+      );
+    }
+    final visible = _visible;
+    if (_lessons.isEmpty) {
+      return EmptyState(
+        icon: Icons.event_busy_outlined,
+        title: l10n.lessonEmpty,
+        subtitle: l10n.lessonEmptyHint,
+      );
+    }
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+          child: Wrap(
+            spacing: 8,
+            children: [
+              ChoiceChip(
+                label: Text(l10n.lessonFilterAll),
+                selected: _filter == 'ALL',
+                onSelected: (_) => setState(() => _filter = 'ALL'),
+              ),
+              ChoiceChip(
+                label: Text(l10n.lessonPractical),
+                selected: _filter == 'PRACTICAL',
+                onSelected: (_) => setState(() => _filter = 'PRACTICAL'),
+              ),
+              ChoiceChip(
+                label: Text(l10n.lessonTheory),
+                selected: _filter == 'THEORY',
+                onSelected: (_) => setState(() => _filter = 'THEORY'),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: visible.isEmpty
+              ? EmptyState(
+                  icon: Icons.event_busy_outlined,
+                  title: l10n.lessonEmpty,
+                )
+              : RefreshIndicator(
+                  onRefresh: _load,
+                  color: AppColors.primary,
+                  child: ListView.separated(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                    itemCount: visible.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) {
+                      final lesson = visible[index];
+                      final isPractical = lesson['type'] == 'PRACTICAL';
+                      final attendance =
+                          lesson['attendance'] as Map<String, dynamic>?;
+                      final checkedIn = attendance?['checkedInAt'] != null;
+                      final checkedOut = attendance?['checkedOutAt'] != null;
+                      final instructor =
+                          lesson['instructor'] as Map<String, dynamic>?;
+                      final vehicle =
+                          lesson['vehicle'] as Map<String, dynamic>?;
+                      final route = lesson['route'] as Map<String, dynamic>?;
+                      final end = AppDateTime.tryParseLocal('${lesson['endAt']}');
+                      final ended =
+                          end != null && end.isBefore(DateTime.now());
+                      final canRate = lesson['canRate'] == true ||
+                          (ended &&
+                              instructor != null &&
+                              DateTime.now().difference(end) <=
+                                  const Duration(hours: 5));
+                      final review = lesson['review'] as Map<String, dynamic>?;
+                      final rateClosed = ended &&
+                          instructor != null &&
+                          !canRate;
+
+                      return PremiumCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isPractical
+                                        ? AppColors.primarySoft
+                                        : AppColors.accentSoft,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    isPractical
+                                        ? l10n.lessonPractical
+                                        : l10n.lessonTheory,
+                                    style: TextStyle(
+                                      color: isPractical
+                                          ? AppColors.primary
+                                          : AppColors.accent,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                                const Spacer(),
+                                Text(
+                                  _timeRange(lesson),
+                                  style: TextStyle(
+                                    color: AppColors.textMuted,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              '${lesson['title'] ?? (isPractical ? l10n.lessonPracticalTitle : l10n.lessonTheoryTitle)}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 15,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              [
+                                if (instructor != null)
+                                  '${instructor['firstName'] ?? ''} ${instructor['lastName'] ?? ''}'
+                                      .trim(),
+                                if (vehicle?['plateNumber'] != null)
+                                  '${vehicle!['plateNumber']}',
+                                if (route?['name'] != null) '${route!['name']}',
+                                if (lesson['location'] != null &&
+                                    '${lesson['location']}'.isNotEmpty)
+                                  '${lesson['location']}',
+                              ].where((part) => part.isNotEmpty).join(' · '),
+                              style: TextStyle(
+                                color: AppColors.textMuted,
+                                fontSize: 13,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              checkedIn
+                                  ? '${l10n.cameAt}: ${_attTime(attendance?['checkedInAt'])}'
+                                  : l10n.lessonAutoAttendanceHint,
+                              style: TextStyle(
+                                color: checkedIn
+                                    ? AppColors.success
+                                    : AppColors.textMuted,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                              ),
+                            ),
+                            if (checkedOut) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                '${l10n.checkOut}: ${_attTime(attendance?['checkedOutAt'])}',
+                                style: TextStyle(
+                                  color: AppColors.textMuted,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ] else if (checkedIn) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                l10n.lessonCheckedInPending,
+                                style: TextStyle(
+                                  color: AppColors.warning,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                            if (canRate) ...[
+                              const SizedBox(height: 10),
+                              if (review != null)
+                                Text(
+                                  l10n.lessonRated(
+                                    (review['rating'] as num?)?.toInt() ?? 0,
+                                  ),
+                                  style: TextStyle(
+                                    color: ScoreScale.color(
+                                      (review['rating'] as num?) ?? 0,
+                                    ),
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              OutlinedButton.icon(
+                                onPressed: () => _rateLesson(lesson),
+                                icon: const Icon(Icons.star_outline, size: 18),
+                                label: Text(
+                                  review != null
+                                      ? l10n.lessonChangeRating
+                                      : l10n.lessonRateInstructor,
+                                ),
+                              ),
+                            ] else if (rateClosed) ...[
+                              const SizedBox(height: 10),
+                              if (review != null)
+                                Text(
+                                  l10n.lessonRated(
+                                    (review['rating'] as num?)?.toInt() ?? 0,
+                                  ),
+                                  style: TextStyle(
+                                    color: ScoreScale.color(
+                                      (review['rating'] as num?) ?? 0,
+                                    ),
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13,
+                                  ),
+                                )
+                              else
+                                Text(
+                                  l10n.lessonRateWindowClosed,
+                                  style: TextStyle(
+                                    color: AppColors.textMuted,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                            ],
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => _buildBody();
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return PremiumScaffold(
+      title: l10n.lessonMyLessons,
+      subtitle: l10n.lessonMyLessonsSubtitle,
+      body: _buildBody(),
+    );
+  }
 }

@@ -11,6 +11,8 @@ import '../../theme/app_colors.dart';
 import '../../widgets/premium_card.dart';
 import '../../widgets/premium_scaffold.dart';
 import '../fleet_alerts_screen.dart';
+import '../mechanic_practical_screen.dart';
+import '../student_documents_screen.dart';
 
 class StaffNotificationsInboxScreen extends StatefulWidget {
   const StaffNotificationsInboxScreen({super.key});
@@ -170,11 +172,16 @@ class _StaffNotificationsInboxScreenState
     HapticFeedback.selectionClick();
     await _markRead(item);
     if (!mounted) return;
-    final type = item['type']?.toString();
-    final payload = item['payload'];
+    final type = item['type']?.toString().toUpperCase();
+    var payload = item['payload'];
+    if (payload is String && payload.isNotEmpty) {
+      try {
+        payload = jsonDecode(payload);
+      } catch (_) {}
+    }
     final isGps = type == 'GPS_ALERT' ||
         (payload is Map && payload['gpsAlertId'] != null);
-    if (isGps || _canFleet) {
+    if (isGps && _canFleet) {
       await Navigator.push<void>(
         context,
         MaterialPageRoute(
@@ -187,6 +194,36 @@ class _StaffNotificationsInboxScreenState
           ),
         ),
       );
+      if (mounted) await _loadInbox(silent: true);
+      return;
+    }
+    final isPractical = type == 'LESSON_REMINDER' &&
+        (payload is Map &&
+            (payload['lessonType']?.toString() == 'PRACTICAL' ||
+                payload['plateNumber'] != null ||
+                payload['vehicleId'] != null));
+    if (isPractical && RoleAccess.canMechanicDepartures(await ApiClient.getUser())) {
+      if (!mounted) return;
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const MechanicPracticalScreen(),
+        ),
+      );
+      if (mounted) await _loadInbox(silent: true);
+    }
+    if (type == 'CONTRACT' ||
+        (payload is Map && payload['contractId'] != null)) {
+      final user = await ApiClient.getUser();
+      if (!mounted) return;
+      if (user?['role']?.toString() == 'STUDENT') {
+        await Navigator.push<void>(
+          context,
+          MaterialPageRoute(
+            builder: (_) => const StudentDocumentsScreen(openContract: true),
+          ),
+        );
+      }
       if (mounted) await _loadInbox(silent: true);
     }
   }
@@ -230,10 +267,26 @@ class _StaffNotificationsInboxScreenState
 
   IconData _iconFor(Map<String, dynamic> item) {
     final type = item['type']?.toString();
+    final payload = item['payload'];
+    if (payload is Map &&
+        payload['kind']?.toString() == 'mechanic_departure_alert') {
+      return Icons.car_crash_rounded;
+    }
     if (type == 'LESSON_REMINDER') {
+      if (payload is Map &&
+          (payload['lessonType']?.toString() == 'PRACTICAL' ||
+              payload['plateNumber'] != null ||
+              payload['vehicleId'] != null)) {
+        return Icons.directions_car_filled_rounded;
+      }
       return Icons.school_rounded;
     }
-    final payload = item['payload'];
+    if (type == 'TEACHER_MESSAGE') {
+      return Icons.campaign_rounded;
+    }
+    if (type == 'CONTRACT') {
+      return Icons.description_outlined;
+    }
     String? alertType;
     if (payload is Map) {
       alertType = payload['alertType']?.toString();

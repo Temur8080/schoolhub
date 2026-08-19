@@ -3,7 +3,7 @@ import { AppNotificationType, GpsAlertType, Prisma, UserRole } from '@prisma/cli
 import { PrismaService } from '../prisma/prisma.service';
 import { JwtPayload } from '../common/current-user.decorator';
 const GPS_ALERT_TITLES: Record<GpsAlertType, string> = {
-    OFF_ROUTE: 'Marshrutdan chiqish',
+    OFF_ROUTE: 'Yo‘ldan chiqish',
     SPEEDING: 'Tezlik oshishi',
     FUEL_VISIT: 'Yoqilg‘i punkti',
     DEVICE_OFFLINE: 'GPS offline',
@@ -12,7 +12,7 @@ const GPS_ALERT_TITLES: Record<GpsAlertType, string> = {
     PRACTICE_AREA_ENTER: 'Mashq poligoni',
 };
 const GPS_ALERT_SELF_BODY: Partial<Record<GpsAlertType, string>> = {
-    OFF_ROUTE: 'Siz belgilangan marshrutdan chiqib ketdingiz',
+    OFF_ROUTE: 'Avtomobil yo‘lidan chiqib ketdingiz',
     SPEEDING: 'Tezlik limiti oshirildi',
     FUEL_VISIT: 'Yoqilg‘i punktiga tashrif',
     DEVICE_OFFLINE: 'GPS signal yo‘qoldi',
@@ -39,6 +39,7 @@ export class InAppNotificationsService {
     private isManagerRole(role: string) {
         return (role === UserRole.DIRECTOR ||
             role === UserRole.MODERATOR ||
+            role === UserRole.MECHANIC ||
             role === UserRole.SUPER_ADMIN ||
             role === UserRole.SUPPORT);
     }
@@ -53,7 +54,7 @@ export class InAppNotificationsService {
                     resolved: false,
                     device: {
                         organizationId: orgId,
-                        ...(user.role === UserRole.MODERATOR && user.branchId
+                        ...( (user.role === UserRole.MODERATOR || user.role === UserRole.MECHANIC) && user.branchId
                             ? { vehicle: { branchId: user.branchId } }
                             : {}),
                     },
@@ -139,7 +140,7 @@ export class InAppNotificationsService {
             where: {
                 organizationId: params.organizationId,
                 isActive: true,
-                role: { in: [UserRole.DIRECTOR, UserRole.MODERATOR] },
+                role: { in: [UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC] },
             },
             select: { id: true, role: true, branchId: true },
         });
@@ -179,7 +180,7 @@ export class InAppNotificationsService {
         };
         const targetSet = new Set(targets.map((t) => t.id));
         await Promise.all([...byId.values()].map(async (u) => {
-            if (u.role === UserRole.MODERATOR &&
+            if ((u.role === UserRole.MODERATOR || u.role === UserRole.MECHANIC) &&
                 u.branchId &&
                 params.branchId &&
                 u.branchId !== params.branchId) {

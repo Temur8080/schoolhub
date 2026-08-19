@@ -6,6 +6,7 @@ import { soleBranchId } from '@/lib/branch-ui';
 import { DataTable, PageBody, PageShell, PersonCell } from '@/components/ui/DataTable';
 import { RowActions } from '@/components/ui/RowActions';
 import StaffScheduleModal from '@/components/StaffScheduleModal';
+import { FormRow, FormSection, Modal } from '@/components/ui/Modal';
 import { ORG_PERMISSIONS, PERMISSION_LABELS, STAFF_ROLE_OPTIONS, ROLE_LABELS, Permission, } from '@/lib/permissions';
 interface StaffMember {
     id: string;
@@ -310,21 +311,22 @@ export default function StaffPage() {
         </DataTable>
       </PageBody>
 
-      {showAdd && (<div className="modal-overlay" onClick={() => !loading && setShowAdd(false)} role="presentation">
-          <div className="modal-panel" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="add-staff-title">
-            <div className="modal-header">
-              <div>
-                <h2 id="add-staff-title" style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Yangi hodim</h2>
-                <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
-                  Ism, login va parol — hodim darhol faol bo‘ladi
-                </p>
-              </div>
-              <button type="button" className="btn btn-secondary" onClick={() => setShowAdd(false)} disabled={loading}>✕</button>
-            </div>
-
-            <form onSubmit={handleCreate} className="modal-body" style={{ gap: 14 }}>
-              {error && <div className="alert alert-error">{error}</div>}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+      {showAdd && (
+        <Modal
+          title="Yangi hodim"
+          subtitle="Ism, login va parol — hodim darhol faol bo‘ladi"
+          onClose={() => { if (!loading) setShowAdd(false); }}
+          closeDisabled={loading}
+          footer={(
+            <button className="btn btn-primary" type="submit" form="add-staff-form" disabled={loading}>
+              {loading ? 'Saqlanmoqda...' : 'Qo‘shish'}
+            </button>
+          )}
+        >
+          <form id="add-staff-form" onSubmit={handleCreate}>
+            {error && <div className="alert alert-error">{error}</div>}
+            <FormSection title="Shaxs">
+              <FormRow>
                 <div>
                   <label className="field-label">Ism *</label>
                   <input className="input" placeholder="Ism" value={createForm.firstName} onChange={(e) => setCreateForm({ ...createForm, firstName: e.target.value })} required disabled={loading}/>
@@ -333,12 +335,14 @@ export default function StaffPage() {
                   <label className="field-label">Familiya *</label>
                   <input className="input" placeholder="Familiya" value={createForm.lastName} onChange={(e) => setCreateForm({ ...createForm, lastName: e.target.value })} required disabled={loading}/>
                 </div>
-              </div>
+              </FormRow>
               <div>
                 <label className="field-label">Telefon</label>
                 <input className="input" placeholder="+998 90 123 45 67" value={createForm.phone} onChange={(e) => setCreateForm({ ...createForm, phone: e.target.value })} disabled={loading}/>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            </FormSection>
+            <FormSection title="Kirish">
+              <FormRow>
                 <div>
                   <label className="field-label">Login *</label>
                   <input className="input" placeholder="login" value={createForm.login} onChange={(e) => setCreateForm({ ...createForm, login: e.target.value })} required disabled={loading}/>
@@ -347,8 +351,10 @@ export default function StaffPage() {
                   <label className="field-label">Parol *</label>
                   <input className="input" type="password" placeholder="min 6 belgi" value={createForm.password} onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })} required disabled={loading}/>
                 </div>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              </FormRow>
+            </FormSection>
+            <FormSection title="Lavozim">
+              <FormRow>
                 <div>
                   <label className="field-label">Rol</label>
                   <select className="select" value={createForm.role} onChange={(e) => setCreateForm({ ...createForm, role: e.target.value })} disabled={loading}>
@@ -359,45 +365,48 @@ export default function StaffPage() {
                   <label className="field-label">Lavozim *</label>
                   <input className="input" placeholder="Masalan: Registrator" value={createForm.position} onChange={(e) => setCreateForm({ ...createForm, position: e.target.value })} required disabled={loading}/>
                 </div>
-              </div>
+              </FormRow>
               {showBranchColumn && (<div>
-                  <label className="field-label">Filial</label>
-                  <select className="select" value={createForm.branchId} onChange={(e) => setCreateForm({ ...createForm, branchId: e.target.value })} disabled={loading}>
-                    <option value="">Tanlanmagan</option>
-                    {branches.map((b) => (<option key={b.id} value={b.id}>{b.name}</option>))}
-                  </select>
-                </div>)}
-              <div>
-                <div className="field-label" style={{ marginBottom: 8 }}>Huquqlar</div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 8 }}>
-                  {ORG_PERMISSIONS.filter((p) => user?.permissions?.includes(Permission.PLATFORM_ALL) || user?.permissions?.includes(p)).map((p) => (<label key={p} style={{ display: 'flex', gap: 8, fontSize: 14 }}>
-                      <input type="checkbox" checked={createForm.permissions.includes(p)} onChange={() => setCreateForm({ ...createForm, permissions: togglePerm(createForm.permissions, p) })} disabled={loading}/>
-                      {PERMISSION_LABELS[p]}
-                    </label>))}
-                </div>
+                <label className="field-label">Filial</label>
+                <select className="select" value={createForm.branchId} onChange={(e) => setCreateForm({ ...createForm, branchId: e.target.value })} disabled={loading}>
+                  <option value="">Tanlanmagan</option>
+                  {branches.map((b) => (<option key={b.id} value={b.id}>{b.name}</option>))}
+                </select>
+              </div>)}
+            </FormSection>
+            <FormSection title="Huquqlar">
+              <div className="form-modal__checks form-modal__checks--grid">
+                {ORG_PERMISSIONS.filter((p) => user?.permissions?.includes(Permission.PLATFORM_ALL) || user?.permissions?.includes(p)).map((p) => (
+                  <label key={p} className="form-modal__check">
+                    <input type="checkbox" checked={createForm.permissions.includes(p)} onChange={() => setCreateForm({ ...createForm, permissions: togglePerm(createForm.permissions, p) })} disabled={loading}/>
+                    {PERMISSION_LABELS[p]}
+                  </label>
+                ))}
               </div>
-              <button className="btn btn-primary" type="submit" disabled={loading}>
-                {loading ? 'Saqlanmoqda...' : 'Qo‘shish'}
+            </FormSection>
+          </form>
+        </Modal>
+      )}
+
+      {editing && (
+        <Modal
+          title="Hodimni tahrirlash"
+          subtitle={editing.login ? `Login: ${editing.login}` : `${editing.firstName} ${editing.lastName}`}
+          onClose={() => { if (!loading) setEditing(null); }}
+          closeDisabled={loading}
+          footer={(
+            <>
+              <button type="button" className="btn btn-secondary" onClick={() => setEditing(null)} disabled={loading}>Bekor</button>
+              <button className="btn btn-primary" type="submit" form="edit-staff-form" disabled={loading}>
+                {loading ? 'Saqlanmoqda...' : 'Saqlash'}
               </button>
-            </form>
-          </div>
-        </div>)}
-
-      {editing && (<div className="modal-overlay" onClick={() => !loading && setEditing(null)} role="presentation">
-          <div className="modal-panel" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="edit-staff-title">
-            <div className="modal-header">
-              <div>
-                <h2 id="edit-staff-title" style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Hodimni tahrirlash</h2>
-                <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
-                  {editing.login ? `Login: ${editing.login}` : `${editing.firstName} ${editing.lastName}`}
-                </p>
-              </div>
-              <button type="button" className="btn btn-secondary" onClick={() => setEditing(null)} disabled={loading}>✕</button>
-            </div>
-
-            <form onSubmit={handleUpdate} className="modal-body" style={{ gap: 14 }}>
-              {error && <div className="alert alert-error">{error}</div>}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            </>
+          )}
+        >
+          <form id="edit-staff-form" onSubmit={handleUpdate}>
+            {error && <div className="alert alert-error">{error}</div>}
+            <FormSection title="Shaxs">
+              <FormRow>
                 <div>
                   <label className="field-label">Ism *</label>
                   <input className="input" value={editForm.firstName} onChange={(e) => setEditForm({ ...editForm, firstName: e.target.value })} required disabled={loading}/>
@@ -406,8 +415,8 @@ export default function StaffPage() {
                   <label className="field-label">Familiya *</label>
                   <input className="input" value={editForm.lastName} onChange={(e) => setEditForm({ ...editForm, lastName: e.target.value })} required disabled={loading}/>
                 </div>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              </FormRow>
+              <FormRow>
                 <div>
                   <label className="field-label">Otasining ismi</label>
                   <input className="input" value={editForm.middleName} onChange={(e) => setEditForm({ ...editForm, middleName: e.target.value })} disabled={loading}/>
@@ -416,8 +425,10 @@ export default function StaffPage() {
                   <label className="field-label">Telefon *</label>
                   <input className="input" value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} required disabled={loading}/>
                 </div>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              </FormRow>
+            </FormSection>
+            <FormSection title="Lavozim">
+              <FormRow>
                 <div>
                   <label className="field-label">Rol</label>
                   <select className="select" value={editForm.role} onChange={(e) => setEditForm({ ...editForm, role: e.target.value })} disabled={loading}>
@@ -428,48 +439,42 @@ export default function StaffPage() {
                   <label className="field-label">Lavozim</label>
                   <input className="input" value={editForm.position} onChange={(e) => setEditForm({ ...editForm, position: e.target.value })} disabled={loading}/>
                 </div>
-              </div>
+              </FormRow>
               {showBranchColumn && (<div>
-                  <label className="field-label">Filial</label>
-                  <select className="select" value={editForm.branchId} onChange={(e) => setEditForm({ ...editForm, branchId: e.target.value })} disabled={loading}>
-                    <option value="">Tanlanmagan</option>
-                    {branches.map((b) => (<option key={b.id} value={b.id}>{b.name}</option>))}
-                  </select>
-                </div>)}
+                <label className="field-label">Filial</label>
+                <select className="select" value={editForm.branchId} onChange={(e) => setEditForm({ ...editForm, branchId: e.target.value })} disabled={loading}>
+                  <option value="">Tanlanmagan</option>
+                  {branches.map((b) => (<option key={b.id} value={b.id}>{b.name}</option>))}
+                </select>
+              </div>)}
               <div>
                 <label className="field-label">Yangi parol</label>
                 <input className="input" type="password" placeholder="Bo'sh = o'zgarmaydi (min 6)" value={editForm.newPassword} onChange={(e) => setEditForm({ ...editForm, newPassword: e.target.value })} disabled={loading}/>
               </div>
-              <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
-                <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14 }}>
+              <div className="form-modal__checks" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 20 }}>
+                <label className="form-modal__check">
                   <input type="checkbox" checked={editForm.isActive} onChange={(e) => setEditForm({ ...editForm, isActive: e.target.checked })} disabled={loading}/>
                   Faol
                 </label>
-                <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14 }}>
+                <label className="form-modal__check">
                   <input type="checkbox" checked={editForm.isAccessLocked} onChange={(e) => setEditForm({ ...editForm, isAccessLocked: e.target.checked })} disabled={loading}/>
                   Bloklangan
                 </label>
               </div>
-              <div>
-                <div className="field-label" style={{ marginBottom: 8 }}>Huquqlar</div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 8 }}>
-                  {ORG_PERMISSIONS.filter((p) => user?.permissions?.includes(Permission.PLATFORM_ALL) || user?.permissions?.includes(p)).map((p) => (<label key={p} style={{ display: 'flex', gap: 8, fontSize: 14 }}>
-                      <input type="checkbox" checked={editForm.permissions.includes(p)} onChange={() => setEditForm({ ...editForm, permissions: togglePerm(editForm.permissions, p) })} disabled={loading}/>
-                      {PERMISSION_LABELS[p]}
-                    </label>))}
-                </div>
+            </FormSection>
+            <FormSection title="Huquqlar">
+              <div className="form-modal__checks form-modal__checks--grid">
+                {ORG_PERMISSIONS.filter((p) => user?.permissions?.includes(Permission.PLATFORM_ALL) || user?.permissions?.includes(p)).map((p) => (
+                  <label key={p} className="form-modal__check">
+                    <input type="checkbox" checked={editForm.permissions.includes(p)} onChange={() => setEditForm({ ...editForm, permissions: togglePerm(editForm.permissions, p) })} disabled={loading}/>
+                    {PERMISSION_LABELS[p]}
+                  </label>
+                ))}
               </div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                <button className="btn btn-primary" type="submit" disabled={loading}>
-                  {loading ? 'Saqlanmoqda...' : 'Saqlash'}
-                </button>
-                <button type="button" className="btn btn-secondary" onClick={() => setEditing(null)} disabled={loading}>
-                  Bekor
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>)}
+            </FormSection>
+          </form>
+        </Modal>
+      )}
 
       {scheduleStaff && orgId && (<StaffScheduleModal orgId={orgId} staffId={scheduleStaff.id} staffName={`${scheduleStaff.firstName} ${scheduleStaff.lastName}`} onClose={() => setScheduleStaff(null)}/>)}
     </PageShell>);
