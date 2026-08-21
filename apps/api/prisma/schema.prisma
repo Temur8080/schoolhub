@@ -84,6 +84,7 @@ enum StaffVerifyMethod {
 enum StaffPayrollAdjustmentType {
   BONUS
   FINE
+  ADVANCE
 }
 
 enum StaffPayrollPayoutMethod {
@@ -303,6 +304,18 @@ model Organization {
   defaultOvertimeBonusPerMinute Decimal           @default(0) @db.Decimal(12, 2)
   defaultOvertimeGraceMinutes   Int               @default(0)
   overtimeBonusEnabled          Boolean           @default(false)
+  /// Lavozim bo‘yicha stavkalar: { "Instructor": { "amount": 200000, "period": "DAY" } }
+  positionSalaryRates           Json              @default("{}")
+  /// { weekMode, weekFixed, monthMode, monthFixed, attendanceMode, hourlyPayBasis }
+  salaryCalcDefaultConfig       Json?
+  /// { [branchId]: salaryCalcConfig }
+  salaryCalcConfigsByBranch     Json              @default("{}")
+  /// { enabled, lateGraceMinutes, latePerMinute, maxDailyFine, bonusPerMinute, bonusGraceMinutes }
+  salaryPolicy                  Json?
+  /// { [staffId]: { lateGraceMinutes, latePerMinute, maxDailyFine, bonusPerMinute, bonusGraceMinutes } }
+  salaryPolicyEmployeeOverrides Json              @default("{}")
+  /// Terminal / davomat event vaqti UTC offset (soat), masalan 5 = UTC+5
+  terminalTimezoneOffsetHours   Int               @default(5)
 
   telegramBotToken    String?
   telegramBotUsername String?
@@ -419,6 +432,8 @@ model User {
 
   baseSalary           Decimal               @default(0) @db.Decimal(12, 2)
   salaryPeriod         StaffSalaryPeriod     @default(MONTH)
+  /// true = hodimga maxsus stavka; false = lavozim (yoki org default) bo‘yicha
+  hasCustomSalaryRate  Boolean               @default(false)
   latePenaltyPerMinute Decimal               @default(0) @db.Decimal(12, 2)
   lateGraceMinutes     Int                   @default(0)
   maxLatePenalty       Decimal               @default(0) @db.Decimal(12, 2)

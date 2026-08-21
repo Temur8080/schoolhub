@@ -315,8 +315,10 @@ export class ContractsService {
                 height: dto.height,
             });
         }
-        catch {
-            throw new BadRequestException('Imzoni hujjatga qo‘yib bo‘lmadi');
+        catch (error) {
+            throw new BadRequestException(
+                error instanceof Error ? error.message : 'Imzoni hujjatga qo‘yib bo‘lmadi',
+            );
         }
         const student = await this.prisma.student.findFirst({
             where: { id: row.studentId },
@@ -372,6 +374,63 @@ export class ContractsService {
         if (!user.studentId)
             throw new ForbiddenException('O‘quvchi profili topilmadi');
         throw new BadRequestException('Shartnomani imzolab tasdiqlang');
+    }
+
+    async reject(user: JwtPayload, id: string, dto: RespondContractDto = {}) {
+        if (!user.studentId)
+            throw new ForbiddenException('O‘quvchi profili topilmadi');
+        const row = await this.prisma.contract.findFirst({
+            where: { id, studentId: user.studentId },
+            include: {
+                sentBy: { select: { id: true, firstName: true, lastName: true } },
+                group: { select: { id: true, name: true, leaderId: true } },
+                student: { select: { id: true, firstName: true, lastName: true, phone: true } },
+            },
+        });
+        if (!row)
+            throw new NotFoundException('Shartnoma topilmadi');
+        if (row.status !== ContractStatus.SENT) {
+            throw new BadRequestException('Bu shartnoma allaqachon ko‘rib chiqilgan');
+        }
+        const note = dto.note?.trim() || null;
+        const updated = await this.prisma.contract.update({
+            where: { id },
+            data: {
+                status: ContractStatus.REJECTED,
+                studentNote: note,
+                viewedAt: row.viewedAt ?? new Date(),
+            },
+            include: {
+                sentBy: { select: { id: true, firstName: true, lastName: true } },
+                group: { select: { id: true, name: true, leaderId: true } },
+                student: { select: { id: true, firstName: true, lastName: true, phone: true } },
+            },
+        });
+        const staff = await this.prisma.user.findMany({
+            where: {
+                organizationId: row.organizationId,
+                isActive: true,
+                role: { in: [UserRole.DIRECTOR, UserRole.MODERATOR] },
+            },
+            select: { id: true },
+        });
+        const recipientIds = new Set<string>(staff.map((u) => u.id));
+        if (row.sentByUserId)
+            recipientIds.add(row.sentByUserId);
+        if (updated.group?.leaderId)
+            recipientIds.add(updated.group.leaderId);
+        recipientIds.delete(user.sub);
+        if (recipientIds.size) {
+            await this.notifications.notifyUsers({
+                organizationId: row.organizationId,
+                userIds: [...recipientIds],
+                type: AppNotificationType.CONTRACT,
+                title: 'Shartnoma rad etildi',
+                body: `${updated.student.firstName} ${updated.student.lastName} o‘qish shartnomasini rad etdi${note ? `: ${note}` : ''}.`,
+                payload: { contractId: row.id, studentId: row.studentId },
+            });
+        }
+        return this.map(updated, await this.contractFile(user.studentId));
     }
 
     private async notifySigned(

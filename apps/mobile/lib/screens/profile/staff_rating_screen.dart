@@ -6,14 +6,18 @@ import '../../l10n/l10n.dart';
 import '../../services/api_client.dart';
 import '../../services/role_access.dart';
 import '../../theme/app_colors.dart';
+import '../../utils/app_datetime.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/loading_view.dart';
 import '../../widgets/premium_card.dart';
 import '../../widgets/premium_scaffold.dart';
 import '../../widgets/score_picker.dart';
 
+/// Hodim: faqat o‘z balli. Direktor: + hodimlarni baholash. O‘quvchi: ustozlarini baholash.
 class StaffRatingScreen extends StatefulWidget {
-  const StaffRatingScreen({super.key});
+  final bool asStudent;
+
+  const StaffRatingScreen({super.key, this.asStudent = false});
 
   @override
   State<StaffRatingScreen> createState() => _StaffRatingScreenState();
@@ -25,6 +29,11 @@ class _StaffRatingScreenState extends State<StaffRatingScreen> {
   Map<String, dynamic>? _mine;
   List<Map<String, dynamic>> _staff = [];
   Map<String, dynamic>? _user;
+
+  bool get _isStudent =>
+      widget.asStudent || (_user?['role'] as String?) == 'STUDENT';
+
+  bool get _isManager => RoleAccess.canRateStaff(_user);
 
   @override
   void initState() {
@@ -38,12 +47,19 @@ class _StaffRatingScreenState extends State<StaffRatingScreen> {
       _error = null;
     });
     final user = await ApiClient.getUser();
-    final results = await Future.wait([
-      ApiClient.get('/app/ratings/me'),
-      ApiClient.get('/app/ratings/staff'),
-    ]);
+    final isStudent =
+        widget.asStudent || (user?['role'] as String?) == 'STUDENT';
+    final isManager = RoleAccess.canRateStaff(user);
+
+    final meRes = await ApiClient.get('/app/ratings/me');
+    final staffRes = (isStudent || isManager)
+        ? await ApiClient.get('/app/ratings/staff')
+        : null;
+
     if (!mounted) return;
-    if (results[0].statusCode != 200 && results[1].statusCode != 200) {
+
+    if (meRes.statusCode != 200 &&
+        (staffRes == null || staffRes.statusCode != 200)) {
       setState(() {
         _loading = false;
         _error = context.l10n.ratingLoadFailed;
@@ -51,17 +67,20 @@ class _StaffRatingScreenState extends State<StaffRatingScreen> {
       });
       return;
     }
+
     Map<String, dynamic>? mine;
-    if (results[0].statusCode == 200) {
-      mine = jsonDecode(results[0].body) as Map<String, dynamic>;
+    if (meRes.statusCode == 200) {
+      mine = jsonDecode(meRes.body) as Map<String, dynamic>;
     }
+
     List<Map<String, dynamic>> staff = [];
-    if (results[1].statusCode == 200) {
-      final decoded = jsonDecode(results[1].body);
+    if (staffRes != null && staffRes.statusCode == 200) {
+      final decoded = jsonDecode(staffRes.body);
       if (decoded is List) {
         staff = decoded.cast<Map<String, dynamic>>();
       }
     }
+
     setState(() {
       _user = user;
       _mine = mine;
@@ -99,7 +118,8 @@ class _StaffRatingScreenState extends State<StaffRatingScreen> {
             children: [
               Text(
                 l10n.ratingRateTitle(
-                  '${person['firstName'] ?? ''} ${person['lastName'] ?? ''}'.trim(),
+                  '${person['firstName'] ?? ''} ${person['lastName'] ?? ''}'
+                      .trim(),
                 ),
                 style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
               ),
@@ -180,12 +200,79 @@ class _StaffRatingScreenState extends State<StaffRatingScreen> {
     );
   }
 
+  Widget _statTile(String label, String value, Color color) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              value,
+              style: TextStyle(
+                fontWeight: FontWeight.w900,
+                fontSize: 20,
+                color: color,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              style: TextStyle(
+                color: AppColors.textMuted,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                height: 1.25,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Map<String, dynamic>> get _recentItems {
+    final lessons = ((_mine?['lessons']?['items'] as List?) ?? [])
+        .whereType<Map>()
+        .map((e) => {...e.cast<String, dynamic>(), '_kind': 'lesson'})
+        .toList();
+    final staff = ((_mine?['staff']?['items'] as List?) ?? [])
+        .whereType<Map>()
+        .map((e) => {...e.cast<String, dynamic>(), '_kind': 'staff'})
+        .toList();
+    final all = [...lessons, ...staff];
+    all.sort((a, b) {
+      final da = DateTime.tryParse('${a['createdAt'] ?? a['updatedAt'] ?? ''}');
+      final db = DateTime.tryParse('${b['createdAt'] ?? b['updatedAt'] ?? ''}');
+      if (da == null && db == null) return 0;
+      if (da == null) return 1;
+      if (db == null) return -1;
+      return db.compareTo(da);
+    });
+    return all.take(20).toList();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final overall = _mine?['overall'] as Map<String, dynamic>?;
+    final summary = _mine?['summary'] as Map<String, dynamic>?;
+    final avg = (overall?['average'] as num?) ?? 0;
+    final count = (overall?['count'] as num?)?.toInt() ?? 0;
+    final band = '${overall?['band'] ?? ''}';
+    final uniqueStudents = (summary?['uniqueStudents'] as num?)?.toInt() ?? 0;
+    final studentCount = (summary?['studentCount'] as num?)?.toInt() ?? 0;
+    final lessonCount = (summary?['lessonCount'] as num?)?.toInt() ??
+        ((_mine?['lessons']?['count'] as num?)?.toInt() ?? 0);
+    final managerCount = (summary?['managerCount'] as num?)?.toInt() ?? 0;
+
     return PremiumScaffold(
       title: l10n.ratingTitle,
-      subtitle: l10n.ratingSubtitle,
+      subtitle: _isStudent ? l10n.ratingStudentSubtitle : l10n.ratingSubtitle,
       body: _loading
           ? LoadingView(message: l10n.loading)
           : _error != null
@@ -201,8 +288,7 @@ class _StaffRatingScreenState extends State<StaffRatingScreen> {
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
                     children: [
-                      if (_mine != null &&
-                          ((_mine!['overall']?['count'] as num?)?.toInt() ?? 0) > 0) ...[
+                      if (!_isStudent) ...[
                         PremiumCard(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -214,90 +300,161 @@ class _StaffRatingScreenState extends State<StaffRatingScreen> {
                                   fontSize: 16,
                                 ),
                               ),
-                              const SizedBox(height: 8),
-                              _scoreChip(
-                                (_mine!['overall']?['average'] as num?) ?? 0,
-                                (_mine!['overall']?['count'] as num?)?.toInt() ?? 0,
-                                '${_mine!['overall']?['band'] ?? ''}',
-                                l10n,
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  Text(
+                                    count == 0 ? '—' : avg.toStringAsFixed(1),
+                                    style: TextStyle(
+                                      fontSize: 40,
+                                      fontWeight: FontWeight.w900,
+                                      height: 1,
+                                      color: count == 0
+                                          ? AppColors.textMuted
+                                          : ScoreScale.color(avg),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          count == 0
+                                              ? l10n.bookingNotRated
+                                              : _bandLabel(l10n, band, avg),
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 16,
+                                            color: count == 0
+                                                ? AppColors.textMuted
+                                                : ScoreScale.color(avg),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          l10n.ratingTotalScores(count),
+                                          style: TextStyle(
+                                            color: AppColors.textMuted,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 8),
-                              Text(
-                                l10n.ratingBreakdown(
-                                  (_mine!['staff']?['count'] as num?)?.toInt() ?? 0,
-                                  (_mine!['lessons']?['count'] as num?)?.toInt() ?? 0,
-                                ),
-                                style: TextStyle(
-                                  color: AppColors.textMuted,
-                                  fontSize: 13,
-                                ),
+                              const SizedBox(height: 14),
+                              Row(
+                                children: [
+                                  _statTile(
+                                    l10n.ratingUniqueStudents,
+                                    '$uniqueStudents',
+                                    AppColors.accent,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  _statTile(
+                                    l10n.ratingStudentScores,
+                                    '$studentCount',
+                                    AppColors.success,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  _statTile(
+                                    l10n.ratingLessonScoresShort,
+                                    '$lessonCount',
+                                    AppColors.sky,
+                                  ),
+                                ],
                               ),
+                              if (managerCount > 0) ...[
+                                const SizedBox(height: 10),
+                                Text(
+                                  l10n.ratingManagerScores(managerCount),
+                                  style: TextStyle(
+                                    color: AppColors.textMuted,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         ),
-                        const SizedBox(height: 12),
-                      ],
-                      Text(
-                        l10n.ratingStaffList,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 15,
+                        const SizedBox(height: 14),
+                        Text(
+                          l10n.ratingRecentTitle,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      if (_staff.isEmpty)
-                        EmptyState(
-                          icon: Icons.star_outline,
-                          title: l10n.ratingEmpty,
-                        )
-                      else
-                        ..._staff.map((person) {
-                          final name =
-                              '${person['firstName'] ?? ''} ${person['lastName'] ?? ''}'
-                                  .trim();
-                          final canRate = person['canRate'] == true &&
-                              RoleAccess.canRateStaff(_user);
-                          final my = person['myRating'] as Map<String, dynamic>?;
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: PremiumCard(
-                              child: InkWell(
-                                onTap: canRate ? () => _rate(person) : null,
+                        const SizedBox(height: 8),
+                        if (_recentItems.isEmpty)
+                          PremiumCard(
+                            child: Text(
+                              l10n.ratingNoScoresYet,
+                              style: TextStyle(color: AppColors.textMuted),
+                            ),
+                          )
+                        else
+                          ..._recentItems.map((item) {
+                            final isLesson = item['_kind'] == 'lesson';
+                            final rating = (item['rating'] as num?) ?? 0;
+                            final student = item['student'] as Map?;
+                            final rater = item['rater'] as Map?;
+                            final who = isLesson
+                                ? '${student?['firstName'] ?? ''} ${student?['lastName'] ?? ''}'
+                                    .trim()
+                                : '${rater?['firstName'] ?? ''} ${rater?['lastName'] ?? ''}'
+                                    .trim();
+                            final whenRaw = DateTime.tryParse(
+                              '${item['createdAt'] ?? item['updatedAt'] ?? ''}',
+                            );
+                            final when = whenRaw == null
+                                ? null
+                                : AppDateTime.dateTime(whenRaw);
+                            final subtitle = isLesson
+                                ? l10n.ratingFromLesson
+                                : (item['source'] == 'student'
+                                    ? l10n.ratingFromStudent
+                                    : l10n.ratingFromManager);
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: PremiumCard(
                                 child: Row(
                                   children: [
                                     Expanded(
                                       child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            name,
+                                            who.isEmpty ? subtitle : who,
                                             style: const TextStyle(
                                               fontWeight: FontWeight.w800,
-                                              fontSize: 15,
+                                              fontSize: 14.5,
                                             ),
                                           ),
-                                          const SizedBox(height: 4),
+                                          const SizedBox(height: 3),
                                           Text(
-                                            RoleAccess.roleLabel(
-                                              person['role'] as String?,
-                                              l10n,
-                                            ),
+                                            [
+                                              subtitle,
+                                              if (when != null && when.isNotEmpty)
+                                                when,
+                                            ].join(' · '),
                                             style: TextStyle(
                                               color: AppColors.textMuted,
                                               fontSize: 12.5,
                                             ),
                                           ),
-                                          if (my != null) ...[
+                                          if ('${item['comment'] ?? ''}'
+                                              .trim()
+                                              .isNotEmpty) ...[
                                             const SizedBox(height: 4),
                                             Text(
-                                              l10n.ratingYouGave(
-                                                (my['rating'] as num?)?.toInt() ?? 0,
-                                              ),
+                                              '${item['comment']}',
                                               style: TextStyle(
-                                                color: ScoreScale.color(
-                                                  (my['rating'] as num?) ?? 0,
-                                                ),
-                                                fontWeight: FontWeight.w700,
+                                                color: AppColors.textMuted,
                                                 fontSize: 12.5,
                                               ),
                                             ),
@@ -306,17 +463,131 @@ class _StaffRatingScreenState extends State<StaffRatingScreen> {
                                       ),
                                     ),
                                     _scoreChip(
-                                      (person['average'] as num?) ?? 0,
-                                      (person['count'] as num?)?.toInt() ?? 0,
-                                      '${person['band'] ?? ''}',
+                                      rating,
+                                      1,
+                                      '${item['band'] ?? ''}',
                                       l10n,
                                     ),
                                   ],
                                 ),
                               ),
-                            ),
-                          );
-                        }),
+                            );
+                          }),
+                      ],
+                      if (_isStudent || _isManager) ...[
+                        if (!_isStudent) const SizedBox(height: 16),
+                        Text(
+                          _isStudent
+                              ? l10n.ratingMyTeachers
+                              : l10n.ratingStaffList,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        if (_staff.isEmpty)
+                          EmptyState(
+                            icon: Icons.star_outline,
+                            title: _isStudent
+                                ? l10n.ratingNoTeachers
+                                : l10n.ratingEmpty,
+                          )
+                        else
+                          ..._staff.map((person) {
+                            final name =
+                                '${person['firstName'] ?? ''} ${person['lastName'] ?? ''}'
+                                    .trim();
+                            final canRate = person['canRate'] == true;
+                            final my =
+                                person['myRating'] as Map<String, dynamic>?;
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: PremiumCard(
+                                child: InkWell(
+                                  onTap: canRate ? () => _rate(person) : null,
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              name,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 15,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              RoleAccess.roleLabel(
+                                                person['role'] as String?,
+                                                l10n,
+                                              ),
+                                              style: TextStyle(
+                                                color: AppColors.textMuted,
+                                                fontSize: 12.5,
+                                              ),
+                                            ),
+                                            if (my != null) ...[
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                l10n.ratingYouGave(
+                                                  (my['rating'] as num?)
+                                                          ?.toInt() ??
+                                                      0,
+                                                ),
+                                                style: TextStyle(
+                                                  color: ScoreScale.color(
+                                                    (my['rating'] as num?) ?? 0,
+                                                  ),
+                                                  fontWeight: FontWeight.w700,
+                                                  fontSize: 12.5,
+                                                ),
+                                              ),
+                                            ] else if (canRate) ...[
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                l10n.ratingTapToRate,
+                                                style: TextStyle(
+                                                  color: AppColors.accent,
+                                                  fontWeight: FontWeight.w700,
+                                                  fontSize: 12.5,
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                      if (_isManager)
+                                        _scoreChip(
+                                          (person['average'] as num?) ?? 0,
+                                          (person['count'] as num?)?.toInt() ??
+                                              0,
+                                          '${person['band'] ?? ''}',
+                                          l10n,
+                                        )
+                                      else if (my != null)
+                                        _scoreChip(
+                                          (my['rating'] as num?) ?? 0,
+                                          1,
+                                          '${my['band'] ?? ''}',
+                                          l10n,
+                                        )
+                                      else
+                                        Icon(
+                                          Icons.chevron_right_rounded,
+                                          color: AppColors.textMuted,
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          }),
+                      ],
                     ],
                   ),
                 ),

@@ -161,6 +161,7 @@ export class PlatformService {
                     phone,
                     login,
                     passwordHash,
+                    appPasswordPlain: dto.directorPassword,
                     firstName: dto.directorFirstName,
                     lastName: dto.directorLastName,
                     role: UserRole.DIRECTOR,
@@ -199,6 +200,7 @@ export class PlatformService {
         const creds: {
             login?: string;
             passwordHash?: string;
+            appPasswordPlain?: string;
         } = {};
         if (dto.login) {
             const login = normalizeLogin(dto.login);
@@ -211,7 +213,9 @@ export class PlatformService {
         }
         if (dto.password) {
             creds.passwordHash = await hashPassword(dto.password);
+            creds.appPasswordPlain = dto.password;
         }
+        const defaultPlain = 'ChangeMe1!';
         return this.prisma.user.upsert({
             where: { phone },
             create: {
@@ -219,7 +223,8 @@ export class PlatformService {
                 branchId: null,
                 phone,
                 login: creds.login ?? normalizeLogin(`${org.slug}-admin`),
-                passwordHash: creds.passwordHash ?? (await hashPassword('ChangeMe1!')),
+                passwordHash: creds.passwordHash ?? (await hashPassword(defaultPlain)),
+                appPasswordPlain: creds.appPasswordPlain ?? defaultPlain,
                 firstName: dto.firstName,
                 lastName: dto.lastName,
                 role: UserRole.DIRECTOR,
@@ -258,6 +263,7 @@ export class PlatformService {
             data: {
                 login,
                 passwordHash: await hashPassword(dto.password),
+                appPasswordPlain: dto.password,
             },
             select: { id: true, login: true, firstName: true, lastName: true, role: true },
         });
@@ -359,6 +365,25 @@ export class PlatformService {
             paymentSecretKey: updated.paymentSecretKey ? '••••••••' : null,
         };
     }
+
+    async deleteOrganization(organizationId: string) {
+        const org = await this.prisma.organization.findUniqueOrThrow({
+            where: { id: organizationId },
+            select: { id: true, name: true, slug: true },
+        });
+        await this.prisma.$transaction([
+            this.prisma.user.updateMany({
+                where: { organizationId },
+                data: { isActive: false, isAccessLocked: true },
+            }),
+            this.prisma.organization.update({
+                where: { id: organizationId },
+                data: { isActive: false },
+            }),
+        ]);
+        return { id: org.id, name: org.name, slug: org.slug, deleted: true };
+    }
+
     async updateSubscription(organizationId: string, endDate: string | null, note?: string) {
         await this.prisma.organization.findUniqueOrThrow({ where: { id: organizationId } });
         return this.prisma.organization.update({

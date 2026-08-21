@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../theme/app_colors.dart';
 import 'premium_card.dart';
@@ -171,15 +170,23 @@ class DashboardKpi {
 
 class DashboardKpiGrid extends StatelessWidget {
   final List<DashboardKpi> items;
+  final int columns;
 
-  const DashboardKpiGrid({super.key, required this.items});
+  const DashboardKpiGrid({
+    super.key,
+    required this.items,
+    this.columns = 2,
+  });
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 360;
-        final cross = wide ? 2 : 2;
+        final cross = columns.clamp(1, 4);
+        final compact = cross >= 3;
+        if (compact) {
+          return _CompactStatsPanel(items: items, columns: cross);
+        }
         return GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
@@ -188,66 +195,207 @@ class DashboardKpiGrid extends StatelessWidget {
             crossAxisCount: cross,
             mainAxisSpacing: 10,
             crossAxisSpacing: 10,
-            childAspectRatio: wide ? 1.55 : 1.45,
+            childAspectRatio: constraints.maxWidth >= 360 ? 1.55 : 1.45,
           ),
-          itemBuilder: (context, i) {
-            final k = items[i];
-            return PremiumCard(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          itemBuilder: (context, i) => _KpiCard(item: items[i]),
+        );
+      },
+    );
+  }
+}
+
+class _CompactStatsPanel extends StatelessWidget {
+  final List<DashboardKpi> items;
+  final int columns;
+
+  const _CompactStatsPanel({required this.items, required this.columns});
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = <List<DashboardKpi>>[];
+    for (var i = 0; i < items.length; i += columns) {
+      rows.add(items.sublist(i, (i + columns).clamp(0, items.length)));
+    }
+    return PremiumCard(
+      padding: EdgeInsets.zero,
+      radius: 16,
+      child: Column(
+        children: [
+          for (var r = 0; r < rows.length; r++) ...[
+            if (r > 0)
+              Divider(height: 1, thickness: 1, color: AppColors.border.withValues(alpha: 0.85)),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: k.color.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(k.icon, size: 18, color: k.color),
+                  for (var c = 0; c < rows[r].length; c++) ...[
+                    if (c > 0)
+                      VerticalDivider(
+                        width: 1,
+                        thickness: 1,
+                        color: AppColors.border.withValues(alpha: 0.85),
                       ),
-                      const Spacer(),
-                      if (k.hint != null)
-                        Text(
-                          k.hint!,
+                    Expanded(child: _CompactKpiTile(item: rows[r][c])),
+                  ],
+                  for (var c = rows[r].length; c < columns; c++) ...[
+                    VerticalDivider(
+                      width: 1,
+                      thickness: 1,
+                      color: AppColors.border.withValues(alpha: 0.45),
+                    ),
+                    const Expanded(child: SizedBox.shrink()),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _CompactKpiTile extends StatelessWidget {
+  final DashboardKpi item;
+
+  const _CompactKpiTile({required this.item});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+      child: Row(
+        children: [
+          Container(
+            width: 3,
+            height: 34,
+            decoration: BoxDecoration(
+              color: item.color,
+              borderRadius: BorderRadius.circular(3),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        item.value,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.text,
+                          letterSpacing: -0.3,
+                          height: 1.05,
+                        ),
+                      ),
+                    ),
+                    if (item.hint != null) ...[
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          item.hint!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 10,
+                            fontSize: 9,
                             fontWeight: FontWeight.w600,
                             color: AppColors.textLight,
                           ),
                         ),
+                      ),
                     ],
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  item.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textMuted,
+                    height: 1.1,
                   ),
-                  const Spacer(),
-                  Text(
-                    k.value,
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.text,
-                      letterSpacing: -0.4,
-                      height: 1.1,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    k.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textMuted,
-                    ),
-                  ),
-                ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _KpiCard extends StatelessWidget {
+  final DashboardKpi item;
+
+  const _KpiCard({required this.item});
+
+  @override
+  Widget build(BuildContext context) {
+    return PremiumCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: item.color.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(item.icon, size: 18, color: item.color),
               ),
-            );
-          },
-        );
-      },
+              const Spacer(),
+              if (item.hint != null)
+                Text(
+                  item.hint!,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textLight,
+                  ),
+                ),
+            ],
+          ),
+          const Spacer(),
+          Text(
+            item.value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: AppColors.text,
+              letterSpacing: -0.4,
+              height: 1.1,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            item.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textMuted,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -508,158 +656,6 @@ class _LineChartPainter extends CustomPainter {
       oldDelegate.points != points ||
       oldDelegate.color != color ||
       oldDelegate.maxValue != maxValue;
-}
-
-class DashboardSparkline extends StatelessWidget {
-  final List<double> values;
-  final Color color;
-  final double height;
-
-  const DashboardSparkline({
-    super.key,
-    required this.values,
-    this.color = const Color(0xFF2563EB),
-    this.height = 36,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: height,
-      width: 72,
-      child: CustomPaint(
-        painter: _SparkPainter(values: values, color: color),
-      ),
-    );
-  }
-}
-
-class _SparkPainter extends CustomPainter {
-  final List<double> values;
-  final Color color;
-
-  _SparkPainter({required this.values, required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (values.isEmpty) return;
-    final maxV = values.fold<double>(0, math.max);
-    final minV = values.fold<double>(values.first, math.min);
-    final range = math.max(maxV - minV, 1);
-    final step = values.length <= 1 ? 0.0 : size.width / (values.length - 1);
-
-    Offset pt(int i) {
-      final y =
-          size.height - ((values[i] - minV) / range) * (size.height - 4) - 2;
-      return Offset(i * step, y);
-    }
-
-    final coords = [for (var i = 0; i < values.length; i++) pt(i)];
-    final line = Path()..moveTo(coords.first.dx, coords.first.dy);
-    for (var i = 1; i < coords.length; i++) {
-      line.lineTo(coords[i].dx, coords[i].dy);
-    }
-    final area = Path.from(line)
-      ..lineTo(coords.last.dx, size.height)
-      ..lineTo(coords.first.dx, size.height)
-      ..close();
-
-    canvas.drawPath(
-      area,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [color.withValues(alpha: 0.3), color.withValues(alpha: 0)],
-        ).createShader(Offset.zero & size),
-    );
-    canvas.drawPath(
-      line,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..strokeCap = StrokeCap.round
-        ..color = color,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _SparkPainter oldDelegate) =>
-      oldDelegate.values != values || oldDelegate.color != color;
-}
-
-class DashboardStatusCard extends StatelessWidget {
-  final String label;
-  final String value;
-  final String? hint;
-  final Color color;
-  final List<double> sparkValues;
-
-  const DashboardStatusCard({
-    super.key,
-    required this.label,
-    required this.value,
-    required this.color,
-    required this.sparkValues,
-    this.hint,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            color.withValues(alpha: 0.18),
-            color.withValues(alpha: 0.06),
-          ],
-        ),
-        border: Border.all(color: color.withValues(alpha: 0.12)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-              color: color.withValues(alpha: 0.85),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              color: color,
-              letterSpacing: -0.3,
-            ),
-          ),
-          const SizedBox(height: 8),
-          DashboardSparkline(values: sparkValues, color: color, height: 28),
-          if (hint != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              hint!,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textMuted,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
 }
 
 class DashboardBarChart extends StatelessWidget {
@@ -945,91 +941,6 @@ class _DonutPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _DonutPainter oldDelegate) =>
       oldDelegate.slices != slices || oldDelegate.total != total;
-}
-
-class DashboardQuickAction {
-  final IconData icon;
-  final String label;
-  final Color color;
-  final VoidCallback? onTap;
-
-  const DashboardQuickAction({
-    required this.icon,
-    required this.label,
-    required this.color,
-    this.onTap,
-  });
-}
-
-class DashboardQuickActions extends StatelessWidget {
-  final List<DashboardQuickAction> actions;
-
-  const DashboardQuickActions({super.key, required this.actions});
-
-  @override
-  Widget build(BuildContext context) {
-    if (actions.isEmpty) return const SizedBox.shrink();
-    return SizedBox(
-      height: 92,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: actions.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 10),
-        itemBuilder: (context, i) {
-          final a = actions[i];
-          return Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: a.onTap == null
-                  ? null
-                  : () {
-                      HapticFeedback.selectionClick();
-                      a.onTap!();
-                    },
-              borderRadius: BorderRadius.circular(18),
-              child: Ink(
-                width: 88,
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: AppColors.border.withValues(alpha: 0.55),
-                  ),
-                  boxShadow: AppColors.cardShadow,
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: a.color.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(a.icon, color: a.color, size: 20),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      a.label,
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.text,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
 }
 
 class DashboardStudentTile extends StatelessWidget {

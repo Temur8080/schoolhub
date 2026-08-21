@@ -11,6 +11,7 @@ import '../../theme/app_colors.dart';
 import '../../widgets/face_id_verify_dialog.dart';
 import '../../widgets/premium_card.dart';
 import '../../widgets/premium_scaffold.dart';
+import '../../widgets/soft_action_icons.dart';
 import '../../widgets/staff_avatar.dart';
 import 'staff_notifications_inbox_screen.dart';
 
@@ -160,10 +161,13 @@ class _StaffProfilePersonalScreenState
             ),
             if (_photoBase64 != null)
               ListTile(
-                leading: Icon(Icons.delete_outline, color: AppColors.danger),
+                leading: const Icon(
+                  Icons.delete_outline,
+                  color: SoftActionColors.delete,
+                ),
                 title: Text(
                   l10n.profileRemovePhoto,
-                  style: TextStyle(color: AppColors.danger),
+                  style: const TextStyle(color: SoftActionColors.delete),
                 ),
                 onTap: () => Navigator.pop(ctx, 'remove'),
               ),

@@ -5,6 +5,7 @@ import '../../services/role_access.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../widgets/premium_card.dart';
+import '../../l10n/l10n.dart';
 import 'admin_branches_screen.dart';
 import 'admin_cameras_admin_screen.dart';
 import 'admin_crm_screen.dart';
@@ -16,7 +17,9 @@ import 'admin_schedules_screen.dart';
 import 'admin_staff_attendance_screen.dart';
 import 'admin_staff_screen.dart';
 import 'admin_students_screen.dart';
+import '../cameras_screen.dart';
 import '../fleet_map_screen.dart';
+import '../mechanic_work_hub.dart';
 
 class AdminHubScreen extends StatefulWidget {
   const AdminHubScreen({super.key});
@@ -48,6 +51,22 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
   }
 
+  void _openScaffolded({required String title, required Widget body}) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          backgroundColor: AppColors.bg,
+          appBar: AppBar(
+            title: Text(title),
+            backgroundColor: AppColors.surface,
+            foregroundColor: AppColors.text,
+          ),
+          body: body,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) {
@@ -55,10 +74,12 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
     }
 
     final items = <_HubItem>[
-      if (RoleAccess.canManageStudents(_user))
+      if (RoleAccess.canViewStudents(_user))
         _HubItem(
           title: 'O\'quvchilar',
-          subtitle: 'Ro\'yxat, qo\'shish, tahrir',
+          subtitle: RoleAccess.canMutateStudents(_user)
+              ? 'Ro\'yxat, qo\'shish, tahrir'
+              : 'Ro\'yxatni ko\'rish',
           icon: Icons.school_outlined,
           color: AppColors.accent,
           onTap: () => _open(const AdminStudentsScreen()),
@@ -125,7 +146,10 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
           subtitle: 'GPS, hodimlar, o‘quvchilar, poligon',
           icon: Icons.map_rounded,
           color: AppColors.success,
-          onTap: () => _open(const FleetMapScreen()),
+          onTap: () => _openScaffolded(
+            title: 'Jonli xarita',
+            body: const FleetMapScreen(tabMode: true),
+          ),
         ),
         _HubItem(
           title: 'Xarita boshqaruvi',
@@ -135,13 +159,35 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
           onTap: () => _open(const AdminFleetAdminScreen()),
         ),
       ],
-      if (RoleAccess.canCamerasView(_user))
+      if (RoleAccess.canCamerasView(_user)) ...[
+        _HubItem(
+          title: 'Kameralar',
+          subtitle: 'Jonli ko‘rish',
+          icon: Icons.videocam_outlined,
+          color: AppColors.danger,
+          onTap: () => _openScaffolded(
+            title: context.l10n.camerasTitle,
+            body: const CamerasScreen(showHeader: false),
+          ),
+        ),
         _HubItem(
           title: 'Kamera admin',
           subtitle: 'Agentlar va xonalar',
-          icon: Icons.videocam_outlined,
-          color: AppColors.danger,
+          icon: Icons.settings_input_antenna_outlined,
+          color: const Color(0xFFBE123C),
           onTap: () => _open(const AdminCamerasAdminScreen()),
+        ),
+      ],
+      if (RoleAccess.canMechanicDepartures(_user))
+        _HubItem(
+          title: 'Chiqish',
+          subtitle: 'Chiqish tekshiruvi va amaliyot',
+          icon: Icons.assignment_turned_in_outlined,
+          color: AppColors.warning,
+          onTap: () => _openScaffolded(
+            title: context.l10n.mechanicTabDepartures,
+            body: const MechanicWorkHub(embedded: true),
+          ),
         ),
       if (RoleAccess.canManageBranches(_user))
         _HubItem(

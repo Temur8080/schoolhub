@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
-import { PageBody, PageShell } from '@/components/ui/DataTable';
+import { SettingsAlert, SettingsCard, SettingsPanel } from '@/components/settings/SettingsCard';
 
 type NotifyScope = 'student' | 'group' | 'all';
 
@@ -113,17 +113,16 @@ export function OrgNotifyStudentsPanel() {
     }
 
     return (
-        <PageShell>
-            <PageBody>
-                <p className="cell-muted" style={{ marginBottom: 16 }}>
-                    Bitta o‘quvchi, guruh yoki barcha o‘quvchilarga xabar yuboring.
-                </p>
+        <SettingsPanel>
+            {error ? <SettingsAlert type="error">{error}</SettingsAlert> : null}
+            {ok ? <SettingsAlert type="success">{ok}</SettingsAlert> : null}
 
-                {error && <div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>}
-                {ok && <div className="alert alert-success" style={{ marginBottom: 12 }}>{ok}</div>}
-
+            <SettingsCard
+                title="Xabar yuborish"
+                description="Bitta o‘quvchi, guruh yoki barcha o‘quvchilarga bildirishnoma"
+            >
                 {loading ? (
-                    <p className="cell-muted">Yuklanmoqda...</p>
+                    <p className="settings-loading">Yuklanmoqda...</p>
                 ) : (
                     <form onSubmit={send} className="notify-students">
                         <div className="notify-scope-btns" role="group" aria-label="Kimga yuborish">
@@ -158,7 +157,7 @@ export function OrgNotifyStudentsPanel() {
 
                         {scope === 'group' && (
                             groups.length === 0 ? (
-                                <p className="cell-muted">Guruh yo‘q</p>
+                                <p className="settings-empty">Guruh yo‘q</p>
                             ) : (
                                 <div className="notify-pick-list">
                                     {groups.map((g) => {
@@ -191,7 +190,7 @@ export function OrgNotifyStudentsPanel() {
                                     onChange={(e) => setQuery(e.target.value)}
                                 />
                                 {filteredStudents.length === 0 ? (
-                                    <p className="cell-muted" style={{ marginTop: 12 }}>O‘quvchi yo‘q</p>
+                                    <p className="settings-empty" style={{ marginTop: 12 }}>O‘quvchi yo‘q</p>
                                 ) : (
                                     <div className="notify-pick-list" style={{ marginTop: 12 }}>
                                         {filteredStudents.map((s) => {
@@ -249,7 +248,7 @@ export function OrgNotifyStudentsPanel() {
                         </div>
                     </form>
                 )}
-            </PageBody>
-        </PageShell>
+            </SettingsCard>
+        </SettingsPanel>
     );
 }

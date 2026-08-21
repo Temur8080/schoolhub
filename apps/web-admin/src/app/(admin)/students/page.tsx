@@ -7,6 +7,7 @@ import { useBranchContext } from '@/lib/branch-context';
 import { StatusBadge } from '@/components/ui/PageHeader';
 import { DataTable, PageBody, PageShell, PersonCell } from '@/components/ui/DataTable';
 import { RowActions } from '@/components/ui/RowActions';
+import { ToolbarAddButton } from '@/components/ui/ToolbarIcons';
 import { STUDENT_STATUS_LABELS, TRANSMISSION_LABELS, FUEL_TYPE_LABELS, DRIVER_GENDER_LABELS } from '@/lib/status-labels';
 import { FormRow, FormSection, Modal } from '@/components/ui/Modal';
 import { LicenseCategorySelect } from '@/components/LicenseCategorySelect';
@@ -166,6 +167,7 @@ export default function StudentsPage() {
     const user = getUser();
     const orgId = user?.organizationId;
     const canSendContract = ['DIRECTOR', 'MODERATOR', 'GROUP_LEADER', 'SUPER_ADMIN'].includes(user?.role ?? '');
+    const canMutateStudents = ['DIRECTOR', 'REGISTRAR', 'GROUP_LEADER', 'SUPER_ADMIN'].includes(user?.role ?? '');
     const router = useRouter();
     const searchParams = useSearchParams();
     const { activeBranchId, branchQuery, createBranchId, } = useBranchContext();
@@ -175,6 +177,9 @@ export default function StudentsPage() {
         getLicenseCategoriesSnapshot,
     );
     const [students, setStudents] = useState<Student[]>([]);
+    const [studentsTotal, setStudentsTotal] = useState(0);
+    const [studentsPage, setStudentsPage] = useState(1);
+    const [studentsTotalPages, setStudentsTotalPages] = useState(1);
     const [groups, setGroups] = useState<Group[]>([]);
     const [query, setQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
@@ -213,6 +218,8 @@ export default function StudentsPage() {
     });
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
+    const [loadError, setLoadError] = useState('');
+    const [loadingStudents, setLoadingStudents] = useState(false);
     const [createdCreds, setCreatedCreds] = useState<{
         name: string;
         login: string;
@@ -220,41 +227,57 @@ export default function StudentsPage() {
     } | null>(null);
     const [credBusyId, setCredBusyId] = useState<string | null>(null);
     const [sendingContract, setSendingContract] = useState(false);
-    function load() {
+    function load(page = studentsPage) {
         if (!orgId)
             return;
-        const studentParams = new URLSearchParams({ limit: '100' });
+        setLoadingStudents(true);
+        setLoadError('');
+        const studentParams = new URLSearchParams({ limit: '50', page: String(page) });
         if (activeBranchId)
             studentParams.set('branchId', activeBranchId);
         api<{
             data: Student[];
+            total: number;
+            page: number;
+            totalPages: number;
         }>(`/organizations/${orgId}/students?${studentParams}`)
             .then((res) => {
                 const next = res.data.filter((s) => s.status !== 'DROPPED');
                 setStudents(next);
+                setStudentsTotal(res.total ?? next.length);
+                setStudentsPage(res.page ?? page);
+                setStudentsTotalPages(Math.max(1, res.totalPages ?? 1));
                 setDocumentStudent((prev) => (prev ? next.find((s) => s.id === prev.id) ?? prev : null));
             })
-            .catch(console.error);
+            .catch((e) => {
+                setLoadError(e instanceof Error ? e.message : 'O‘quvchilarni yuklab bo‘lmadi');
+            })
+            .finally(() => setLoadingStudents(false));
         api<Group[]>(`/organizations/${orgId}/groups${branchQuery}`).then(setGroups).catch(console.error);
     }
-    useEffect(() => { load(); }, [orgId, activeBranchId, branchQuery]);
+    useEffect(() => { load(1); }, [orgId, activeBranchId, branchQuery]);
 
     async function refreshDocumentStudent(studentId: string) {
         if (!orgId)
             return;
-        const fresh = await api<Student>(`/organizations/${orgId}/students/${studentId}`);
-        const latest = latestContractOf(fresh);
-        const contracts = latest ? [latest] : [];
-        setDocumentStudent((prev) => {
-            if (!prev || prev.id !== studentId)
-                return prev;
-            return { ...prev, documents: fresh.documents ?? prev.documents, contracts };
-        });
-        setStudents((prev) => prev.map((row) => (
-            row.id !== studentId
-                ? row
-                : { ...row, documents: fresh.documents ?? row.documents, contracts }
-        )));
+        try {
+            const fresh = await api<Student>(`/organizations/${orgId}/students/${studentId}`);
+            const latest = latestContractOf(fresh);
+            const contracts = latest ? [latest] : [];
+            setDocumentStudent((prev) => {
+                if (!prev || prev.id !== studentId)
+                    return prev;
+                return { ...prev, documents: fresh.documents ?? prev.documents, contracts };
+            });
+            setStudents((prev) => prev.map((row) => (
+                row.id !== studentId
+                    ? row
+                    : { ...row, documents: fresh.documents ?? row.documents, contracts }
+            )));
+        }
+        catch {
+            /* polling: ignore transient errors */
+        }
     }
 
     useEffect(() => {
@@ -596,19 +619,51 @@ export default function StudentsPage() {
           </div>
         </div>
         <p className="page-desc" style={{ margin: '2px 0 0' }}>
-          Jami {students.length} ta · ko‘rsatilmoqda {filtered.length} ta
+          Jami {studentsTotal} ta · sahifa {studentsPage}/{studentsTotalPages} · ko‘rsatilmoqda {filtered.length} ta
         </p>
       </div>
       <PageBody>
+        {loadError && (
+          <div className="alert alert-error" style={{ marginBottom: 12 }}>
+            {loadError}
+            <button type="button" className="btn btn-secondary btn-sm" style={{ marginLeft: 12 }} onClick={() => load()}>
+              Qayta urinish
+            </button>
+          </div>
+        )}
         <DataTable compact toolbar={(<>
               <input className="input toolbar-search" placeholder="Ism, telefon, login yoki guruh..." value={query} onChange={(e) => setQuery(e.target.value)}/>
-              <button type="button" className="btn btn-primary btn-sm" onClick={() => {
-                setError('');
-                setCreating(true);
-            }}>
-                + O&apos;quvchi qo&apos;shish
-              </button>
-            </>)} footer={`${filtered.length} / ${students.length} o'quvchi`}>
+              {canMutateStudents && (
+                <ToolbarAddButton
+                  label="O‘quvchi qo‘shish"
+                  onClick={() => {
+                    setError('');
+                    setCreating(true);
+                  }}
+                />
+              )}
+              {studentsTotalPages > 1 && (
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={studentsPage <= 1 || loadingStudents}
+                    onClick={() => load(studentsPage - 1)}
+                  >
+                    ←
+                  </button>
+                  <span className="cell-muted">{studentsPage}/{studentsTotalPages}</span>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={studentsPage >= studentsTotalPages || loadingStudents}
+                    onClick={() => load(studentsPage + 1)}
+                  >
+                    →
+                  </button>
+                </div>
+              )}
+            </>)} footer={`${filtered.length} / ${students.length} o'quvchi (jami ${studentsTotal})`}>
           <thead>
             <tr>
               <th>O'quvchi</th>
@@ -625,14 +680,18 @@ export default function StudentsPage() {
             {filtered.length === 0 ? (
               <tr>
                 <td colSpan={8} className="empty">
-                  {students.length === 0
-                    ? 'O‘quvchilar yo‘q'
-                    : 'Filter bo‘yicha natija topilmadi'}
+                  {loadingStudents
+                    ? 'Yuklanmoqda...'
+                    : loadError
+                      ? 'Ro‘yxatni yuklab bo‘lmadi'
+                      : students.length === 0
+                        ? 'O‘quvchilar yo‘q'
+                        : 'Filter bo‘yicha natija topilmadi'}
                 </td>
               </tr>
             ) : filtered.map((s) => (<tr key={s.id}>
                 <td>
-                  <PersonCell name={`${s.firstName} ${s.lastName}`} sub={s.phone}/>
+                  <PersonCell name={`${s.firstName} ${s.lastName}`}/>
                 </td>
                 <td>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -675,23 +734,29 @@ export default function StudentsPage() {
                       className={
                         latestContractOf(s)?.status === 'ACCEPTED'
                           ? 'is-ok'
-                          : s.documents?.some((d) => d.type === 'CONTRACT')
+                          : latestContractOf(s)?.status === 'SENT'
                             ? 'is-wait'
-                            : 'is-miss'
+                            : s.documents?.some((d) => d.type === 'CONTRACT')
+                              ? 'is-wait'
+                              : 'is-miss'
                       }
                       title={
                         latestContractOf(s)?.status === 'ACCEPTED'
                           ? 'Shartnoma imzolangan'
                           : latestContractOf(s)?.status === 'SENT'
                             ? 'Shartnoma yuborilgan, imzo kutilmoqda'
-                            : 'Shartnoma yo‘q'
+                            : s.documents?.some((d) => d.type === 'CONTRACT')
+                              ? 'Shartnoma yuklangan, hali yuborilmagan'
+                              : 'Shartnoma yo‘q'
                       }
                     >SH</span>
                   </button>
                 </td>
                 <td className="col-actions">
                   <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center' }}>
-                    <RowActions onEdit={() => openEdit(s)} onDelete={() => deleteStudent(s.id)}/>
+                    {canMutateStudents ? (
+                      <RowActions onEdit={() => openEdit(s)} onDelete={() => deleteStudent(s.id)}/>
+                    ) : null}
                   </div>
                 </td>
               </tr>))}

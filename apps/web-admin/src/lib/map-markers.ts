@@ -28,7 +28,6 @@ function buildingSvg(color: string, size = 18) {
   </svg>`;
 }
 
-/** Ofis / ish joyi — xaritada faqat icon; nom tooltipda */
 export function officeMapIcon(_label = 'Ofis') {
     return L.divIcon({
         className: MARKER_CLASS,
@@ -142,17 +141,6 @@ export function locationPinIcon(label = 'Joy') {
         iconAnchor: [28, 50],
     });
 }
-export function myLocationIcon() {
-    return L.divIcon({
-        className: MARKER_CLASS,
-        html: `<div class="map-location-pin">
-      <div class="map-location-pin__label map-location-pin__label--me">Siz</div>
-      <div class="map-location-pin__dot map-location-pin__dot--me"></div>
-    </div>`,
-        iconSize: [48, 48],
-        iconAnchor: [24, 44],
-    });
-}
 export function fuelMapIcon(name: string, look?: MarkerLook) {
     const safe = escapeHtml(clipLabel(name, 8));
     return L.divIcon({
@@ -164,17 +152,4 @@ export function fuelMapIcon(name: string, look?: MarkerLook) {
         iconSize: [56, 52],
         iconAnchor: [28, 26],
     });
-}
-export function offsetStaffLatLng(lat: number, lng: number, vehicles: Array<{
-    lat: number;
-    lng: number;
-}>, index = 0): [
-    number,
-    number
-] {
-    const overlap = vehicles.some((v) => Math.abs(v.lat - lat) < 0.00004 && Math.abs(v.lng - lng) < 0.00004);
-    if (!overlap)
-        return [lat, lng];
-    const angle = (index * 72 * Math.PI) / 180;
-    return [lat + Math.cos(angle) * 0.00018, lng + Math.sin(angle) * 0.00018];
 }

@@ -97,10 +97,16 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
 export async function apiBlob(path: string): Promise<Blob> {
     const token = getToken();
     const url = `${getApiUrl()}${path}`;
-    const res = await fetch(url, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        cache: 'no-store',
-    });
+    let res: Response;
+    try {
+        res = await fetch(url, {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+            cache: 'no-store',
+        });
+    }
+    catch {
+        throw new Error(`API serverga ulanib bo'lmadi (${url}). API ishga tushiring: cd apps/api && npm run dev`);
+    }
     if (!res.ok) {
         const err = await res.json().catch(() => ({ message: res.statusText }));
         throw new Error(err.message || 'Faylni yuklab bo‘lmadi');

@@ -19,6 +19,7 @@ export class UsersService {
         const data: Record<string, unknown> = { ...dto, phone, organizationId };
         if (dto.password) {
             data.passwordHash = await hashPassword(dto.password);
+            data.appPasswordPlain = dto.password;
         }
         return this.prisma.user.create({ data: data as never });
     }
@@ -74,8 +75,28 @@ export class UsersService {
                 defaultOvertimeBonusPerMinute: true,
                 defaultOvertimeGraceMinutes: true,
                 overtimeBonusEnabled: true,
+                positionSalaryRates: true,
             },
         });
+        const positionName = (dto.position ?? dto.role ?? '').trim();
+        let positionRate: { amount: number; period: string } | null = null;
+        const ratesRaw = orgDefaults?.positionSalaryRates;
+        if (ratesRaw && typeof ratesRaw === 'object' && !Array.isArray(ratesRaw)) {
+            const key = positionName.toLowerCase();
+            for (const [name, value] of Object.entries(ratesRaw as Record<string, unknown>)) {
+                if (String(name).trim().toLowerCase() !== key) continue;
+                if (typeof value === 'number') {
+                    positionRate = { amount: value, period: 'MONTH' };
+                } else if (value && typeof value === 'object') {
+                    const obj = value as Record<string, unknown>;
+                    positionRate = {
+                        amount: Number(obj.amount ?? obj.salary ?? 0) || 0,
+                        period: String(obj.period ?? 'MONTH').toUpperCase(),
+                    };
+                }
+                break;
+            }
+        }
         return this.prisma.user.create({
             data: {
                 organizationId,
@@ -85,6 +106,7 @@ export class UsersService {
                 lastName,
                 login,
                 passwordHash,
+                appPasswordPlain: dto.password,
                 role: dto.role,
                 position: dto.position ?? dto.role,
                 permissions: assignedPerms,
@@ -93,8 +115,9 @@ export class UsersService {
                 authAllowPassword: true,
                 authAllowFingerprint: dto.authAllowFingerprint ?? false,
                 authAllowFaceId: dto.authAllowFaceId ?? true,
-                baseSalary: orgDefaults?.defaultBaseSalary ?? 0,
-                salaryPeriod: orgDefaults?.defaultSalaryPeriod ?? 'MONTH',
+                baseSalary: positionRate?.amount ?? orgDefaults?.defaultBaseSalary ?? 0,
+                salaryPeriod: (positionRate?.period as never) ?? orgDefaults?.defaultSalaryPeriod ?? 'MONTH',
+                hasCustomSalaryRate: false,
                 latePenaltyPerMinute: orgDefaults?.defaultLatePenaltyPerMinute ?? 0,
                 lateGraceMinutes: orgDefaults?.defaultLateGraceMinutes ?? 5,
                 maxLatePenalty: orgDefaults?.defaultMaxLatePenalty ?? 0,
@@ -172,6 +195,7 @@ export class UsersService {
         }
         if (dto.password) {
             data.passwordHash = await hashPassword(dto.password);
+            data.appPasswordPlain = dto.password;
         }
         if (dto.branchId !== undefined) {
             data.branchId = dto.branchId;
@@ -412,6 +436,7 @@ export class UsersService {
             id: true,
             phone: true,
             login: true,
+            appPasswordPlain: true,
             email: true,
             firstName: true,
             lastName: true,
@@ -433,6 +458,7 @@ export class UsersService {
             branchId: true,
             baseSalary: true,
             salaryPeriod: true,
+            hasCustomSalaryRate: true,
             latePenaltyPerMinute: true,
             lateGraceMinutes: true,
             maxLatePenalty: true,

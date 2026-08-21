@@ -8,6 +8,7 @@ import { FormSection, Modal } from '@/components/ui/Modal';
 import { CameraHlsPlayer } from '@/components/CameraHlsPlayer';
 import { api, getApiUrl, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
+import { ToolbarAddButton } from '@/components/ui/ToolbarIcons';
 type Tab = 'live' | 'devices' | 'agent';
 interface CameraItem {
     id: string;
@@ -249,9 +250,12 @@ export default function CamerasPage() {
           </button>
         </div>
         <div className="camera-page-top__actions">
-          {canManage && tab === 'agent' && (<button type="button" className="btn" onClick={() => { setShowAgentModal(true); setCreatedToken(null); }}>
-              + Agent token
-            </button>)}
+          {canManage && tab === 'agent' && (
+            <ToolbarAddButton
+              label="Agent token"
+              onClick={() => { setShowAgentModal(true); setCreatedToken(null); }}
+            />
+          )}
         </div>
       </div>
 

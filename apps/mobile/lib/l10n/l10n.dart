@@ -1297,6 +1297,21 @@ class AppLocalizations {
       tr('ratingBreakdown', {'staff': '$staff', 'lessons': '$lessons'});
   String ratingYouGave(int rating) =>
       tr('ratingYouGave', {'rating': '$rating'});
+  String ratingTotalScores(int count) =>
+      tr('ratingTotalScores', {'count': '$count'});
+  String get ratingUniqueStudents => t('ratingUniqueStudents');
+  String get ratingStudentScores => t('ratingStudentScores');
+  String get ratingLessonScoresShort => t('ratingLessonScoresShort');
+  String ratingManagerScores(int count) =>
+      tr('ratingManagerScores', {'count': '$count'});
+  String get ratingRecentTitle => t('ratingRecentTitle');
+  String get ratingNoScoresYet => t('ratingNoScoresYet');
+  String get ratingFromLesson => t('ratingFromLesson');
+  String get ratingFromStudent => t('ratingFromStudent');
+  String get ratingFromManager => t('ratingFromManager');
+  String get ratingMyTeachers => t('ratingMyTeachers');
+  String get ratingNoTeachers => t('ratingNoTeachers');
+  String get ratingTapToRate => t('ratingTapToRate');
 
   String get notifyStudentsTitle => t('notifyStudentsTitle');
   String get notifyStudentsSubtitle => t('notifyStudentsSubtitle');
@@ -1334,6 +1349,7 @@ class AppLocalizations {
   String get studyContractEmpty => t('studyContractEmpty');
   String get studyContractAccept => t('studyContractAccept');
   String get studyContractAccepted => t('studyContractAccepted');
+  String get studyContractRejected => t('studyContractRejected');
   String get studyContractPending => t('studyContractPending');
   String get studyContractSentBack => t('studyContractSentBack');
   String get studyContractFailed => t('studyContractFailed');
@@ -1343,6 +1359,8 @@ class AppLocalizations {
   String get studyContractClear => t('studyContractClear');
   String get studyContractUseSign => t('studyContractUseSign');
   String get studyContractConfirm => t('studyContractConfirm');
+  String get studyContractReject => t('studyContractReject');
+  String get studyContractRejectHint => t('studyContractRejectHint');
   String get studyContractSignStart => t('studyContractSignStart');
   String get studyContractPlaceHint => t('studyContractPlaceHint');
   String studyLessonsCount(int n) => tr('studyLessonsCount', {'n': '$n'});

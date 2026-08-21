@@ -1,6 +1,8 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, getUser } from '@/lib/api';
+import { RowActions } from '@/components/ui/RowActions';
+import { IconDelete } from '@/components/ui/ToolbarIcons';
 
 type ServiceKind = 'FUEL' | 'MILEAGE' | 'REPAIR' | 'MAINTENANCE' | 'INSPECTION' | 'OTHER';
 
@@ -263,7 +265,7 @@ export default function VehicleServicePanel({
     }
 
     async function removeRecord(id: string) {
-        if (!orgId || !confirm('Yozuvni o‘chirishni tasdiqlaysizmi?')) return;
+        if (!orgId) return;
         try {
             await api(`/organizations/${orgId}/vehicles/service-records/${id}`, { method: 'DELETE' });
             await loadRecords();
@@ -357,11 +359,13 @@ export default function VehicleServicePanel({
                             </button>
                             <button
                                 type="button"
-                                className="btn btn-secondary"
+                                className="icon-btn icon-btn-delete"
                                 disabled={savingFuel || !fuelStatus?.enabled}
+                                title="Sozlamani o‘chirish"
+                                aria-label="Sozlamani o‘chirish"
                                 onClick={() => void clearFuelSettings()}
                             >
-                                O‘chirish
+                                <IconDelete />
                             </button>
                         </div>
                     </div>
@@ -457,7 +461,7 @@ export default function VehicleServicePanel({
                                 </div>
                                 {r.description && <div style={{ fontSize: 13, marginTop: 4 }}>{r.description}</div>}
                             </div>
-                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => removeRecord(r.id)}>O‘chirish</button>
+                            <RowActions showEdit={false} onDelete={() => removeRecord(r.id)} confirmMessage="Yozuvni o‘chirishni tasdiqlaysizmi?" />
                         </div>
                     ))}
                 </div>

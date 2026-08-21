@@ -60,7 +60,6 @@ class FaceIdVerifyDialog extends StatefulWidget {
 class _FaceIdVerifyDialogState extends State<FaceIdVerifyDialog>
     with SingleTickerProviderStateMixin {
   static const _neededGoodFrames = 5;
-  /// Dumaloq oyna — ekranning qisqa tomoniga nisbatan.
   static const _circleFraction = 0.74;
 
   CameraController? _camera;
@@ -263,7 +262,6 @@ class _FaceIdVerifyDialogState extends State<FaceIdVerifyDialog>
     await _captureAndFinish();
   }
 
-  /// Markaziy dumaloq oynadagi hududni kesib oladi — faqat aniq yuz.
   Future<Uint8List> _cropClearFace(Uint8List fullJpeg) async {
     final codec = await ui.instantiateImageCodec(fullJpeg);
     final frame = await codec.getNextFrame();
@@ -676,7 +674,6 @@ class _FaceIdVerifyDialogState extends State<FaceIdVerifyDialog>
   }
 }
 
-/// To'liq to'rtburchak minus markazdagi dumaloq — blur faqat orqada.
 class _OutsideCircleClipper extends CustomClipper<Path> {
   final double diameter;
 

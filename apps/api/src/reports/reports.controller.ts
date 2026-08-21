@@ -37,13 +37,17 @@ export class ReportsController {
         return this.service.getWorkload(organizationId);
     }
     @Get('gps-summary')
-    @ApiOperation({ summary: 'GPS va hodim harakati kunlik hisobot' })
+    @ApiOperation({ summary: 'GPS va hodim harakati hisoboti (kun yoki davr)' })
     getGpsSummary(
     @Param('organizationId')
     organizationId: string, 
     @Query('date')
-    date?: string) {
-        return this.service.getGpsSummary(organizationId, date);
+    date?: string,
+    @Query('from')
+    from?: string,
+    @Query('to')
+    to?: string) {
+        return this.service.getGpsSummary(organizationId, { date, from, to });
     }
     @Get('full')
     @ApiOperation({ summary: "To'liq hisobotlar to'plami (davr bo'yicha)" })

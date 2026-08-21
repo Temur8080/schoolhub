@@ -11,6 +11,7 @@ import {
   localMonthStart,
   localToday,
 } from '@/lib/csv';
+import { ToolbarDownloadButton } from '@/components/ui/ToolbarIcons';
 
 type TabId =
   | 'overview'
@@ -133,6 +134,7 @@ interface FullReport {
   } | null;
   gps: {
     date: string;
+    period?: { from: string; to: string };
     summary: {
       activeStaff: number;
       totalDistanceKm: number;
@@ -159,6 +161,7 @@ interface FullReport {
       offRouteCount: number;
       fuelVisitCount: number;
       inVehicleNow: boolean;
+      activeDays?: number;
       routes: string[];
     }>;
   } | null;
@@ -285,11 +288,12 @@ export default function ReportsPage() {
         break;
       case 'gps':
         downloadCsv(
-          `gps_${data.gps?.date ?? stamp}`,
-          ['Hodim', 'Rol', 'Km', 'Avto km', 'Max', "O'rtacha", 'Daqiqa', 'Tezlik', 'Marshrut', 'Yoqilgi'],
+          `gps_${data.period.from}_${data.period.to}`,
+          ['Hodim', 'Rol', 'Kunlar', 'Km', 'Avto km', 'Max', "O'rtacha", 'Daqiqa', 'Tezlik', 'Marshrut', 'Yoqilgi'],
           (data.gps?.staff ?? []).map((s) => [
             `${s.firstName} ${s.lastName}`,
             statusLabel(s.role),
+            s.activeDays ?? '',
             s.distanceKm,
             s.inVehicleDistanceKm,
             s.maxSpeedKmh,
@@ -364,9 +368,7 @@ export default function ReportsPage() {
         title="Hisobotlar"
         description="Davr bo‘yicha tayyor hisobotlar — ko‘rish va CSV yuklab olish"
         actions={
-          <button type="button" className="btn btn-primary" onClick={exportCurrent} disabled={!data || loading}>
-            CSV yuklab olish
-          </button>
+          <ToolbarDownloadButton label="CSV yuklab olish" onClick={exportCurrent} disabled={!data || loading} />
         }
       />
 
@@ -651,7 +653,11 @@ export default function ReportsPage() {
                   <div key={k.label} className="rpt-kpi">
                     <span className="rpt-kpi__label">{k.label}</span>
                     <strong className="rpt-kpi__value">{k.value}</strong>
-                    <span className="rpt-kpi__hint">{data.gps!.date} kuni</span>
+                    <span className="rpt-kpi__hint">
+                      {data.gps!.period
+                        ? `${data.gps!.period.from} — ${data.gps!.period.to}`
+                        : `${data.gps!.date} kuni`}
+                    </span>
                   </div>
                 ))}
               </section>
@@ -659,18 +665,24 @@ export default function ReportsPage() {
                 <div className="rpt-panel__head">
                   <div>
                     <h2>Hodim harakati</h2>
-                    <p>Kunlik GPS faollik ({data.gps.date})</p>
+                    <p>
+                      GPS faollik (
+                      {data.gps.period
+                        ? `${data.gps.period.from} — ${data.gps.period.to}`
+                        : data.gps.date}
+                      )
+                    </p>
                   </div>
                 </div>
                 <ReportTable
-                  empty="Shu kunda GPS harakati yo‘q"
-                  headers={['Hodim', 'Km', 'Avto km', 'Max', 'Holat', 'Hodisalar']}
+                  empty="Tanlangan davrda GPS harakati yo‘q"
+                  headers={['Hodim', 'Kun', 'Km', 'Avto km', 'Max', 'Hodisalar']}
                   rows={data.gps.staff.map((s) => [
                     `${s.firstName} ${s.lastName}`,
+                    s.activeDays ?? '—',
                     s.distanceKm,
                     s.inVehicleDistanceKm,
                     `${s.maxSpeedKmh} km/s`,
-                    s.inVehicleNow ? 'Avtomobilda' : 'Piyoda',
                     `T${s.speedingCount} · M${s.offRouteCount} · Y${s.fuelVisitCount}`,
                   ])}
                 />

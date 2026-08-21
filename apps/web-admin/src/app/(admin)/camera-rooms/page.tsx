@@ -8,6 +8,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { FormSection, Modal } from '@/components/ui/Modal';
 import { api, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
+import { ToolbarAddButton } from '@/components/ui/ToolbarIcons';
 interface CameraRoom {
     id: string;
     name: string;
@@ -186,9 +187,7 @@ export default function CameraRoomsPage() {
           <Link href="/cameras" className="camera-link-btn">Kameralar →</Link>
         </p>
         <div className="camera-page-top__actions">
-          {canManage && (<button type="button" className="btn" onClick={() => openModal()}>
-              + Xona qo&apos;shish
-            </button>)}
+          {canManage && (<ToolbarAddButton label="Xona qo‘shish" onClick={() => openModal()} />)}
         </div>
       </div>
 
@@ -201,9 +200,7 @@ export default function CameraRoomsPage() {
             <p className="camera-empty__text">
               Avval PC agent orqali kameralarni toping, keyin xona yarating va guruh bilan bog&apos;lang.
             </p>
-            {canManage && (<button type="button" className="btn" onClick={() => openModal()}>
-                Birinchi xonani qo&apos;shish
-              </button>)}
+            {canManage && (<ToolbarAddButton label="Xona qo‘shish" onClick={() => openModal()} />)}
           </div>
         </div>) : (<DataTable toolbar={<div className="attendance-table-toolbar">
               <span className="attendance-table-toolbar__meta">{rooms.length} ta xona</span>

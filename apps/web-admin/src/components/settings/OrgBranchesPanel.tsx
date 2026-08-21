@@ -3,10 +3,11 @@
 import { useEffect, useState } from 'react';
 import { api, getUser } from '@/lib/api';
 import { useBranchContext, type Branch } from '@/lib/branch-context';
-import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
+import { DataTable } from '@/components/ui/DataTable';
 import { RowActions } from '@/components/ui/RowActions';
 import { StatusBadge } from '@/components/ui/PageHeader';
 import { FormSection, Modal } from '@/components/ui/Modal';
+import { SettingsAlert, SettingsCard, SettingsPanel } from '@/components/settings/SettingsCard';
 
 const emptyForm = { name: '', address: '', phone: '' };
 
@@ -97,18 +98,17 @@ export function OrgBranchesPanel() {
     }
 
     if (!orgId) {
-        return <div className="alert-error">Tashkilot topilmadi</div>;
+        return <SettingsAlert type="error">Tashkilot topilmadi</SettingsAlert>;
     }
 
     return (
-        <PageShell>
-            {error && !editing && <div className="alert-error">{error}</div>}
+        <SettingsPanel>
+            {error && !editing ? <SettingsAlert type="error">{error}</SettingsAlert> : null}
 
-            <p className="cell-muted" style={{ marginBottom: 16 }}>
-                Yangi filial qo‘shish faqat Super Admin panelida (Tashkilotlar) amalga oshiriladi.
-            </p>
-
-            <PageBody>
+            <SettingsCard
+                title="Filiallar"
+                description="Yangi filial qo‘shish faqat Super Admin panelida (Tashkilotlar) amalga oshiriladi."
+            >
                 <DataTable footer={`${branches.length} ta filial`}>
                     <thead>
                         <tr>
@@ -152,7 +152,7 @@ export function OrgBranchesPanel() {
                         )}
                     </tbody>
                 </DataTable>
-            </PageBody>
+            </SettingsCard>
 
             {canEdit && editing && (
                 <Modal
@@ -183,6 +183,6 @@ export function OrgBranchesPanel() {
                     </FormSection>
                 </Modal>
             )}
-        </PageShell>
+        </SettingsPanel>
     );
 }

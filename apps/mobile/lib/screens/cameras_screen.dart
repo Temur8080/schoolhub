@@ -13,7 +13,9 @@ import '../widgets/empty_state.dart';
 import '../widgets/premium_card.dart';
 
 class CamerasScreen extends StatefulWidget {
-  const CamerasScreen({super.key});
+  final bool showHeader;
+
+  const CamerasScreen({super.key, this.showHeader = true});
 
   @override
   State<CamerasScreen> createState() => _CamerasScreenState();
@@ -89,25 +91,34 @@ class _CamerasScreenState extends State<CamerasScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  l10n.camerasTitle,
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.text,
+        if (widget.showHeader)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.camerasTitle,
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.text,
+                    ),
                   ),
                 ),
-              ),
-              if (_branchScope.showSelector)
-                const BranchSwitcherChip(compact: true),
-            ],
+                if (_branchScope.showSelector)
+                  const BranchSwitcherChip(compact: true),
+              ],
+            ),
+          )
+        else if (_branchScope.showSelector)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: BranchSwitcherChip(compact: true),
+            ),
           ),
-        ),
         Expanded(child: body),
       ],
     );

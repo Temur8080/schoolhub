@@ -10,7 +10,8 @@ import { JwtPayload } from '../common/current-user.decorator';
 import { InAppNotificationsService } from '../notifications/in-app-notifications.service';
 import { NotifyStudentsDto, SubmitStaffRatingDto } from './ratings.dto';
 
-const RATER_ROLES: UserRole[] = [
+/** Direktor/moderator — barcha hodimlarni ko‘radi va baholaydi. */
+const MANAGER_RATER_ROLES: UserRole[] = [
     UserRole.DIRECTOR,
     UserRole.MODERATOR,
     UserRole.SUPER_ADMIN,
@@ -25,6 +26,13 @@ const TEACHER_NOTIFY_ROLES: UserRole[] = [
 const NON_STAFF_ROLES: UserRole[] = [
     UserRole.STUDENT,
     UserRole.PARENT,
+];
+
+/** O‘quvchi baholashi mumkin bo‘lgan ustoz rollari. */
+const STUDENT_RATEABLE_ROLES: UserRole[] = [
+    UserRole.INSTRUCTOR,
+    UserRole.THEORY_TEACHER,
+    UserRole.GROUP_LEADER,
 ];
 
 export function scoreBand(rating: number): 'yomon' | 'yaxshi' | 'alo' {
@@ -55,8 +63,12 @@ export class RatingsService {
         return user.organizationId;
     }
 
-    private canRateStaff(user: JwtPayload) {
-        return RATER_ROLES.includes(user.role as UserRole);
+    private isManager(user: JwtPayload) {
+        return MANAGER_RATER_ROLES.includes(user.role as UserRole);
+    }
+
+    private isStudent(user: JwtPayload) {
+        return user.role === UserRole.STUDENT;
     }
 
     async myRating(user: JwtPayload) {
@@ -65,6 +77,11 @@ export class RatingsService {
                 overall: { average: 0, count: 0, band: scoreBand(0) },
                 staff: { average: 0, count: 0, band: scoreBand(0), items: [] },
                 lessons: { average: 0, count: 0, band: scoreBand(0), items: [] },
+                summary: {
+                    studentCount: 0,
+                    uniqueStudents: 0,
+                    managerCount: 0,
+                },
             };
         }
         const organizationId = user.organizationId;
@@ -98,6 +115,14 @@ export class RatingsService {
                 take: 100,
             }),
         ]);
+
+        const studentStaffRatings = staffRows.filter((r) => r.rater.role === UserRole.STUDENT);
+        const managerStaffRatings = staffRows.filter((r) => r.rater.role !== UserRole.STUDENT);
+        const uniqueStudentIds = new Set<string>([
+            ...lessonRows.map((r) => r.student.id),
+            ...studentStaffRatings.map((r) => r.rater.id),
+        ]);
+
         const staffAvg = staffRows.length
             ? staffRows.reduce((s, r) => s + r.rating, 0) / staffRows.length
             : 0;
@@ -108,6 +133,7 @@ export class RatingsService {
         const overall = all.length
             ? all.reduce((s, n) => s + n, 0) / all.length
             : 0;
+
         return {
             overall: {
                 average: round1(overall),
@@ -126,6 +152,7 @@ export class RatingsService {
                     createdAt: row.createdAt,
                     updatedAt: row.updatedAt,
                     rater: row.rater,
+                    source: row.rater.role === UserRole.STUDENT ? 'student' : 'manager',
                 })),
             },
             lessons: {
@@ -144,28 +171,101 @@ export class RatingsService {
                     student: row.student,
                 })),
             },
+            summary: {
+                /** Dars baholari + o‘quvchi bergan umumiy baholar */
+                studentCount: lessonRows.length + studentStaffRatings.length,
+                uniqueStudents: uniqueStudentIds.size,
+                managerCount: managerStaffRatings.length,
+                lessonCount: lessonRows.length,
+                overallStaffCount: studentStaffRatings.length,
+            },
         };
     }
 
-    async listStaff(user: JwtPayload) {
-        if (!user.organizationId) return [];
-        const organizationId = user.organizationId;
-        const staff = await this.prisma.user.findMany({
+    /** O‘quvchining guruh/dars orqali bog‘langan ustozlari. */
+    private async studentTeacherIds(user: JwtPayload): Promise<string[]> {
+        const organizationId = this.requireOrg(user);
+        const student = await this.prisma.student.findFirst({
             where: {
                 organizationId,
-                isActive: true,
-                role: { notIn: NON_STAFF_ROLES },
+                OR: [
+                    { userId: user.sub },
+                    ...(user.studentId ? [{ id: user.studentId }] : []),
+                ],
+                status: { not: 'DROPPED' },
             },
             select: {
                 id: true,
-                firstName: true,
-                lastName: true,
-                role: true,
-                position: true,
-                profilePhotoBase64: true,
+                group: {
+                    select: {
+                        leaderId: true,
+                        theoryTeacherId: true,
+                        instructors: { select: { instructorId: true } },
+                    },
+                },
             },
-            orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
         });
+        if (!student)
+            return [];
+
+        const ids = new Set<string>();
+        if (student.group?.leaderId)
+            ids.add(student.group.leaderId);
+        if (student.group?.theoryTeacherId)
+            ids.add(student.group.theoryTeacherId);
+        for (const row of student.group?.instructors ?? []) {
+            ids.add(row.instructorId);
+        }
+
+        const [bookingInstructors, scheduleInstructors] = await Promise.all([
+            this.prisma.lessonBooking.findMany({
+                where: {
+                    organizationId,
+                    studentId: student.id,
+                    status: { not: 'CANCELLED' },
+                },
+                select: { instructorId: true },
+                distinct: ['instructorId'],
+                take: 50,
+            }),
+            this.prisma.schedule.findMany({
+                where: {
+                    instructorId: { not: null },
+                    OR: [
+                        { studentId: student.id },
+                        { group: { students: { some: { id: student.id } } } },
+                        { lessonBooking: { studentId: student.id } },
+                    ],
+                },
+                select: { instructorId: true },
+                distinct: ['instructorId'],
+                take: 50,
+            }),
+        ]);
+        for (const b of bookingInstructors)
+            ids.add(b.instructorId);
+        for (const s of scheduleInstructors) {
+            if (s.instructorId)
+                ids.add(s.instructorId);
+        }
+
+        ids.delete(user.sub);
+        return [...ids];
+    }
+
+    private async mapStaffWithScores(
+        organizationId: string,
+        staff: Array<{
+            id: string;
+            firstName: string | null;
+            lastName: string | null;
+            role: UserRole;
+            position: string | null;
+            profilePhotoBase64: string | null;
+        }>,
+        user: JwtPayload,
+        opts: { canRate: boolean },
+    ) {
         if (!staff.length)
             return [];
         const ids = staff.map((s) => s.id);
@@ -182,7 +282,7 @@ export class RatingsService {
                 _avg: { rating: true },
                 _count: { rating: true },
             }),
-            this.canRateStaff(user)
+            opts.canRate
                 ? this.prisma.staffRating.findMany({
                     where: {
                         organizationId,
@@ -217,19 +317,74 @@ export class RatingsService {
                 myRating: my
                     ? { rating: my.rating, comment: my.comment, band: scoreBand(my.rating) }
                     : null,
-                canRate: this.canRateStaff(user) && person.id !== user.sub,
+                canRate: opts.canRate && person.id !== user.sub,
             };
         });
     }
 
+    /**
+     * - O‘quvchi: faqat o‘z ustozlari (baholash uchun)
+     * - Direktor/moderator: barcha hodimlar
+     * - Oddiy hodim: bo‘sh (faqat /me orqali o‘z ballini ko‘radi)
+     */
+    async listStaff(user: JwtPayload) {
+        if (!user.organizationId)
+            return [];
+        const organizationId = user.organizationId;
+
+        if (this.isStudent(user)) {
+            const teacherIds = await this.studentTeacherIds(user);
+            if (!teacherIds.length)
+                return [];
+            const staff = await this.prisma.user.findMany({
+                where: {
+                    organizationId,
+                    isActive: true,
+                    id: { in: teacherIds },
+                    role: { in: STUDENT_RATEABLE_ROLES },
+                },
+                select: {
+                    id: true,
+                    firstName: true,
+                    lastName: true,
+                    role: true,
+                    position: true,
+                    profilePhotoBase64: true,
+                },
+                orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+            });
+            return this.mapStaffWithScores(organizationId, staff, user, { canRate: true });
+        }
+
+        if (!this.isManager(user)) {
+            return [];
+        }
+
+        const staff = await this.prisma.user.findMany({
+            where: {
+                organizationId,
+                isActive: true,
+                role: { notIn: NON_STAFF_ROLES },
+            },
+            select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                role: true,
+                position: true,
+                profilePhotoBase64: true,
+            },
+            orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+        });
+        return this.mapStaffWithScores(organizationId, staff, user, { canRate: true });
+    }
+
     async rateStaff(subjectUserId: string, dto: SubmitStaffRatingDto, user: JwtPayload) {
         const organizationId = this.requireOrg(user);
-        if (!this.canRateStaff(user)) {
-            throw new ForbiddenException('Hodimlarni baholash huquqi yo‘q');
-        }
         if (subjectUserId === user.sub) {
             throw new BadRequestException('O‘zingizni baholab bo‘lmaydi');
         }
+
         const subject = await this.prisma.user.findFirst({
             where: {
                 id: subjectUserId,
@@ -237,10 +392,24 @@ export class RatingsService {
                 isActive: true,
                 role: { notIn: NON_STAFF_ROLES },
             },
-            select: { id: true, firstName: true, lastName: true },
+            select: { id: true, firstName: true, lastName: true, role: true },
         });
         if (!subject)
             throw new NotFoundException('Hodim topilmadi');
+
+        if (this.isStudent(user)) {
+            if (!STUDENT_RATEABLE_ROLES.includes(subject.role)) {
+                throw new ForbiddenException('Faqat o‘z ustozlaringizni baholashingiz mumkin');
+            }
+            const allowed = await this.studentTeacherIds(user);
+            if (!allowed.includes(subjectUserId)) {
+                throw new ForbiddenException('Bu ustoz sizga biriktirilmagan');
+            }
+        }
+        else if (!this.isManager(user)) {
+            throw new ForbiddenException('Hodimlarni baholash huquqi yo‘q');
+        }
+
         const row = await this.prisma.staffRating.upsert({
             where: {
                 subjectUserId_raterUserId: {

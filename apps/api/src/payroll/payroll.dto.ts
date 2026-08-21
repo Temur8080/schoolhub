@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsEnum, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength, } from 'class-validator';
+import { IsArray, IsBoolean, IsEnum, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested, } from 'class-validator';
 import { StaffPayrollAdjustmentType, StaffPayrollPayoutMethod, StaffSalaryPeriod } from '@prisma/client';
 import { Type } from 'class-transformer';
 export class UpdateStaffPayrollSettingsDto {
@@ -108,4 +108,89 @@ export class CreateStaffPayrollPayoutDto {
     @Min(1)
     @Max(12)
     periodMonth?: number;
+}
+export class BulkStaffPayrollPayoutDto {
+    @ApiPropertyOptional()
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    @Min(2020)
+    @Max(2100)
+    periodYear?: number;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    @Min(1)
+    @Max(12)
+    periodMonth?: number;
+    @ApiPropertyOptional({ enum: StaffPayrollPayoutMethod, default: StaffPayrollPayoutMethod.CASH })
+    @IsOptional()
+    @IsEnum(StaffPayrollPayoutMethod)
+    method?: StaffPayrollPayoutMethod;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    @MaxLength(500)
+    note?: string;
+    @ApiPropertyOptional({ type: [String], description: 'Bo‘sh = qoldig‘i bor barcha hodimlar' })
+    @IsOptional()
+    @IsArray()
+    @IsString({ each: true })
+    staffIds?: string[];
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    branchId?: string;
+}
+
+export class PositionSalaryRateItemDto {
+    @ApiProperty()
+    @IsString()
+    @MinLength(1)
+    @MaxLength(120)
+    position!: string;
+
+    @ApiProperty()
+    @Type(() => Number)
+    @IsNumber({ maxDecimalPlaces: 2 })
+    @Min(0)
+    amount!: number;
+
+    @ApiProperty({ enum: StaffSalaryPeriod })
+    @IsEnum(StaffSalaryPeriod)
+    period!: StaffSalaryPeriod;
+}
+
+export class StaffSalaryOverrideItemDto {
+    @ApiProperty()
+    @IsString()
+    staffId!: string;
+
+    @ApiPropertyOptional({ nullable: true })
+    @IsOptional()
+    @ValidateIf((_, v) => v !== null && v !== undefined)
+    @Type(() => Number)
+    @IsNumber({ maxDecimalPlaces: 2 })
+    @Min(0)
+    amount?: number | null;
+
+    @ApiPropertyOptional({ enum: StaffSalaryPeriod })
+    @IsOptional()
+    @IsEnum(StaffSalaryPeriod)
+    period?: StaffSalaryPeriod;
+}
+
+export class SaveSalaryRatesDto {
+    @ApiProperty({ type: [PositionSalaryRateItemDto] })
+    @IsArray()
+    @ValidateNested({ each: true })
+    @Type(() => PositionSalaryRateItemDto)
+    positions!: PositionSalaryRateItemDto[];
+
+    @ApiProperty({ type: [StaffSalaryOverrideItemDto] })
+    @IsArray()
+    @ValidateNested({ each: true })
+    @Type(() => StaffSalaryOverrideItemDto)
+    staffOverrides!: StaffSalaryOverrideItemDto[];
 }

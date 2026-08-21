@@ -26,8 +26,7 @@ export class StudentsController {
         return this.service.create(organizationId, dto, user);
     }
     @Get()
-    @Roles(UserRole.MECHANIC, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.GROUP_LEADER, UserRole.SUPER_ADMIN, UserRole.REGISTRAR)
-    @RequirePermissions(Permission.STUDENTS_MANAGE)
+    @Roles(UserRole.MECHANIC, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.GROUP_LEADER, UserRole.SUPER_ADMIN, UserRole.REGISTRAR, UserRole.THEORY_TEACHER)
     @ApiOperation({ summary: 'O\'quvchilar ro\'yxati' })
     findAll(
     @Param('organizationId')

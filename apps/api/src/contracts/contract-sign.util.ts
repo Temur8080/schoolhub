@@ -200,22 +200,5 @@ export async function stampSignature(file: Buffer, mimeType: string, signaturePn
             extension: '.pdf',
         };
     }
-    const preview = await placeholderPage('Imzolangan shartnoma');
-    const img = await loadImage(preview.png);
-    const sig = await loadImage(signaturePng);
-    const canvas = createCanvas(img.width, img.height);
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(img, 0, 0);
-    ctx.drawImage(
-        sig,
-        placed.x * img.width,
-        placed.y * img.height,
-        placed.width * img.width,
-        placed.height * img.height,
-    );
-    return {
-        buffer: canvas.toBuffer('image/png'),
-        mimeType: 'image/png',
-        extension: '.png',
-    };
+    throw new Error('Word/DOCX shartnomani imzolab bo‘lmaydi — PDF yoki rasm yuklang');
 }

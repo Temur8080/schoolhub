@@ -21,6 +21,9 @@ import '../utils/app_datetime.dart';
 import 'profile/staff_payroll_screen.dart';
 import 'mechanic_fleet_manage_screen.dart';
 import 'mechanic_practical_screen.dart';
+import 'admin/admin_staff_attendance_screen.dart';
+import 'cameras_screen.dart';
+import 'mechanic_work_hub.dart';
 
 class StaffMainTab extends StatefulWidget {
   final bool isInstructor;
@@ -62,8 +65,7 @@ class _StaffMainTabState extends State<StaffMainTab> {
   String get _role =>
       (_user?['role'] as String?) ?? (widget.user?['role'] as String?) ?? '';
 
-  bool get _isDirectorLike =>
-      _role == 'DIRECTOR' || _role == 'MODERATOR' || _role == 'SUPER_ADMIN';
+  bool get _isDirectorLike => RoleAccess.isOrgAdmin(_user);
 
   bool get _isGroupLeader => _role == 'GROUP_LEADER';
   bool get _isRegistrar => _role == 'REGISTRAR';
@@ -73,10 +75,7 @@ class _StaffMainTabState extends State<StaffMainTab> {
   bool get _showOrgAnalytics =>
       _isDirectorLike || _isRegistrar || _isAccountant || _isTheory;
 
-  bool get _canListStudents =>
-      _isDirectorLike ||
-      _isRegistrar ||
-      RoleAccess.hasPerm(_user, 'STUDENTS_MANAGE');
+  bool get _canListStudents => RoleAccess.canViewStudents(_user);
 
   @override
   void initState() {
@@ -426,9 +425,49 @@ class _StaffMainTabState extends State<StaffMainTab> {
   }
 
   void _openTab(String label) {
-    if (label == 'attendance' && _isDirectorLike) {
-      widget.onOpenTab?.call('admin');
-      return;
+    if (_isDirectorLike) {
+      if (label == 'attendance') {
+        Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const AdminStaffAttendanceScreen()),
+        );
+        return;
+      }
+      if (label == 'cameras') {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => Scaffold(
+              backgroundColor: AppColors.bg,
+              appBar: AppBar(
+                title: Text(context.l10n.camerasTitle),
+                backgroundColor: AppColors.surface,
+                foregroundColor: AppColors.text,
+              ),
+              body: const CamerasScreen(showHeader: false),
+            ),
+          ),
+        );
+        return;
+      }
+      if (label == 'departures') {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => Scaffold(
+              backgroundColor: AppColors.bg,
+              appBar: AppBar(
+                title: Text(context.l10n.mechanicTabDepartures),
+                backgroundColor: AppColors.surface,
+                foregroundColor: AppColors.text,
+              ),
+              body: const MechanicWorkHub(embedded: true),
+            ),
+          ),
+        );
+        return;
+      }
+      if (label == 'admin') {
+        widget.onOpenTab?.call('admin');
+        return;
+      }
     }
     widget.onOpenTab?.call(label);
   }
@@ -485,7 +524,6 @@ class _StaffMainTabState extends State<StaffMainTab> {
           if (!widget.isInstructor && !_isGroupLeader && _heroWeekDays.isEmpty)
             ..._buildStaffWorkBanner(l10n),
           if (_isMechanic) ..._buildMechanicBody(l10n),
-          if (_isDirectorLike) ..._buildLiveMapShortcut(l10n),
           if (_showOrgAnalytics) ..._buildAnalyticsBody(l10n),
           if (_isGroupLeader) ..._buildGroupLeaderBody(l10n),
           if (_canListStudents && !_isGroupLeader)
@@ -700,56 +738,6 @@ class _StaffMainTabState extends State<StaffMainTab> {
             ),
           ),
         ],
-      ),
-      const SizedBox(height: 16),
-    ];
-  }
-
-  List<Widget> _buildLiveMapShortcut(AppLocalizations l10n) {
-    return [
-      PremiumCard(
-        padding: const EdgeInsets.all(16),
-        onTap: () => _openTab('fleet'),
-        child: Row(
-          children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: AppColors.successSoft,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(
-                Icons.map_rounded,
-                color: AppColors.success,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l10n.titleFleet,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 16,
-                      color: AppColors.text,
-                    ),
-                  ),
-                  Text(
-                    l10n.fleetMapSubtitle,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textMuted,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(Icons.chevron_right_rounded, color: AppColors.textLight),
-          ],
-        ),
       ),
       const SizedBox(height: 16),
     ];
@@ -1365,9 +1353,6 @@ class _StaffMainTabState extends State<StaffMainTab> {
       final monthNum = int.tryParse(p.label.replaceFirst('m', '')) ?? 1;
       return ChartPoint(l10n.monthShort(monthNum), p.value, color: p.color);
     }).toList();
-    final sparkVals = trendPoints.isEmpty
-        ? <double>[0, 0, 0, 0]
-        : trendPoints.map((p) => p.value).toList();
 
     if (d != null) {
       final total = (d['totalStudents'] as num?)?.toInt() ?? 0;
@@ -1424,60 +1409,7 @@ class _StaffMainTabState extends State<StaffMainTab> {
         ]);
       }
 
-      widgets.add(DashboardKpiGrid(items: kpis));
-      widgets.add(const SizedBox(height: 12));
-
-      widgets.add(
-        Row(
-          children: [
-            Expanded(
-              child: DashboardStatusCard(
-                label: l10n.newEnrollment,
-                value: '↑ $enrollments',
-                hint: l10n.monthShortLabel,
-                color: AppColors.warning,
-                sparkValues: sparkVals,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: DashboardStatusCard(
-                label: l10n.testPassRate,
-                value: '↑ ${passRate.toStringAsFixed(0)}%',
-                color: AppColors.sky,
-                sparkValues: sparkVals,
-              ),
-            ),
-          ],
-        ),
-      );
-      if (_isDirectorLike || _isAccountant) {
-        widgets.add(const SizedBox(height: 10));
-        widgets.add(
-          Row(
-            children: [
-              Expanded(
-                child: DashboardStatusCard(
-                  label: l10n.monthlyRevenue,
-                  value: formatSomCompact(revenue),
-                  hint: l10n.som,
-                  color: AppColors.accent,
-                  sparkValues: sparkVals,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: DashboardStatusCard(
-                  label: l10n.activeStudents,
-                  value: '$active',
-                  color: AppColors.success,
-                  sparkValues: sparkVals,
-                ),
-              ),
-            ],
-          ),
-        );
-      }
+      widgets.add(DashboardKpiGrid(items: kpis, columns: 3));
       widgets.add(const SizedBox(height: 14));
 
       if (trendPoints.isNotEmpty) {

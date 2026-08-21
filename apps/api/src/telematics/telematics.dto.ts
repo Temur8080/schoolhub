@@ -88,7 +88,7 @@ export class InstructorLocationDto {
     @ApiProperty()
     @IsNumber()
     lng!: number;
-    @ApiPropertyOptional()
+    @ApiPropertyOptional({ description: 'GPS aniqligi (metr). 85 dan katta bo‘lsa rad etiladi' })
     @IsOptional()
     @IsNumber()
     accuracyMeters?: number;
@@ -100,6 +100,10 @@ export class InstructorLocationDto {
     @IsOptional()
     @IsNumber()
     heading?: number;
+    @ApiPropertyOptional({ description: 'Soxta (mock) GPS — qabul qilinmaydi' })
+    @IsOptional()
+    @IsBoolean()
+    isMocked?: boolean;
 }
 export class GpsWebhookDto {
     @ApiProperty()

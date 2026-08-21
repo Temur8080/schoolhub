@@ -182,7 +182,3 @@ export function useBranchContext(): BranchContextValue {
     }
     return ctx;
 }
-
-export function useOptionalBranchContext(): BranchContextValue | null {
-    return useContext(BranchContext);
-}

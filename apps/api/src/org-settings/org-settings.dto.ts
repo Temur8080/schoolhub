@@ -1,7 +1,101 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { StaffSalaryPeriod } from '@prisma/client';
 import { Type } from 'class-transformer';
-import { IsBoolean, IsEnum, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import {
+    IsBoolean,
+    IsEnum,
+    IsInt,
+    IsNumber,
+    IsObject,
+    IsOptional,
+    IsString,
+    Max,
+    MaxLength,
+    Min,
+    ValidateNested,
+} from 'class-validator';
+
+export class SalaryCalcConfigDto {
+    @ApiPropertyOptional({ enum: ['workdays', 'fixed'] })
+    @IsOptional()
+    @IsString()
+    weekMode?: 'workdays' | 'fixed';
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    @Min(1)
+    @Max(7)
+    weekFixed?: number;
+
+    @ApiPropertyOptional({ enum: ['workdays', 'fixed'] })
+    @IsOptional()
+    @IsString()
+    monthMode?: 'workdays' | 'fixed';
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    @Min(1)
+    @Max(31)
+    monthFixed?: number;
+
+    @ApiPropertyOptional({ enum: ['first_last', 'all_segments'] })
+    @IsOptional()
+    @IsString()
+    attendanceMode?: 'first_last' | 'all_segments';
+
+    @ApiPropertyOptional({ enum: ['actual', 'schedule'] })
+    @IsOptional()
+    @IsString()
+    hourlyPayBasis?: 'actual' | 'schedule';
+}
+
+export class SalaryPolicyDto {
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsBoolean()
+    enabled?: boolean;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    @Min(0)
+    @Max(480)
+    lateGraceMinutes?: number;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @Type(() => Number)
+    @IsNumber({ maxDecimalPlaces: 2 })
+    @Min(0)
+    latePerMinute?: number;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @Type(() => Number)
+    @IsNumber({ maxDecimalPlaces: 2 })
+    @Min(0)
+    maxDailyFine?: number;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @Type(() => Number)
+    @IsNumber({ maxDecimalPlaces: 2 })
+    @Min(0)
+    bonusPerMinute?: number;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    @Min(0)
+    @Max(480)
+    bonusGraceMinutes?: number;
+}
 
 export class UpdateOrgSettingsDto {
     @ApiPropertyOptional()
@@ -106,4 +200,34 @@ export class UpdateOrgSettingsDto {
     @IsOptional()
     @IsBoolean()
     overtimeBonusEnabled?: boolean;
+
+    @ApiPropertyOptional({ description: 'null / bo‘sh = barcha filiallar uchun default' })
+    @IsOptional()
+    @IsString()
+    salaryCalcBranchId?: string | null;
+
+    @ApiPropertyOptional({ type: SalaryCalcConfigDto })
+    @IsOptional()
+    @ValidateNested()
+    @Type(() => SalaryCalcConfigDto)
+    salaryCalcConfig?: SalaryCalcConfigDto;
+
+    @ApiPropertyOptional({ type: SalaryPolicyDto })
+    @IsOptional()
+    @ValidateNested()
+    @Type(() => SalaryPolicyDto)
+    salaryPolicy?: SalaryPolicyDto;
+
+    @ApiPropertyOptional({ description: 'Hodimga alohida normativ map' })
+    @IsOptional()
+    @IsObject()
+    salaryPolicyEmployeeOverrides?: Record<string, SalaryPolicyDto>;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    @Min(-12)
+    @Max(14)
+    terminalTimezoneOffsetHours?: number;
 }

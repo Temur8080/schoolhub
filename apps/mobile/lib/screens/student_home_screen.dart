@@ -28,6 +28,7 @@ import 'student_lessons_screen.dart';
 import 'student_payments_screen.dart';
 import 'student_standing_screen.dart';
 import 'student_test_exam_screen.dart';
+import 'profile/staff_rating_screen.dart';
 
 class StudentHomeScreen extends StatefulWidget {
   final ValueChanged<AppLanguage>? onLanguageChanged;
@@ -988,6 +989,15 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                 title: l10n.standingTitle,
                 subtitle: l10n.standingSubtitle,
                 onTap: () => _openPage(const StudentStandingScreen()),
+              ),
+              Divider(height: 1, indent: 56, color: AppColors.border),
+              SettingsTile(
+                icon: Icons.star_outline_rounded,
+                iconColor: AppColors.accent,
+                iconBg: AppColors.accentSoft,
+                title: l10n.ratingTitle,
+                subtitle: l10n.ratingStudentSubtitle,
+                onTap: () => _openPage(const StaffRatingScreen(asStudent: true)),
               ),
             ],
           ),

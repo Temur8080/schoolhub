@@ -32,6 +32,7 @@ class _FleetAlertsScreenState extends State<FleetAlertsScreen> {
   String? _error;
   String? _orgId;
   bool _canResolve = false;
+  bool _showResolved = false;
   Timer? _timer;
 
   @override
@@ -76,8 +77,18 @@ class _FleetAlertsScreenState extends State<FleetAlertsScreen> {
     final branchSuffix = widget.branchQuery.isEmpty
         ? ''
         : widget.branchQuery.replaceFirst('?', '&');
+    final now = DateTime.now();
+    final from = now.subtract(const Duration(days: 14));
+    final fromStr =
+        '${from.year}-${from.month.toString().padLeft(2, '0')}-${from.day.toString().padLeft(2, '0')}';
+    final toStr =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}T23:59:59';
     final res = await ApiClient.get(
-      '/organizations/$_orgId/telematics/alerts?resolved=false$branchSuffix',
+      '/organizations/$_orgId/telematics/alerts'
+      '?resolved=$_showResolved'
+      '&from=$fromStr'
+      '&to=$toStr'
+      '$branchSuffix',
     );
     if (!mounted) return;
 
@@ -175,38 +186,63 @@ class _FleetAlertsScreenState extends State<FleetAlertsScreen> {
                   widget.embedded ? 16 : 12,
                   0,
                 ),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(
-                        _alerts.isEmpty
-                            ? l10n.fleetAlertsNone
-                            : l10n.fleetAlertsOpenCount(_alerts.length),
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
+                    SegmentedButton<bool>(
+                      segments: const [
+                        ButtonSegment(value: false, label: Text('Ochiq')),
+                        ButtonSegment(value: true, label: Text('Yopilgan')),
+                      ],
+                      selected: {_showResolved},
+                      onSelectionChanged: (s) {
+                        setState(() => _showResolved = s.first);
+                        _load();
+                      },
                     ),
-                    if (_alerts.isNotEmpty)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.dangerSoft,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          '${_alerts.length}',
-                          style: TextStyle(
-                            color: AppColors.danger,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 12,
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _alerts.isEmpty
+                                ? (_showResolved
+                                    ? 'Yopilgan ogohlantirish yo‘q'
+                                    : l10n.fleetAlertsNone)
+                                : (_showResolved
+                                    ? '${_alerts.length} ta yopilgan (14 kun)'
+                                    : l10n.fleetAlertsOpenCount(_alerts.length)),
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
-                      ),
+                        if (_alerts.isNotEmpty)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _showResolved
+                                  ? AppColors.successSoft
+                                  : AppColors.dangerSoft,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              '${_alerts.length}',
+                              style: TextStyle(
+                                color: _showResolved
+                                    ? AppColors.success
+                                    : AppColors.danger,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -291,7 +327,7 @@ class _FleetAlertsScreenState extends State<FleetAlertsScreen> {
                               ],
                             ),
                           ),
-                          if (_canResolve)
+                          if (_canResolve && !_showResolved)
                             IconButton(
                               icon: Icon(
                                 Icons.check_circle_outline_rounded,

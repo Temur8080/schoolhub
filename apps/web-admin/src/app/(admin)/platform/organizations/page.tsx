@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
+import { ToolbarAddButton, IconEdit, IconDelete } from '@/components/ui/ToolbarIcons';
 interface OrgRow {
     id: string;
     name: string;
@@ -81,13 +82,11 @@ export default function OrganizationsListPage() {
         }
     }, []);
     return (<PageShell className="page-shell--flow">
-      <PageHeader title="Tashkilotlar" description="Avtomaktablar · obuna · direktor. To‘lov/CRM kalitlari — Sozlamalar" actions={<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+      <PageHeader title="Tashkilotlar" description="Avtomaktablar · obuna · direktor. To‘lov/CRM kalitlari — Sozlamalar" actions={<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <Link href="/platform/settings" className="btn btn-ghost">
               Platform sozlamalari
             </Link>
-            <button type="button" className="btn btn-primary" onClick={() => setModal({ type: 'create' })}>
-              + Yangi tashkilot
-            </button>
+            <ToolbarAddButton label="Yangi tashkilot" onClick={() => setModal({ type: 'create' })} />
           </div>}/>
 
       {error && <div className="alert alert-error" style={{ marginBottom: 16 }}>{error}</div>}
@@ -144,17 +143,17 @@ export default function OrganizationsListPage() {
                   </td>
                   <td>
                     <div className="org-actions">
-                      <button type="button" className="org-action-btn org-action--sub" title="Obuna" onClick={() => setModal({ type: 'subscription', org: o })}>
+                      <button type="button" className="org-action-btn org-action--sub" title="Obuna" aria-label="Obuna" onClick={() => setModal({ type: 'subscription', org: o })}>
                         ★
                       </button>
-                      <button type="button" className="org-action-btn org-action--edit" title="Tahrirlash" onClick={() => setModal({ type: 'edit', org: o })}>
-                        ✎
+                      <button type="button" className="icon-btn icon-btn-edit" title="Tahrirlash" aria-label="Tahrirlash" onClick={() => setModal({ type: 'edit', org: o })}>
+                        <IconEdit />
                       </button>
-                      <button type="button" className={`org-action-btn ${director?.isAccessLocked ? 'org-action--unlock' : 'org-action--block'}`} title={director?.isAccessLocked ? 'Blokdan ochish' : 'Bloklash'} onClick={() => setModal({ type: 'block', org: o })}>
+                      <button type="button" className={`org-action-btn ${director?.isAccessLocked ? 'org-action--unlock' : 'org-action--block'}`} title={director?.isAccessLocked ? 'Blokdan ochish' : 'Bloklash'} aria-label={director?.isAccessLocked ? 'Blokdan ochish' : 'Bloklash'} onClick={() => setModal({ type: 'block', org: o })}>
                         {director?.isAccessLocked ? '🔓' : '🔒'}
                       </button>
-                      <button type="button" className="org-action-btn org-action--delete" title="O'chirish" onClick={() => setModal({ type: 'delete', org: o })}>
-                        ✕
+                      <button type="button" className="icon-btn icon-btn-delete" title="O'chirish" aria-label="O'chirish" onClick={() => setModal({ type: 'delete', org: o })}>
+                        <IconDelete />
                       </button>
                     </div>
                   </td>
@@ -602,8 +601,8 @@ function EditOrgModal({ org, onClose, onDone }: {
                 <input className="input" value={branchForm.phone} onChange={(e) => setBranchForm({ ...branchForm, phone: e.target.value })}/>
               </div>
             </div>
-            <button type="button" className="btn btn-secondary" style={{ marginTop: 10 }} disabled={addingBranch || !branchForm.name.trim()} onClick={() => void handleAddBranch()}>
-              {addingBranch ? 'Qo‘shilmoqda...' : '+ Filial qo‘shish'}
+            <button type="button" className="btn btn-secondary" style={{ marginTop: 10, width: 44, height: 44, padding: 0, borderRadius: 12 }} disabled={addingBranch || !branchForm.name.trim()} title="Filial qo‘shish" aria-label="Filial qo‘shish" onClick={() => void handleAddBranch()}>
+              {addingBranch ? '…' : '+'}
             </button>
 
             <p style={{ margin: '16px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>

@@ -11,7 +11,7 @@ import { StaffAttendanceLiveUpdate, StaffAttendanceRealtimeService, } from './st
 const MAX_GPS_ACCURACY_METERS = 50;
 const CHECK_IN_EARLY_MINUTES = 60;
 const CHECK_OUT_LATE_MINUTES = 120;
-type AttendanceRowStatus = 'AT_WORK' | 'ABSENT' | 'LEFT' | 'NO_SCHEDULE';
+type AttendanceRowStatus = 'AT_WORK' | 'LATE' | 'ABSENT' | 'LEFT' | 'NO_SCHEDULE';
 function parseDashboardDate(dateStr?: string): Date {
     if (!dateStr)
         return new Date();
@@ -318,6 +318,12 @@ export class StaffAttendanceService {
         const scopedBranchId = await this.branchScope.resolveListBranchIdForOrg(organizationId, user, filters.branchId);
         const targetDate = parseDashboardDate(filters.date);
         const { start: startOfDay, end: endOfDay, dayOfWeek } = dayBounds(targetDate);
+        const org = await this.prisma.organization.findUnique({
+            where: { id: organizationId },
+            select: { defaultBaseSalary: true, defaultSalaryPeriod: true },
+        });
+        const defaultBase = Number(org?.defaultBaseSalary ?? 0);
+        const defaultPeriod = org?.defaultSalaryPeriod ?? 'MONTH';
         const staff = await this.prisma.user.findMany({
             where: {
                 organizationId,
@@ -334,6 +340,8 @@ export class StaffAttendanceService {
                 role: true,
                 branchId: true,
                 profilePhotoBase64: true,
+                baseSalary: true,
+                salaryPeriod: true,
                 branch: { select: { id: true, name: true } },
             },
             orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
@@ -381,12 +389,22 @@ export class StaffAttendanceService {
         let left = 0;
         let absent = 0;
         const rows = staff.map((member) => {
+            const baseSalary = Number(member.baseSalary ?? 0);
+            const salaryPeriod = member.salaryPeriod;
+            const hasCustomRate =
+                Math.round(baseSalary) !== Math.round(defaultBase) || salaryPeriod !== defaultPeriod;
+            const salaryFields = {
+                baseSalary,
+                salaryPeriod,
+                hasCustomRate,
+            };
             const schedule = scheduleByUser.get(member.id);
             if (!schedule) {
                 return {
                     id: member.id,
                     firstName: member.firstName,
                     lastName: member.lastName,
+                    profilePhotoBase64: member.profilePhotoBase64,
                     position: member.position,
                     role: member.role,
                     branchId: member.branchId,
@@ -401,6 +419,7 @@ export class StaffAttendanceService {
                     checkOutDelta: null as number | null,
                     canCheckIn: false,
                     canCheckOut: false,
+                    ...salaryFields,
                 };
             }
             const key = `${member.id}:${schedule.id}`;
@@ -413,10 +432,14 @@ export class StaffAttendanceService {
                 left += 1;
             }
             else if (checkIn) {
-                status = 'AT_WORK';
                 atWork += 1;
-                if ((checkIn.scheduleDeltaMinutes ?? 0) > 0)
+                if ((checkIn.scheduleDeltaMinutes ?? 0) > 0) {
+                    status = 'LATE';
                     late += 1;
+                }
+                else {
+                    status = 'AT_WORK';
+                }
             }
             else {
                 status = 'ABSENT';
@@ -441,6 +464,7 @@ export class StaffAttendanceService {
                 checkOutDelta: checkOut?.scheduleDeltaMinutes ?? null,
                 canCheckIn: !checkIn,
                 canCheckOut: !!checkIn && !checkOut,
+                ...salaryFields,
             };
         });
         return {

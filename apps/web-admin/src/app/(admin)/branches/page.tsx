@@ -7,6 +7,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
 import { RowActions } from '@/components/ui/RowActions';
 import { StatusBadge } from '@/components/ui/PageHeader';
+import { ToolbarAddButton } from '@/components/ui/ToolbarIcons';
 const emptyForm = { name: '', address: '', phone: '' };
 export default function BranchesPage() {
     const user = getUser();
@@ -130,9 +131,7 @@ export default function BranchesPage() {
         return <div className="alert-error">Tashkilot topilmadi — direktor hisobi bilan kiring</div>;
     }
     return (<PageShell>
-      <PageHeader title="Filiallar" description="Tashkilot filiallarini boshqarish" actions={<button type="button" className="btn btn-primary" onClick={openCreate}>
-            + Filial qo&apos;shish
-          </button>}/>
+      <PageHeader title="Filiallar" description="Tashkilot filiallarini boshqarish" actions={<ToolbarAddButton label="Filial qo‘shish" onClick={openCreate} />}/>
 
       {error && !creating && !editing && <div className="alert-error">{error}</div>}
 

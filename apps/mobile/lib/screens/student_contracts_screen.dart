@@ -62,7 +62,7 @@ class _StudentContractsScreenState extends State<StudentContractsScreen> {
       case 'ACCEPTED':
         return l10n.studyContractAccepted;
       case 'REJECTED':
-        return l10n.cancel;
+        return l10n.studyContractRejected;
       default:
         return l10n.studyContractPending;
     }
@@ -188,6 +188,7 @@ class _ContractSheet extends StatefulWidget {
 
 class _ContractSheetState extends State<_ContractSheet> {
   bool _opening = false;
+  bool _rejecting = false;
 
   Future<void> _accept() async {
     final id = widget.contract['id']?.toString();
@@ -197,6 +198,55 @@ class _ContractSheetState extends State<_ContractSheet> {
       MaterialPageRoute(builder: (_) => ContractSignScreen(contractId: id)),
     );
     if (signed == true && mounted) widget.onAccepted();
+  }
+
+  Future<void> _reject() async {
+    final id = widget.contract['id']?.toString();
+    if (id == null) return;
+    final l10n = context.l10n;
+    final noteCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.studyContractReject),
+        content: TextField(
+          controller: noteCtrl,
+          maxLines: 3,
+          decoration: InputDecoration(
+            hintText: l10n.studyContractRejectHint,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(l10n.studyContractReject),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _rejecting = true);
+    final res = await ApiClient.post(
+      '/app/student/contracts/$id/reject',
+      {'note': noteCtrl.text.trim()},
+    );
+    if (!mounted) return;
+    setState(() => _rejecting = false);
+    if (res.statusCode >= 200 && res.statusCode < 300) {
+      widget.onAccepted();
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ApiClient.messageFromBody(res.body) ?? l10n.studyContractFailed,
+        ),
+      ),
+    );
   }
 
   Future<void> _openFile() async {
@@ -334,10 +384,26 @@ class _ContractSheetState extends State<_ContractSheet> {
               if (documentId != null && documentId.isNotEmpty)
                 const SizedBox(height: 8),
               FilledButton(
-                onPressed: _accept,
+                onPressed: (_opening || _rejecting) ? null : _accept,
                 child: Text(l10n.studyContractConfirm),
               ),
-            ] else
+              const SizedBox(height: 8),
+              OutlinedButton(
+                onPressed: (_opening || _rejecting) ? null : _reject,
+                child: Text(
+                  _rejecting ? l10n.loading : l10n.studyContractReject,
+                ),
+              ),
+            ] else if (status == 'REJECTED')
+              Text(
+                l10n.studyContractRejected,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.danger,
+                ),
+              )
+            else
               Text(
                 l10n.studyContractAccepted,
                 textAlign: TextAlign.center,

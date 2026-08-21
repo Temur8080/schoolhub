@@ -4,6 +4,7 @@ import '../../services/admin_org.dart';
 import '../../services/role_access.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/premium_card.dart';
+import '../../widgets/staff_work_schedule_sheet.dart';
 import 'admin_widgets.dart';
 
 class AdminStaffScreen extends StatefulWidget {
@@ -81,6 +82,21 @@ class _AdminStaffScreenState extends State<AdminStaffScreen> {
     await _load();
   }
 
+  Future<void> _editSchedule(Map<String, dynamic> staff) async {
+    final orgId = await AdminOrg.orgId();
+    if (orgId == null || !mounted) return;
+    final id = staff['id']?.toString();
+    if (id == null || id.isEmpty) return;
+    final name =
+        '${staff['firstName'] ?? ''} ${staff['lastName'] ?? ''}'.trim();
+    await showStaffWorkScheduleSheet(
+      context: context,
+      orgId: orgId,
+      staffId: id,
+      staffName: name.isEmpty ? 'Hodim' : name,
+    );
+  }
+
   Future<void> _editPayroll(Map<String, dynamic> staff) async {
     final orgId = await AdminOrg.orgId();
     if (orgId == null) return;
@@ -88,33 +104,84 @@ class _AdminStaffScreenState extends State<AdminStaffScreen> {
     final salary = TextEditingController(
       text: staff['baseSalary']?.toString() ?? '0',
     );
+    var period = (staff['salaryPeriod'] as String?) ?? 'MONTH';
+    final latePenalty = TextEditingController(
+      text: staff['latePenaltyPerMinute']?.toString() ?? '0',
+    );
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('${staff['firstName'] ?? ''} — ish haqi'),
-        content: TextField(
-          controller: salary,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'Asosiy stavka (so\'m)'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: salary,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Asosiy stavka (so\'m)',
+                ),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: period,
+                decoration: const InputDecoration(labelText: 'Davr'),
+                items: const [
+                  DropdownMenuItem(value: 'HOUR', child: Text('Soatlik')),
+                  DropdownMenuItem(value: 'DAY', child: Text('Kunlik')),
+                  DropdownMenuItem(value: 'WEEK', child: Text('Haftalik')),
+                  DropdownMenuItem(value: 'MONTH', child: Text('Oylik')),
+                ],
+                onChanged: (v) {
+                  if (v != null) period = v;
+                },
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: latePenalty,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Kechikish jarimasi (1 daqiqa)',
+                ),
+              ),
+            ],
+          ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Bekor')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Saqlash')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Bekor'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Saqlash'),
+          ),
         ],
       ),
     );
     if (ok != true) return;
     final value = double.tryParse(salary.text.trim().replaceAll(' ', '')) ?? 0;
+    final late =
+        double.tryParse(latePenalty.text.trim().replaceAll(' ', '')) ?? 0;
     final res = await AdminOrg.patchJson(
       '/organizations/$orgId/staff/${staff['id']}/payroll-settings',
-      {'baseSalary': value},
+      {
+        'baseSalary': value,
+        'salaryPeriod': period,
+        'latePenaltyPerMinute': late,
+      },
     );
     if (!mounted) return;
     if (!res.ok) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.error ?? 'Xato')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(res.error ?? 'Xato')),
+      );
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Saqlandi')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Ish haqqi saqlandi')),
+    );
     await _load();
   }
 
@@ -166,7 +233,6 @@ class _AdminStaffScreenState extends State<AdminStaffScreen> {
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),
                         child: PremiumCard(
-                          onTap: () => _editPayroll(s),
                           padding: const EdgeInsets.all(14),
                           child: Row(
                             children: [
@@ -185,7 +251,22 @@ class _AdminStaffScreenState extends State<AdminStaffScreen> {
                                   ],
                                 ),
                               ),
-                              Icon(Icons.payments_outlined, color: AppColors.textLight),
+                              IconButton(
+                                tooltip: 'Ish grafigi',
+                                onPressed: () => _editSchedule(s),
+                                icon: Icon(
+                                  Icons.schedule_rounded,
+                                  color: AppColors.textLight,
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Ish haqi',
+                                onPressed: () => _editPayroll(s),
+                                icon: Icon(
+                                  Icons.payments_outlined,
+                                  color: AppColors.textLight,
+                                ),
+                              ),
                             ],
                           ),
                         ),

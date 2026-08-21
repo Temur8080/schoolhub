@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Patch, Body, Param, Query } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Param, Query } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { SubscriptionPlan } from '@prisma/client';
 import { Permission } from '@avtomaktab/shared';
@@ -201,6 +201,16 @@ export class PlatformController {
     }) {
         return this.service.updateOrganization(organizationId, body);
     }
+
+    @Delete('organizations/:organizationId')
+    @RequirePermissions(Permission.ORG_MANAGE)
+    @ApiOperation({ summary: 'Tashkilotni o‘chirish (soft: isActive=false)' })
+    deleteOrganization(
+    @Param('organizationId')
+    organizationId: string) {
+        return this.service.deleteOrganization(organizationId);
+    }
+
     @Patch('organizations/:organizationId/subscription')
     @RequirePermissions(Permission.ORG_MANAGE)
     @ApiOperation({ summary: 'Set subscription end date and note' })

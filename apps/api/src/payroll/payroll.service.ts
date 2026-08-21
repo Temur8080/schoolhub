@@ -4,7 +4,8 @@ import { STAFF_ROLES } from '@avtomaktab/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { JwtPayload } from '../common/current-user.decorator';
 import { BranchScopeService } from '../common/branch-scope.service';
-import { CreateStaffPayrollAdjustmentDto, CreateStaffPayrollPayoutDto, UpdateStaffPayrollSettingsDto, } from './payroll.dto';
+import { CreateStaffPayrollAdjustmentDto, CreateStaffPayrollPayoutDto, SaveSalaryRatesDto, UpdateStaffPayrollSettingsDto, } from './payroll.dto';
+import { OrgSettingsService, SalaryCalcConfig, SalaryPolicy } from '../org-settings/org-settings.service';
 type ScheduleRow = {
     id: string;
     dayOfWeek: number;
@@ -48,7 +49,78 @@ type DayAgg = {
 };
 @Injectable()
 export class PayrollService {
-    constructor(private prisma: PrismaService, private branchScope: BranchScopeService) { }
+    constructor(
+        private prisma: PrismaService,
+        private branchScope: BranchScopeService,
+        private orgSettings: OrgSettingsService,
+    ) {}
+
+    private resolveStaffPolicyParams(params: {
+        staffId: string;
+        staff: {
+            latePenaltyPerMinute: unknown;
+            lateGraceMinutes: number | null;
+            maxLatePenalty: unknown;
+            overtimeBonusPerMinute: unknown;
+            overtimeGraceMinutes: number | null;
+            overtimeBonusEnabled: boolean | null;
+            branchId?: string | null;
+        };
+        policy: SalaryPolicy;
+        overrides: Record<string, Omit<SalaryPolicy, 'enabled'>>;
+        config: SalaryCalcConfig;
+        scheduleWorkDaysPerWeek: number;
+        scheduleExpectedDays: number;
+    }) {
+        const ov = params.overrides[params.staffId];
+        const hasOverride = !!ov;
+        const policyOn = params.policy.enabled !== false || hasOverride;
+        const lateGraceMinutes = hasOverride
+            ? ov.lateGraceMinutes
+            : (params.staff.lateGraceMinutes ?? params.policy.lateGraceMinutes);
+        const latePenaltyPerMinute = !policyOn
+            ? 0
+            : hasOverride
+              ? ov.latePerMinute
+              : this.num(params.staff.latePenaltyPerMinute);
+        const maxLatePenalty = !policyOn
+            ? 0
+            : hasOverride
+              ? ov.maxDailyFine
+              : this.num(params.staff.maxLatePenalty);
+        const overtimeBonusPerMinute = !policyOn
+            ? 0
+            : hasOverride
+              ? ov.bonusPerMinute
+              : this.num(params.staff.overtimeBonusPerMinute);
+        const overtimeGraceMinutes = hasOverride
+            ? ov.bonusGraceMinutes
+            : (params.staff.overtimeGraceMinutes ?? params.policy.bonusGraceMinutes);
+        const overtimeBonusEnabled = !policyOn
+            ? false
+            : hasOverride
+              ? overtimeBonusPerMinute > 0
+              : !!(params.staff.overtimeBonusEnabled ?? params.policy.enabled);
+        const workDaysPerWeek =
+            params.config.weekMode === 'fixed'
+                ? params.config.weekFixed
+                : params.scheduleWorkDaysPerWeek || 5;
+        const expectedDaysForPay =
+            params.config.monthMode === 'fixed'
+                ? params.config.monthFixed
+                : params.scheduleExpectedDays;
+        return {
+            lateGraceMinutes,
+            latePenaltyPerMinute,
+            maxLatePenalty,
+            overtimeBonusPerMinute,
+            overtimeGraceMinutes,
+            overtimeBonusEnabled,
+            workDaysPerWeek,
+            expectedDaysForPay,
+            hourlyPayBasis: params.config.hourlyPayBasis,
+        };
+    }
     private num(v: unknown): number {
         if (v == null)
             return 0;
@@ -113,6 +185,7 @@ export class PayrollService {
                 overtimeBonusPerMinute: true,
                 overtimeGraceMinutes: true,
                 overtimeBonusEnabled: true,
+                branchId: true,
             },
         });
         if (!staff)
@@ -221,13 +294,181 @@ export class PayrollService {
         const extra = Math.max(0, params.workedMinutes - params.shiftMinutes - grace);
         return Math.round(extra * rate);
     }
+    /**
+     * Kunlik hisob yadrosi: jadval + davomat → asosiy, jarima, overtime.
+     * Jadval yo‘q bo‘lsa: MONTH = to‘liq oylik; DAY/HOUR/WEEK = kelgan kunlar bo‘yicha.
+     */
+    private accumulateMonthFromDays(params: {
+        byDay: Map<string, DayAgg>;
+        expectedDays: number;
+        workDaysPerWeek: number;
+        baseSalary: number;
+        salaryPeriod: StaffSalaryPeriod;
+        latePenaltyPerMinute: number;
+        lateGraceMinutes: number;
+        maxLatePenalty: number;
+        overtimeBonusPerMinute: number;
+        overtimeGraceMinutes: number;
+        overtimeBonusEnabled: boolean;
+        expectedDaysForPay?: number;
+        hourlyPayBasis?: 'actual' | 'schedule';
+    }) {
+        const {
+            byDay,
+            expectedDays,
+            workDaysPerWeek,
+            baseSalary,
+            salaryPeriod,
+            latePenaltyPerMinute,
+            lateGraceMinutes,
+            maxLatePenalty,
+            overtimeBonusPerMinute,
+            overtimeGraceMinutes,
+            overtimeBonusEnabled,
+            expectedDaysForPay,
+            hourlyPayBasis = 'actual',
+        } = params;
+        const payDenomDays = expectedDaysForPay && expectedDaysForPay > 0 ? expectedDaysForPay : expectedDays;
+        const scheduleMissing = expectedDays === 0;
+        let earnedBase = 0;
+        let latePenalty = 0;
+        let overtimeBonusTotal = 0;
+        let latePenaltyCappedDays = 0;
+        let attendedExpectedDays = 0;
+        let checkInDays = 0;
+        let totalLateRaw = 0;
+        let totalEarlyRaw = 0;
+        let chargeableLate = 0;
+        let chargeableEarly = 0;
+        let workedMinutesTotal = 0;
+        let expectedMinutesTotal = 0;
+        for (const day of byDay.values()) {
+            if (day.expected)
+                expectedMinutesTotal += day.shiftMinutes;
+            const hasAttendance = Boolean(day.checkInAt);
+            day.workedMinutes = this.workedMinutesForDay(day.checkInAt, day.checkOutAt, day.schedule);
+            if (hasAttendance) {
+                checkInDays += 1;
+                workedMinutesTotal += day.workedMinutes;
+                totalLateRaw += day.lateMinutesRaw;
+                totalEarlyRaw += day.earlyLeaveMinutesRaw;
+            }
+            if (day.expected && hasAttendance)
+                attendedExpectedDays += 1;
+            const earnsToday = hasAttendance && (day.expected || (scheduleMissing && salaryPeriod !== StaffSalaryPeriod.MONTH));
+            if (!earnsToday)
+                continue;
+            const payMinutes =
+                salaryPeriod === StaffSalaryPeriod.HOUR && hourlyPayBasis === 'schedule' && day.shiftMinutes > 0
+                    ? day.shiftMinutes
+                    : day.workedMinutes;
+            day.dayPay = this.dayEarnedPay({
+                baseSalary,
+                salaryPeriod,
+                workedMinutes: payMinutes,
+                workDaysPerWeek: workDaysPerWeek || 5,
+                expectedDaysInMonth: payDenomDays || 30,
+            });
+            earnedBase += day.dayPay;
+            const fine = this.dayAutoFine({
+                lateMinutesRaw: day.lateMinutesRaw,
+                earlyLeaveMinutesRaw: day.earlyLeaveMinutesRaw,
+                graceMinutes: lateGraceMinutes,
+                perMinute: latePenaltyPerMinute,
+                maxDailyFine: maxLatePenalty,
+            });
+            day.chargeableLateMinutes = fine.chargeableLate;
+            day.chargeableEarlyMinutes = fine.chargeableEarly;
+            day.lateFine = fine.lateFine;
+            day.earlyFine = fine.earlyFine;
+            day.autoFine = fine.amount;
+            latePenalty += fine.amount;
+            chargeableLate += fine.chargeableLate;
+            chargeableEarly += fine.chargeableEarly;
+            if (fine.capped)
+                latePenaltyCappedDays += 1;
+            day.overtimeBonus = overtimeBonusEnabled
+                ? this.dayOvertimeBonus({
+                    workedMinutes: day.workedMinutes,
+                    shiftMinutes: day.shiftMinutes || day.workedMinutes,
+                    overtimeGraceMinutes,
+                    overtimeBonusPerMinute,
+                })
+                : 0;
+            overtimeBonusTotal += day.overtimeBonus;
+        }
+        if (scheduleMissing && salaryPeriod === StaffSalaryPeriod.MONTH && baseSalary > 0) {
+            const attended = [...byDay.values()].filter((d) => d.checkInAt);
+            if (attended.length > 0) {
+                const base = Math.round(baseSalary);
+                const per = Math.floor(base / attended.length);
+                let assigned = 0;
+                attended.forEach((day, i) => {
+                    const pay = i === attended.length - 1 ? base - assigned : per;
+                    day.dayPay = Math.max(0, pay);
+                    assigned += day.dayPay;
+                });
+                earnedBase = assigned;
+            }
+            else {
+                earnedBase = Math.round(baseSalary);
+            }
+        }
+        const attendedDays = scheduleMissing ? checkInDays : attendedExpectedDays;
+        const absentDays = scheduleMissing
+            ? 0
+            : Math.max(0, expectedDays - attendedExpectedDays);
+        const fullPeriodPay = (() => {
+            if (scheduleMissing && salaryPeriod === StaffSalaryPeriod.MONTH)
+                return Math.round(baseSalary);
+            switch (salaryPeriod) {
+                case StaffSalaryPeriod.HOUR: {
+                    const hours = expectedMinutesTotal / 60;
+                    return Math.round(baseSalary * hours);
+                }
+                case StaffSalaryPeriod.DAY:
+                    return Math.round(baseSalary * (expectedDays || checkInDays));
+                case StaffSalaryPeriod.WEEK: {
+                    const weeks = workDaysPerWeek > 0
+                        ? (expectedDays || checkInDays) / workDaysPerWeek
+                        : (expectedDays || checkInDays) / 5;
+                    return Math.round(baseSalary * weeks);
+                }
+                default:
+                    return Math.round(baseSalary);
+            }
+        })();
+        return {
+            scheduleMissing,
+            earnedBase,
+            latePenalty,
+            overtimeBonusTotal,
+            latePenaltyCappedDays,
+            attendedDays,
+            absentDays,
+            checkInDays,
+            totalLateRaw,
+            totalEarlyRaw,
+            chargeableLate,
+            chargeableEarly,
+            workedMinutesTotal,
+            expectedMinutesTotal,
+            fullPeriodPay,
+            attendanceRate: expectedDays > 0
+                ? Math.min(1, attendedExpectedDays / expectedDays)
+                : checkInDays > 0 ? 1 : 0,
+        };
+    }
     async updateSettings(organizationId: string, staffId: string, dto: UpdateStaffPayrollSettingsDto) {
         await this.assertStaffInOrg(organizationId, staffId);
-        const data: Record<string, number | StaffSalaryPeriod> = {};
+        const data: Record<string, number | StaffSalaryPeriod | boolean> = {};
         if (dto.baseSalary !== undefined)
             data.baseSalary = dto.baseSalary;
         if (dto.salaryPeriod !== undefined)
             data.salaryPeriod = dto.salaryPeriod;
+        if (dto.baseSalary !== undefined || dto.salaryPeriod !== undefined) {
+            data.hasCustomSalaryRate = true;
+        }
         if (dto.latePenaltyPerMinute !== undefined) {
             data.latePenaltyPerMinute = dto.latePenaltyPerMinute;
         }
@@ -244,7 +485,7 @@ export class PayrollService {
             data.overtimeGraceMinutes = dto.overtimeGraceMinutes;
         }
         if (dto.overtimeBonusEnabled !== undefined) {
-            (data as Record<string, unknown>).overtimeBonusEnabled = dto.overtimeBonusEnabled;
+            data.overtimeBonusEnabled = dto.overtimeBonusEnabled;
         }
         if (Object.keys(data).length === 0) {
             throw new BadRequestException('Yangilash uchun maydon yo‘q');
@@ -256,6 +497,7 @@ export class PayrollService {
                 id: true,
                 baseSalary: true,
                 salaryPeriod: true,
+                hasCustomSalaryRate: true,
                 latePenaltyPerMinute: true,
                 lateGraceMinutes: true,
                 maxLatePenalty: true,
@@ -268,6 +510,7 @@ export class PayrollService {
             id: updated.id,
             baseSalary: this.num(updated.baseSalary),
             salaryPeriod: updated.salaryPeriod,
+            hasCustomSalaryRate: updated.hasCustomSalaryRate,
             latePenaltyPerMinute: this.num(updated.latePenaltyPerMinute),
             lateGraceMinutes: updated.lateGraceMinutes,
             maxLatePenalty: this.num(updated.maxLatePenalty),
@@ -276,6 +519,212 @@ export class PayrollService {
             overtimeBonusEnabled: updated.overtimeBonusEnabled,
         };
     }
+
+    private parsePositionRates(raw: unknown): Record<string, { amount: number; period: StaffSalaryPeriod }> {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+        const out: Record<string, { amount: number; period: StaffSalaryPeriod }> = {};
+        for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+            const position = String(key ?? '').trim();
+            if (!position) continue;
+            if (typeof value === 'number') {
+                out[position] = { amount: value, period: StaffSalaryPeriod.MONTH };
+                continue;
+            }
+            if (!value || typeof value !== 'object') continue;
+            const obj = value as Record<string, unknown>;
+            const amount = Number(obj.amount ?? obj.salary ?? 0);
+            const periodRaw = String(obj.period ?? obj.type ?? 'MONTH').toUpperCase();
+            const period = (['HOUR', 'DAY', 'WEEK', 'MONTH'].includes(periodRaw)
+                ? periodRaw
+                : 'MONTH') as StaffSalaryPeriod;
+            out[position] = { amount: Number.isFinite(amount) ? amount : 0, period };
+        }
+        return out;
+    }
+
+    private normalizePositionKey(value: string | null | undefined): string {
+        return String(value ?? '').trim().toLowerCase();
+    }
+
+    private findPositionRate(
+        rates: Record<string, { amount: number; period: StaffSalaryPeriod }>,
+        position: string | null | undefined,
+    ): { amount: number; period: StaffSalaryPeriod } | null {
+        const key = this.normalizePositionKey(position);
+        if (!key) return null;
+        for (const [name, rate] of Object.entries(rates)) {
+            if (this.normalizePositionKey(name) === key) return rate;
+        }
+        return null;
+    }
+
+    async getSalaryRates(organizationId: string, user: JwtPayload, branchId?: string) {
+        if (user.organizationId !== organizationId) {
+            throw new ForbiddenException('Ruxsat yo‘q');
+        }
+        const org = await this.prisma.organization.findUnique({
+            where: { id: organizationId },
+            select: { positionSalaryRates: true },
+        });
+        if (!org) throw new NotFoundException('Tashkilot topilmadi');
+
+        const ratesMap = this.parsePositionRates(org.positionSalaryRates);
+        const scopedBranchId = await this.branchScope.resolveListBranchIdForOrg(
+            organizationId,
+            user,
+            branchId,
+        );
+        const staff = await this.prisma.user.findMany({
+            where: {
+                organizationId,
+                role: { in: STAFF_ROLES as UserRole[] },
+                ...(scopedBranchId ? this.branchScope.listBranchWhere(scopedBranchId) : {}),
+            },
+            select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                position: true,
+                role: true,
+                baseSalary: true,
+                salaryPeriod: true,
+                hasCustomSalaryRate: true,
+                profilePhotoBase64: true,
+            },
+            orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+        });
+
+        const positionsFromStaff = staff
+            .map((s) => String(s.position ?? '').trim())
+            .filter(Boolean);
+        const orderedPositions: string[] = [];
+        const seen = new Set<string>();
+        for (const name of [...Object.keys(ratesMap), ...positionsFromStaff]) {
+            const key = this.normalizePositionKey(name);
+            if (!key || seen.has(key)) continue;
+            seen.add(key);
+            orderedPositions.push(name.trim());
+        }
+
+        return {
+            positions: orderedPositions.map((position) => {
+                const rate = this.findPositionRate(ratesMap, position);
+                return {
+                    position,
+                    amount: rate?.amount ?? 0,
+                    period: rate?.period ?? StaffSalaryPeriod.MONTH,
+                };
+            }),
+            staff: staff.map((s) => {
+                const position = String(s.position ?? '').trim();
+                const base = this.findPositionRate(ratesMap, position);
+                return {
+                    staffId: s.id,
+                    firstName: s.firstName,
+                    lastName: s.lastName,
+                    position,
+                    role: s.role,
+                    profilePhotoBase64: s.profilePhotoBase64,
+                    baseAmount: base?.amount ?? null,
+                    basePeriod: base?.period ?? null,
+                    hasCustomSalaryRate: s.hasCustomSalaryRate,
+                    overrideAmount: s.hasCustomSalaryRate ? this.num(s.baseSalary) : null,
+                    overridePeriod: s.hasCustomSalaryRate ? s.salaryPeriod : null,
+                    currentAmount: this.num(s.baseSalary),
+                    currentPeriod: s.salaryPeriod,
+                };
+            }),
+        };
+    }
+
+    async saveSalaryRates(organizationId: string, user: JwtPayload, dto: SaveSalaryRatesDto) {
+        if (user.organizationId !== organizationId) {
+            throw new ForbiddenException('Ruxsat yo‘q');
+        }
+        const nextRates: Record<string, { amount: number; period: StaffSalaryPeriod }> = {};
+        for (const row of dto.positions ?? []) {
+            const position = String(row.position ?? '').trim();
+            if (!position) continue;
+            nextRates[position] = {
+                amount: Number(row.amount) || 0,
+                period: row.period ?? StaffSalaryPeriod.MONTH,
+            };
+        }
+
+        await this.prisma.organization.update({
+            where: { id: organizationId },
+            data: { positionSalaryRates: nextRates },
+        });
+
+        const overrideById = new Map(
+            (dto.staffOverrides ?? []).map((row) => [String(row.staffId), row]),
+        );
+
+        const staff = await this.prisma.user.findMany({
+            where: {
+                organizationId,
+                role: { in: STAFF_ROLES as UserRole[] },
+            },
+            select: { id: true, position: true, hasCustomSalaryRate: true },
+        });
+
+        let updatedStaff = 0;
+        for (const s of staff) {
+            const override = overrideById.get(s.id);
+            const inPayload = overrideById.has(s.id);
+            const hasOverrideValue =
+                override != null &&
+                override.amount != null &&
+                Number.isFinite(Number(override.amount));
+
+            if (inPayload && hasOverrideValue) {
+                await this.prisma.user.update({
+                    where: { id: s.id },
+                    data: {
+                        baseSalary: Number(override!.amount),
+                        salaryPeriod: override!.period ?? StaffSalaryPeriod.MONTH,
+                        hasCustomSalaryRate: true,
+                    },
+                });
+                updatedStaff += 1;
+                continue;
+            }
+
+            // Filial filtrida kelmagan hodimlarning maxsus stavkasini saqlab qolish
+            if (!inPayload && s.hasCustomSalaryRate) {
+                continue;
+            }
+
+            const rate = this.findPositionRate(nextRates, s.position);
+            if (!rate) {
+                if (inPayload || s.hasCustomSalaryRate) {
+                    await this.prisma.user.update({
+                        where: { id: s.id },
+                        data: { hasCustomSalaryRate: false },
+                    });
+                    updatedStaff += 1;
+                }
+                continue;
+            }
+
+            await this.prisma.user.update({
+                where: { id: s.id },
+                data: {
+                    baseSalary: rate.amount,
+                    salaryPeriod: rate.period,
+                    hasCustomSalaryRate: false,
+                },
+            });
+            updatedStaff += 1;
+        }
+
+        return {
+            positionsSaved: Object.keys(nextRates).length,
+            staffUpdated: updatedStaff,
+            ...(await this.getSalaryRates(organizationId, user)),
+        };
+    }
+
     async createAdjustment(organizationId: string, staffId: string, actorId: string, dto: CreateStaffPayrollAdjustmentDto) {
         await this.assertStaffInOrg(organizationId, staffId);
         const { year, month } = this.resolvePeriod(dto.periodYear, dto.periodMonth);
@@ -387,6 +836,40 @@ export class PayrollService {
             throw new NotFoundException('To‘lov yozuvi topilmadi');
         await this.prisma.staffPayrollPayout.delete({ where: { id: payoutId } });
         return { ok: true };
+    }
+    /** Qoldiq bor barcha (yoki tanlangan) hodimlarga bir martada to‘liq to‘lash */
+    async bulkPayRemaining(organizationId: string, actorId: string, dto: {
+        periodYear?: number;
+        periodMonth?: number;
+        method?: StaffPayrollPayoutMethod;
+        note?: string;
+        staffIds?: string[];
+        branchId?: string;
+    }, user: JwtPayload) {
+        const { year, month } = this.resolvePeriod(dto.periodYear, dto.periodMonth);
+        const summary = await this.listOrgMonthReports(organizationId, user, year, month, dto.branchId);
+        const wanted = dto.staffIds?.length ? new Set(dto.staffIds) : null;
+        const targets = summary.rows.filter((r) => {
+            if (wanted && !wanted.has(r.staffId))
+                return false;
+            return (r.remainingAmount ?? 0) > 0;
+        });
+        const created = [];
+        for (const row of targets) {
+            const payout = await this.createPayout(organizationId, row.staffId, actorId, {
+                method: dto.method ?? StaffPayrollPayoutMethod.CASH,
+                note: dto.note?.trim() || `Ommaviy to‘lov ${year}-${String(month).padStart(2, '0')}`,
+                periodYear: year,
+                periodMonth: month,
+            });
+            created.push({ staffId: row.staffId, name: `${row.firstName} ${row.lastName}`, ...payout });
+        }
+        return {
+            period: { year, month },
+            paidCount: created.length,
+            paidTotal: created.reduce((s, p) => s + this.num(p.amount), 0),
+            items: created,
+        };
     }
     private mapAdjustment(row: {
         id: string;
@@ -536,92 +1019,62 @@ export class PayrollService {
             }),
         ]);
         const expectedDays = this.countExpectedDays(schedules, period.year, period.month);
-        const workDaysPerWeek = new Set(schedules.filter((s) => s.isActive).map((s) => s.dayOfWeek)).size;
+        const scheduleWorkDays = new Set(schedules.filter((s) => s.isActive).map((s) => s.dayOfWeek)).size;
+        const salaryBundle = await this.orgSettings.getSalaryCalcForOrg(organizationId, null);
+        const config =
+            (staff.branchId && salaryBundle.configsByBranch[staff.branchId]) ||
+            salaryBundle.defaultConfig;
+        const resolved = this.resolveStaffPolicyParams({
+            staffId,
+            staff,
+            policy: salaryBundle.policy,
+            overrides: salaryBundle.overrides,
+            config,
+            scheduleWorkDaysPerWeek: scheduleWorkDays,
+            scheduleExpectedDays: expectedDays,
+        });
         const baseSalary = this.num(staff.baseSalary);
-        const latePenaltyPerMinute = this.num(staff.latePenaltyPerMinute);
-        const maxLatePenalty = this.num(staff.maxLatePenalty);
-        const overtimeBonusPerMinute = this.num(staff.overtimeBonusPerMinute);
-        const overtimeGraceMinutes = staff.overtimeGraceMinutes ?? 0;
-        const overtimeBonusEnabled = staff.overtimeBonusEnabled ?? false;
-        const grace = staff.lateGraceMinutes ?? 0;
+        const latePenaltyPerMinute = resolved.latePenaltyPerMinute;
+        const maxLatePenalty = resolved.maxLatePenalty;
+        const overtimeBonusPerMinute = resolved.overtimeBonusPerMinute;
+        const overtimeGraceMinutes = resolved.overtimeGraceMinutes;
+        const overtimeBonusEnabled = resolved.overtimeBonusEnabled;
+        const grace = resolved.lateGraceMinutes;
         const salaryPeriod = staff.salaryPeriod ?? StaffSalaryPeriod.MONTH;
+        const workDaysPerWeek = resolved.workDaysPerWeek;
         const byDay = this.buildDayMap(schedules, records as AttendanceRow[], period.year, period.month);
-        let earnedBase = 0;
-        let latePenalty = 0;
-        let overtimeBonusTotal = 0;
-        let latePenaltyCappedDays = 0;
-        let attendedDays = 0;
-        let totalLateRaw = 0;
-        let totalEarlyRaw = 0;
-        let chargeableLate = 0;
-        let chargeableEarly = 0;
-        let workedMinutesTotal = 0;
-        let expectedMinutesTotal = 0;
-        for (const day of byDay.values()) {
-            if (day.expected)
-                expectedMinutesTotal += day.shiftMinutes;
-            const hasAttendance = Boolean(day.checkInAt);
-            const earnsToday = hasAttendance && day.expected;
-            day.workedMinutes = this.workedMinutesForDay(day.checkInAt, day.checkOutAt, day.schedule);
-            if (hasAttendance) {
-                attendedDays += 1;
-                workedMinutesTotal += day.workedMinutes;
-                totalLateRaw += day.lateMinutesRaw;
-                totalEarlyRaw += day.earlyLeaveMinutesRaw;
-            }
-            if (earnsToday) {
-                day.dayPay = this.dayEarnedPay({
-                    baseSalary,
-                    salaryPeriod,
-                    workedMinutes: day.workedMinutes,
-                    workDaysPerWeek: workDaysPerWeek || 5,
-                    expectedDaysInMonth: expectedDays || 30,
-                });
-                earnedBase += day.dayPay;
-                const fine = this.dayAutoFine({
-                    lateMinutesRaw: day.lateMinutesRaw,
-                    earlyLeaveMinutesRaw: day.earlyLeaveMinutesRaw,
-                    graceMinutes: grace,
-                    perMinute: latePenaltyPerMinute,
-                    maxDailyFine: maxLatePenalty,
-                });
-                day.chargeableLateMinutes = fine.chargeableLate;
-                day.chargeableEarlyMinutes = fine.chargeableEarly;
-                day.lateFine = fine.lateFine;
-                day.earlyFine = fine.earlyFine;
-                day.autoFine = fine.amount;
-                latePenalty += fine.amount;
-                chargeableLate += fine.chargeableLate;
-                chargeableEarly += fine.chargeableEarly;
-                if (fine.capped)
-                    latePenaltyCappedDays += 1;
-                day.overtimeBonus = overtimeBonusEnabled ? this.dayOvertimeBonus({
-                    workedMinutes: day.workedMinutes,
-                    shiftMinutes: day.shiftMinutes,
-                    overtimeGraceMinutes,
-                    overtimeBonusPerMinute,
-                }) : 0;
-                overtimeBonusTotal += day.overtimeBonus;
-            }
-        }
-        const absentDays = Math.max(0, expectedDays - attendedDays);
-        const fullPeriodPay = (() => {
-            switch (salaryPeriod) {
-                case StaffSalaryPeriod.HOUR: {
-                    const hours = expectedMinutesTotal / 60;
-                    return Math.round(baseSalary * hours);
-                }
-                case StaffSalaryPeriod.DAY:
-                    return Math.round(baseSalary * expectedDays);
-                case StaffSalaryPeriod.WEEK: {
-                    const weeks = workDaysPerWeek > 0 ? expectedDays / workDaysPerWeek : expectedDays / 5;
-                    return Math.round(baseSalary * weeks);
-                }
-                default:
-                    return Math.round(baseSalary);
-            }
-        })();
-        const attendanceRate = expectedDays > 0 ? Math.min(1, attendedDays / expectedDays) : attendedDays > 0 ? 1 : 0;
+        const core = this.accumulateMonthFromDays({
+            byDay,
+            expectedDays,
+            workDaysPerWeek,
+            baseSalary,
+            salaryPeriod,
+            latePenaltyPerMinute,
+            lateGraceMinutes: grace,
+            maxLatePenalty,
+            overtimeBonusPerMinute,
+            overtimeGraceMinutes,
+            overtimeBonusEnabled,
+            expectedDaysForPay: resolved.expectedDaysForPay,
+            hourlyPayBasis: resolved.hourlyPayBasis,
+        });
+        const {
+            scheduleMissing,
+            earnedBase,
+            latePenalty,
+            overtimeBonusTotal,
+            latePenaltyCappedDays,
+            attendedDays,
+            absentDays,
+            totalLateRaw,
+            totalEarlyRaw,
+            chargeableLate,
+            chargeableEarly,
+            workedMinutesTotal,
+            expectedMinutesTotal,
+            fullPeriodPay,
+            attendanceRate,
+        } = core;
         const attendanceDeduction = Math.max(0, fullPeriodPay - earnedBase);
         const manualBonuses = adjustments
             .filter((a) => a.type === StaffPayrollAdjustmentType.BONUS)
@@ -629,9 +1082,13 @@ export class PayrollService {
         const manualFines = adjustments
             .filter((a) => a.type === StaffPayrollAdjustmentType.FINE)
             .reduce((s, a) => s + this.num(a.amount), 0);
+        const advances = adjustments
+            .filter((a) => a.type === StaffPayrollAdjustmentType.ADVANCE)
+            .reduce((s, a) => s + this.num(a.amount), 0);
         const bonuses = manualBonuses + overtimeBonusTotal;
         const fines = manualFines;
-        const netPay = Math.max(0, earnedBase + bonuses - fines - latePenalty);
+        const adjustedTotal = Math.max(0, earnedBase + bonuses - fines - latePenalty - advances);
+        const netPay = adjustedTotal;
         const paidAmount = Math.round(payouts.reduce((s, p) => s + this.num(p.amount), 0));
         const remainingAmount = Math.max(0, Math.round(netPay) - paidAmount);
         const status = this.payoutStatus(Math.round(netPay), paidAmount);
@@ -670,11 +1127,16 @@ export class PayrollService {
                 maxLatePenalty,
                 overtimeBonusPerMinute,
                 overtimeGraceMinutes,
+                overtimeBonusEnabled,
             },
+            warnings: scheduleMissing
+                ? ['Ish jadvali yo‘q — oylik soddalashtirilgan hisob (MONTH = to‘liq stavka)']
+                : [],
             attendance: {
                 expectedDays,
                 attendedDays,
                 absentDays,
+                scheduleMissing,
                 attendanceRate: Math.round(attendanceRate * 1000) / 10,
                 checkInCount: checkIns.length,
                 checkOutCount: checkOuts.length,
@@ -695,8 +1157,12 @@ export class PayrollService {
                 latePenaltyCapped: latePenaltyCappedDays > 0,
                 latePenaltyCappedDays,
                 overtimeBonus: overtimeBonusTotal,
+                manualBonuses,
+                manualFines,
+                advances,
                 bonuses,
                 fines,
+                adjustedTotal,
                 netPay,
             },
             payout: {
@@ -734,6 +1200,7 @@ export class PayrollService {
                 earnedBase: report.calculation.earnedBase,
                 bonuses: report.calculation.bonuses,
                 fines: report.calculation.fines,
+                advances: report.calculation.advances ?? 0,
                 latePenalty: report.calculation.latePenalty,
                 overtimeBonus: report.calculation.overtimeBonus,
                 netPay: report.calculation.netPay,
@@ -760,8 +1227,25 @@ export class PayrollService {
         return this.getHistory(user.organizationId, user.sub, months);
     }
     /** Tashkilot bo‘yicha oylik ish haqqi xulosasi (barcha hodimlar). */
-    async listOrgMonthReports(organizationId: string, user: JwtPayload, year?: number, month?: number, branchId?: string) {
+    async listOrgMonthReports(
+        organizationId: string,
+        user: JwtPayload,
+        year?: number,
+        month?: number,
+        branchId?: string,
+        fromYmd?: string,
+        toYmd?: string,
+    ) {
         const period = this.resolvePeriod(year, month);
+        const monthFirst = `${period.year}-${String(period.month).padStart(2, '0')}-01`;
+        const monthLastDay = new Date(period.year, period.month, 0).getDate();
+        const monthLast = `${period.year}-${String(period.month).padStart(2, '0')}-${String(monthLastDay).padStart(2, '0')}`;
+        const rangeFrom = (fromYmd && /^\d{4}-\d{2}-\d{2}$/.test(fromYmd) ? fromYmd : monthFirst);
+        const rangeTo = (toYmd && /^\d{4}-\d{2}-\d{2}$/.test(toYmd) ? toYmd : monthLast);
+        const clipFrom = rangeFrom < monthFirst ? monthFirst : rangeFrom > monthLast ? monthLast : rangeFrom;
+        const clipTo = rangeTo > monthLast ? monthLast : rangeTo < monthFirst ? monthFirst : rangeTo;
+        const from = clipFrom <= clipTo ? clipFrom : clipTo;
+        const to = clipFrom <= clipTo ? clipTo : clipFrom;
         const scopedBranchId = await this.branchScope.resolveListBranchIdForOrg(organizationId, user, branchId);
         const staffRows = await this.prisma.user.findMany({
             where: {
@@ -793,20 +1277,31 @@ export class PayrollService {
         });
         if (staffRows.length === 0) {
             return {
-                period: { year: period.year, month: period.month },
+                period: { year: period.year, month: period.month, from, to },
                 totals: {
                     staffCount: 0,
                     netPay: 0,
                     earnedBase: 0,
                     bonuses: 0,
                     fines: 0,
+                    advances: 0,
                     latePenalty: 0,
                     paidAmount: 0,
                     remainingAmount: 0,
                 },
+                dailyTotals: {} as Record<string, number>,
                 rows: [],
             };
         }
+        const orgDefaults = await this.prisma.organization.findUnique({
+            where: { id: organizationId },
+            select: {
+                defaultBaseSalary: true,
+                defaultSalaryPeriod: true,
+            },
+        });
+        const defaultBase = this.num(orgDefaults?.defaultBaseSalary);
+        const defaultPeriod = orgDefaults?.defaultSalaryPeriod ?? StaffSalaryPeriod.MONTH;
         const userIds = staffRows.map((s) => s.id);
         const { start, end } = period;
         const [allSchedules, allRecords, allAdjustments, allPayouts] = await Promise.all([
@@ -890,85 +1385,41 @@ export class PayrollService {
             list.push(p);
             payoutsByUser.set(p.userId, list);
         }
+        const dailyTotals: Record<string, number> = {};
+        const orgSalary = await this.orgSettings.getSalaryCalcForOrg(organizationId, null);
         const rows = staffRows.map((s) => {
             const schedules = schedulesByUser.get(s.id) ?? [];
             const records = recordsByUser.get(s.id) ?? [];
             const adjustments = adjByUser.get(s.id) ?? [];
             const payouts = payoutsByUser.get(s.id) ?? [];
             const expectedDays = this.countExpectedDays(schedules, period.year, period.month);
-            const workDaysPerWeek = new Set(schedules.filter((x) => x.isActive).map((x) => x.dayOfWeek)).size;
-            const baseSalary = this.num(s.baseSalary);
-            const latePenaltyPerMinute = this.num(s.latePenaltyPerMinute);
-            const maxLatePenalty = this.num(s.maxLatePenalty);
-            const overtimeBonusPerMinute = this.num(s.overtimeBonusPerMinute);
-            const overtimeGraceMinutes = s.overtimeGraceMinutes ?? 0;
-            const overtimeBonusEnabled = s.overtimeBonusEnabled ?? false;
-            const grace = s.lateGraceMinutes ?? 0;
-            const salaryPeriod = s.salaryPeriod ?? StaffSalaryPeriod.MONTH;
-            const byDay = this.buildDayMap(schedules, records, period.year, period.month);
-            let earnedBase = 0;
-            let latePenalty = 0;
-            let overtimeBonusTotal = 0;
-            let attendedDays = 0;
-            let totalLateRaw = 0;
-            let workedMinutesTotal = 0;
-            for (const day of byDay.values()) {
-                const hasAttendance = Boolean(day.checkInAt);
-                const earnsToday = hasAttendance && day.expected;
-                day.workedMinutes = this.workedMinutesForDay(day.checkInAt, day.checkOutAt, day.schedule);
-                if (hasAttendance) {
-                    attendedDays += 1;
-                    workedMinutesTotal += day.workedMinutes;
-                    totalLateRaw += day.lateMinutesRaw;
-                }
-                if (earnsToday) {
-                    day.dayPay = this.dayEarnedPay({
-                        baseSalary,
-                        salaryPeriod,
-                        workedMinutes: day.workedMinutes,
-                        workDaysPerWeek: workDaysPerWeek || 5,
-                        expectedDaysInMonth: expectedDays || 30,
-                    });
-                    earnedBase += day.dayPay;
-                    const fine = this.dayAutoFine({
-                        lateMinutesRaw: day.lateMinutesRaw,
-                        earlyLeaveMinutesRaw: day.earlyLeaveMinutesRaw,
-                        graceMinutes: grace,
-                        perMinute: latePenaltyPerMinute,
-                        maxDailyFine: maxLatePenalty,
-                    });
-                    latePenalty += fine.amount;
-                    if (overtimeBonusEnabled) {
-                        overtimeBonusTotal += this.dayOvertimeBonus({
-                            workedMinutes: day.workedMinutes,
-                            shiftMinutes: day.shiftMinutes,
-                            overtimeGraceMinutes,
-                            overtimeBonusPerMinute,
-                        });
-                    }
-                }
-            }
-            const absentDays = Math.max(0, expectedDays - attendedDays);
-            const manualBonuses = adjustments
-                .filter((a) => a.type === StaffPayrollAdjustmentType.BONUS)
-                .reduce((sum, a) => sum + this.num(a.amount), 0);
-            const manualFines = adjustments
-                .filter((a) => a.type === StaffPayrollAdjustmentType.FINE)
-                .reduce((sum, a) => sum + this.num(a.amount), 0);
-            const bonuses = manualBonuses + overtimeBonusTotal;
-            const fines = manualFines;
-            const netPay = Math.max(0, earnedBase + bonuses - fines - latePenalty);
-            const paidAmount = Math.round(payouts.reduce((sum, p) => sum + this.num(p.amount), 0));
-            const remainingAmount = Math.max(0, Math.round(netPay) - paidAmount);
-            return {
+            const scheduleWorkDays = new Set(schedules.filter((x) => x.isActive).map((x) => x.dayOfWeek)).size;
+            const config =
+                (s.branchId && orgSalary.configsByBranch[s.branchId]) ||
+                orgSalary.defaultConfig;
+            const resolved = this.resolveStaffPolicyParams({
                 staffId: s.id,
-                firstName: s.firstName,
-                lastName: s.lastName,
-                phone: s.phone,
-                role: s.role,
-                position: s.position,
-                profilePhotoBase64: null as string | null,
-                branchName: s.branch?.name ?? null,
+                staff: s,
+                policy: orgSalary.policy,
+                overrides: orgSalary.overrides,
+                config,
+                scheduleWorkDaysPerWeek: scheduleWorkDays,
+                scheduleExpectedDays: expectedDays,
+            });
+            const baseSalary = this.num(s.baseSalary);
+            const latePenaltyPerMinute = resolved.latePenaltyPerMinute;
+            const maxLatePenalty = resolved.maxLatePenalty;
+            const overtimeBonusPerMinute = resolved.overtimeBonusPerMinute;
+            const overtimeGraceMinutes = resolved.overtimeGraceMinutes;
+            const overtimeBonusEnabled = resolved.overtimeBonusEnabled;
+            const grace = resolved.lateGraceMinutes;
+            const salaryPeriod = s.salaryPeriod ?? StaffSalaryPeriod.MONTH;
+            const workDaysPerWeek = resolved.workDaysPerWeek;
+            const byDayFull = this.buildDayMap(schedules, records, period.year, period.month);
+            const coreFull = this.accumulateMonthFromDays({
+                byDay: byDayFull,
+                expectedDays,
+                workDaysPerWeek,
                 baseSalary,
                 salaryPeriod,
                 latePenaltyPerMinute,
@@ -976,17 +1427,112 @@ export class PayrollService {
                 maxLatePenalty,
                 overtimeBonusPerMinute,
                 overtimeGraceMinutes,
-                attendedDays,
+                overtimeBonusEnabled,
+                expectedDaysForPay: resolved.expectedDaysForPay,
+                hourlyPayBasis: resolved.hourlyPayBasis,
+            });
+            for (const day of byDayFull.values()) {
+                const due = Math.max(
+                    0,
+                    Math.round((day.dayPay || 0) + (day.overtimeBonus || 0) - (day.autoFine || 0)),
+                );
+                if (due > 0)
+                    dailyTotals[day.date] = (dailyTotals[day.date] || 0) + due;
+            }
+            // Jadvalsiz oylik va kelmagan: to‘liq stavkani oyning 1-kuniga joylash (kalendar bo‘sh qolmasin)
+            if (
+                coreFull.scheduleMissing &&
+                salaryPeriod === StaffSalaryPeriod.MONTH &&
+                coreFull.earnedBase > 0 &&
+                ![...byDayFull.values()].some((d) => (d.dayPay || 0) > 0)
+            ) {
+                const key = `${period.year}-${String(period.month).padStart(2, '0')}-01`;
+                dailyTotals[key] = (dailyTotals[key] || 0) + Math.round(coreFull.earnedBase);
+            }
+
+            const byDay = this.buildDayMap(schedules, records, period.year, period.month);
+            for (const key of [...byDay.keys()]) {
+                if (key < from || key > to)
+                    byDay.delete(key);
+            }
+            const core = this.accumulateMonthFromDays({
+                byDay,
                 expectedDays,
-                absentDays,
-                workedHours: Math.round((workedMinutesTotal / 60) * 10) / 10,
-                lateMinutes: totalLateRaw,
-                earnedBase,
+                workDaysPerWeek,
+                baseSalary,
+                salaryPeriod,
+                latePenaltyPerMinute,
+                lateGraceMinutes: grace,
+                maxLatePenalty,
+                overtimeBonusPerMinute,
+                overtimeGraceMinutes,
+                overtimeBonusEnabled,
+                expectedDaysForPay: resolved.expectedDaysForPay,
+                hourlyPayBasis: resolved.hourlyPayBasis,
+            });
+            const manualBonuses = adjustments
+                .filter((a) => a.type === StaffPayrollAdjustmentType.BONUS)
+                .reduce((sum, a) => sum + this.num(a.amount), 0);
+            const manualFines = adjustments
+                .filter((a) => a.type === StaffPayrollAdjustmentType.FINE)
+                .reduce((sum, a) => sum + this.num(a.amount), 0);
+            const advances = adjustments
+                .filter((a) => a.type === StaffPayrollAdjustmentType.ADVANCE)
+                .reduce((sum, a) => sum + this.num(a.amount), 0);
+            const bonuses = manualBonuses + core.overtimeBonusTotal;
+            const fines = manualFines;
+            const netPay = Math.max(0, core.earnedBase + bonuses - fines - core.latePenalty - advances);
+            const paidAmount = Math.round(payouts.reduce((sum, p) => sum + this.num(p.amount), 0));
+            const remainingAmount = Math.max(0, Math.round(netPay) - paidAmount);
+            let payableDays = 0;
+            let remainingWorkedMinutes = 0;
+            for (const day of byDay.values()) {
+                const due = Math.max(0, Math.round((day.dayPay || 0) + (day.overtimeBonus || 0) - (day.autoFine || 0)));
+                if (due <= 0)
+                    continue;
+                payableDays += 1;
+                if (remainingAmount > 0)
+                    remainingWorkedMinutes += day.workedMinutes || 0;
+            }
+            if (payableDays === 0 && Math.round(netPay) > 0) {
+                payableDays = core.attendedDays || (core.scheduleMissing && salaryPeriod === StaffSalaryPeriod.MONTH ? 1 : 0);
+                if (remainingAmount > 0)
+                    remainingWorkedMinutes = core.workedMinutesTotal;
+            }
+            const hasCustomRate =
+                Math.round(baseSalary) !== Math.round(defaultBase) ||
+                salaryPeriod !== defaultPeriod;
+            return {
+                staffId: s.id,
+                firstName: s.firstName,
+                lastName: s.lastName,
+                phone: s.phone,
+                role: s.role,
+                position: s.position,
+                branchId: s.branchId,
+                branchName: s.branch?.name ?? null,
+                profilePhotoBase64: null as string | null,
+                baseSalary,
+                salaryPeriod,
+                hasCustomRate,
+                attendedDays: core.attendedDays,
+                expectedDays,
+                absentDays: core.absentDays,
+                scheduleMissing: core.scheduleMissing,
+                workedHours: Math.round((core.workedMinutesTotal / 60) * 10) / 10,
+                workedMinutes: core.workedMinutesTotal,
+                remainingWorkedMinutes,
+                payableDays,
+                remainingDays: remainingAmount > 0 ? payableDays : 0,
+                paidDays: paidAmount > 0 && remainingAmount <= 0 ? payableDays : 0,
+                lateMinutes: core.totalLateRaw,
+                earnedBase: core.earnedBase,
                 bonuses,
                 fines,
-                latePenalty,
-                overtimeBonus: overtimeBonusTotal,
-                netPay,
+                advances,
+                latePenalty: core.latePenalty,
+                overtimeBonus: core.overtimeBonusTotal,
+                netPay: Math.round(netPay),
                 paidAmount,
                 remainingAmount,
                 payoutStatus: this.payoutStatus(Math.round(netPay), paidAmount),
@@ -997,23 +1543,26 @@ export class PayrollService {
             acc.earnedBase += r.earnedBase;
             acc.bonuses += r.bonuses;
             acc.fines += r.fines;
+            acc.advances += r.advances;
             acc.latePenalty += r.latePenalty;
             acc.paidAmount += r.paidAmount;
             acc.remainingAmount += r.remainingAmount;
             return acc;
-        }, { netPay: 0, earnedBase: 0, bonuses: 0, fines: 0, latePenalty: 0, paidAmount: 0, remainingAmount: 0 });
+        }, { netPay: 0, earnedBase: 0, bonuses: 0, fines: 0, advances: 0, latePenalty: 0, paidAmount: 0, remainingAmount: 0 });
         return {
-            period: { year: period.year, month: period.month },
+            period: { year: period.year, month: period.month, from, to },
             totals: {
                 staffCount: rows.length,
                 netPay: Math.round(totals.netPay),
                 earnedBase: Math.round(totals.earnedBase),
                 bonuses: Math.round(totals.bonuses),
                 fines: Math.round(totals.fines),
+                advances: Math.round(totals.advances),
                 latePenalty: Math.round(totals.latePenalty),
                 paidAmount: Math.round(totals.paidAmount),
                 remainingAmount: Math.round(totals.remainingAmount),
             },
+            dailyTotals,
             rows,
         };
     }

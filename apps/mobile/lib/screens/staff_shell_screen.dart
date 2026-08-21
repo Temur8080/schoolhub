@@ -16,7 +16,6 @@ import 'staff_main_tab.dart';
 import 'staff_settings_tab.dart';
 import 'group_leader_tracking_screen.dart';
 import 'instructor_live_lesson_screen.dart';
-import 'mechanic_work_hub.dart';
 import 'admin/admin_hub_screen.dart';
 
 class StaffShellScreen extends StatefulWidget {
@@ -53,10 +52,8 @@ class _StaffShellScreenState extends State<StaffShellScreen>
   bool get isGroupLeader => widget.role == 'GROUP_LEADER';
   bool get showFleet => RoleAccess.canFleet(_user);
   bool get showCameras => RoleAccess.canCamerasView(_user);
-  bool get showAdmin => RoleAccess.isOrgAdmin(_user);
+  bool get showAdmin => RoleAccess.showAdminHub(_user);
   bool get showAttendance => RoleAccess.showPersonalAttendanceTab(_user);
-  bool get showDepartures => RoleAccess.canMechanicDepartures(_user) &&
-      (RoleAccess.isMechanic(_user) || RoleAccess.isOrgAdmin(_user));
 
   void _openTab(String id) {
     final i = _tabs.indexWhere((t) => t.id == id);
@@ -70,8 +67,12 @@ class _StaffShellScreenState extends State<StaffShellScreen>
 
   void _ensureTabs() {
     final key =
-        '${widget.role}|${_user?['id']}|$showFleet|$showCameras|$showAdmin|$showAttendance|$showDepartures|${_user?['organizationName']}';
+        '${widget.role}|${_user?['id']}|$showFleet|$showCameras|$showAdmin|$showAttendance|${_user?['organizationName']}';
     if (_tabs.isNotEmpty && _tabsCacheKey == key) return;
+
+    final prevId = (_tabs.isNotEmpty && _tab >= 0 && _tab < _tabs.length)
+        ? _tabs[_tab].id
+        : (_tabs.isNotEmpty ? _tabs.first.id : 'home');
 
     final tabs = <_ShellTab>[
       _ShellTab(
@@ -96,16 +97,7 @@ class _StaffShellScreenState extends State<StaffShellScreen>
         ),
       );
     }
-    if (showDepartures) {
-      tabs.add(
-        _ShellTab(
-          id: 'departures',
-          icon: Icons.assignment_turned_in_outlined,
-          selectedIcon: Icons.assignment_turned_in_rounded,
-          builder: () => const MechanicWorkHub(embedded: true),
-        ),
-      );
-    }
+    // Chiqish → Asosiy / Boshqaruvdan ochiladi; pastki menyuda kerak emas.
     if (isGroupLeader) {
       tabs.add(
         _ShellTab(
@@ -140,13 +132,14 @@ class _StaffShellScreenState extends State<StaffShellScreen>
       tabs.add(
         _ShellTab(
           id: 'fleet',
-          icon: Icons.directions_car_outlined,
-          selectedIcon: Icons.directions_car_outlined,
+          icon: Icons.map_outlined,
+          selectedIcon: Icons.map_rounded,
           builder: () => const FleetTabShell(),
         ),
       );
     }
-    if (showCameras) {
+    // Adminlar uchun Kameralar → Boshqaruv ichida.
+    if (showCameras && !showAdmin) {
       tabs.add(
         _ShellTab(
           id: 'cameras',
@@ -176,8 +169,9 @@ class _StaffShellScreenState extends State<StaffShellScreen>
     _tabs = tabs;
     _tabsCacheKey = key;
     if (_tabs.isNotEmpty) {
-      final safe = _tab.clamp(0, _tabs.length - 1);
-      _visitedTabIds.add(_tabs[safe].id);
+      final byId = _tabs.indexWhere((t) => t.id == prevId);
+      _tab = byId >= 0 ? byId : 0;
+      _visitedTabIds.add(_tabs[_tab].id);
     }
   }
 
@@ -284,8 +278,6 @@ class _StaffShellScreenState extends State<StaffShellScreen>
         return l10n.tabAdmin;
       case 'attendance':
         return l10n.tabAttendance;
-      case 'departures':
-        return l10n.mechanicTabDepartures;
       case 'students':
         return l10n.tabStudents;
       case 'live-lesson':
@@ -308,8 +300,6 @@ class _StaffShellScreenState extends State<StaffShellScreen>
         return l10n.titleHome;
       case 'admin':
         return l10n.titleAdmin;
-      case 'departures':
-        return l10n.mechanicPracticalTitle;
       case 'attendance':
         return l10n.titleAttendance;
       case 'students':
@@ -334,8 +324,6 @@ class _StaffShellScreenState extends State<StaffShellScreen>
         return null;
       case 'admin':
         return l10n.subtitleAdmin;
-      case 'departures':
-        return l10n.mechanicPracticalSubtitle;
       case 'attendance':
         return l10n.subtitleAttendance;
       case 'students':

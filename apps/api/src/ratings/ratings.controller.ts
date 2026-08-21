@@ -23,21 +23,23 @@ export class RatingsController {
         UserRole.DIRECTOR,
         UserRole.MODERATOR,
         UserRole.SUPER_ADMIN,
-        UserRole.INSTRUCTOR,
-        UserRole.THEORY_TEACHER,
-        UserRole.GROUP_LEADER,
-        UserRole.REGISTRAR,
-        UserRole.ACCOUNTANT,
-        UserRole.MECHANIC,
+        UserRole.STUDENT,
     )
-    @ApiOperation({ summary: 'Hodimlar reytingi' })
+    @ApiOperation({
+        summary: 'Reyting ro‘yxati (direktor: barcha hodimlar; o‘quvchi: o‘z ustozlari)',
+    })
     listStaff(@CurrentUser() user: JwtPayload) {
         return this.service.listStaff(user);
     }
 
     @Post('app/ratings/staff/:userId')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.SUPER_ADMIN)
-    @ApiOperation({ summary: 'Hodimni 10 ballik tizimda baholash' })
+    @Roles(
+        UserRole.DIRECTOR,
+        UserRole.MODERATOR,
+        UserRole.SUPER_ADMIN,
+        UserRole.STUDENT,
+    )
+    @ApiOperation({ summary: 'Hodim/ustozni 10 ballik tizimda baholash' })
     rateStaff(
         @Param('userId') userId: string,
         @Body() dto: SubmitStaffRatingDto,

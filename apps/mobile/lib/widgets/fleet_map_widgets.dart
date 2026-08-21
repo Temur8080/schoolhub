@@ -852,46 +852,6 @@ class _HeadingConePainter extends CustomPainter {
       oldDelegate.color != color;
 }
 
-class FleetRouteEndpointPin extends StatelessWidget {
-  final String label;
-  final bool filled;
-
-  const FleetRouteEndpointPin({
-    super.key,
-    required this.label,
-    required this.filled,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 32,
-      height: 32,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: filled ? AppColors.accent : AppColors.surface,
-        shape: BoxShape.circle,
-        border: Border.all(color: AppColors.accent, width: filled ? 0 : 2.5),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.accent.withValues(alpha: 0.28),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: filled ? Colors.white : AppColors.accent,
-          fontWeight: FontWeight.w800,
-          fontSize: 12,
-        ),
-      ),
-    );
-  }
-}
-
 class FleetVehiclePin extends StatelessWidget {
   final bool hasGps;
   final bool onRoute;

@@ -5,6 +5,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_client.dart';
 import 'app_preferences.dart';
@@ -51,6 +52,9 @@ const _liveDistanceM = 25;
 const _minPostGap = Duration(seconds: 10);
 const _fallbackInterval = Duration(seconds: 30);
 const _streamStaleAfter = Duration(seconds: 50);
+const _maxAccuracyM = 85.0;
+const _pendingGpsKey = 'pending_staff_gps';
+const _maxPendingGps = 40;
 
 @pragma('vm:entry-point')
 void staffGpsForegroundCallback() {
@@ -477,6 +481,8 @@ class StaffLocationService {
   static Future<void> _postPosition(Position pos, {required bool force}) async {
     if (_posting) return;
     if (!_trackingRequired && !force) return;
+    if (pos.isMocked) return;
+    if (pos.accuracy > _maxAccuracyM) return;
 
     final now = DateTime.now();
     if (!force && _lastPostedAt != null) {
@@ -496,21 +502,73 @@ class StaffLocationService {
       }
     }
 
+    final payload = <String, dynamic>{
+      'lat': pos.latitude,
+      'lng': pos.longitude,
+      'accuracyMeters': pos.accuracy,
+      'isMocked': false,
+      if (pos.speed >= 0) 'speed': pos.speed,
+      if (pos.heading >= 0) 'heading': pos.heading,
+    };
+
     _posting = true;
     try {
-      await ApiClient.post('/app/staff/location', {
-        'lat': pos.latitude,
-        'lng': pos.longitude,
-        'accuracyMeters': pos.accuracy,
-        if (pos.speed >= 0) 'speed': pos.speed,
-        if (pos.heading >= 0) 'heading': pos.heading,
-      });
-      _lastPostedAt = now;
-      _lastPostedLat = pos.latitude;
-      _lastPostedLng = pos.longitude;
+      await _flushPendingGps();
+      final res = await ApiClient.post('/app/staff/location', payload);
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        _lastPostedAt = now;
+        _lastPostedLat = pos.latitude;
+        _lastPostedLng = pos.longitude;
+      } else {
+        await _queueGpsPoint(payload);
+      }
     } catch (_) {
+      await _queueGpsPoint(payload);
     } finally {
       _posting = false;
     }
+  }
+
+  static Future<void> _queueGpsPoint(Map<String, dynamic> payload) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final existing = prefs.getStringList(_pendingGpsKey) ?? <String>[];
+      existing.add(jsonEncode({
+        ...payload,
+        'queuedAt': DateTime.now().toIso8601String(),
+      }));
+      while (existing.length > _maxPendingGps) {
+        existing.removeAt(0);
+      }
+      await prefs.setStringList(_pendingGpsKey, existing);
+    } catch (_) {}
+  }
+
+  static Future<void> _flushPendingGps() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final existing = prefs.getStringList(_pendingGpsKey) ?? <String>[];
+      if (existing.isEmpty) return;
+      final remaining = <String>[];
+      for (final raw in existing) {
+        try {
+          final map = jsonDecode(raw) as Map<String, dynamic>;
+          map.remove('queuedAt');
+          final res = await ApiClient.post('/app/staff/location', map);
+          if (res.statusCode < 200 || res.statusCode >= 300) {
+            remaining.add(raw);
+            break;
+          }
+        } catch (_) {
+          remaining.add(raw);
+          break;
+        }
+      }
+      if (remaining.isEmpty) {
+        await prefs.remove(_pendingGpsKey);
+      } else {
+        await prefs.setStringList(_pendingGpsKey, remaining);
+      }
+    } catch (_) {}
   }
 }

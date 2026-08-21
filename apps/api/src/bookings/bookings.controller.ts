@@ -119,7 +119,7 @@ export class BookingsController {
         return this.service.createPracticalSession(organizationId, dto, user);
     }
     @Patch('organizations/:organizationId/bookings/session')
-    @Roles(UserRole.MECHANIC)
+    @Roles(UserRole.MECHANIC, UserRole.DIRECTOR, UserRole.MODERATOR)
     @RequirePermissions(Permission.SCHEDULE_MANAGE)
     @ApiOperation({ summary: 'Amaliy mashg‘ulotni tahrirlash' })
     updateSession(
@@ -132,7 +132,7 @@ export class BookingsController {
         return this.service.updatePracticalSession(organizationId, dto, user);
     }
     @Delete('organizations/:organizationId/bookings/session')
-    @Roles(UserRole.MECHANIC)
+    @Roles(UserRole.MECHANIC, UserRole.DIRECTOR, UserRole.MODERATOR)
     @RequirePermissions(Permission.SCHEDULE_MANAGE)
     @ApiOperation({ summary: 'Amaliy mashg‘ulotni o‘chirish' })
     deleteSession(
@@ -145,7 +145,7 @@ export class BookingsController {
         return this.service.deletePracticalSession(organizationId, dto.bookingIds, user);
     }
     @Post('organizations/:organizationId/bookings/monthly-plan')
-    @Roles(UserRole.MECHANIC)
+    @Roles(UserRole.MECHANIC, UserRole.DIRECTOR, UserRole.MODERATOR)
     @RequirePermissions(Permission.SCHEDULE_MANAGE)
     @ApiOperation({ summary: 'Oylik amaliy grafik (tanlangan kunlar)' })
     createMonthlyPlan(

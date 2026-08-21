@@ -74,9 +74,7 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
     if (!_mapReady || !mounted) return;
     try {
       action(_mapController);
-    } catch (_) {
-
-    }
+    } catch (_) {}
   }
 
   @override
@@ -145,7 +143,8 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
     final lng = (payload['lng'] as num?)?.toDouble();
     if (lat == null || lng == null) return;
 
-    _lastUpdate = payload['lastSeenAt'] as String? ?? DateTime.now().toIso8601String();
+    _lastUpdate =
+        payload['lastSeenAt'] as String? ?? DateTime.now().toIso8601String();
 
     final vehicleId = payload['vehicleId'] as String?;
     if (vehicleId != null) {
@@ -156,9 +155,15 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
           v['lng'] = lng;
           v['hasGps'] = true;
           v['isApproximate'] = false;
-          if (payload['speed'] != null) v['speed'] = payload['speed'];
-          if (payload['heading'] != null) v['heading'] = payload['heading'];
-          if (payload['lastSeenAt'] != null) v['lastSeenAt'] = payload['lastSeenAt'];
+          if (payload['speed'] != null) {
+            v['speed'] = payload['speed'];
+          }
+          if (payload['heading'] != null) {
+            v['heading'] = payload['heading'];
+          }
+          if (payload['lastSeenAt'] != null) {
+            v['lastSeenAt'] = payload['lastSeenAt'];
+          }
           if (payload['trackingSource'] != null) {
             v['trackingSource'] = payload['trackingSource'];
           }
@@ -237,8 +242,7 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
                 '${context.l10n.fleetMapLoadFailed} (${liveRes.statusCode})';
           }
         } catch (_) {
-          detail =
-              '${context.l10n.fleetMapLoadFailed} (${liveRes.statusCode})';
+          detail = '${context.l10n.fleetMapLoadFailed} (${liveRes.statusCode})';
         }
         setState(() {
           _loading = false;
@@ -329,15 +333,15 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
                       vertical: 3,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.warningSoft,
+                      color: AppColors.textMuted.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
-                      l10n.fleetMapApproximate,
+                      l10n.fleetMapNoGps,
                       style: TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.warning,
+                        color: AppColors.textMuted,
                       ),
                     ),
                   ),
@@ -360,15 +364,10 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
             if (v['speed'] != null)
               _sheetRow(
                 l10n.fleetMapSpeed,
-                l10n.fleetMapSpeedValue(
-                  ((v['speed'] as num) * 3.6).round(),
-                ),
+                l10n.fleetMapSpeedValue(((v['speed'] as num) * 3.6).round()),
               ),
             if (inst != null)
-              _sheetRow(
-                l10n.staff,
-                '${inst['firstName']} ${inst['lastName']}',
-              ),
+              _sheetRow(l10n.staff, '${inst['firstName']} ${inst['lastName']}'),
             if (route != null)
               _sheetRow(l10n.fleetRoute, route['name'] as String? ?? '—'),
           ],
@@ -409,11 +408,11 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
                 ),
                 if (approx)
                   Text(
-                    l10n.fleetMapApproximate,
+                    l10n.fleetMapNoGps,
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.warning,
+                      color: AppColors.textMuted,
                     ),
                   ),
               ],
@@ -520,18 +519,21 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
     );
   }
 
+  LatLng? _latLngOf(Map<String, dynamic> item) {
+    final lat = item['lat'];
+    final lng = item['lng'];
+    if (lat is! num || lng is! num) return null;
+    return LatLng(lat.toDouble(), lng.toDouble());
+  }
+
   LatLng get _center {
     for (final v in _vehicles) {
-      if (v['lat'] != null && v['lng'] != null) {
-        return LatLng(
-          (v['lat'] as num).toDouble(),
-          (v['lng'] as num).toDouble(),
-        );
-      }
+      final point = _latLngOf(v);
+      if (point != null) return point;
     }
-    if (_staff.isNotEmpty) {
-      final i = _staff.first;
-      return LatLng((i['lat'] as num).toDouble(), (i['lng'] as num).toDouble());
+    for (final s in _staff) {
+      final point = _latLngOf(s);
+      if (point != null) return point;
     }
     return MapRegion.center;
   }
@@ -720,7 +722,7 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
                         ),
                       )
                     else
-                      ..._mapVehicles.take(12).map((raw) {
+                      ..._vehicles.take(12).map((raw) {
                         final v = raw as Map<String, dynamic>;
                         final plate = v['plateNumber'] as String? ?? '—';
                         final hasGps = v['hasGps'] as bool? ?? false;
@@ -847,12 +849,15 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
                             '${s['firstName'] ?? ''} ${s['lastName'] ?? ''}'
                                 .trim();
                         final group = s['group'] as Map<String, dynamic>?;
-                        final live = (s['hasLiveGps'] as bool? ?? false) &&
+                        final live =
+                            (s['hasLiveGps'] as bool? ?? false) &&
                             (s['isApproximate'] as bool?) != true;
                         return ListTile(
                           contentPadding: EdgeInsets.zero,
                           leading: CircleAvatar(
-                            backgroundColor: AppColors.sky.withValues(alpha: 0.15),
+                            backgroundColor: AppColors.sky.withValues(
+                              alpha: 0.15,
+                            ),
                             child: Icon(
                               Icons.school_rounded,
                               color: AppColors.sky,
@@ -869,9 +874,7 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
                           subtitle: Text(
                             [
                               if (group?['name'] != null) group!['name'],
-                              live
-                                  ? l10n.fleetMapPhoneGps
-                                  : l10n.fleetMapApproximate,
+                              live ? l10n.fleetMapPhoneGps : l10n.fleetMapNoGps,
                             ].whereType<String>().join(' · '),
                             style: TextStyle(
                               fontSize: 12,
@@ -958,10 +961,10 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
                 Text(
                   _live
                       ? (_lastUpdate != null
-                          ? l10n.fleetMapLiveAt(
-                              _formatLastSeen(l10n, _lastUpdate),
-                            )
-                          : l10n.fleetMapLiveActive)
+                            ? l10n.fleetMapLiveAt(
+                                _formatLastSeen(l10n, _lastUpdate),
+                              )
+                            : l10n.fleetMapLiveActive)
                       : l10n.fleetMapTrackingPaused,
                   style: TextStyle(
                     fontWeight: FontWeight.w800,
@@ -999,10 +1002,8 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
   void _fitMapView() {
     final points = <LatLng>[
       ..._mapVehicles.map(
-        (v) => LatLng(
-          (v['lat'] as num).toDouble(),
-          (v['lng'] as num).toDouble(),
-        ),
+        (v) =>
+            LatLng((v['lat'] as num).toDouble(), (v['lng'] as num).toDouble()),
       ),
       ..._staff
           .where((s) => s['lat'] != null && s['lng'] != null)
@@ -1014,10 +1015,8 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
             ),
           ),
       ..._liveStudents.map(
-        (s) => LatLng(
-          (s['lat'] as num).toDouble(),
-          (s['lng'] as num).toDouble(),
-        ),
+        (s) =>
+            LatLng((s['lat'] as num).toDouble(), (s['lng'] as num).toDouble()),
       ),
       ..._fuelLocations
           .where((f) => f['lat'] != null && f['lng'] != null)
@@ -1176,18 +1175,21 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
       _vehicles.where((v) => v['lat'] != null && v['lng'] != null).toList();
 
   List<dynamic> get _liveStudents => _students
-      .where((s) =>
-          s['lat'] != null &&
-          s['lng'] != null &&
-          (s['hasLiveGps'] as bool? ?? false) &&
-          (s['isApproximate'] as bool?) != true)
+      .where(
+        (s) =>
+            s['lat'] != null &&
+            s['lng'] != null &&
+            (s['hasLiveGps'] as bool? ?? false) &&
+            (s['isApproximate'] as bool?) != true,
+      )
       .toList();
 
   List<dynamic> get _sheetStudents {
     final live = <dynamic>[];
     final rest = <dynamic>[];
     for (final s in _students) {
-      final isLive = (s['hasLiveGps'] as bool? ?? false) &&
+      final isLive =
+          (s['hasLiveGps'] as bool? ?? false) &&
           (s['isApproximate'] as bool?) != true;
       if (isLive) {
         live.add(s);
@@ -1286,16 +1288,28 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
     final box = (56 + 24 * scale).clamp(40, 80).toDouble();
     final items = <Map<String, dynamic>>[
       ..._mapVehicles
-          .where((v) => (v['hasGps'] as bool? ?? false) && (v['isApproximate'] as bool?) != true)
-          .map((v) => {...Map<String, dynamic>.from(v as Map), 'kind': 'vehicle'}),
+          .where(
+            (v) =>
+                (v['hasGps'] as bool? ?? false) &&
+                (v['isApproximate'] as bool?) != true,
+          )
+          .map(
+            (v) => {...Map<String, dynamic>.from(v as Map), 'kind': 'vehicle'},
+          ),
       ..._staff
-          .where((s) =>
-              (s['hasLiveGps'] as bool? ?? false) &&
-              (s['isApproximate'] as bool?) != true &&
-              s['lat'] != null &&
-              s['lng'] != null)
-          .map((s) => {...Map<String, dynamic>.from(s as Map), 'kind': 'staff'}),
-      ..._liveStudents.map((s) => {...Map<String, dynamic>.from(s as Map), 'kind': 'student'}),
+          .where(
+            (s) =>
+                (s['hasLiveGps'] as bool? ?? false) &&
+                (s['isApproximate'] as bool?) != true &&
+                s['lat'] != null &&
+                s['lng'] != null,
+          )
+          .map(
+            (s) => {...Map<String, dynamic>.from(s as Map), 'kind': 'staff'},
+          ),
+      ..._liveStudents.map(
+        (s) => {...Map<String, dynamic>.from(s as Map), 'kind': 'student'},
+      ),
     ];
     if (items.isEmpty) return [];
     final laid = spiderfyPoints<Map<String, dynamic>>(
@@ -1316,7 +1330,9 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
               height: 40,
               alignment: Alignment.center,
               child: GestureDetector(
-                onTap: () => _withMap((c) => c.move(entry.point, (_zoom + 2).clamp(9, 17))),
+                onTap: () => _withMap(
+                  (c) => c.move(entry.point, (_zoom + 2).clamp(9, 17)),
+                ),
                 child: Container(
                   alignment: Alignment.center,
                   decoration: const BoxDecoration(

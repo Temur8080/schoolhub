@@ -1,11 +1,11 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { STAFF_ROLES } from '@avtomaktab/shared';
 import { Roles } from '../common/decorators';
 import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
 import { PayrollService } from './payroll.service';
-import { CreateStaffPayrollAdjustmentDto, CreateStaffPayrollPayoutDto, UpdateStaffPayrollSettingsDto, } from './payroll.dto';
+import { CreateStaffPayrollAdjustmentDto, CreateStaffPayrollPayoutDto, BulkStaffPayrollPayoutDto, SaveSalaryRatesDto, UpdateStaffPayrollSettingsDto, } from './payroll.dto';
 const MOBILE_STAFF_ROLES = [UserRole.DIRECTOR, ...STAFF_ROLES] as UserRole[];
 const PAYROLL_ADMIN_ROLES = [
     UserRole.DIRECTOR,
@@ -30,8 +30,20 @@ export class PayrollController {
     @Query('month')
     month?: string, 
     @Query('branchId')
-    branchId?: string) {
-        return this.service.listOrgMonthReports(organizationId, user, year ? parseInt(year, 10) : undefined, month ? parseInt(month, 10) : undefined, branchId);
+    branchId?: string,
+    @Query('from')
+    from?: string,
+    @Query('to')
+    to?: string) {
+        return this.service.listOrgMonthReports(
+            organizationId,
+            user,
+            year ? parseInt(year, 10) : undefined,
+            month ? parseInt(month, 10) : undefined,
+            branchId,
+            from,
+            to,
+        );
     }
     @Patch('organizations/:organizationId/staff/:staffId/payroll-settings')
     @Roles(...PAYROLL_ADMIN_ROLES)
@@ -73,7 +85,7 @@ export class PayrollController {
     }
     @Post('organizations/:organizationId/staff/:staffId/payroll/adjustments')
     @Roles(...PAYROLL_ADMIN_ROLES)
-    @ApiOperation({ summary: 'Bonus yoki jarima qo‘shish' })
+    @ApiOperation({ summary: 'Bonus, jarima yoki avans qo‘shish' })
     createAdjustment(
     @Param('organizationId')
     organizationId: string, 
@@ -111,6 +123,18 @@ export class PayrollController {
     dto: CreateStaffPayrollPayoutDto) {
         return this.service.createPayout(organizationId, staffId, user.sub, dto);
     }
+    @Post('organizations/:organizationId/payroll/payouts/bulk')
+    @Roles(...PAYROLL_ADMIN_ROLES)
+    @ApiOperation({ summary: 'Qoldiq ish haqlarini ommaviy berish' })
+    bulkPayout(
+    @Param('organizationId')
+    organizationId: string,
+    @CurrentUser()
+    user: JwtPayload,
+    @Body()
+    dto: BulkStaffPayrollPayoutDto) {
+        return this.service.bulkPayRemaining(organizationId, user.sub, dto, user);
+    }
     @Delete('organizations/:organizationId/staff/:staffId/payroll/payouts/:payoutId')
     @Roles(...PAYROLL_ADMIN_ROLES)
     @ApiOperation({ summary: 'Ish haqi to‘lovini o‘chirish' })
@@ -123,6 +147,26 @@ export class PayrollController {
     payoutId: string) {
         return this.service.deletePayout(organizationId, staffId, payoutId);
     }
+    @Get('organizations/:organizationId/salary-rates')
+    @Roles(...PAYROLL_ADMIN_ROLES)
+    @ApiOperation({ summary: 'Lavozim va hodim ish haqqi stavkalari' })
+    getSalaryRates(
+    @Param('organizationId') organizationId: string,
+    @CurrentUser() user: JwtPayload,
+    @Query('branchId') branchId?: string) {
+        return this.service.getSalaryRates(organizationId, user, branchId);
+    }
+
+    @Put('organizations/:organizationId/salary-rates')
+    @Roles(...PAYROLL_ADMIN_ROLES)
+    @ApiOperation({ summary: 'Lavozim / hodim ish haqqi stavkalarini saqlash' })
+    saveSalaryRates(
+    @Param('organizationId') organizationId: string,
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: SaveSalaryRatesDto) {
+        return this.service.saveSalaryRates(organizationId, user, dto);
+    }
+
     @Get('app/payroll/me')
     @Roles(...MOBILE_STAFF_ROLES)
     @ApiOperation({ summary: 'Mening oylik ish haqqi hisobotim' })

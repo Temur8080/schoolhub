@@ -64,6 +64,7 @@ export default function LocationPickerMap({ lat, lng, radiusMeters, onChange, on
     const [searchResults, setSearchResults] = useState<GeocodeResult[]>([]);
     const [searching, setSearching] = useState(false);
     const [searchError, setSearchError] = useState('');
+    const [locating, setLocating] = useState(false);
     const latValid = Number.isFinite(lat) && lat !== 0;
     const lngValid = Number.isFinite(lng) && lng !== 0;
     const centerLat = latValid ? lat : DEFAULT_LAT;
@@ -155,13 +156,19 @@ export default function LocationPickerMap({ lat, lng, radiusMeters, onChange, on
         setSearchQuery(result.label.split(',')[0] ?? '');
     }
     function useMyLocation() {
-        if (!navigator.geolocation)
+        if (!navigator.geolocation || locating)
             return;
+        setLocating(true);
+        setSearchError('');
         navigator.geolocation.getCurrentPosition((pos) => {
             const { latitude, longitude } = pos.coords;
             applyPosition(L.latLng(latitude, longitude));
             mapRef.current?.setView([latitude, longitude], 16);
-        }, () => setSearchError('Joylashuv olinmadi'), { enableHighAccuracy: true, timeout: 10000 });
+            setLocating(false);
+        }, () => {
+            setSearchError('Joylashuv olinmadi');
+            setLocating(false);
+        }, { enableHighAccuracy: true, timeout: 10000 });
     }
     return (<div>
       {showSearch && (<div className="location-search" style={{ marginBottom: 10 }}>
@@ -181,16 +188,16 @@ export default function LocationPickerMap({ lat, lng, radiusMeters, onChange, on
             </ul>)}
         </div>)}
 
-      <div className="location-map-toolbar">
-        <p className="location-map-toolbar__hint">
-          Xaritada bosing, belgini sudrang yoki qidiruvdan tanlang
-        </p>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={useMyLocation}>
-          Mening joylashuvim
+      <div className="location-map-frame" style={{ height }}>
+        <div ref={containerRef} className="location-map-canvas" style={{ height: '100%', width: '100%' }}/>
+        <button type="button" className="location-map-locate" onClick={useMyLocation} disabled={locating} title="Mening joylashuvim" aria-label="Mening joylashuvim">
+          {locating ? (<span className="location-map-locate__spinner" aria-hidden/>) : (<svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden>
+              <path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z" stroke="currentColor" strokeWidth="1.8"/>
+              <path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/>
+              <circle cx="12" cy="12" r="1.6" fill="currentColor"/>
+            </svg>)}
         </button>
       </div>
-
-      <div ref={containerRef} className="location-map-canvas" style={{ height, width: '100%' }}/>
 
       {latValid && lngValid && (<p className="location-map-coords">
           {lat.toFixed(5)}, {lng.toFixed(5)}

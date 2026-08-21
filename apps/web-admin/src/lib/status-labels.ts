@@ -52,14 +52,6 @@ const GPS_ALERT_LABELS: Record<string, string> = {
     FUEL_VISIT: 'Yoqilg‘i quyish',
     PRACTICE_AREA_ENTER: 'Mashq poligoni',
 };
-export const REQUEST_TYPE_LABELS: Record<string, string> = {
-    SCHEDULE: 'Jadval',
-    LESSON: 'Dars',
-    COMPLAINT: 'Shikoyat',
-    DOCUMENT: 'Hujjat',
-    PAYMENT: 'To‘lov',
-    OTHER: 'Boshqa',
-};
 const REQUEST_STATUS_LABELS: Record<string, string> = {
     OPEN: 'Yangi',
     IN_PROGRESS: 'Jarayonda',

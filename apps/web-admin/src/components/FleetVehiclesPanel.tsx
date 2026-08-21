@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, getUser } from '@/lib/api';
 import { FormRow, FormSection, Modal } from '@/components/ui/Modal';
 import { RowActions } from '@/components/ui/RowActions';
+import { ToolbarAddButton } from '@/components/ui/ToolbarIcons';
 import VehicleHistoryModal from '@/components/VehicleHistoryModal';
 import { LicenseCategorySelect } from '@/components/LicenseCategorySelect';
 
@@ -476,9 +477,7 @@ export default function FleetVehiclesPanel({
                     >
                         {bulkAssigning ? '...' : 'Hammaga'}
                     </button>
-                    <button type="button" className="btn btn-primary" onClick={openCreate}>
-                        + Mashina
-                    </button>
+                    <ToolbarAddButton label="Mashina qo‘shish" onClick={openCreate} />
                 </div>
 
                 <div className="table-wrap table-wrap--premium">
@@ -498,7 +497,7 @@ export default function FleetVehiclesPanel({
                                 <tr>
                                     <td colSpan={6} className="empty">
                                         {summary.total === 0
-                                            ? 'Mashina yo‘q. “+ Mashina” tugmasini bosing.'
+                                            ? 'Mashina yo‘q. “+” tugmasini bosing.'
                                             : 'Filter yoki qidiruv bo‘yicha natija yo‘q.'}
                                     </td>
                                 </tr>

@@ -208,6 +208,7 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
             },
         });
         const standing = await this.refreshScoreAndMaybeExpel(event.studentId, { skipExpel: true });
+        await this.maybeReinstateAfterRevoke(event.studentId);
         return standing;
     }
 
@@ -403,7 +404,7 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
             });
         }
         const data = rows
-            .filter((r) => r.status !== 'PRESENT' && r.status !== 'LATE' && r.status !== 'EXCUSED')
+            .filter((r) => r.status === 'ABSENT')
             .map((r) => ({
                 organizationId: student.organizationId,
                 studentId: student.id,
@@ -473,6 +474,34 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
         await this.prisma.studentDisciplineEvent.createMany({
             data: [...warnings, ...penalties],
             skipDuplicates: true,
+        });
+    }
+
+    private async maybeReinstateAfterRevoke(studentId: string) {
+        const student = await this.prisma.student.findUnique({
+            where: { id: studentId },
+            select: {
+                id: true,
+                status: true,
+                expelledAt: true,
+                expelReason: true,
+                disciplineScore: true,
+            },
+        });
+        if (!student?.expelledAt || student.status !== StudentStatus.DROPPED)
+            return;
+        if (student.disciplineScore >= MAX_SCORE)
+            return;
+        const reason = student.expelReason || '';
+        if (!reason.includes('Intizom') && !reason.includes('intizom'))
+            return;
+        await this.prisma.student.update({
+            where: { id: studentId },
+            data: {
+                status: StudentStatus.ENROLLED,
+                expelledAt: null,
+                expelReason: null,
+            },
         });
     }
 

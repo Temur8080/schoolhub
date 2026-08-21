@@ -448,6 +448,13 @@ export class StudentsService {
                 }
                 : {}),
         };
+        const passwordRoles: UserRole[] = [
+            UserRole.SUPER_ADMIN,
+            UserRole.DIRECTOR,
+            UserRole.REGISTRAR,
+            UserRole.GROUP_LEADER,
+        ];
+        const canSeeAppPassword = passwordRoles.includes(user.role as UserRole);
         const [data, total] = await Promise.all([
             this.prisma.student.findMany({
                 where,
@@ -455,7 +462,13 @@ export class StudentsService {
                 take: limit,
                 include: {
                     group: true,
-                    user: { select: { id: true, login: true, appPasswordPlain: true } },
+                    user: {
+                        select: {
+                            id: true,
+                            login: true,
+                            ...(canSeeAppPassword ? { appPasswordPlain: true } : {}),
+                        },
+                    },
                     referredBy: {
                         select: { id: true, firstName: true, lastName: true, role: true },
                     },
@@ -509,6 +522,9 @@ export class StudentsService {
         });
         if (!student)
             throw new NotFoundException('O\'quvchi topilmadi');
+        if (user?.organizationId && student.organizationId !== user.organizationId) {
+            throw new ForbiddenException('Boshqa tashkilot ma’lumotiga ruxsat yo‘q');
+        }
         if (user?.role === UserRole.GROUP_LEADER && student.group?.leaderId !== user.sub) {
             throw new ForbiddenException('Faqat o‘z guruhingizdagi o‘quvchilarni ko‘rishingiz mumkin');
         }
@@ -627,9 +643,10 @@ export class StudentsService {
     async enroll(id: string, dto: EnrollStudentDto, user: JwtPayload) {
         await this.assertManagedStudent(user, id);
         const student = await this.findOne(id, user);
-        const group = await this.prisma.group.findUnique({
+        const group = await this.prisma.group.findFirst({
             where: {
                 id: dto.groupId,
+                organizationId: student.organizationId,
                 ...(user.role === UserRole.GROUP_LEADER ? { leaderId: user.sub } : {}),
             },
             include: { _count: { select: { students: true } } },
@@ -657,7 +674,11 @@ export class StudentsService {
             try {
                 await this.contracts.sendToStudent(student.organizationId, id, user, {});
             }
-            catch {
+            catch (error) {
+                const message = error instanceof Error ? error.message : 'Shartnoma yuborilmadi';
+                throw new BadRequestException(
+                    `O‘quvchi guruhga qo‘shildi, lekin shartnoma yuborilmadi: ${message}`,
+                );
             }
         }
         return updated;
@@ -865,7 +886,10 @@ export class StudentsService {
         await this.assertDocumentStudent(studentId, user, organizationId);
         const hideUnsentContract = user.role === UserRole.STUDENT &&
             !(await this.prisma.contract.findFirst({
-                where: { studentId },
+                where: {
+                    studentId,
+                    status: { in: [ContractStatus.SENT, ContractStatus.ACCEPTED] },
+                },
                 select: { id: true },
             }));
         return this.prisma.document.findMany({
@@ -976,7 +1000,10 @@ export class StudentsService {
             throw new NotFoundException('Hujjat topilmadi');
         if (document.type === DocumentType.CONTRACT && user.role === UserRole.STUDENT) {
             const sent = await this.prisma.contract.findFirst({
-                where: { studentId },
+                where: {
+                    studentId,
+                    status: { in: [ContractStatus.SENT, ContractStatus.ACCEPTED] },
+                },
                 select: { id: true },
             });
             if (!sent)

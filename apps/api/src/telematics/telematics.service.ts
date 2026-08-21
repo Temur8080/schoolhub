@@ -12,6 +12,12 @@ import { JwtPayload } from '../common/current-user.decorator';
 import { distanceMeters, pointInPolygon, polygonCentroid, LatLngPoint, bearingDegrees, lerpHeading, isImplausibleGpsJump, cleanGpsTrail, tashkentParts, tashkentDateTime } from '../common/geo.util';
 import { InAppNotificationsService } from '../notifications/in-app-notifications.service';
 import { VehiclesService } from '../vehicles/vehicles.service';
+
+/** Jonli GPS: oxirgi nuqta shu vaqtdan yangi bo‘lishi kerak */
+const LIVE_GPS_TTL_MS = 15 * 60 * 1000;
+/** Staff GPS aniqligi — undan yomon nuqtalar saqlanmaydi */
+const STAFF_GPS_MAX_ACCURACY_M = 85;
+
 const LIVE_STAFF_ROLES: UserRole[] = [
     UserRole.DIRECTOR,
     ...(STAFF_ROLES as UserRole[]),
@@ -128,8 +134,8 @@ export class TelematicsService {
         ]);
         const deviceByVehicleId = new Map(devices.map((d) => [d.vehicleId, d]));
         const mapCenter = this.resolveMapCenter(devices, allVehicles);
-        const staffMarkers = await this.buildStaffMarkers(organizationId, devices, mapCenter, user);
-        const studentMarkers = await this.buildStudentMarkers(organizationId, mapCenter, user, requestedBranchId);
+        const staffMarkers = await this.buildStaffMarkers(organizationId, devices, user);
+        const studentMarkers = await this.buildStudentMarkers(organizationId, user, requestedBranchId);
         const [fuelLocations, practiceAreas] = await Promise.all([
             this.listFuelLocations(organizationId, user, requestedBranchId),
             this.listPracticeAreas(organizationId, user, requestedBranchId),
@@ -154,12 +160,16 @@ export class TelematicsService {
             }
         }
         await Promise.all(devices.map((d) => this.refreshSnappedTrail(d.id)));
-        let offlineVehicleIdx = 0;
+        const nowMs = Date.now();
         const vehicles = allVehicles.map((v) => {
             const d = deviceByVehicleId.get(v.id);
             const trail = d ? [...d.trackPoints].reverse() : [];
             const latest = d?.trackPoints[0];
-            const deviceHasGps = d?.lastLat != null && d?.lastLng != null;
+            const deviceSeenAt = d?.lastSeenAt ?? latest?.recordedAt ?? null;
+            const deviceHasGps =
+                d?.lastLat != null &&
+                d?.lastLng != null &&
+                this.isFreshGpsTimestamp(deviceSeenAt, nowMs);
             const linked = staffByVehicle.get(v.id);
             const assigned = v.assignedInstructor;
             const phoneLive = phoneByVehicle.get(v.id) ??
@@ -187,8 +197,8 @@ export class TelematicsService {
                             phone: phoneLive.phone,
                         }
                         : null;
-            let lat: number;
-            let lng: number;
+            let lat: number | null = null;
+            let lng: number | null = null;
             let hasGps = false;
             let trackingSource: string | null = null;
             let speed: number | null = d?.lastSpeed ?? null;
@@ -212,12 +222,7 @@ export class TelematicsService {
                 speed = null;
                 heading = heading ?? this.lastHeadingByDevice.get(d?.id ?? '') ?? null;
             }
-            else {
-                const pos = this.offsetFromCenter(mapCenter, offlineVehicleIdx++, 0.0018, 0);
-                lat = pos.lat;
-                lng = pos.lng;
-            }
-            if ((heading == null || heading === 0) && trail.length >= 2) {
+            if ((heading == null || heading === 0) && trail.length >= 2 && hasGps) {
                 const a = trail[trail.length - 2];
                 const b = trail[trail.length - 1];
                 if (distanceMeters(a.lat, a.lng, b.lat, b.lng) >= 6) {
@@ -226,14 +231,14 @@ export class TelematicsService {
             }
             const snapped = d ? this.snappedTrailCache.get(d.id) : undefined;
             const trailPoints = snapped && snapped.points.length >= 2 ? snapped.points : [];
-            if (hasGps && trailPoints.length >= 1) {
+            if (hasGps && lat != null && lng != null && trailPoints.length >= 1) {
                 const last = trailPoints[trailPoints.length - 1];
                 if (distanceMeters(last.lat, last.lng, lat, lng) <= 220) {
                     lat = last.lat;
                     lng = last.lng;
                 }
             }
-            else if (hasGps) {
+            else if (hasGps && lat != null && lng != null) {
                 const onRoad = this.displayPointOnRoad(lat, lng);
                 lat = onRoad.lat;
                 lng = onRoad.lng;
@@ -262,7 +267,7 @@ export class TelematicsService {
                         geofenceRadius: v.defaultRoute.geofenceRadius,
                     }
                     : null,
-                trail: trailPoints,
+                trail: hasGps ? trailPoints : [],
             };
         });
         return {
@@ -294,22 +299,34 @@ export class TelematicsService {
             })),
             summary: {
                 total: vehicles.length,
-                online: vehicles.filter((v) => v.hasGps).length,
-                staffOnMap: staffMarkers.length,
+                online: vehicles.filter((v) => v.hasGps && !v.isApproximate).length,
+                staffOnMap: staffMarkers.filter((s) => s.hasLiveGps && !s.isApproximate).length,
                 studentsOnMap: studentMarkers.length,
                 studentsLive: studentMarkers.filter((s) => s.hasLiveGps && !s.isApproximate).length,
             },
         };
     }
+    private isFreshGpsTimestamp(at: Date | string | null | undefined, nowMs = Date.now(), ttlMs = LIVE_GPS_TTL_MS) {
+        if (!at)
+            return false;
+        const t = typeof at === 'string' ? Date.parse(at) : at.getTime();
+        if (!Number.isFinite(t))
+            return false;
+        return nowMs - t <= ttlMs;
+    }
     private resolveMapCenter(devices: Array<{
         lastLat: number | null;
         lastLng: number | null;
+        lastSeenAt?: Date | null;
     }>, vehicles: Array<{
         defaultRoute?: {
             waypoints: unknown;
         } | null;
     }>) {
-        const live = devices.find((d) => d.lastLat != null && d.lastLng != null);
+        const live = devices.find((d) =>
+            d.lastLat != null &&
+            d.lastLng != null &&
+            this.isFreshGpsTimestamp(d.lastSeenAt ?? null));
         if (live)
             return { lat: live.lastLat!, lng: live.lastLng! };
         for (const v of vehicles) {
@@ -322,23 +339,21 @@ export class TelematicsService {
         }
         return { lat: HAZORASP_CENTER.lat, lng: HAZORASP_CENTER.lng };
     }
-    private offsetFromCenter(center: {
-        lat: number;
-        lng: number;
-    }, index: number, radius: number, phase = 0) {
-        const angle = phase + (index * 137.5 * Math.PI) / 180;
-        const r = radius * (1 + index * 0.35);
-        return {
-            lat: center.lat + r * Math.cos(angle),
-            lng: center.lng + r * Math.sin(angle),
-        };
-    }
     async updateInstructorLocation(userId: string, organizationId: string, dto: InstructorLocationDto) {
+        if (dto.isMocked) {
+            throw new BadRequestException('Soxta GPS joylashuvi qabul qilinmaydi');
+        }
+        if (!Number.isFinite(dto.lat) || !Number.isFinite(dto.lng)) {
+            throw new BadRequestException('GPS koordinatalari noto‘g‘ri');
+        }
+        if (Math.abs(dto.lat) > 90 || Math.abs(dto.lng) > 180) {
+            throw new BadRequestException('GPS koordinatalari chegaradan tashqari');
+        }
         const window = await this.getStaffGpsWindow(organizationId, userId);
         if (!window.trackingRequired) {
             return { ok: true, tracking: false, trackingRequired: false, reason: window.reason, nextStart: window.nextStart };
         }
-        if (dto.accuracyMeters != null && dto.accuracyMeters > 85) {
+        if (dto.accuracyMeters == null || dto.accuracyMeters > STAFF_GPS_MAX_ACCURACY_M) {
             return { ok: true, tracking: true, skipped: true, reason: 'accuracy' };
         }
         const prevLive = await this.prisma.instructorLiveLocation.findUnique({
@@ -754,10 +769,7 @@ export class TelematicsService {
         });
         return { ok: true };
     }
-    private async buildStudentMarkers(organizationId: string, mapCenter: {
-        lat: number;
-        lng: number;
-    }, user?: JwtPayload, requestedBranchId?: string) {
+    private async buildStudentMarkers(organizationId: string, user?: JwtPayload, requestedBranchId?: string) {
         const now = new Date();
         const branchId = user
             ? await this.branchScope.resolveListBranchIdForOrg(organizationId, user, requestedBranchId)
@@ -825,7 +837,6 @@ export class TelematicsService {
             organizationId,
             students.map((s) => s.userId).filter((id): id is string => !!id),
         );
-        let offlineIdx = 0;
         return students.map((student) => {
             const loc = student.liveLocation;
             const ageMs = loc?.recordedAt
@@ -835,27 +846,21 @@ export class TelematicsService {
                 loc?.lat != null &&
                 loc?.lng != null &&
                 ageMs != null &&
-                ageMs <= 10 * 60 * 1000;
+                ageMs <= LIVE_GPS_TTL_MS;
             const booking = student.lessonBookings[0] ?? null;
-            let lat: number;
-            let lng: number;
+            let lat: number | null = null;
+            let lng: number | null = null;
             let hasLiveGps = false;
-            let isApproximate = false;
+            let isApproximate = true;
             let source: string | null = null;
             let recordedAt: Date | null = null;
             if (liveFresh) {
                 lat = loc!.lat!;
                 lng = loc!.lng!;
                 hasLiveGps = true;
+                isApproximate = false;
                 source = loc!.sharingEnabled ? 'share' : 'lesson';
                 recordedAt = loc!.recordedAt ?? null;
-            }
-            else {
-                const pos = this.offsetFromCenter(mapCenter, offlineIdx++, 0.0034, Math.PI / 2);
-                lat = pos.lat;
-                lng = pos.lng;
-                isApproximate = true;
-                source = 'office';
             }
             return {
                 studentId: student.id,
@@ -890,20 +895,22 @@ export class TelematicsService {
         vehicleId: string;
         lastLat: number | null;
         lastLng: number | null;
+        lastSeenAt?: Date | null;
         vehicle: {
             plateNumber: string;
         };
-    }>, mapCenter: {
-        lat: number;
-        lng: number;
-    }, user?: JwtPayload) {
+    }>, user?: JwtPayload) {
         const now = new Date();
+        const nowMs = now.getTime();
         const startOfDay = new Date(now);
         startOfDay.setHours(0, 0, 0, 0);
         const endOfDay = new Date(now);
         endOfDay.setHours(23, 59, 59, 999);
         const gpsByVehicle = new Map(devices
-            .filter((d) => d.lastLat != null && d.lastLng != null)
+            .filter((d) =>
+                d.lastLat != null &&
+                d.lastLng != null &&
+                this.isFreshGpsTimestamp(d.lastSeenAt ?? null, nowMs))
             .map((d) => [d.vehicleId, { lat: d.lastLat!, lng: d.lastLng!, plate: d.vehicle.plateNumber }]));
         const staffUsers = await this.prisma.user.findMany({
             where: await this.staffScopeWhere(organizationId, user),
@@ -928,15 +935,6 @@ export class TelematicsService {
                     take: 1,
                 },
                 assignedVehicles: { select: { id: true, plateNumber: true }, take: 1 },
-                staffAttendanceRecords: {
-                    where: {
-                        checkType: 'CHECK_IN',
-                        checkedAt: { gte: startOfDay },
-                        isVerified: true,
-                    },
-                    orderBy: { checkedAt: 'desc' },
-                    take: 1,
-                },
             },
             orderBy: { firstName: 'asc' },
         });
@@ -944,7 +942,6 @@ export class TelematicsService {
             organizationId,
             staffUsers.map((p) => p.id),
         );
-        let offlineStaffIdx = 0;
         return staffUsers.map((person) => {
             const booking = person.instructorBookings[0];
             const assignedVehicle = person.assignedVehicles[0];
@@ -954,13 +951,15 @@ export class TelematicsService {
             let source: string | null = null;
             let hasLiveGps = false;
             let liveUpdatedAt: Date | null = null;
+            let isApproximate = true;
             const live = person.instructorLiveLocation;
-            const liveFresh = live != null && now.getTime() - live.updatedAt.getTime() < 10 * 60 * 1000;
+            const liveFresh = live != null && this.isFreshGpsTimestamp(live.updatedAt, nowMs);
             if (liveFresh) {
                 lat = live.lat;
                 lng = live.lng;
                 source = 'mobile';
                 hasLiveGps = true;
+                isApproximate = false;
                 liveUpdatedAt = live.updatedAt;
             }
             else if (vehicleId && gpsByVehicle.has(vehicleId)) {
@@ -969,23 +968,7 @@ export class TelematicsService {
                 lng = gps.lng;
                 source = 'vehicle';
                 hasLiveGps = true;
-            }
-            else {
-                const checkIn = person.staffAttendanceRecords[0];
-                if (checkIn?.gpsLat != null && checkIn.gpsLng != null) {
-                    lat = checkIn.gpsLat;
-                    lng = checkIn.gpsLng;
-                    source = 'attendance';
-                    hasLiveGps = true;
-                }
-            }
-            let isApproximate = false;
-            if (lat == null || lng == null) {
-                const pos = this.offsetFromCenter(mapCenter, offlineStaffIdx++, 0.0028, Math.PI);
-                lat = pos.lat;
-                lng = pos.lng;
-                isApproximate = true;
-                source = 'office';
+                isApproximate = false;
             }
             const roleLabel = ROLE_LABELS[person.role as keyof typeof ROLE_LABELS] ?? person.role;
             return {
@@ -2869,7 +2852,7 @@ export class TelematicsService {
                     lat: live.lat,
                     lng: live.lng,
                     updatedAt: live.updatedAt.toISOString(),
-                    fresh: Date.now() - live.updatedAt.getTime() < 10 * 60 * 1000,
+                    fresh: this.isFreshGpsTimestamp(live.updatedAt),
                 }
                 : null,
             events: events.map((e) => ({

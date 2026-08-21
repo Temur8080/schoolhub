@@ -65,25 +65,40 @@ function formatDayLabel(dateStr: string) {
         year: 'numeric',
     });
 }
-function PhotoSlot({ label, photoBase64, }: {
+function PhotoSlot({ label, photoBase64, tone, onOpen, }: {
     label: string;
     photoBase64: string | null;
+    tone: 'in' | 'out';
+    onOpen?: () => void;
 }) {
-    return (<div className="attendance-history-photo">
-      <div className="attendance-history-photo__label">{label}</div>
-      {photoBase64 ? (<img src={`data:image/jpeg;base64,${photoBase64}`} alt="" className="attendance-history-photo__img"/>) : (<div className="attendance-history-photo__empty">Surat yo&apos;q</div>)}
-    </div>);
+    const clickable = Boolean(photoBase64 && onOpen);
+    return (<button type="button" className={`attendance-history-photo attendance-history-photo--${tone}${clickable ? ' is-clickable' : ''}`} onClick={clickable ? onOpen : undefined} disabled={!clickable} aria-label={clickable ? `${label} suratini yirik ochish` : `${label} surat yo‘q`}>
+      {photoBase64 ? (<img src={`data:image/jpeg;base64,${photoBase64}`} alt="" className="attendance-history-photo__img"/>) : (<div className="attendance-history-photo__empty" aria-hidden>
+          <span>?</span>
+        </div>)}
+      <span className="attendance-history-photo__badge">{label}</span>
+    </button>);
 }
 export default function StaffAttendanceHistoryModal({ orgId, staffId, staffName, showLocationInLabels = true, onClose, }: StaffAttendanceHistoryModalProps) {
     const [month, setMonth] = useState(currentMonthKey());
     const [data, setData] = useState<HistoryData | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const [preview, setPreview] = useState<{
+        src: string;
+        label: string;
+        meta?: string;
+    } | null>(null);
     const months = useMemo(() => monthOptions(), []);
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape')
-                onClose();
+            if (e.key !== 'Escape')
+                return;
+            if (preview) {
+                setPreview(null);
+                return;
+            }
+            onClose();
         };
         document.addEventListener('keydown', onKey);
         document.body.style.overflow = 'hidden';
@@ -91,7 +106,7 @@ export default function StaffAttendanceHistoryModal({ orgId, staffId, staffName,
             document.removeEventListener('keydown', onKey);
             document.body.style.overflow = '';
         };
-    }, [onClose]);
+    }, [onClose, preview]);
     useEffect(() => {
         setLoading(true);
         setError('');
@@ -144,42 +159,62 @@ export default function StaffAttendanceHistoryModal({ orgId, staffId, staffName,
 
                   <div className="attendance-history-day__content">
                     <div className="attendance-history-day__photos">
-                      <PhotoSlot label={showLocationInLabels
-                    ? `KELDI (${day.locationName.toUpperCase()})`
-                    : 'KELDI'} photoBase64={day.checkIn?.photoBase64 ?? null}/>
-                      <PhotoSlot label={showLocationInLabels
-                    ? `KETDI (${day.locationName.toUpperCase()})`
-                    : 'KETDI'} photoBase64={day.checkOut?.photoBase64 ?? null}/>
+                      <PhotoSlot label="KELDI" tone="in" photoBase64={day.checkIn?.photoBase64 ?? null} onOpen={day.checkIn?.photoBase64
+                ? () => setPreview({
+                    src: `data:image/jpeg;base64,${day.checkIn!.photoBase64}`,
+                    label: 'Keldi',
+                    meta: [
+                        formatDayLabel(day.date),
+                        day.checkIn?.time,
+                        day.locationName,
+                    ].filter(Boolean).join(' · '),
+                })
+                : undefined}/>
+                      <PhotoSlot label="KETDI" tone="out" photoBase64={day.checkOut?.photoBase64 ?? null} onOpen={day.checkOut?.photoBase64
+                ? () => setPreview({
+                    src: `data:image/jpeg;base64,${day.checkOut!.photoBase64}`,
+                    label: 'Ketdi',
+                    meta: [
+                        formatDayLabel(day.date),
+                        day.checkOut?.time,
+                        day.locationName,
+                    ].filter(Boolean).join(' · '),
+                })
+                : undefined}/>
                     </div>
 
                     <div className="attendance-history-day__meta">
                       <div className="attendance-history-day__times">
-                        <span>
-                          Keldi:{' '}
+                        <span className="attendance-history-pill">
+                          <span className="attendance-history-pill__label">Keldi</span>
                           <strong className="attendance-kk__time attendance-times__in">
-                            {day.checkIn
-                    ? `${day.checkIn.time} `
-                    : '--:--'}
+                            {day.checkIn ? day.checkIn.time : '--:--'}
                           </strong>
                           {day.checkIn && (<strong className={`attendance-delta ${checkInDeltaClass(day.checkIn.delta)}`}>
                               {formatAttendanceDelta(day.checkIn.delta)}
                             </strong>)}
                         </span>
-                        <span>
-                          Ketdi:{' '}
-                          <strong className="attendance-kk__time">
-                            {day.checkOut
-                    ? `${day.checkOut.time} `
-                    : '--:--'}
+                        <span className="attendance-history-pill__dot" aria-hidden>·</span>
+                        <span className="attendance-history-pill">
+                          <span className="attendance-history-pill__label">Ketdi</span>
+                          <strong className="attendance-kk__time attendance-times__out">
+                            {day.checkOut ? day.checkOut.time : '--:--'}
                           </strong>
                           {day.checkOut && (<strong className={`attendance-delta ${checkOutDeltaClass(day.checkOut.delta)}`}>
                               {formatAttendanceDelta(day.checkOut.delta)}
                             </strong>)}
                         </span>
+                        <span className="attendance-history-pill__dot" aria-hidden>·</span>
+                        <span className="attendance-history-pill">
+                          <span className="attendance-history-pill__label">Kechikkan</span>
+                          <strong className={day.isLate ? 'attendance-times__late-yes' : 'attendance-times__late-no'}>
+                            {day.isLate ? 'Ha' : "Yo'q"}
+                          </strong>
+                        </span>
                       </div>
-                      <div className="attendance-history-day__late">
-                        Kechikkan: <strong>{day.isLate ? 'Ha' : 'Yo\'q'}</strong>
-                      </div>
+                      {showLocationInLabels && day.locationName ? (<div className="attendance-history-day__location">
+                          {day.locationName}
+                        </div>) : null}
                     </div>
                   </div>
                 </article>))}
@@ -192,5 +227,20 @@ export default function StaffAttendanceHistoryModal({ orgId, staffId, staffName,
           </button>
         </div>
       </div>
+
+      {preview && (<div className="attendance-photo-lightbox" onClick={() => setPreview(null)} role="presentation">
+          <div className="attendance-photo-lightbox__panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={`${preview.label} surati`}>
+            <div className="attendance-photo-lightbox__head">
+              <div>
+                <strong>{preview.label}</strong>
+                {preview.meta ? <div className="attendance-photo-lightbox__meta">{preview.meta}</div> : null}
+              </div>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPreview(null)} aria-label="Yopish">
+                ✕
+              </button>
+            </div>
+            <img src={preview.src} alt={preview.label} className="attendance-photo-lightbox__img"/>
+          </div>
+        </div>)}
     </div>);
 }

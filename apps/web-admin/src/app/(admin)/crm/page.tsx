@@ -327,7 +327,7 @@ export default function CrmPage() {
           </thead>
           <tbody>
             {leads.map((l) => (<tr key={l.id}>
-                <td><PersonCell name={`${l.firstName} ${l.lastName}`} sub={l.phone}/></td>
+                <td><PersonCell name={`${l.firstName} ${l.lastName}`}/></td>
                 <td><SourceBadge source={l.source}/></td>
                 <td><StatusBadge status={l.status}/></td>
                 <td className="cell-muted">{new Date(l.createdAt).toLocaleDateString('uz-UZ')}</td>

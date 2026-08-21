@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { api, getUser } from '@/lib/api';
 import { FormSection, Modal } from '@/components/ui/Modal';
+import { RowActions } from '@/components/ui/RowActions';
+import { ToolbarAddButton } from '@/components/ui/ToolbarIcons';
 
 const PolygonDrawerMap = dynamic(() => import('@/components/PolygonDrawerMap'), { ssr: false });
 
@@ -124,7 +126,7 @@ export default function PracticeAreasPanel({ branchId = '' }: { branchId?: strin
     };
 
     const remove = async (id: string) => {
-        if (!orgId || !confirm('Mashq poligonini o\'chirasizmi?'))
+        if (!orgId)
             return;
         await api(`/organizations/${orgId}/telematics/practice-areas/${id}`, { method: 'DELETE' });
         load();
@@ -142,9 +144,7 @@ export default function PracticeAreasPanel({ branchId = '' }: { branchId?: strin
                         Amaliy darsda mashina poligonga kirganda vaqt va km avtomatik hisoblanadi
                     </p>
                 </div>
-                <button type="button" className="btn btn-primary" onClick={openCreate}>
-                    + Poligon qo&apos;shish
-                </button>
+                <ToolbarAddButton label="Poligon qo‘shish" onClick={openCreate} />
             </div>
 
             {error && !showForm && (
@@ -168,19 +168,11 @@ export default function PracticeAreasPanel({ branchId = '' }: { branchId?: strin
                                     {!area.isActive ? ' · nofaol' : ''}
                                 </div>
                             </div>
-                            <div style={{ display: 'flex', gap: 6 }}>
-                                <button type="button" className="btn btn-secondary btn-sm" onClick={() => openEdit(area)}>
-                                    Tahrir
-                                </button>
-                                <button
-                                    type="button"
-                                    className="btn btn-secondary btn-sm"
-                                    style={{ color: '#DC2626' }}
-                                    onClick={() => remove(area.id)}
-                                >
-                                    O&apos;chirish
-                                </button>
-                            </div>
+                            <RowActions
+                                onEdit={() => openEdit(area)}
+                                onDelete={() => remove(area.id)}
+                                confirmMessage="Poligonni o‘chirishni tasdiqlaysizmi?"
+                            />
                         </div>
                     ))}
                 </div>

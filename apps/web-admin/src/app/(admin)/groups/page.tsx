@@ -5,6 +5,7 @@ import { api, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
 import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
 import { RowActions } from '@/components/ui/RowActions';
+import { ToolbarAddButton } from '@/components/ui/ToolbarIcons';
 import { LicenseCategorySelect } from '@/components/LicenseCategorySelect';
 import { ROLE_LABELS } from '@/lib/permissions';
 
@@ -85,11 +86,13 @@ export default function GroupsPage() {
     const user = getUser();
     const orgId = user?.organizationId;
     const canManage = ['DIRECTOR', 'MODERATOR', 'SUPER_ADMIN'].includes(user?.role ?? '');
+    const canSendContract = ['DIRECTOR', 'MODERATOR', 'GROUP_LEADER', 'SUPER_ADMIN'].includes(user?.role ?? '');
     const { branchQuery, createBranchId } = useBranchContext();
     const [groups, setGroups] = useState<Group[]>([]);
     const [leaders, setLeaders] = useState<StaffCandidate[]>([]);
     const [teachers, setTeachers] = useState<StaffCandidate[]>([]);
     const [creating, setCreating] = useState(false);
+    const [sendingGroupId, setSendingGroupId] = useState<string | null>(null);
     const [editing, setEditing] = useState<Group | null>(null);
     const [createForm, setCreateForm] = useState(emptyCreate);
     const [form, setForm] = useState({
@@ -175,6 +178,33 @@ export default function GroupsPage() {
         setQuery('');
         setCategoryFilter('');
         setStatusFilter('active');
+    }
+
+    async function sendGroupContract(g: Group) {
+        if (!orgId || !canSendContract)
+            return;
+        if (g.isActive === false) {
+            setError('Tugatilgan guruhga shartnoma yuborib bo‘lmaydi');
+            return;
+        }
+        if (!confirm(`«${g.name}» guruhidagi o‘quvchilarga shartnoma yuborilsinmi? Fayli yuklanmaganlar o‘tkazib yuboriladi.`)) {
+            return;
+        }
+        setSendingGroupId(g.id);
+        setError('');
+        try {
+            const res = await api<{ sent: number; skipped: number }>(
+                `/organizations/${orgId}/groups/${g.id}/contracts`,
+                { method: 'POST', body: JSON.stringify({}) },
+            );
+            alert(`Yuborildi: ${res.sent ?? 0} · O‘tkazib yuborildi: ${res.skipped ?? 0}`);
+        }
+        catch (e) {
+            setError(e instanceof Error ? e.message : 'Shartnoma yuborilmadi');
+        }
+        finally {
+            setSendingGroupId(null);
+        }
     }
 
     function openCreate() {
@@ -380,9 +410,7 @@ export default function GroupsPage() {
                             </button>
                         )}
                         {canManage && (
-                            <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>
-                                + Guruh qo&apos;shish
-                            </button>
+                            <ToolbarAddButton label="Guruh qo‘shish" onClick={openCreate} />
                         )}
                     </div>
                 </div>
@@ -391,6 +419,11 @@ export default function GroupsPage() {
                 </p>
             </div>
             <PageBody>
+                {error && (
+                  <div className="alert alert-error" style={{ marginBottom: 12 }}>
+                    {error}
+                  </div>
+                )}
                 <DataTable footer={`${filtered.length} / ${groups.length} guruh`}>
                     <thead>
                         <tr>
@@ -442,23 +475,36 @@ export default function GroupsPage() {
                                         {g.leader ? personName(g.leader) : 'Biriktirilmagan'}
                                     </td>
                                     <td className="col-actions">
-                                        {canManage ? (
-                                            isActive ? (
-                                                <RowActions
-                                                    onEdit={() => openEdit(g)}
-                                                    onDelete={() => completeGroup(g.id)}
-                                                    deleteTitle="Tugatish"
-                                                    confirmMessage="Guruhni tugatilgan deb belgilaysizmi? O‘quvchilar profiliga kira olmaydi."
-                                                />
-                                            ) : (
-                                                <RowActions
-                                                    onEdit={() => openEdit(g)}
-                                                    onDelete={() => reactivateGroup(g.id)}
-                                                    deleteTitle="Qayta faollashtirish"
-                                                    confirmMessage="Guruhni qayta faollashtirasizmi?"
-                                                />
-                                            )
-                                        ) : null}
+                                        <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', alignItems: 'center' }}>
+                                            {canSendContract && g.isActive !== false && (
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-secondary btn-sm"
+                                                    disabled={sendingGroupId === g.id}
+                                                    title="Guruhga shartnoma yuborish"
+                                                    onClick={() => void sendGroupContract(g)}
+                                                >
+                                                    {sendingGroupId === g.id ? '...' : 'Shartnoma'}
+                                                </button>
+                                            )}
+                                            {canManage ? (
+                                                isActive ? (
+                                                    <RowActions
+                                                        onEdit={() => openEdit(g)}
+                                                        onDelete={() => completeGroup(g.id)}
+                                                        deleteTitle="Tugatish"
+                                                        confirmMessage="Guruhni tugatilgan deb belgilaysizmi? O‘quvchilar profiliga kira olmaydi."
+                                                    />
+                                                ) : (
+                                                    <RowActions
+                                                        onEdit={() => openEdit(g)}
+                                                        onDelete={() => reactivateGroup(g.id)}
+                                                        deleteTitle="Qayta faollashtirish"
+                                                        confirmMessage="Guruhni qayta faollashtirasizmi?"
+                                                    />
+                                                )
+                                            ) : null}
+                                        </div>
                                     </td>
                                 </tr>
                             );

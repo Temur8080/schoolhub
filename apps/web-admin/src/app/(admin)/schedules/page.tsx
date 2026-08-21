@@ -4,6 +4,7 @@ import { api, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
 import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
 import { RowActions } from '@/components/ui/RowActions';
+import { ToolbarAddButton, IconActionButton, IconPlus } from '@/components/ui/ToolbarIcons';
 import { statusLabel } from '@/lib/status-labels';
 import { canManageSchedule, canOrganizePracticalSchedule } from '@/lib/permissions';
 const LESSON_TYPE_LABELS: Record<string, string> = {
@@ -777,15 +778,13 @@ export default function SchedulesPage() {
               Monitor
             </a>
             {canManage && (<>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={openCreateMonthly} disabled={!groups.length}>
-                  + Oylik
-                </button>
-                <button type="button" className="btn btn-primary btn-sm" onClick={openCreatePractical} disabled={!groups.length}>
-                  + Amaliy
-                </button>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={openCreateTheory} disabled={!groups.length}>
-                  + Nazariy
-                </button>
+                <IconActionButton label="Oylik jadval qo‘shish" variant="secondary" onClick={openCreateMonthly} disabled={!groups.length}>
+                  <IconPlus />
+                </IconActionButton>
+                <ToolbarAddButton label="Amaliy dars qo‘shish" onClick={openCreatePractical} disabled={!groups.length} />
+                <IconActionButton label="Nazariy dars qo‘shish" variant="secondary" onClick={openCreateTheory} disabled={!groups.length}>
+                  <IconPlus />
+                </IconActionButton>
               </>)}
           </div>
         </div>

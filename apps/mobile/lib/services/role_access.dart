@@ -68,7 +68,45 @@ class RoleAccess {
         'REGISTRAR',
         'THEORY_TEACHER',
         'GROUP_LEADER',
+        'MECHANIC',
       ], 'STUDENTS_MANAGE');
+
+  /// Ro‘yxatni ko‘rish (API GET Roles bilan mos).
+  static bool canViewStudents(Map<String, dynamic>? user) {
+    if (isPlatformAdmin(user)) return true;
+    final role = user?['role'] as String? ?? '';
+    return role == 'DIRECTOR' ||
+        role == 'MODERATOR' ||
+        role == 'REGISTRAR' ||
+        role == 'GROUP_LEADER' ||
+        role == 'MECHANIC' ||
+        role == 'THEORY_TEACHER' ||
+        hasPerm(user, 'STUDENTS_MANAGE');
+  }
+
+  /// Yangi / tahrir / o‘chirish (API mutate Roles bilan mos).
+  static bool canMutateStudents(Map<String, dynamic>? user) {
+    if (isPlatformAdmin(user)) return true;
+    final role = user?['role'] as String? ?? '';
+    return role == 'DIRECTOR' ||
+        role == 'REGISTRAR' ||
+        role == 'GROUP_LEADER';
+  }
+
+  /// Boshqaruv (Admin) tab — registrator, buxgalter va h.k.
+  static bool showAdminHub(Map<String, dynamic>? user) {
+    if (isOrgAdmin(user)) return true;
+    final role = user?['role'] as String? ?? '';
+    if (role == 'INSTRUCTOR' || role == 'MECHANIC') return false;
+    return canManageStudents(user) ||
+        canManageGroups(user) ||
+        canManageCrm(user) ||
+        canManagePayments(user) ||
+        canManageStaff(user) ||
+        canManageBranches(user) ||
+        canViewReports(user) ||
+        canManageSchedule(user);
+  }
 
   static bool canManageGroups(Map<String, dynamic>? user) => _roleOrPerm(
     user,

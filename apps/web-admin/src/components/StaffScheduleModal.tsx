@@ -258,9 +258,6 @@ export default function StaffScheduleModal({ orgId, staffId, staffName, onClose,
 
               <section>
                 <h3 className="work-schedule-modal__section-title">Ish joyi va xarita</h3>
-                <p className="work-schedule-modal__hint">
-                  «Saqlash» manzilni barcha hodimlarga qo‘llaydi. Alohida joy kerak bo‘lsa — «Faqat shu hodimga».
-                </p>
                 <div className="work-schedule-location-fields">
                   {showLocationNameField && (<div>
                       <label className="field-label">Joy nomi</label>

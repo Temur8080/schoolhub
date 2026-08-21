@@ -104,4 +104,15 @@ export class ContractsController {
     ) {
         return this.service.accept(user, id, dto);
     }
+
+    @Post('app/student/contracts/:id/reject')
+    @Roles(UserRole.STUDENT)
+    @ApiOperation({ summary: 'Shartnomani rad etish' })
+    reject(
+        @Param('id') id: string,
+        @Body() dto: RespondContractDto,
+        @CurrentUser() user: JwtPayload,
+    ) {
+        return this.service.reject(user, id, dto);
+    }
 }

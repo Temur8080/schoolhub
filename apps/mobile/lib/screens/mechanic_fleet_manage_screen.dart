@@ -7,6 +7,7 @@ import '../services/admin_org.dart';
 import '../theme/app_colors.dart';
 import '../widgets/loading_view.dart';
 import '../widgets/premium_card.dart';
+import '../widgets/soft_action_icons.dart';
 import 'admin/admin_widgets.dart';
 
 class MechanicFleetManageScreen extends StatefulWidget {
@@ -1030,31 +1031,69 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
                               itemBuilder: (_) => [
                                 PopupMenuItem(
                                   value: 'edit',
-                                  child: Text(l10n.edit),
+                                  child: ListTile(
+                                    dense: true,
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: const Icon(
+                                      Icons.edit_outlined,
+                                      color: SoftActionColors.edit,
+                                    ),
+                                    title: Text(l10n.edit),
+                                  ),
                                 ),
                                 PopupMenuItem(
                                   value: 'instructor',
-                                  child: Text(l10n.mechanicAssignInstructor),
+                                  child: ListTile(
+                                    dense: true,
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: const Icon(Icons.person_add_alt_1),
+                                    title: Text(l10n.mechanicAssignInstructor),
+                                  ),
                                 ),
                                 PopupMenuItem(
                                   value: 'service',
-                                  child: Text(l10n.mechanicAddService),
+                                  child: ListTile(
+                                    dense: true,
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: const Icon(Icons.build_outlined),
+                                    title: Text(l10n.mechanicAddService),
+                                  ),
                                 ),
                                 if (status != 'MAINTENANCE')
                                   PopupMenuItem(
                                     value: 'maintenance',
-                                    child: Text(l10n.mechanicMarkMaintenance),
+                                    child: ListTile(
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                      leading: const Icon(Icons.car_repair_outlined),
+                                      title: Text(l10n.mechanicMarkMaintenance),
+                                    ),
                                   ),
                                 if (status != 'ACTIVE')
                                   PopupMenuItem(
                                     value: 'active',
-                                    child: Text(l10n.mechanicMarkActive),
+                                    child: ListTile(
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                      leading: const Icon(Icons.check_circle_outline),
+                                      title: Text(l10n.mechanicMarkActive),
+                                    ),
                                   ),
                                 PopupMenuItem(
                                   value: 'delete',
-                                  child: Text(
-                                    l10n.deleteAction,
-                                    style: TextStyle(color: AppColors.danger),
+                                  child: ListTile(
+                                    dense: true,
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: const Icon(
+                                      Icons.delete_outline_rounded,
+                                      color: SoftActionColors.delete,
+                                    ),
+                                    title: Text(
+                                      l10n.deleteAction,
+                                      style: const TextStyle(
+                                        color: SoftActionColors.delete,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ],
@@ -1241,13 +1280,10 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
                               ),
                             ),
                             const Spacer(),
-                            IconButton(
-                              visualDensity: VisualDensity.compact,
+                            SoftDeleteIconButton(
+                              size: 18,
+                              padding: const EdgeInsets.all(6),
                               onPressed: () => _deleteRecord(r),
-                              icon: Icon(
-                                Icons.delete_outline_rounded,
-                                color: AppColors.danger,
-                              ),
                             ),
                           ],
                         ),
@@ -1330,7 +1366,7 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
       ],
     );
 
-    final fab = FloatingActionButton.extended(
+    final fab = FloatingActionButton(
       onPressed: () async {
         if (_tabs.index == 1) {
           await _openServiceForm();
@@ -1338,10 +1374,10 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
           await _openVehicleForm();
         }
       },
-      icon: const Icon(Icons.add_rounded),
-      label: Text(
-        _tabs.index == 1 ? l10n.mechanicAddService : l10n.mechanicAddVehicle,
-      ),
+      tooltip: _tabs.index == 1
+          ? l10n.mechanicAddService
+          : l10n.mechanicAddVehicle,
+      child: const Icon(Icons.add_rounded),
     );
 
     if (widget.embedded) {

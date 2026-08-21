@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../services/admin_org.dart';
+import '../../services/api_client.dart';
+import '../../services/role_access.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/premium_card.dart';
+import '../../widgets/soft_action_icons.dart';
 import 'admin_widgets.dart';
 
 class AdminStudentsScreen extends StatefulWidget {
@@ -17,6 +20,8 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
   List<Map<String, dynamic>> _items = [];
   bool _loading = true;
   String? _error;
+  Map<String, dynamic>? _user;
+  bool _canMutate = false;
 
   @override
   void initState() {
@@ -35,6 +40,8 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
       _loading = true;
       _error = null;
     });
+    _user = await ApiClient.getUser();
+    _canMutate = RoleAccess.canMutateStudents(_user);
     final orgId = await AdminOrg.orgId();
     if (orgId == null) {
       setState(() {
@@ -122,10 +129,12 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
     return AdminPageScaffold(
       title: 'O\'quvchilar',
       subtitle: '${_filtered.length} ta',
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => _showForm(),
-        child: const Icon(Icons.add),
-      ),
+      floatingActionButton: _canMutate
+          ? FloatingActionButton(
+              onPressed: () => _showForm(),
+              child: const Icon(Icons.add),
+            )
+          : null,
       body: Column(
         children: [
           Padding(
@@ -158,7 +167,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                             final s = _filtered[i];
                             final name = '${s['firstName'] ?? ''} ${s['lastName'] ?? ''}'.trim();
                             return PremiumCard(
-                              onTap: () => _showForm(existing: s),
+                              onTap: _canMutate ? () => _showForm(existing: s) : null,
                               padding: const EdgeInsets.all(14),
                               child: Row(
                                 children: [
@@ -175,7 +184,11 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                                       ],
                                     ),
                                   ),
-                                  Icon(Icons.edit_outlined, color: AppColors.textLight),
+                                  if (_canMutate)
+                                    const Icon(
+                                      Icons.edit_outlined,
+                                      color: SoftActionColors.edit,
+                                    ),
                                 ],
                               ),
                             );

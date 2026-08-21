@@ -22,8 +22,8 @@ export interface GpsVehicle {
     plateNumber: string;
     brand?: string;
     model?: string;
-    lat: number;
-    lng: number;
+    lat: number | null;
+    lng: number | null;
     hasGps: boolean;
     isApproximate?: boolean;
     trackingSource?: string | null;
@@ -57,8 +57,8 @@ export interface GpsStaff {
     phone?: string | null;
     role: string;
     roleLabel: string;
-    lat: number;
-    lng: number;
+    lat: number | null;
+    lng: number | null;
     hasLiveGps: boolean;
     isApproximate?: boolean;
     source?: string | null;
@@ -77,8 +77,8 @@ export interface GpsStudent {
         id: string;
         name: string;
     } | null;
-    lat: number;
-    lng: number;
+    lat: number | null;
+    lng: number | null;
     hasLiveGps: boolean;
     isApproximate?: boolean;
     source?: string | null;
@@ -167,7 +167,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
     const [mapLayer, setMapLayer] = useState<MapLayerKind>('detailed');
     const mapTheme: MapTheme = 'light';
     const selectedRef = useRef<MapSelection>(null);
-    const focusSelectionRef = useRef<(kind: MapSelectionKind, id: string, lat: number, lng: number) => void>(() => { });
+    const focusSelectionRef = useRef<(kind: MapSelectionKind, id: string, lat: number | null | undefined, lng: number | null | undefined) => void>(() => { });
     const focusGroupRef = useRef<(kind: MapSelectionKind) => void>(() => { });
     const clearSelectionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const initialFitDoneRef = useRef(false);
@@ -204,7 +204,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
             return [];
         return list;
     }, [showStudents]);
-    const onlineCount = vehicles.filter((v) => v.hasGps).length;
+    const onlineCount = vehicles.filter((v) => v.hasGps && !v.isApproximate).length;
     const studentsLiveCount = students.filter((s) => s.hasLiveGps && !s.isApproximate).length;
     const mapHeight = fill || compact ? '100%' : height;
     selectedRef.current = selected;
@@ -219,21 +219,26 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
     };
     focusSelectionRef.current = (kind, id, lat, lng) => {
         setSelected({ kind, id });
-        mapRef.current?.setView([lat, lng], 16, { animate: true });
+        if (lat != null && lng != null && Number.isFinite(lat) && Number.isFinite(lng)) {
+            mapRef.current?.setView([lat, lng], 16, { animate: true });
+        }
         armSelectionClear();
     };
     focusGroupRef.current = (kind) => {
         setSelected({ kind, id: GROUP_ALL });
         const map = mapRef.current;
         if (map) {
-            const pts: L.LatLngExpression[] =
+            const raw =
                 kind === 'vehicle'
-                    ? vehiclesRef.current.map((v) => [v.lat, v.lng])
+                    ? vehiclesRef.current.filter((v) => v.hasGps && !v.isApproximate && v.lat != null && v.lng != null)
                     : kind === 'staff'
-                        ? staffRef.current.map((s) => [s.lat, s.lng])
+                        ? staffRef.current.filter((s) => s.hasLiveGps && !s.isApproximate && s.lat != null && s.lng != null)
                         : kind === 'student'
-                            ? studentsRef.current.map((s) => [s.lat, s.lng])
-                            : fuelLocationsRef.current.map((f) => [f.lat, f.lng]);
+                            ? studentsRef.current.filter((s) => s.hasLiveGps && !s.isApproximate && s.lat != null && s.lng != null)
+                            : fuelLocationsRef.current;
+            const pts: L.LatLngExpression[] = kind === 'fuel'
+                ? fuelLocationsRef.current.map((f) => [f.lat, f.lng])
+                : raw.map((p) => [(p as { lat: number }).lat, (p as { lng: number }).lng]);
             if (pts.length === 1) {
                 map.setView(pts[0], 16, { animate: true });
             }
@@ -383,9 +388,22 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
             return;
         applyPinScale(map);
         const zoom = map.getZoom();
-        const liveVehicles = studentsOnly ? [] : vehicleList.filter((v) => v.hasGps && !v.isApproximate);
-        const liveStaff = studentsOnly ? [] : staffList.filter((s) => s.hasLiveGps && !s.isApproximate);
-        const liveStudents = studentList.filter((s) => s.hasLiveGps && !s.isApproximate);
+        const liveVehicles = studentsOnly
+            ? []
+            : vehicleList.filter((v): v is GpsVehicle & {
+                lat: number;
+                lng: number;
+            } => !!v.hasGps && !v.isApproximate && v.lat != null && v.lng != null);
+        const liveStaff = studentsOnly
+            ? []
+            : staffList.filter((s): s is GpsStaff & {
+                lat: number;
+                lng: number;
+            } => !!s.hasLiveGps && !s.isApproximate && s.lat != null && s.lng != null);
+        const liveStudents = studentList.filter((s): s is GpsStudent & {
+            lat: number;
+            lng: number;
+        } => !!s.hasLiveGps && !s.isApproximate && s.lat != null && s.lng != null);
         type LaidItem = {
             key: string;
             kind: MapSelectionKind;
@@ -546,9 +564,15 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
         const liveStudentPts = liveStudents.map((s) => [s.lat, s.lng] as L.LatLngExpression);
         const closePts = [...gpsVehiclePts, ...liveStaffPts, ...liveStudentPts];
         const fallbackPts: L.LatLngExpression[] = [
-            ...vehicleList.filter((v) => v.hasGps).map((v) => [v.lat, v.lng] as L.LatLngExpression),
-            ...staffList.filter((s) => !s.isApproximate).map((s) => [s.lat, s.lng] as L.LatLngExpression),
-            ...studentList.filter((s) => !s.isApproximate).map((s) => [s.lat, s.lng] as L.LatLngExpression),
+            ...vehicleList
+                .filter((v) => v.hasGps && !v.isApproximate && v.lat != null && v.lng != null)
+                .map((v) => [v.lat!, v.lng!] as L.LatLngExpression),
+            ...staffList
+                .filter((s) => s.hasLiveGps && !s.isApproximate && s.lat != null && s.lng != null)
+                .map((s) => [s.lat!, s.lng!] as L.LatLngExpression),
+            ...studentList
+                .filter((s) => s.hasLiveGps && !s.isApproximate && s.lat != null && s.lng != null)
+                .map((s) => [s.lat!, s.lng!] as L.LatLngExpression),
         ];
         const fitPts = closePts.length > 0 ? closePts : fallbackPts;
         if (!initialFitDoneRef.current) {
@@ -1058,16 +1082,12 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
             {staff.map((s) => {
                     const liveLabel = s.source === 'mobile' && s.hasLiveGps
                         ? 'Mobil GPS · jonli'
-                        : s.source === 'vehicle'
+                        : s.source === 'vehicle' && s.hasLiveGps
                             ? `Mashina GPS${s.vehiclePlate ? ` · ${s.vehiclePlate}` : ''}`
-                            : s.source === 'attendance'
-                                ? 'Bugungi kirish GPS'
-                                : 'Taxminiy (ofis)';
-                    const liveColor = s.source === 'mobile' && s.hasLiveGps
-                        ? '#16A34A'
-                        : s.isApproximate
-                            ? '#94a3b8'
-                            : '#2563eb';
+                            : 'GPS yo‘q';
+                    const liveColor = s.hasLiveGps && !s.isApproximate
+                        ? (s.source === 'mobile' ? '#16A34A' : '#2563eb')
+                        : '#94a3b8';
                     const active = selected?.kind === 'staff' && (selected.id === GROUP_ALL || selected.id === s.staffId);
                     return (<button key={s.staffId} type="button" className={`fleet-map-list-item fleet-map-list-item--muted${active ? ' is-selected' : ''}`} onClick={() => focusSelectionRef.current('staff', s.staffId, s.lat, s.lng)}>
                   <div style={{ fontWeight: 600, fontSize: 13 }}>
@@ -1098,7 +1118,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
             {students.map((s) => {
                     const liveLabel = s.hasLiveGps && !s.isApproximate
                         ? (s.inLesson ? 'Darsda · GPS jonli' : 'Mobil GPS · jonli')
-                        : 'GPS yo‘q (taxminiy)';
+                        : 'GPS yo‘q';
                     const liveColor = s.hasLiveGps && !s.isApproximate
                         ? '#0D9488'
                         : '#94a3b8';

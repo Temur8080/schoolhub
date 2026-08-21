@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { api, getUser } from '@/lib/api';
 import { FormRow, FormSection, Modal } from '@/components/ui/Modal';
+import { RowActions } from '@/components/ui/RowActions';
+import { ToolbarAddButton } from '@/components/ui/ToolbarIcons';
 const LocationPickerMap = dynamic(() => import('@/components/LocationPickerMap'), { ssr: false });
 interface FuelLocation {
     id: string;
@@ -122,7 +124,7 @@ export default function FuelLocationsPanel({ branchId = '' }: {
         }
     };
     const remove = async (id: string) => {
-        if (!orgId || !confirm('Yoqilg\'i quyish joyini o\'chirasizmi?'))
+        if (!orgId)
             return;
         await api(`/organizations/${orgId}/telematics/fuel-locations/${id}`, { method: 'DELETE' });
         load();
@@ -137,9 +139,7 @@ export default function FuelLocationsPanel({ branchId = '' }: {
             Mashina belgilangan joyga kirganda avtomatik qayd etiladi
           </p>
         </div>
-        <button type="button" className="btn btn-primary" onClick={openCreate}>
-          + Joy qo&apos;shish
-        </button>
+        <ToolbarAddButton label="Joy qo‘shish" onClick={openCreate} />
       </div>
 
       {error && !showForm && (<div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>)}
@@ -153,14 +153,7 @@ export default function FuelLocationsPanel({ branchId = '' }: {
                   {loc.lat.toFixed(5)}, {loc.lng.toFixed(5)} · radius {loc.radiusMeters} m
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => openEdit(loc)}>
-                  Tahrir
-                </button>
-                <button type="button" className="btn btn-secondary btn-sm" style={{ color: '#DC2626' }} onClick={() => remove(loc.id)}>
-                  O&apos;chirish
-                </button>
-              </div>
+              <RowActions onEdit={() => openEdit(loc)} onDelete={() => remove(loc.id)} confirmMessage="Joyni o‘chirishni tasdiqlaysizmi?" />
             </div>))}
         </div>)}
 

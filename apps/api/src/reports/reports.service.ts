@@ -167,32 +167,42 @@ export class ReportsService {
         }));
         return { instructors: instructorLoad, vehicles: vehicleLoad, generatedAt: new Date().toISOString() };
     }
-    async getGpsSummary(organizationId: string, dateStr?: string) {
-        const day = (() => {
-            if (!dateStr) {
-                const n = new Date();
-                return new Date(n.getFullYear(), n.getMonth(), n.getDate());
-            }
-            const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
-            if (m)
-                return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-            const parsed = new Date(dateStr);
-            return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
-        })();
-        const end = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 23, 59, 59, 999);
-        const formatDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    async getGpsSummary(organizationId: string, opts?: {
+        date?: string;
+        from?: string;
+        to?: string;
+    } | string) {
+        const params = typeof opts === 'string' ? { date: opts } : (opts ?? {});
+        let from: Date;
+        let to: Date;
+        if (params.from || params.to) {
+            const period = this.defaultPeriod(params.from, params.to);
+            from = period.from;
+            to = period.to;
+        }
+        else {
+            from = this.parseDay(params.date);
+            to = this.parseDay(params.date, true);
+        }
+        const fromDay = this.parseDay(this.formatDay(from));
+        const toDay = this.parseDay(this.formatDay(to));
+        const toEnd = this.parseDay(this.formatDay(to), true);
+        const formatDay = (d: Date) => this.formatDay(d);
         const [activities, alerts, devicesOnline, vehicles] = await Promise.all([
             this.prisma.staffDailyActivity.findMany({
-                where: { organizationId, date: day },
+                where: {
+                    organizationId,
+                    date: { gte: fromDay, lte: toDay },
+                },
                 include: {
                     user: { select: { id: true, firstName: true, lastName: true, role: true } },
                 },
                 orderBy: { distanceM: 'desc' },
-                take: 50,
+                take: 2000,
             }),
             this.prisma.gpsAlert.findMany({
                 where: {
-                    createdAt: { gte: day, lte: end },
+                    createdAt: { gte: fromDay, lte: toEnd },
                     device: { organizationId },
                 },
                 select: { id: true, alertType: true, resolved: true },
@@ -208,39 +218,92 @@ export class ReportsService {
                 where: { organizationId, status: 'ACTIVE' },
             }),
         ]);
-        const totalDistanceM = activities.reduce((s, a) => s + a.distanceM, 0);
-        const totalInVehicleM = activities.reduce((s, a) => s + a.inVehicleDistanceM, 0);
+        const byUser = new Map<string, {
+            id: string;
+            firstName: string;
+            lastName: string;
+            role: string;
+            distanceM: number;
+            inVehicleDistanceM: number;
+            inVehicleSeconds: number;
+            maxSpeedKmh: number;
+            avgSpeedSum: number;
+            avgSpeedN: number;
+            speedingCount: number;
+            offRouteCount: number;
+            fuelVisitCount: number;
+            inVehicleNow: boolean;
+            routes: Set<string>;
+            days: number;
+        }>();
+        for (const a of activities) {
+            const prev = byUser.get(a.user.id);
+            const routes = new Set<string>(prev?.routes ?? []);
+            for (const name of ((a.routeNames as string[]) ?? [])) {
+                if (name)
+                    routes.add(name);
+            }
+            byUser.set(a.user.id, {
+                id: a.user.id,
+                firstName: a.user.firstName,
+                lastName: a.user.lastName,
+                role: a.user.role,
+                distanceM: (prev?.distanceM ?? 0) + a.distanceM,
+                inVehicleDistanceM: (prev?.inVehicleDistanceM ?? 0) + a.inVehicleDistanceM,
+                inVehicleSeconds: (prev?.inVehicleSeconds ?? 0) + a.inVehicleSeconds,
+                maxSpeedKmh: Math.max(prev?.maxSpeedKmh ?? 0, a.maxSpeedKmh ?? 0),
+                avgSpeedSum: (prev?.avgSpeedSum ?? 0) + (a.avgSpeedKmh ?? 0),
+                avgSpeedN: (prev?.avgSpeedN ?? 0) + (a.avgSpeedKmh != null ? 1 : 0),
+                speedingCount: (prev?.speedingCount ?? 0) + a.speedingCount,
+                offRouteCount: (prev?.offRouteCount ?? 0) + a.offRouteCount,
+                fuelVisitCount: (prev?.fuelVisitCount ?? 0) + a.fuelVisitCount,
+                inVehicleNow: a.inVehicleNow || (prev?.inVehicleNow ?? false),
+                routes,
+                days: (prev?.days ?? 0) + 1,
+            });
+        }
+        const staff = [...byUser.values()]
+            .sort((a, b) => b.distanceM - a.distanceM)
+            .slice(0, 100)
+            .map((a) => ({
+            id: a.id,
+            firstName: a.firstName,
+            lastName: a.lastName,
+            role: a.role,
+            distanceKm: Math.round((a.distanceM / 1000) * 100) / 100,
+            inVehicleDistanceKm: Math.round((a.inVehicleDistanceM / 1000) * 100) / 100,
+            maxSpeedKmh: a.maxSpeedKmh,
+            avgSpeedKmh: a.avgSpeedN > 0
+                ? Math.round((a.avgSpeedSum / a.avgSpeedN) * 10) / 10
+                : null,
+            inVehicleMinutes: Math.round(a.inVehicleSeconds / 60),
+            speedingCount: a.speedingCount,
+            offRouteCount: a.offRouteCount,
+            fuelVisitCount: a.fuelVisitCount,
+            inVehicleNow: a.inVehicleNow,
+            activeDays: a.days,
+            routes: [...a.routes],
+        }));
+        const totalDistanceM = staff.reduce((s, a) => s + a.distanceKm * 1000, 0);
+        const totalInVehicleM = staff.reduce((s, a) => s + a.inVehicleDistanceKm * 1000, 0);
         const openAlerts = alerts.filter((a) => !a.resolved).length;
+        const sameDay = formatDay(fromDay) === formatDay(toDay);
         return {
-            date: formatDay(day),
+            date: sameDay ? formatDay(fromDay) : `${formatDay(fromDay)} — ${formatDay(toDay)}`,
+            period: { from: formatDay(fromDay), to: formatDay(toDay) },
             summary: {
-                activeStaff: activities.length,
+                activeStaff: staff.length,
                 totalDistanceKm: Math.round((totalDistanceM / 1000) * 100) / 100,
                 inVehicleDistanceKm: Math.round((totalInVehicleM / 1000) * 100) / 100,
                 gpsOnline: devicesOnline,
                 vehiclesActive: vehicles,
                 alertsTotal: alerts.length,
                 alertsOpen: openAlerts,
-                speedingEvents: activities.reduce((s, a) => s + a.speedingCount, 0),
-                offRouteEvents: activities.reduce((s, a) => s + a.offRouteCount, 0),
-                fuelVisits: activities.reduce((s, a) => s + a.fuelVisitCount, 0),
+                speedingEvents: staff.reduce((s, a) => s + a.speedingCount, 0),
+                offRouteEvents: staff.reduce((s, a) => s + a.offRouteCount, 0),
+                fuelVisits: staff.reduce((s, a) => s + a.fuelVisitCount, 0),
             },
-            staff: activities.map((a) => ({
-                id: a.user.id,
-                firstName: a.user.firstName,
-                lastName: a.user.lastName,
-                role: a.user.role,
-                distanceKm: Math.round((a.distanceM / 1000) * 100) / 100,
-                inVehicleDistanceKm: Math.round((a.inVehicleDistanceM / 1000) * 100) / 100,
-                maxSpeedKmh: a.maxSpeedKmh,
-                avgSpeedKmh: a.avgSpeedKmh,
-                inVehicleMinutes: Math.round(a.inVehicleSeconds / 60),
-                speedingCount: a.speedingCount,
-                offRouteCount: a.offRouteCount,
-                fuelVisitCount: a.fuelVisitCount,
-                inVehicleNow: a.inVehicleNow,
-                routes: (a.routeNames as string[]) ?? [],
-            })),
+            staff,
             generatedAt: new Date().toISOString(),
         };
     }
@@ -440,7 +503,10 @@ export class ReportsService {
             this.getInstructorPerformance(organizationId),
             this.getEnrollmentTrend(organizationId, 12),
             this.getWorkload(organizationId),
-            this.getGpsSummary(organizationId, this.formatDay(to)),
+            this.getGpsSummary(organizationId, {
+                from: this.formatDay(from),
+                to: this.formatDay(to),
+            }),
         ]);
 
         const driveDistanceM = metrics.reduce((s, m) => s + m.totalDistanceM, 0);

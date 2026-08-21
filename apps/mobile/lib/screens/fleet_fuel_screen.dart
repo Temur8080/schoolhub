@@ -9,6 +9,7 @@ import '../services/role_access.dart';
 import '../theme/app_colors.dart';
 import '../widgets/loading_view.dart';
 import '../widgets/premium_card.dart';
+import '../widgets/soft_action_icons.dart';
 
 class FleetFuelScreen extends StatefulWidget {
   final bool embedded;
@@ -252,12 +253,15 @@ class _FleetFuelScreenState extends State<FleetFuelScreen> {
             if (_canManage)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
-                child: FilledButton.icon(
-                  onPressed: () => _showForm(),
-                  icon: const Icon(Icons.add),
-                  label: Text(l10n.fleetFuelAddLocation),
-                  style: FilledButton.styleFrom(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: FloatingActionButton(
+                    mini: true,
+                    heroTag: 'fuel_add_location',
+                    onPressed: () => _showForm(),
                     backgroundColor: AppColors.accent,
+                    tooltip: l10n.fleetFuelAddLocation,
+                    child: const Icon(Icons.add_rounded),
                   ),
                 ),
               ),
@@ -299,12 +303,14 @@ class _FleetFuelScreenState extends State<FleetFuelScreen> {
                         if (_canManage) ...[
                           const SizedBox(height: 8),
                           Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
                             children: [
-                              TextButton(
+                              SoftEditIconButton(
+                                tooltip: l10n.edit,
                                 onPressed: () => _showForm(loc),
-                                child: Text(l10n.edit),
                               ),
-                              TextButton(
+                              SoftDeleteIconButton(
+                                tooltip: l10n.fleetDelete,
                                 onPressed: () async {
                                   final id = loc['id'] as String;
                                   final name = loc['name'] as String? ??
@@ -372,10 +378,6 @@ class _FleetFuelScreenState extends State<FleetFuelScreen> {
                                     );
                                   }
                                 },
-                                child: Text(
-                                  l10n.fleetDelete,
-                                  style: TextStyle(color: AppColors.danger),
-                                ),
                               ),
                             ],
                           ),

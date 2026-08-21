@@ -795,8 +795,11 @@ export default function FleetRoutePanel({ branchId = '' }: { branchId?: string }
                                 className={`btn btn-secondary${addingVia ? ' is-active' : ''}`}
                                 disabled={!controlPoints.length}
                                 onClick={() => setAddingVia((v) => !v)}
+                                title={addingVia ? 'Xaritani bosing...' : 'Nuqta qo‘shish'}
+                                aria-label={addingVia ? 'Xaritani bosing...' : 'Nuqta qo‘shish'}
+                                style={{ width: 44, height: 44, padding: 0, borderRadius: 12, fontSize: 22 }}
                             >
-                                {addingVia ? 'Xaritani bosing...' : '+ Nuqta qo‘shish'}
+                                {addingVia ? '…' : '+'}
                             </button>
                             <button
                                 type="button"

@@ -34,14 +34,9 @@ export class PermissionsGuard implements CanActivate {
         if (effective.includes(Permission.PLATFORM_ALL))
             return true;
         if (requiredPerms?.length) {
-            const hasPerm = hasPermission(effective, requiredPerms);
-            const hasRole = requiredRoles?.length &&
-                (requiredRoles.includes(user.role as UserRole) ||
-                    user.role === UserRole.SUPER_ADMIN);
-            if (!hasPerm && !hasRole) {
+            if (!hasPermission(effective, requiredPerms)) {
                 throw new ForbiddenException('Huquq yetarli emas');
             }
-            return true;
         }
         if (requiredRoles?.length) {
             if (isPlatformRole(user.role)) {

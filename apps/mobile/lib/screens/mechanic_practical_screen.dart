@@ -6,6 +6,7 @@ import '../theme/app_colors.dart';
 import '../utils/app_datetime.dart';
 import '../widgets/loading_view.dart';
 import '../widgets/premium_card.dart';
+import '../widgets/soft_action_icons.dart';
 import 'admin/admin_widgets.dart';
 
 class MechanicPracticalScreen extends StatefulWidget {
@@ -113,10 +114,11 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
     });
   }
 
-    String? _vehicleIdForInstructor(String? instructorId) {
+  String? _vehicleIdForInstructor(String? instructorId) {
     if (instructorId == null || instructorId.isEmpty) return null;
     for (final v in _vehicles) {
-      final assigned = v['assignedInstructorId']?.toString() ??
+      final assigned =
+          v['assignedInstructorId']?.toString() ??
           (v['assignedInstructor'] as Map?)?['id']?.toString();
       if (assigned == instructorId) return v['id']?.toString();
     }
@@ -221,8 +223,7 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
         _vehicles.first['id']?.toString();
     String? instructorId = (session?['instructor'] as Map?)?['id']?.toString();
     String? areaId =
-        (session?['practiceArea'] as Map?)?['id']?.toString() ??
-        _soleAreaId();
+        (session?['practiceArea'] as Map?)?['id']?.toString() ?? _soleAreaId();
     String? routeId = (session?['route'] as Map?)?['id']?.toString();
     final selectedStudentIds = <String>{
       for (final s in existingStudents)
@@ -608,13 +609,9 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
                     ),
                   ),
                 ),
-              IconButton(
+              SoftDeleteIconButton(
                 tooltip: l10n.deleteAction,
                 onPressed: _busy ? null : () => _delete(s),
-                icon: Icon(
-                  Icons.delete_outline_rounded,
-                  color: AppColors.danger,
-                ),
               ),
             ],
           ),

@@ -9,6 +9,7 @@ import { useBranchContext } from '@/lib/branch-context';
 import { formatSom } from '@/components/charts/Charts';
 import { downloadCsv, formatDateTime, formatMonthUz, localMonthValue, localToday, monthRange } from '@/lib/csv';
 import { statusLabel } from '@/lib/status-labels';
+import { ToolbarAddButton, ToolbarDownloadButton } from '@/components/ui/ToolbarIcons';
 
 interface Payment {
   id: string;
@@ -314,21 +315,16 @@ export default function PaymentsPage() {
         description="Qarzdorlar, to‘lov tarixi va moliyaviy ko‘rsatkichlar"
         actions={
           <div className="pay-header-actions">
-            <button type="button" className="btn btn-secondary" onClick={exportCsv} disabled={loading}>
-              CSV yuklab olish
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary"
+            <ToolbarDownloadButton label="CSV yuklab olish" onClick={exportCsv} disabled={loading} />
+            <ToolbarAddButton
+              label="Yangi to‘lov"
               onClick={() => {
                 setPickerOpen(true);
                 setStudentQ('');
                 setStudentHits([]);
                 setModalError('');
               }}
-            >
-              Yangi to‘lov
-            </button>
+            />
           </div>
         }
       />
@@ -468,7 +464,7 @@ export default function PaymentsPage() {
                   {debtors.map((d) => (
                     <tr key={d.id}>
                       <td>
-                        <PersonCell name={`${d.firstName} ${d.lastName}`} sub={d.phone} />
+                        <PersonCell name={`${d.firstName} ${d.lastName}`} />
                       </td>
                       <td>{d.group?.name || '—'}</td>
                       <td className="cell-muted">
@@ -519,7 +515,6 @@ export default function PaymentsPage() {
                     <td>
                       <PersonCell
                         name={`${p.student.firstName} ${p.student.lastName}`}
-                        sub={p.student.group?.name || p.student.phone}
                       />
                     </td>
                     <td>
@@ -625,7 +620,7 @@ export default function PaymentsPage() {
                 const debt = Math.max(0, Number(s.totalFee || 0) - Number(s.paidAmount || 0));
                 return (
                   <button key={s.id} type="button" className="pay-student-hit" onClick={() => pickStudent(s)}>
-                    <PersonCell name={`${s.firstName} ${s.lastName}`} sub={s.phone} />
+                    <PersonCell name={`${s.firstName} ${s.lastName}`} />
                     <span className={debt > 0 ? 'pay-debt' : 'cell-muted'}>
                       {debt > 0 ? `${formatSom(debt)} so‘m qarz` : 'Qarz yo‘q'}
                     </span>

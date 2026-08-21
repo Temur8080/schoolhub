@@ -275,11 +275,14 @@ class _AvtomaktabAppState extends State<AvtomaktabApp> {
       );
     }
     if (RoleAccess.isStaff(_role)) return _staffFlow();
-    return StaffShellScreen(
-      role: _role,
-      onLanguageChanged: _onLanguageChanged,
-      onThemeChanged: _onThemeChanged,
-    );
+    if (RoleAccess.platformAdminRoles.contains(_role)) {
+      return StaffShellScreen(
+        role: _role,
+        onLanguageChanged: _onLanguageChanged,
+        onThemeChanged: _onThemeChanged,
+      );
+    }
+    return _UnsupportedRoleScreen(role: _role, onLogout: _logout);
   }
 
   Widget _authHome() {
@@ -340,14 +343,57 @@ class _AvtomaktabAppState extends State<AvtomaktabApp> {
         );
       },
       home: _booting ? const SplashView() : _authHome(),
-      routes: {
-        '/login': (_) => LoginScreen(
-          onLogin: _onLogin,
-          onLanguageChanged: _onLanguageChanged,
-          onThemeChanged: _onThemeChanged,
-          initialError: _loginNotice,
+    );
+  }
+}
+
+class _UnsupportedRoleScreen extends StatelessWidget {
+  final String role;
+  final Future<void> Function() onLogout;
+
+  const _UnsupportedRoleScreen({
+    required this.role,
+    required this.onLogout,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final label = RoleAccess.roleLabel(role, context.l10n);
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.info_outline_rounded, size: 56, color: AppColors.textMuted),
+              const SizedBox(height: 16),
+              Text(
+                'Bu rol uchun mobil ilova yo‘q',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.text,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                label.isEmpty
+                    ? 'Web-admin orqali foydalaning.'
+                    : '$label — web-admin orqali foydalaning.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 14, color: AppColors.textMuted),
+              ),
+              const SizedBox(height: 28),
+              FilledButton(
+                onPressed: () => onLogout(),
+                child: const Text('Chiqish'),
+              ),
+            ],
+          ),
         ),
-      },
+      ),
     );
   }
 }

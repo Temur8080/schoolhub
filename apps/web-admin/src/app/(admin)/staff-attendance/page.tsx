@@ -1,381 +1,540 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, getApiUrl, getToken, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
 import { DataTable, PageBody, PageShell, PersonCell } from '@/components/ui/DataTable';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { RowActions } from '@/components/ui/RowActions';
 import StaffAttendanceHistoryModal from '@/components/StaffAttendanceHistoryModal';
-import StaffFleetHistoryModal from '@/components/StaffFleetHistoryModal';
-import { formatAttendanceDelta, } from '@/lib/attendance-format';
-import { Permission, hasPermission } from '@/lib/permissions';
-interface DashboardStats {
-    total: number;
-    atWork: number;
-    late: number;
-    left: number;
-    absent: number;
-}
-interface AttendanceRow {
-    id: string;
-    firstName: string;
-    lastName: string;
-    profilePhotoBase64?: string | null;
-    position?: string | null;
-    role: string;
-    branchName: string;
-    scheduleId: string | null;
-    shiftStart: string | null;
-    shiftEnd: string | null;
-    status: 'AT_WORK' | 'ABSENT' | 'LEFT' | 'NO_SCHEDULE';
-    checkInTime: string | null;
-    checkInDelta: number | null;
-    checkOutTime: string | null;
-    checkOutDelta: number | null;
-    canCheckIn: boolean;
-    canCheckOut: boolean;
-}
-interface DashboardData {
-    date: string;
-    stats: DashboardStats;
-    rows: AttendanceRow[];
-}
-function todayInputValue() {
-    const d = new Date();
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-}
-function AttendanceKeldiKetdi({ row }: {
-    row: AttendanceRow;
-}) {
-    const inTone = row.checkInDelta != null && row.checkInDelta > 0
-        ? 'attendance-inline--late-in'
-        : row.checkInDelta != null && row.checkInDelta < 0
-            ? 'attendance-inline--early-in'
-            : 'attendance-inline--in';
-    const outTone = row.checkOutDelta != null && row.checkOutDelta < 0
-        ? 'attendance-inline--early-out'
-        : row.checkOutDelta != null && row.checkOutDelta > 0
-            ? 'attendance-inline--late-out'
-            : 'attendance-inline--out';
-    return (<span className="attendance-inline">
-      <span className={row.checkInTime ? inTone : 'attendance-inline--empty'}>
-        {row.checkInTime
-            ? `${row.checkInTime} ${formatAttendanceDelta(row.checkInDelta)}`
-            : '--:--'}
-      </span>
-      <span className="attendance-inline__sep"> / </span>
-      <span className={row.checkOutTime ? outTone : 'attendance-inline--empty'}>
-        {row.checkOutTime
-            ? `${row.checkOutTime} ${formatAttendanceDelta(row.checkOutDelta)}`
-            : '--:--'}
-      </span>
-    </span>);
-}
-function attendanceStatusLabel(status: AttendanceRow['status']) {
-    switch (status) {
-        case 'AT_WORK': return 'Ishda';
-        case 'ABSENT': return 'Kelmagan';
-        case 'LEFT': return 'Ketgan';
-        default: return 'Smena yo\'q';
-    }
-}
-function BonusModal({
-    orgId,
-    row,
-    date,
-    onClose,
-    onDone,
-}: {
-    orgId: string;
-    row: AttendanceRow;
-    date: string;
-    onClose: () => void;
-    onDone: () => void;
-}) {
-    const [amount, setAmount] = useState('');
-    const [reason, setReason] = useState('');
-    const [saving, setSaving] = useState(false);
-    const [error, setError] = useState('');
-    const inputRef = useRef<HTMLInputElement>(null);
-    useEffect(() => { inputRef.current?.focus(); }, []);
-    const [year, month] = date.split('-').map(Number);
-    async function handleSubmit(e: React.FormEvent) {
-        e.preventDefault();
-        const amt = Number(amount);
-        if (!amt || amt <= 0) { setError('Miqdor 0 dan katta bo\'lishi kerak'); return; }
-        if (!reason.trim() || reason.trim().length < 2) { setError('Sabab kamida 2 ta belgi'); return; }
-        setSaving(true);
-        setError('');
-        try {
-            await api(`/organizations/${orgId}/staff/${row.id}/payroll/adjustments`, {
-                method: 'POST',
-                body: JSON.stringify({
-                    type: 'BONUS',
-                    amount: amt,
-                    reason: reason.trim(),
-                    periodYear: year,
-                    periodMonth: month,
-                }),
-            });
-            onDone();
-        } catch (err) {
-            setError(err instanceof Error ? err.message : 'Xatolik');
-            setSaving(false);
-        }
-    }
-    return (
-        <div className="modal-overlay" onClick={onClose}>
-            <div className="modal modal--sm" onClick={(e) => e.stopPropagation()}>
-                <div className="modal__header">
-                    <h3 className="modal__title">Bonus qo&apos;shish</h3>
-                    <button type="button" className="modal__close" onClick={onClose}>✕</button>
-                </div>
-                <div className="modal__body">
-                    <p className="bonus-modal-staff">
-                        {row.firstName} {row.lastName} — {date}
-                    </p>
-                    {error && <div className="alert alert-error" style={{ marginBottom: 10 }}>{error}</div>}
-                    <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                        <div>
-                            <label className="field-label">Bonus miqdori (so&apos;m)</label>
-                            <input
-                                ref={inputRef}
-                                className="input"
-                                type="number"
-                                min={1}
-                                step={1000}
-                                value={amount}
-                                onChange={(e) => setAmount(e.target.value)}
-                                placeholder="50 000"
-                            />
-                        </div>
-                        <div>
-                            <label className="field-label">Sabab</label>
-                            <input
-                                className="input"
-                                type="text"
-                                maxLength={300}
-                                value={reason}
-                                onChange={(e) => setReason(e.target.value)}
-                                placeholder="Erta keldi va qo'shimcha ish bajarди"
-                            />
-                        </div>
-                        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                            <button type="button" className="btn btn-ghost" onClick={onClose}>Bekor</button>
-                            <button type="submit" className="btn btn-primary" disabled={saving}>
-                                {saving ? 'Saqlanmoqda...' : 'Bonus qo\'shish'}
-                            </button>
-                        </div>
-                    </form>
-                </div>
-            </div>
-        </div>
-    );
-}
-function statusTextClass(status: AttendanceRow['status']) {
-    switch (status) {
-        case 'AT_WORK': return 'attendance-status attendance-status--work';
-        case 'ABSENT': return 'attendance-status attendance-status--absent';
-        case 'LEFT': return 'attendance-status attendance-status--left';
-        default: return 'attendance-status attendance-status--muted';
-    }
-}
-export default function StaffAttendancePage() {
-    const user = getUser();
-    const orgId = user?.organizationId;
-    const canViewFleetHistory = hasPermission(user?.permissions ?? [], [
-        Permission.FLEET_MANAGE,
-        Permission.VEHICLES_MANAGE,
-    ]);
-    const { activeBranchId, showBranchColumn, } = useBranchContext();
-    const branchId = activeBranchId;
-    const [date, setDate] = useState(todayInputValue());
-    const [data, setData] = useState<DashboardData | null>(null);
-    const [error, setError] = useState('');
-    const [loading, setLoading] = useState(true);
-    const [acting, setActing] = useState<string | null>(null);
-    const [historyStaff, setHistoryStaff] = useState<AttendanceRow | null>(null);
-    const [fleetHistoryStaff, setFleetHistoryStaff] = useState<AttendanceRow | null>(null);
-    const [bonusTarget, setBonusTarget] = useState<AttendanceRow | null>(null);
-    const load = useCallback(() => {
-        if (!orgId)
-            return;
-        setLoading(true);
-        setError('');
-        const params = new URLSearchParams({ date });
-        if (branchId)
-            params.set('branchId', branchId);
-        api<DashboardData>(`/organizations/${orgId}/staff-attendance/dashboard?${params}`)
-            .then(setData)
-            .catch((e) => setError(e.message))
-            .finally(() => setLoading(false));
-    }, [orgId, date, branchId]);
-    const loadSilent = useCallback(() => {
-        if (!orgId)
-            return;
-        const params = new URLSearchParams({ date });
-        if (branchId)
-            params.set('branchId', branchId);
-        api<DashboardData>(`/organizations/${orgId}/staff-attendance/dashboard?${params}`)
-            .then(setData)
-            .catch(console.error);
-    }, [orgId, date, branchId]);
-    useEffect(() => { load(); }, [load]);
-    useEffect(() => {
-        if (!orgId)
-            return;
-        const poll = window.setInterval(loadSilent, 12000);
-        return () => window.clearInterval(poll);
-    }, [orgId, loadSilent]);
-    useEffect(() => {
-        if (!orgId)
-            return;
-        const token = getToken();
-        if (!token)
-            return;
-        const params = new URLSearchParams({ date, token });
-        if (branchId)
-            params.set('branchId', branchId);
-        const url = `${getApiUrl()}/organizations/${orgId}/staff-attendance/stream?${params}`;
-        const source = new EventSource(url);
-        source.onmessage = (event) => {
-            try {
-                const payload = JSON.parse(event.data) as {
-                    type?: string;
-                };
-                if (payload.type === 'ping')
-                    return;
-            }
-            catch {
-            }
-            loadSilent();
-        };
-        return () => source.close();
-    }, [orgId, date, branchId, loadSilent]);
-    async function handleCheck(row: AttendanceRow, checkType: 'CHECK_IN' | 'CHECK_OUT') {
-        if (!orgId || !row.scheduleId)
-            return;
-        const label = checkType === 'CHECK_IN' ? 'Keldi' : 'Ketdi';
-        if (!confirm(`${row.firstName} ${row.lastName} — ${label} deb belgilansinmi?`))
-            return;
-        setActing(`${row.id}:${checkType}`);
-        try {
-            await api(`/organizations/${orgId}/staff-attendance/admin-check`, {
-                method: 'POST',
-                body: JSON.stringify({
-                    userId: row.id,
-                    scheduleId: row.scheduleId,
-                    checkType,
-                    date,
-                }),
-            });
-            load();
-        }
-        catch (e) {
-            setError(e instanceof Error ? e.message : 'Xatolik');
-        }
-        finally {
-            setActing(null);
-        }
-    }
-    const stats = data?.stats ?? { total: 0, atWork: 0, late: 0, left: 0, absent: 0 };
-    const rows = data?.rows ?? [];
-    const tableColSpan = showBranchColumn ? 7 : 6;
-    const statCards = [
-        { key: 'total', label: 'Jami', value: stats.total, tone: 'indigo' },
-        { key: 'atWork', label: 'Ishda', value: stats.atWork, tone: 'blue' },
-        { key: 'late', label: 'Kechikkan', value: stats.late, tone: 'amber' },
-        { key: 'left', label: 'Ketgan', value: stats.left, tone: 'slate' },
-        { key: 'absent', label: 'Kelmagan', value: stats.absent, tone: 'red' },
-    ] as const;
-    return (<PageShell className="page-shell--flow">
-      <div className="attendance-top">
-        <div className="attendance-top__head">
-          <h1 className="attendance-top__title">Keldi / Ketdi</h1>
-          <div className="attendance-top__filters">
-            <input type="date" className="input attendance-top__date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Sana"/>
-          </div>
-        </div>
+import StaffMonitorModal from '@/components/StaffMonitorModal';
+import { ROLE_LABELS, Permission, hasPermission } from '@/lib/permissions';
 
-        <div className="attendance-stats">
-          {statCards.map((c) => (<div key={c.key} className={`attendance-stat attendance-stat--${c.tone}`}>
-              <span className="attendance-stat__value">{c.value}</span>
-              <span className="attendance-stat__label">{c.label}</span>
-            </div>))}
-        </div>
+type SalaryPeriod = 'HOUR' | 'DAY' | 'WEEK' | 'MONTH';
+type AttendanceStatus = 'AT_WORK' | 'LATE' | 'ABSENT' | 'LEFT' | 'NO_SCHEDULE';
+type CardFilter = 'all' | 'atWork' | 'late' | 'left' | 'absent';
+
+interface DashboardStats {
+  total: number;
+  atWork: number;
+  late: number;
+  left: number;
+  absent: number;
+}
+
+interface AttendanceRow {
+  id: string;
+  firstName: string;
+  lastName: string;
+  profilePhotoBase64?: string | null;
+  position?: string | null;
+  role: string;
+  branchName: string;
+  scheduleId: string | null;
+  shiftStart: string | null;
+  shiftEnd: string | null;
+  status: AttendanceStatus;
+  checkInTime: string | null;
+  checkInDelta: number | null;
+  checkOutTime: string | null;
+  checkOutDelta: number | null;
+  canCheckIn: boolean;
+  canCheckOut: boolean;
+  baseSalary?: number;
+  salaryPeriod?: SalaryPeriod;
+  hasCustomRate?: boolean;
+}
+
+interface DashboardData {
+  date: string;
+  stats: DashboardStats;
+  rows: AttendanceRow[];
+}
+
+const PERIOD_LABEL: Record<SalaryPeriod, string> = {
+  HOUR: 'soat',
+  DAY: 'kun',
+  WEEK: 'hafta',
+  MONTH: 'oy',
+};
+
+const FILTER_CARDS: Array<{
+  id: CardFilter;
+  label: string;
+  total?: boolean;
+  tone: string;
+}> = [
+  { id: 'all', label: 'Jami hodimlar', total: true, tone: 'indigo' },
+  { id: 'atWork', label: 'Hozir ishda', tone: 'blue' },
+  { id: 'late', label: 'Kechikkanlar', tone: 'amber' },
+  { id: 'left', label: 'Ketganlar', tone: 'slate' },
+  { id: 'absent', label: 'Kelmaganlar', tone: 'red' },
+];
+
+function todayInputValue() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function formatDisplayDate(iso: string) {
+  const [y, m, d] = iso.split('-');
+  if (!y || !m || !d) return iso;
+  return `${d}.${m}.${y}`;
+}
+
+function money(v: number) {
+  return `${Math.round(v).toLocaleString('uz-UZ')} so‘m`;
+}
+
+function bracketMinutes(delta: number | null) {
+  if (delta == null || delta === 0) return null;
+  return Math.abs(Math.round(delta));
+}
+
+function AttendanceKeldiKetdi({ row }: { row: AttendanceRow }) {
+  const inLate = row.checkInDelta != null && row.checkInDelta > 0;
+  const inEarly = row.checkInDelta != null && row.checkInDelta < 0;
+  const outEarly = row.checkOutDelta != null && row.checkOutDelta < 0;
+  const outLate = row.checkOutDelta != null && row.checkOutDelta > 0;
+  const inBracket = bracketMinutes(row.checkInDelta);
+  const outBracket = bracketMinutes(row.checkOutDelta);
+
+  return (
+    <span className="check-in-out-cell-pair">
+      <span
+        className={
+          !row.checkInTime
+            ? 'check-in-out-part check-in-out-empty'
+            : inLate
+              ? 'check-in-out-part check-in-out-part-in is-late'
+              : inEarly
+                ? 'check-in-out-part check-in-out-part-in is-early'
+                : 'check-in-out-part check-in-out-part-in'
+        }
+      >
+        {row.checkInTime ?? '--:--'}
+        {row.checkInTime && inBracket != null ? (
+          <span className="attn-time-bracket">[{inBracket}]</span>
+        ) : null}
+      </span>
+      <span className="check-in-out-sep" aria-hidden>
+        {' / '}
+      </span>
+      <span
+        className={
+          !row.checkOutTime
+            ? 'check-in-out-part check-in-out-empty'
+            : outEarly
+              ? 'check-in-out-part check-in-out-part-out is-early'
+              : outLate
+                ? 'check-in-out-part check-in-out-part-out is-late'
+                : 'check-in-out-part check-in-out-part-out'
+        }
+      >
+        {row.checkOutTime ?? '--:--'}
+        {row.checkOutTime && outBracket != null ? (
+          <span className="attn-time-bracket">[{outBracket}]</span>
+        ) : null}
+      </span>
+    </span>
+  );
+}
+
+function attendanceStatusLabel(status: AttendanceStatus) {
+  switch (status) {
+    case 'AT_WORK':
+      return 'Ishda';
+    case 'LATE':
+      return 'Kechikkan';
+    case 'ABSENT':
+      return 'Kelmagan';
+    case 'LEFT':
+      return 'Ketgan';
+    default:
+      return 'Smena yo‘q';
+  }
+}
+
+function statusTextClass(status: AttendanceStatus) {
+  switch (status) {
+    case 'AT_WORK':
+      return 'attendance-status attendance-status--work';
+    case 'LATE':
+      return 'attendance-status attendance-status--late';
+    case 'ABSENT':
+      return 'attendance-status attendance-status--absent';
+    case 'LEFT':
+      return 'attendance-status attendance-status--left';
+    default:
+      return 'attendance-status attendance-status--muted';
+  }
+}
+
+export default function StaffAttendancePage() {
+  const user = getUser();
+  const orgId = user?.organizationId;
+  const canViewFleetHistory = hasPermission(user?.permissions ?? [], [
+    Permission.FLEET_MANAGE,
+    Permission.VEHICLES_MANAGE,
+  ]);
+  const { activeBranchId, branches, showBranchColumn } = useBranchContext();
+  const branchId = activeBranchId;
+  const [date, setDate] = useState(todayInputValue());
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [error, setError] = useState('');
+  const [ok, setOk] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [acting, setActing] = useState<string | null>(null);
+  const [cardFilter, setCardFilter] = useState<CardFilter>('all');
+  const [search, setSearch] = useState('');
+  const [historyStaff, setHistoryStaff] = useState<AttendanceRow | null>(null);
+  const [fleetHistoryStaff, setFleetHistoryStaff] = useState<AttendanceRow | null>(null);
+
+  const branchLabel = useMemo(() => {
+    if (!branchId) return 'Barcha filiallar';
+    return branches.find((b) => b.id === branchId)?.name ?? 'Filial';
+  }, [branchId, branches]);
+
+  const load = useCallback(() => {
+    if (!orgId) return;
+    setLoading(true);
+    setError('');
+    const params = new URLSearchParams({ date });
+    if (branchId) params.set('branchId', branchId);
+    api<DashboardData>(`/organizations/${orgId}/staff-attendance/dashboard?${params}`)
+      .then(setData)
+      .catch((e) => setError(e.message))
+      .finally(() => setLoading(false));
+  }, [orgId, date, branchId]);
+
+  const loadSilent = useCallback(() => {
+    if (!orgId) return;
+    const params = new URLSearchParams({ date });
+    if (branchId) params.set('branchId', branchId);
+    api<DashboardData>(`/organizations/${orgId}/staff-attendance/dashboard?${params}`)
+      .then(setData)
+      .catch(console.error);
+  }, [orgId, date, branchId]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  useEffect(() => {
+    if (!ok) return;
+    const t = window.setTimeout(() => setOk(''), 3000);
+    return () => window.clearTimeout(t);
+  }, [ok]);
+
+  useEffect(() => {
+    if (!orgId) return;
+    const poll = window.setInterval(loadSilent, 12000);
+    return () => window.clearInterval(poll);
+  }, [orgId, loadSilent]);
+
+  useEffect(() => {
+    if (!orgId) return;
+    const token = getToken();
+    if (!token) return;
+    const params = new URLSearchParams({ date, token });
+    if (branchId) params.set('branchId', branchId);
+    const url = `${getApiUrl()}/organizations/${orgId}/staff-attendance/stream?${params}`;
+    const source = new EventSource(url);
+    source.onmessage = (event) => {
+      try {
+        const payload = JSON.parse(event.data) as { type?: string };
+        if (payload.type === 'ping') return;
+      } catch {
+        /* ignore */
+      }
+      loadSilent();
+    };
+    return () => source.close();
+  }, [orgId, date, branchId, loadSilent]);
+
+  async function handleCheck(row: AttendanceRow, checkType: 'CHECK_IN' | 'CHECK_OUT') {
+    if (!orgId || !row.scheduleId) return;
+    const label = checkType === 'CHECK_IN' ? 'Keldi' : 'Ketdi';
+    if (!confirm(`${row.firstName} ${row.lastName} — ${label} deb belgilansinmi?`)) return;
+    setActing(`${row.id}:${checkType}`);
+    try {
+      await api(`/organizations/${orgId}/staff-attendance/admin-check`, {
+        method: 'POST',
+        body: JSON.stringify({
+          userId: row.id,
+          scheduleId: row.scheduleId,
+          checkType,
+          date,
+        }),
+      });
+      load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Xatolik');
+    } finally {
+      setActing(null);
+    }
+  }
+
+  async function deleteStaff(row: AttendanceRow) {
+    if (!orgId) return;
+    try {
+      await api(`/organizations/${orgId}/staff/${row.id}`, { method: 'DELETE' });
+      setOk(`${row.firstName} ${row.lastName} o‘chirildi`);
+      load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'O‘chirishda xatolik');
+    }
+  }
+
+  const stats = data?.stats ?? { total: 0, atWork: 0, late: 0, left: 0, absent: 0 };
+
+  const filteredRows = useMemo(() => {
+    let list = data?.rows ?? [];
+    if (cardFilter === 'atWork') {
+      list = list.filter((r) => r.status === 'AT_WORK' || r.status === 'LATE');
+    } else if (cardFilter === 'late') {
+      list = list.filter((r) => r.status === 'LATE');
+    } else if (cardFilter === 'left') {
+      list = list.filter((r) => r.status === 'LEFT');
+    } else if (cardFilter === 'absent') {
+      list = list.filter((r) => r.status === 'ABSENT' || r.status === 'NO_SCHEDULE');
+    }
+    const q = search.trim().toLowerCase();
+    if (q) {
+      list = list.filter((r) => {
+        const name = `${r.firstName} ${r.lastName}`.toLowerCase();
+        const role = (ROLE_LABELS[r.role as keyof typeof ROLE_LABELS] ?? r.role).toLowerCase();
+        const pos = (r.position ?? '').toLowerCase();
+        return name.includes(q) || role.includes(q) || pos.includes(q) || r.branchName.toLowerCase().includes(q);
+      });
+    }
+    return list;
+  }, [data?.rows, cardFilter, search]);
+
+  const cardValue = (id: CardFilter) => {
+    switch (id) {
+      case 'all':
+        return stats.total;
+      case 'atWork':
+        return stats.atWork;
+      case 'late':
+        return stats.late;
+      case 'left':
+        return stats.left;
+      case 'absent':
+        return stats.absent;
+    }
+  };
+
+  const tableColSpan = showBranchColumn ? 8 : 7;
+
+  if (!orgId) {
+    return (
+      <PageShell>
+        <PageHeader title="Keldi / Ketdi" description="Tashkilot tanlanmagan" />
+      </PageShell>
+    );
+  }
+
+  return (
+    <PageShell>
+      <PageHeader
+        title="Keldi / Ketdi"
+        description={`${branchLabel} · ${formatDisplayDate(date)}`}
+        actions={
+          <div className="attendance-toolbar">
+            <label className="attendance-search-field">
+              <span className="sr-only">Qidiruv</span>
+              <input
+                className="input"
+                placeholder="Qidiruv..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </label>
+            <input
+              type="date"
+              className="input attendance-date-input"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              aria-label="Sana"
+            />
+          </div>
+        }
+      />
+
+      {error ? <div className="alert alert-error" style={{ marginBottom: 16 }}>{error}</div> : null}
+      {ok ? <div className="alert alert-success" style={{ marginBottom: 16 }}>{ok}</div> : null}
+
+      <div className="attendance-filter-cards" role="group" aria-label="Holat filtrlari">
+        {FILTER_CARDS.map((c) => {
+          const active = cardFilter === c.id;
+          return (
+            <button
+              key={c.id}
+              type="button"
+              className={[
+                'attendance-filter-card',
+                c.total ? 'is-total' : '',
+                `tone-${c.tone}`,
+                active ? 'is-active' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              onClick={() => setCardFilter(c.id)}
+              aria-pressed={active}
+            >
+              <span className="attendance-filter-card__label">{c.label}</span>
+              <strong className="attendance-filter-card__value">{cardValue(c.id)}</strong>
+            </button>
+          );
+        })}
       </div>
 
       <PageBody>
-        {error && <div className="alert alert-error">{error}</div>}
-
-        <DataTable fill={false} footer={`${rows.length} ta hodim`}>
+        <DataTable
+          fill={false}
+          footer={`${filteredRows.length} ta hodim${loading ? ' · yuklanmoqda...' : ''}`}
+        >
           <thead>
             <tr>
               <th>Hodim</th>
               <th>Lavozim</th>
-              {showBranchColumn && <th>Filial</th>}
+              <th>Ish haqqi</th>
+              {showBranchColumn ? <th>Filial</th> : null}
               <th>Smena</th>
               <th>Holat</th>
-              <th>Keldi / Ketdi</th>
-              <th className="col-actions">Amallar</th>
+              <th className="th-check-in-out">
+                <span className="check-in-out-cell-pair check-in-out-header-pair">
+                  <span className="check-in-out-part check-in-out-part-in">Keldi</span>
+                  <span className="check-in-out-sep" aria-hidden>
+                    {' / '}
+                  </span>
+                  <span className="check-in-out-part check-in-out-part-out">Ketdi</span>
+                </span>
+              </th>
+              <th className="col-actions attendance-actions-col">Amallar</th>
             </tr>
           </thead>
           <tbody>
-            {loading ? (<tr><td colSpan={tableColSpan} className="empty">Yuklanmoqda...</td></tr>) : rows.length === 0 ? (<tr><td colSpan={tableColSpan} className="empty">Hodimlar topilmadi</td></tr>) : rows.map((row) => {
-            const checkInBusy = acting === `${row.id}:CHECK_IN`;
-            const checkOutBusy = acting === `${row.id}:CHECK_OUT`;
-            return (<tr key={row.id} className="attendance-row-clickable" onClick={() => setHistoryStaff(row)}>
-                  <td>
-                    <PersonCell name={`${row.firstName} ${row.lastName}`} sub={row.role} photoBase64={row.profilePhotoBase64}/>
-                  </td>
-                  <td>{row.position ?? row.role}</td>
-                  {showBranchColumn && <td>{row.branchName}</td>}
-                  <td>
-                    {row.shiftStart && row.shiftEnd
-                    ? `${row.shiftStart} – ${row.shiftEnd}`
-                    : '—'}
-                  </td>
-                  <td>
-                    <span className={statusTextClass(row.status)}>
-                      {attendanceStatusLabel(row.status)}
-                    </span>
-                  </td>
-                  <td>
-                    <AttendanceKeldiKetdi row={row}/>
-                  </td>
-                  <td className="col-actions" onClick={(e) => e.stopPropagation()}>
-                    <div className="attendance-row-actions">
-                      <button type="button" className="attendance-action-text" disabled={!row.canCheckIn || checkInBusy} onClick={() => handleCheck(row, 'CHECK_IN')}>
-                        {checkInBusy ? '...' : 'Keldi'}
-                      </button>
-                      <button type="button" className="attendance-action-text" disabled={!row.canCheckOut || checkOutBusy} onClick={() => handleCheck(row, 'CHECK_OUT')}>
-                        {checkOutBusy ? '...' : 'Ketdi'}
-                      </button>
-                      <button type="button" className="attendance-action-text attendance-action-text--bonus" onClick={() => setBonusTarget(row)} title="Bonus qo'shish">
-                        +Bonus
-                      </button>
-                      {canViewFleetHistory && (<button type="button" className="attendance-action-text" onClick={() => setFleetHistoryStaff(row)} title="Avtopark tarixi">
-                          Avtopark
-                        </button>)}
-                    </div>
-                  </td>
-                </tr>);
-        })}
+            {loading ? (
+              <tr>
+                <td colSpan={tableColSpan} className="empty">
+                  Yuklanmoqda...
+                </td>
+              </tr>
+            ) : filteredRows.length === 0 ? (
+              <tr>
+                <td colSpan={tableColSpan} className="empty">
+                  Hodimlar topilmadi
+                </td>
+              </tr>
+            ) : (
+              filteredRows.map((row) => {
+                const checkInBusy = acting === `${row.id}:CHECK_IN`;
+                const checkOutBusy = acting === `${row.id}:CHECK_OUT`;
+                const period = row.salaryPeriod ?? 'MONTH';
+                return (
+                  <tr
+                    key={row.id}
+                    className="attendance-row-clickable"
+                    onClick={() => setHistoryStaff(row)}
+                  >
+                    <td>
+                      <PersonCell
+                        name={`${row.firstName} ${row.lastName}`}
+                        photoBase64={row.profilePhotoBase64}
+                      />
+                    </td>
+                    <td>
+                      {row.position ||
+                        (ROLE_LABELS[row.role as keyof typeof ROLE_LABELS] ?? row.role)}
+                    </td>
+                    <td>
+                      <div className="payroll-stavka">
+                        <span className="payroll-stavka__amount">
+                          {(row.baseSalary ?? 0) > 0
+                            ? `${money(row.baseSalary ?? 0)} / ${PERIOD_LABEL[period]}`
+                            : '—'}
+                        </span>
+                        {row.hasCustomRate ? (
+                          <span className="payroll-stavka__badge">ALOHIDA</span>
+                        ) : null}
+                      </div>
+                    </td>
+                    {showBranchColumn ? <td>{row.branchName}</td> : null}
+                    <td className="attendance-shift-cell">
+                      {row.shiftStart && row.shiftEnd
+                        ? `${row.shiftStart} – ${row.shiftEnd}`
+                        : '—'}
+                    </td>
+                    <td>
+                      <span className={statusTextClass(row.status)}>
+                        {attendanceStatusLabel(row.status)}
+                      </span>
+                    </td>
+                    <td className="td-check-in-out">
+                      <AttendanceKeldiKetdi row={row} />
+                    </td>
+                    <td className="col-actions attendance-actions-col" onClick={(e) => e.stopPropagation()}>
+                      <div className="attendance-row-actions">
+                        <button
+                          type="button"
+                          className="attendance-action-text"
+                          disabled={!row.canCheckIn || checkInBusy}
+                          onClick={() => handleCheck(row, 'CHECK_IN')}
+                        >
+                          {checkInBusy ? '...' : 'Keldi'}
+                        </button>
+                        <button
+                          type="button"
+                          className="attendance-action-text"
+                          disabled={!row.canCheckOut || checkOutBusy}
+                          onClick={() => handleCheck(row, 'CHECK_OUT')}
+                        >
+                          {checkOutBusy ? '...' : 'Ketdi'}
+                        </button>
+                        <RowActions
+                          showEdit={false}
+                          onDelete={() => deleteStaff(row)}
+                          confirmMessage={`${row.firstName} ${row.lastName} o‘chirilsinmi?`}
+                          showMonitor={canViewFleetHistory}
+                          onMonitor={() => setFleetHistoryStaff(row)}
+                          monitorTitle="Avtopark"
+                        />
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
           </tbody>
         </DataTable>
       </PageBody>
 
-      {historyStaff && orgId && (<StaffAttendanceHistoryModal orgId={orgId} staffId={historyStaff.id} staffName={`${historyStaff.firstName} ${historyStaff.lastName}`} showLocationInLabels={showBranchColumn} onClose={() => setHistoryStaff(null)}/>)}
-      {fleetHistoryStaff && orgId && (<StaffFleetHistoryModal orgId={orgId} staffId={fleetHistoryStaff.id} staffName={`${fleetHistoryStaff.firstName} ${fleetHistoryStaff.lastName}`} onClose={() => setFleetHistoryStaff(null)}/>)}
-      {bonusTarget && orgId && (
-        <BonusModal
+      {historyStaff && orgId ? (
+        <StaffAttendanceHistoryModal
           orgId={orgId}
-          row={bonusTarget}
-          date={date}
-          onClose={() => setBonusTarget(null)}
-          onDone={() => { setBonusTarget(null); load(); }}
+          staffId={historyStaff.id}
+          staffName={`${historyStaff.firstName} ${historyStaff.lastName}`}
+          showLocationInLabels={showBranchColumn}
+          onClose={() => setHistoryStaff(null)}
         />
-      )}
-    </PageShell>);
+      ) : null}
+      {fleetHistoryStaff ? (
+        <StaffMonitorModal
+          staff={{
+            id: fleetHistoryStaff.id,
+            firstName: fleetHistoryStaff.firstName,
+            lastName: fleetHistoryStaff.lastName,
+            role: fleetHistoryStaff.role,
+          }}
+          onClose={() => setFleetHistoryStaff(null)}
+        />
+      ) : null}
+    </PageShell>
+  );
 }
