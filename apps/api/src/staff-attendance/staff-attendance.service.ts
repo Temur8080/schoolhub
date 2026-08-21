@@ -318,34 +318,35 @@ export class StaffAttendanceService {
         const scopedBranchId = await this.branchScope.resolveListBranchIdForOrg(organizationId, user, filters.branchId);
         const targetDate = parseDashboardDate(filters.date);
         const { start: startOfDay, end: endOfDay, dayOfWeek } = dayBounds(targetDate);
-        const org = await this.prisma.organization.findUnique({
-            where: { id: organizationId },
-            select: { defaultBaseSalary: true, defaultSalaryPeriod: true },
-        });
+        const [org, staff] = await Promise.all([
+            this.prisma.organization.findUnique({
+                where: { id: organizationId },
+                select: { defaultBaseSalary: true, defaultSalaryPeriod: true },
+            }),
+            this.prisma.user.findMany({
+                where: {
+                    organizationId,
+                    isActive: true,
+                    onboardingStatus: StaffOnboardingStatus.APPROVED,
+                    role: { in: STAFF_ROLES },
+                    ...(scopedBranchId ? this.branchScope.listBranchWhere(scopedBranchId) : {}),
+                },
+                select: {
+                    id: true,
+                    firstName: true,
+                    lastName: true,
+                    position: true,
+                    role: true,
+                    branchId: true,
+                    baseSalary: true,
+                    salaryPeriod: true,
+                    branch: { select: { id: true, name: true } },
+                },
+                orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+            }),
+        ]);
         const defaultBase = Number(org?.defaultBaseSalary ?? 0);
         const defaultPeriod = org?.defaultSalaryPeriod ?? 'MONTH';
-        const staff = await this.prisma.user.findMany({
-            where: {
-                organizationId,
-                isActive: true,
-                onboardingStatus: StaffOnboardingStatus.APPROVED,
-                role: { in: STAFF_ROLES },
-                ...(scopedBranchId ? this.branchScope.listBranchWhere(scopedBranchId) : {}),
-            },
-            select: {
-                id: true,
-                firstName: true,
-                lastName: true,
-                position: true,
-                role: true,
-                branchId: true,
-                profilePhotoBase64: true,
-                baseSalary: true,
-                salaryPeriod: true,
-                branch: { select: { id: true, name: true } },
-            },
-            orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
-        });
         const staffIds = staff.map((s) => s.id);
         if (!staffIds.length) {
             return {
@@ -354,29 +355,38 @@ export class StaffAttendanceService {
                 rows: [],
             };
         }
-        const schedules = await this.prisma.staffWorkSchedule.findMany({
-            where: {
-                organizationId,
-                userId: { in: staffIds },
-                dayOfWeek,
-                isActive: true,
-            },
-            orderBy: { startTime: 'asc' },
-        });
+        const [schedules, records] = await Promise.all([
+            this.prisma.staffWorkSchedule.findMany({
+                where: {
+                    organizationId,
+                    userId: { in: staffIds },
+                    dayOfWeek,
+                    isActive: true,
+                },
+                orderBy: { startTime: 'asc' },
+            }),
+            this.prisma.staffAttendanceRecord.findMany({
+                where: {
+                    organizationId,
+                    userId: { in: staffIds },
+                    checkedAt: { gte: startOfDay, lte: endOfDay },
+                    isVerified: true,
+                },
+                select: {
+                    userId: true,
+                    scheduleId: true,
+                    checkType: true,
+                    checkedAt: true,
+                    scheduleDeltaMinutes: true,
+                },
+                orderBy: { checkedAt: 'asc' },
+            }),
+        ]);
         const scheduleByUser = new Map<string, (typeof schedules)[0]>();
         for (const sch of schedules) {
             if (!scheduleByUser.has(sch.userId))
                 scheduleByUser.set(sch.userId, sch);
         }
-        const records = await this.prisma.staffAttendanceRecord.findMany({
-            where: {
-                organizationId,
-                userId: { in: staffIds },
-                checkedAt: { gte: startOfDay, lte: endOfDay },
-                isVerified: true,
-            },
-            orderBy: { checkedAt: 'asc' },
-        });
         const recordsByUserSchedule = new Map<string, typeof records>();
         for (const rec of records) {
             const key = `${rec.userId}:${rec.scheduleId}`;
@@ -404,7 +414,7 @@ export class StaffAttendanceService {
                     id: member.id,
                     firstName: member.firstName,
                     lastName: member.lastName,
-                    profilePhotoBase64: member.profilePhotoBase64,
+                    profilePhotoBase64: null as string | null,
                     position: member.position,
                     role: member.role,
                     branchId: member.branchId,
@@ -449,7 +459,7 @@ export class StaffAttendanceService {
                 id: member.id,
                 firstName: member.firstName,
                 lastName: member.lastName,
-                profilePhotoBase64: member.profilePhotoBase64,
+                profilePhotoBase64: null as string | null,
                 position: member.position,
                 role: member.role,
                 branchId: member.branchId,

@@ -231,18 +231,13 @@ export default function StaffAttendancePage() {
 
   useEffect(() => {
     if (!orgId) return;
-    const poll = window.setInterval(loadSilent, 12000);
-    return () => window.clearInterval(poll);
-  }, [orgId, loadSilent]);
-
-  useEffect(() => {
-    if (!orgId) return;
     const token = getToken();
     if (!token) return;
     const params = new URLSearchParams({ date, token });
     if (branchId) params.set('branchId', branchId);
     const url = `${getApiUrl()}/organizations/${orgId}/staff-attendance/stream?${params}`;
     const source = new EventSource(url);
+    let debounceTimer: number | undefined;
     source.onmessage = (event) => {
       try {
         const payload = JSON.parse(event.data) as { type?: string };
@@ -250,10 +245,22 @@ export default function StaffAttendancePage() {
       } catch {
         /* ignore */
       }
-      loadSilent();
+      // Burst of check events → one silent refresh
+      window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(loadSilent, 800);
     };
-    return () => source.close();
+    return () => {
+      window.clearTimeout(debounceTimer);
+      source.close();
+    };
   }, [orgId, date, branchId, loadSilent]);
+
+  // SSE primary; slow poll only as fallback when stream is quiet
+  useEffect(() => {
+    if (!orgId) return;
+    const poll = window.setInterval(loadSilent, 60000);
+    return () => window.clearInterval(poll);
+  }, [orgId, loadSilent]);
 
   async function handleCheck(row: AttendanceRow, checkType: 'CHECK_IN' | 'CHECK_OUT') {
     if (!orgId || !row.scheduleId) return;

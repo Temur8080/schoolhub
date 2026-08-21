@@ -208,7 +208,6 @@ export class OnboardingService {
                 position: true,
                 faceIdEnrolled: true,
                 fingerprintEnrolled: true,
-                profilePhotoBase64: true,
                 profileCompletedAt: true,
                 createdAt: true,
             },

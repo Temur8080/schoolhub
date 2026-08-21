@@ -299,7 +299,7 @@ export class UsersService {
                 ...(scopedBranchId ? this.branchScope.listBranchWhere(scopedBranchId) : {}),
             },
             select: {
-                ...this.staffSelect(),
+                ...this.staffListSelect(),
                 branch: { select: { id: true, name: true } },
             },
             orderBy: { createdAt: 'desc' },
@@ -407,7 +407,7 @@ export class UsersService {
                 isActive: true,
             },
             select: {
-                ...this.staffSelect(),
+                ...this.staffListSelect(),
                 branch: { select: { id: true, name: true } },
             },
             orderBy: { createdAt: 'desc' },
@@ -431,7 +431,8 @@ export class UsersService {
             },
         });
     }
-    private staffSelect() {
+    /** List endpoints: omit profilePhotoBase64 (TOAST + multi-MB JSON). */
+    private staffListSelect() {
         return {
             id: true,
             phone: true,
@@ -452,7 +453,6 @@ export class UsersService {
             authAllowFaceId: true,
             faceIdEnrolled: true,
             fingerprintEnrolled: true,
-            profilePhotoBase64: true,
             passportSeries: true,
             passportNumber: true,
             branchId: true,
@@ -463,6 +463,12 @@ export class UsersService {
             lateGraceMinutes: true,
             maxLatePenalty: true,
             createdAt: true,
+        } as const;
+    }
+    private staffSelect() {
+        return {
+            ...this.staffListSelect(),
+            profilePhotoBase64: true,
         } as const;
     }
 }

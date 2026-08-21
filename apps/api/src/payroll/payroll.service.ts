@@ -1293,18 +1293,17 @@ export class PayrollService {
                 rows: [],
             };
         }
-        const orgDefaults = await this.prisma.organization.findUnique({
-            where: { id: organizationId },
-            select: {
-                defaultBaseSalary: true,
-                defaultSalaryPeriod: true,
-            },
-        });
-        const defaultBase = this.num(orgDefaults?.defaultBaseSalary);
-        const defaultPeriod = orgDefaults?.defaultSalaryPeriod ?? StaffSalaryPeriod.MONTH;
         const userIds = staffRows.map((s) => s.id);
         const { start, end } = period;
-        const [allSchedules, allRecords, allAdjustments, allPayouts] = await Promise.all([
+        const [orgDefaults, orgSalary, allSchedules, allRecords, allAdjustments, allPayouts] = await Promise.all([
+            this.prisma.organization.findUnique({
+                where: { id: organizationId },
+                select: {
+                    defaultBaseSalary: true,
+                    defaultSalaryPeriod: true,
+                },
+            }),
+            this.orgSettings.getSalaryCalcForOrg(organizationId, null),
             this.prisma.staffWorkSchedule.findMany({
                 where: { organizationId, userId: { in: userIds }, isActive: true },
                 select: {
@@ -1324,7 +1323,13 @@ export class PayrollService {
                     isVerified: true,
                     checkedAt: { gte: start, lt: end },
                 },
-                include: {
+                select: {
+                    id: true,
+                    userId: true,
+                    checkType: true,
+                    checkedAt: true,
+                    scheduleDeltaMinutes: true,
+                    summaryText: true,
                     schedule: {
                         select: {
                             id: true,
@@ -1354,6 +1359,8 @@ export class PayrollService {
                 },
             }),
         ]);
+        const defaultBase = this.num(orgDefaults?.defaultBaseSalary);
+        const defaultPeriod = orgDefaults?.defaultSalaryPeriod ?? StaffSalaryPeriod.MONTH;
         const schedulesByUser = new Map<string, ScheduleRow[]>();
         for (const s of allSchedules) {
             const list = schedulesByUser.get(s.userId) ?? [];
@@ -1370,7 +1377,7 @@ export class PayrollService {
         const recordsByUser = new Map<string, AttendanceRow[]>();
         for (const r of allRecords) {
             const list = recordsByUser.get(r.userId) ?? [];
-            list.push(r as AttendanceRow);
+            list.push(r);
             recordsByUser.set(r.userId, list);
         }
         const adjByUser = new Map<string, typeof allAdjustments>();
@@ -1386,7 +1393,7 @@ export class PayrollService {
             payoutsByUser.set(p.userId, list);
         }
         const dailyTotals: Record<string, number> = {};
-        const orgSalary = await this.orgSettings.getSalaryCalcForOrg(organizationId, null);
+        const fullMonthRange = from === monthFirst && to === monthLast;
         const rows = staffRows.map((s) => {
             const schedules = schedulesByUser.get(s.id) ?? [];
             const records = recordsByUser.get(s.id) ?? [];
@@ -1415,9 +1422,7 @@ export class PayrollService {
             const grace = resolved.lateGraceMinutes;
             const salaryPeriod = s.salaryPeriod ?? StaffSalaryPeriod.MONTH;
             const workDaysPerWeek = resolved.workDaysPerWeek;
-            const byDayFull = this.buildDayMap(schedules, records, period.year, period.month);
-            const coreFull = this.accumulateMonthFromDays({
-                byDay: byDayFull,
+            const accumulateParams = {
                 expectedDays,
                 workDaysPerWeek,
                 baseSalary,
@@ -1430,6 +1435,11 @@ export class PayrollService {
                 overtimeBonusEnabled,
                 expectedDaysForPay: resolved.expectedDaysForPay,
                 hourlyPayBasis: resolved.hourlyPayBasis,
+            };
+            const byDayFull = this.buildDayMap(schedules, records, period.year, period.month);
+            const coreFull = this.accumulateMonthFromDays({
+                byDay: byDayFull,
+                ...accumulateParams,
             });
             for (const day of byDayFull.values()) {
                 const due = Math.max(
@@ -1450,26 +1460,15 @@ export class PayrollService {
                 dailyTotals[key] = (dailyTotals[key] || 0) + Math.round(coreFull.earnedBase);
             }
 
-            const byDay = this.buildDayMap(schedules, records, period.year, period.month);
-            for (const key of [...byDay.keys()]) {
-                if (key < from || key > to)
-                    byDay.delete(key);
+            let byDay = byDayFull;
+            let core = coreFull;
+            if (!fullMonthRange) {
+                byDay = new Map([...byDayFull.entries()].filter(([key]) => key >= from && key <= to));
+                core = this.accumulateMonthFromDays({
+                    byDay,
+                    ...accumulateParams,
+                });
             }
-            const core = this.accumulateMonthFromDays({
-                byDay,
-                expectedDays,
-                workDaysPerWeek,
-                baseSalary,
-                salaryPeriod,
-                latePenaltyPerMinute,
-                lateGraceMinutes: grace,
-                maxLatePenalty,
-                overtimeBonusPerMinute,
-                overtimeGraceMinutes,
-                overtimeBonusEnabled,
-                expectedDaysForPay: resolved.expectedDaysForPay,
-                hourlyPayBasis: resolved.hourlyPayBasis,
-            });
             const manualBonuses = adjustments
                 .filter((a) => a.type === StaffPayrollAdjustmentType.BONUS)
                 .reduce((sum, a) => sum + this.num(a.amount), 0);

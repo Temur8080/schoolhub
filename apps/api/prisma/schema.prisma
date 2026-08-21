@@ -482,6 +482,10 @@ model User {
   sentContracts          Contract[]               @relation("ContractSender")
   disciplineIssued       StudentDisciplineEvent[] @relation("DisciplineIssuer")
   disciplineRevoked      StudentDisciplineEvent[] @relation("DisciplineRevoker")
+
+  @@index([organizationId, role])
+  @@index([organizationId, branchId])
+  @@index([organizationId, isActive, onboardingStatus])
 }
 
 model OtpCode {
