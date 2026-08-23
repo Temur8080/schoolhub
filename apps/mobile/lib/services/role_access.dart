@@ -71,7 +71,6 @@ class RoleAccess {
         'MECHANIC',
       ], 'STUDENTS_MANAGE');
 
-  /// Ro‘yxatni ko‘rish (API GET Roles bilan mos).
   static bool canViewStudents(Map<String, dynamic>? user) {
     if (isPlatformAdmin(user)) return true;
     final role = user?['role'] as String? ?? '';
@@ -84,7 +83,6 @@ class RoleAccess {
         hasPerm(user, 'STUDENTS_MANAGE');
   }
 
-  /// Yangi / tahrir / o‘chirish (API mutate Roles bilan mos).
   static bool canMutateStudents(Map<String, dynamic>? user) {
     if (isPlatformAdmin(user)) return true;
     final role = user?['role'] as String? ?? '';
@@ -93,7 +91,6 @@ class RoleAccess {
         role == 'GROUP_LEADER';
   }
 
-  /// Boshqaruv (Admin) tab — registrator, buxgalter va h.k.
   static bool showAdminHub(Map<String, dynamic>? user) {
     if (isOrgAdmin(user)) return true;
     final role = user?['role'] as String? ?? '';
@@ -103,9 +100,10 @@ class RoleAccess {
         canManageCrm(user) ||
         canManagePayments(user) ||
         canManageStaff(user) ||
-        canManageBranches(user) ||
+        canViewBranches(user) ||
         canViewReports(user) ||
-        canManageSchedule(user);
+        canViewSchedule(user) ||
+        canManageCameras(user);
   }
 
   static bool canManageGroups(Map<String, dynamic>? user) => _roleOrPerm(
@@ -114,13 +112,30 @@ class RoleAccess {
     'GROUPS_MANAGE',
   );
 
+  static bool canMutateGroups(Map<String, dynamic>? user) {
+    if (isPlatformAdmin(user)) return true;
+    final role = user?['role'] as String? ?? '';
+    return role == 'DIRECTOR' || role == 'MODERATOR';
+  }
+
+  static bool canViewSchedule(Map<String, dynamic>? user) =>
+      _roleOrPerm(user, const [
+        'DIRECTOR',
+        'MODERATOR',
+        'REGISTRAR',
+        'GROUP_LEADER',
+        'MECHANIC',
+        'INSTRUCTOR',
+        'THEORY_TEACHER',
+        'ACCOUNTANT',
+      ], 'SCHEDULE_VIEW') ||
+      canManageSchedule(user);
+
   static bool canManageSchedule(Map<String, dynamic>? user) =>
       _roleOrPerm(user, const [
         'DIRECTOR',
         'MODERATOR',
         'REGISTRAR',
-        'INSTRUCTOR',
-        'THEORY_TEACHER',
         'GROUP_LEADER',
         'MECHANIC',
       ], 'SCHEDULE_MANAGE');
@@ -140,13 +155,8 @@ class RoleAccess {
     'REPORTS_VIEW',
   );
 
-  static bool canManageBranches(Map<String, dynamic>? user) {
-    if (isPlatformAdmin(user)) return true;
-    final role = user?['role'] as String? ?? '';
-    return role == 'DIRECTOR' || hasPerm(user, 'ORG_MANAGE');
-  }
+  static bool canViewBranches(Map<String, dynamic>? user) => isOrgAdmin(user);
 
-  /// Mashina CRUD, servis yozuvlari, instruktor/marshrut biriktirish.
   static bool canManageVehicles(Map<String, dynamic>? user) {
     if (isPlatformAdmin(user)) return true;
     final role = user?['role'] as String? ?? '';
@@ -156,7 +166,6 @@ class RoleAccess {
     return hasPerm(user, 'VEHICLES_MANAGE');
   }
 
-  /// Mexanik: yo‘nalishga chiqishda o‘quvchi tekshiruvi / almashtirish.
   static bool canMechanicDepartures(Map<String, dynamic>? user) {
     if (isPlatformAdmin(user)) return true;
     final role = user?['role'] as String? ?? '';
@@ -164,6 +173,12 @@ class RoleAccess {
       return true;
     }
     return hasPerm(user, 'VEHICLES_MANAGE');
+  }
+
+  static bool canManageCameras(Map<String, dynamic>? user) {
+    if (isPlatformAdmin(user)) return true;
+    final role = user?['role'] as String? ?? '';
+    return role == 'DIRECTOR' || role == 'MODERATOR';
   }
 
   static bool isMechanic(Map<String, dynamic>? user) {

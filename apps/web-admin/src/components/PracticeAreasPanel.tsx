@@ -5,6 +5,7 @@ import { api, getUser } from '@/lib/api';
 import { FormSection, Modal } from '@/components/ui/Modal';
 import { RowActions } from '@/components/ui/RowActions';
 import { ToolbarAddButton } from '@/components/ui/ToolbarIcons';
+import { canMutateFleet, type Permission } from '@/lib/permissions';
 
 const PolygonDrawerMap = dynamic(() => import('@/components/PolygonDrawerMap'), { ssr: false });
 
@@ -21,7 +22,9 @@ const emptyForm = {
 };
 
 export default function PracticeAreasPanel({ branchId = '' }: { branchId?: string }) {
-    const orgId = getUser()?.organizationId;
+    const user = getUser();
+    const orgId = user?.organizationId;
+    const canMutate = canMutateFleet(user?.role, user?.permissions as Permission[] | undefined);
     const [areas, setAreas] = useState<PracticeArea[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
@@ -144,7 +147,7 @@ export default function PracticeAreasPanel({ branchId = '' }: { branchId?: strin
                         Amaliy darsda mashina poligonga kirganda vaqt va km avtomatik hisoblanadi
                     </p>
                 </div>
-                <ToolbarAddButton label="Poligon qo‘shish" onClick={openCreate} />
+                {canMutate && <ToolbarAddButton label="Poligon qo‘shish" onClick={openCreate} />}
             </div>
 
             {error && !showForm && (
@@ -169,8 +172,8 @@ export default function PracticeAreasPanel({ branchId = '' }: { branchId?: strin
                                 </div>
                             </div>
                             <RowActions
-                                onEdit={() => openEdit(area)}
-                                onDelete={() => remove(area.id)}
+                                onEdit={canMutate ? () => openEdit(area) : undefined}
+                                onDelete={canMutate ? () => remove(area.id) : undefined}
                                 confirmMessage="Poligonni o‘chirishni tasdiqlaysizmi?"
                             />
                         </div>

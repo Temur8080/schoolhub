@@ -17,6 +17,16 @@ class LocationPermissionException implements Exception {
 
 class LocationService {
 
+  /// Debug/simulator: mock joylashuvni bloklamaymiz (iOS Simulator `isMocked=true` qaytaradi).
+  static bool get allowMockLocation => kDebugMode;
+
+  /// Ishlab chiqishdan tashqari soxta GPS deb hisoblanadimi.
+  static bool isUntrustedMock(Position pos) =>
+      !allowMockLocation && pos.isMocked;
+
+  static bool isUntrustedMockNullable(Position? pos) =>
+      pos != null && isUntrustedMock(pos);
+
   static LocationSettings positionSettings({
     LocationAccuracy accuracy = LocationAccuracy.high,
     Duration? timeLimit,
@@ -67,9 +77,10 @@ class LocationService {
   }
 
   static Future<bool> isMockLocationActive() async {
+    if (allowMockLocation) return false;
     try {
       final pos = await tryGetCurrentPosition();
-      return pos?.isMocked ?? false;
+      return isUntrustedMockNullable(pos);
     } catch (_) {
       return false;
     }
@@ -95,7 +106,7 @@ class LocationService {
     }
 
     final last = await Geolocator.getLastKnownPosition();
-    if (last != null && !last.isMocked) {
+    if (last != null && !isUntrustedMock(last)) {
       final age = DateTime.now().difference(last.timestamp);
       if (age.inSeconds < 45) {
         return last;
@@ -110,7 +121,7 @@ class LocationService {
         ),
       );
     } catch (_) {
-      if (last != null && !last.isMocked) return last;
+      if (last != null && !isUntrustedMock(last)) return last;
       rethrow;
     }
   }
@@ -122,7 +133,7 @@ class LocationService {
         'Joylashuv aniqlanmadi. GPS yoqilganini va ochiq osmon ostida ekanligingizni tekshiring.',
       );
     }
-    if (pos.isMocked) {
+    if (isUntrustedMock(pos)) {
       throw MockLocationException();
     }
     if (pos.accuracy > 50) {

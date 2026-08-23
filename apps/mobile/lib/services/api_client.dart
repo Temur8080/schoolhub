@@ -7,7 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiClient {
 
-  static const _devHost = '192.168.1.16';
+  static const _devHost = '192.168.1.4';
 
   static const _apiMode = String.fromEnvironment(
     'API_MODE',
@@ -46,14 +46,20 @@ class ApiClient {
             'http://127.0.0.1:3001/api/v1',
             'http://10.0.2.2:3001/api/v1',
             lan,
+            prod,
           ];
       }
     }
-    // Windows/desktop and iOS: try loopback first, then LAN IP.
+    // Windows/desktop and iOS: try loopback first, then LAN IP, then prod.
     if (kReleaseMode) {
       return [prod, 'http://127.0.0.1:3001/api/v1', lan];
     }
-    return ['http://127.0.0.1:3001/api/v1', 'http://localhost:3001/api/v1', lan];
+    return [
+      'http://127.0.0.1:3001/api/v1',
+      'http://localhost:3001/api/v1',
+      lan,
+      prod,
+    ];
   }
 
   static String get baseUrl => _resolvedBaseUrl ?? _baseUrlCandidates.first;

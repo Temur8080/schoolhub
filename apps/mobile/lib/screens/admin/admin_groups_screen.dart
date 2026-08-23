@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../services/admin_org.dart';
+import '../../services/role_access.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/premium_card.dart';
 import 'admin_widgets.dart';
@@ -16,7 +17,7 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
   List<Map<String, dynamic>> _items = [];
   bool _loading = true;
   String? _error;
-  String? _role;
+  Map<String, dynamic>? _user;
 
   @override
   void initState() {
@@ -24,16 +25,14 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
     _load();
   }
 
-  bool get _canManage =>
-      _role == 'DIRECTOR' || _role == 'MODERATOR' || _role == 'SUPER_ADMIN';
+  bool get _canManage => RoleAccess.canMutateGroups(_user);
 
   Future<void> _load() async {
     setState(() {
       _loading = true;
       _error = null;
     });
-    final user = await AdminOrg.user();
-    _role = user?['role']?.toString();
+    _user = await AdminOrg.user();
     final orgId = await AdminOrg.orgId();
     if (orgId == null) {
       setState(() {

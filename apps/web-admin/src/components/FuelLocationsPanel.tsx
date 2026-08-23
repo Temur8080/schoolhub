@@ -5,6 +5,7 @@ import { api, getUser } from '@/lib/api';
 import { FormRow, FormSection, Modal } from '@/components/ui/Modal';
 import { RowActions } from '@/components/ui/RowActions';
 import { ToolbarAddButton } from '@/components/ui/ToolbarIcons';
+import { canMutateFleet, type Permission } from '@/lib/permissions';
 const LocationPickerMap = dynamic(() => import('@/components/LocationPickerMap'), { ssr: false });
 interface FuelLocation {
     id: string;
@@ -25,7 +26,9 @@ const emptyForm = {
 export default function FuelLocationsPanel({ branchId = '' }: {
     branchId?: string;
 }) {
-    const orgId = getUser()?.organizationId;
+    const user = getUser();
+    const orgId = user?.organizationId;
+    const canMutate = canMutateFleet(user?.role, user?.permissions as Permission[] | undefined);
     const [locations, setLocations] = useState<FuelLocation[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
@@ -139,7 +142,7 @@ export default function FuelLocationsPanel({ branchId = '' }: {
             Mashina belgilangan joyga kirganda avtomatik qayd etiladi
           </p>
         </div>
-        <ToolbarAddButton label="Joy qo‘shish" onClick={openCreate} />
+        {canMutate && <ToolbarAddButton label="Joy qo‘shish" onClick={openCreate} />}
       </div>
 
       {error && !showForm && (<div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>)}
@@ -153,7 +156,11 @@ export default function FuelLocationsPanel({ branchId = '' }: {
                   {loc.lat.toFixed(5)}, {loc.lng.toFixed(5)} · radius {loc.radiusMeters} m
                 </div>
               </div>
-              <RowActions onEdit={() => openEdit(loc)} onDelete={() => remove(loc.id)} confirmMessage="Joyni o‘chirishni tasdiqlaysizmi?" />
+              <RowActions
+                onEdit={canMutate ? () => openEdit(loc) : undefined}
+                onDelete={canMutate ? () => remove(loc.id) : undefined}
+                confirmMessage="Joyni o‘chirishni tasdiqlaysizmi?"
+              />
             </div>))}
         </div>)}
 

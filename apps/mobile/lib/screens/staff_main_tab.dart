@@ -22,6 +22,7 @@ import 'profile/staff_payroll_screen.dart';
 import 'mechanic_fleet_manage_screen.dart';
 import 'mechanic_practical_screen.dart';
 import 'admin/admin_staff_attendance_screen.dart';
+import 'admin/admin_widgets.dart';
 import 'cameras_screen.dart';
 import 'mechanic_work_hub.dart';
 
@@ -425,6 +426,17 @@ class _StaffMainTabState extends State<StaffMainTab> {
   }
 
   void _openTab(String label) {
+    if (label == 'departures') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => AdminPageScaffold(
+            title: context.l10n.mechanicTabDepartures,
+            body: const MechanicWorkHub(embedded: true),
+          ),
+        ),
+      );
+      return;
+    }
     if (_isDirectorLike) {
       if (label == 'attendance') {
         Navigator.of(context).push(
@@ -435,30 +447,9 @@ class _StaffMainTabState extends State<StaffMainTab> {
       if (label == 'cameras') {
         Navigator.of(context).push(
           MaterialPageRoute(
-            builder: (_) => Scaffold(
-              backgroundColor: AppColors.bg,
-              appBar: AppBar(
-                title: Text(context.l10n.camerasTitle),
-                backgroundColor: AppColors.surface,
-                foregroundColor: AppColors.text,
-              ),
+            builder: (_) => AdminPageScaffold(
+              title: context.l10n.camerasTitle,
               body: const CamerasScreen(showHeader: false),
-            ),
-          ),
-        );
-        return;
-      }
-      if (label == 'departures') {
-        Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => Scaffold(
-              backgroundColor: AppColors.bg,
-              appBar: AppBar(
-                title: Text(context.l10n.mechanicTabDepartures),
-                backgroundColor: AppColors.surface,
-                foregroundColor: AppColors.text,
-              ),
-              body: const MechanicWorkHub(embedded: true),
             ),
           ),
         );

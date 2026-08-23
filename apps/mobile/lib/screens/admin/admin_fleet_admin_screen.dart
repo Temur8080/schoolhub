@@ -283,7 +283,7 @@ class _AdminFleetAdminScreenState extends State<AdminFleetAdminScreen>
     }
 
     return AdminPageScaffold(
-      title: 'Xarita',
+      title: 'Avtopark',
       floatingActionButton: fab,
       body: body,
     );

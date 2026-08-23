@@ -180,7 +180,7 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
       if (!mounted) return;
       setState(() {
         _position = pos;
-        _mockDetected = pos?.isMocked ?? false;
+        _mockDetected = LocationService.isUntrustedMockNullable(pos);
       });
     } catch (_) {
       if (!mounted) return;
@@ -288,7 +288,7 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
         'gpsLat': pos.latitude,
         'gpsLng': pos.longitude,
         'accuracyMeters': pos.accuracy,
-        'isMocked': pos.isMocked,
+        'isMocked': LocationService.isUntrustedMock(pos),
         'verifyMethod': 'FACE_ID',
         'photoBase64': photo,
       });

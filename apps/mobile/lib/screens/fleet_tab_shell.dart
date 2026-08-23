@@ -30,6 +30,10 @@ class _FleetTabShellState extends State<FleetTabShell> {
 
   static const _bottomBarHeight = FleetBottomTabBar.height;
 
+  /// Match Asosiy header breathing room (SafeArea + StaffScreenHeader top pad).
+  static const _overlayTopPad = 22.0;
+  static const _branchChipHeight = 44.0;
+
   List<({String id, IconData icon})> _tabDefs() {
     final items = <({String id, IconData icon})>[];
     if (_showLiveMap) {
@@ -87,8 +91,13 @@ class _FleetTabShellState extends State<FleetTabShell> {
     if (!_visited.contains(index) || index < 0 || index >= defs.length) {
       return const SizedBox.shrink();
     }
-    final topInset = _showBranchFilter ? 52.0 : 0.0;
-    final listTop = _showBranchFilter ? 72.0 : 28.0;
+    final safeTop = MediaQuery.of(context).padding.top;
+    // Space below status bar for overlays only — map stays edge-to-edge.
+    final topInset =
+        _showBranchFilter ? _overlayTopPad + _branchChipHeight : 0.0;
+    final listTop = _showBranchFilter
+        ? safeTop + _overlayTopPad + _branchChipHeight + 12
+        : safeTop + 16;
     final branchKey = _branchId ?? 'all';
     final bottomInset = (_showBottomBar ? _bottomBarHeight : 0.0) + 12.0;
     final listPadding = EdgeInsets.only(
@@ -161,7 +170,7 @@ class _FleetTabShellState extends State<FleetTabShell> {
         ),
         if (_showBranchFilter)
           Positioned(
-            top: MediaQuery.of(context).padding.top + (isMapTab ? 12 : 8),
+            top: MediaQuery.of(context).padding.top + _overlayTopPad,
             left: 16,
             right: isMapTab ? 72 : 16,
             child: const BranchSwitcherChip(glass: true),

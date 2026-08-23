@@ -177,7 +177,7 @@ class StudentLocationSharingService extends ChangeNotifier {
     try {
       _stream = Geolocator.getPositionStream(locationSettings: settings).listen(
         (pos) {
-          if (pos.isMocked) return;
+          if (LocationService.isUntrustedMock(pos)) return;
           unawaited(_post(pos));
         },
         onError: (_) {},
@@ -194,7 +194,7 @@ class StudentLocationSharingService extends ChangeNotifier {
       final position = await LocationService.tryGetCurrentPosition(
         skipPermissionCheck: true,
       );
-      if (position == null || position.isMocked) return;
+      if (position == null || LocationService.isUntrustedMock(position)) return;
       await _post(position);
     } catch (_) {}
   }
@@ -208,7 +208,7 @@ class StudentLocationSharingService extends ChangeNotifier {
         'lng': position.longitude,
         'accuracyMeters': position.accuracy,
         'recordedAt': position.timestamp.toUtc().toIso8601String(),
-        'isMocked': position.isMocked,
+        'isMocked': LocationService.isUntrustedMock(position),
       });
       if (response.statusCode >= 200 && response.statusCode < 300) {
         lastSentAt = DateTime.now();

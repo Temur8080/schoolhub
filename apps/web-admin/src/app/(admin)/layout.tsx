@@ -66,7 +66,7 @@ const NAV_GROUPS: Array<{
     {
         label: "O'quv jarayoni",
         items: [
-            { href: '/groups', label: 'Guruhlar', permission: Permission.GROUPS_MANAGE, roles: ['REGISTRAR', 'GROUP_LEADER'], orgOnly: true },
+            { href: '/groups', label: 'Guruhlar', permission: Permission.GROUPS_MANAGE, roles: ['MODERATOR', 'REGISTRAR', 'GROUP_LEADER'], orgOnly: true },
             { href: '/students', label: "O'quvchilar", permission: Permission.STUDENTS_MANAGE, roles: ['REGISTRAR', 'GROUP_LEADER'], orgOnly: true },
             { href: '/schedules', label: 'Jadval', permission: Permission.SCHEDULE_MANAGE, roles: ['REGISTRAR', 'INSTRUCTOR', 'THEORY_TEACHER', 'GROUP_LEADER', 'MECHANIC'], orgOnly: true },
         ],

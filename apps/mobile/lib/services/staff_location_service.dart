@@ -447,7 +447,7 @@ class StaffLocationService {
       _positionStream = Geolocator.getPositionStream(locationSettings: settings)
           .listen(
         (pos) {
-          if (pos.isMocked) return;
+          if (LocationService.isUntrustedMock(pos)) return;
           _lastStreamAt = DateTime.now();
           unawaited(_postPosition(pos, force: false));
         },
@@ -473,7 +473,7 @@ class StaffLocationService {
       final pos = await LocationService.tryGetCurrentPosition(
         skipPermissionCheck: _permissionOk,
       );
-      if (pos == null || pos.isMocked) return;
+      if (pos == null || LocationService.isUntrustedMock(pos)) return;
       await _postPosition(pos, force: false);
     } catch (_) {}
   }
@@ -481,7 +481,7 @@ class StaffLocationService {
   static Future<void> _postPosition(Position pos, {required bool force}) async {
     if (_posting) return;
     if (!_trackingRequired && !force) return;
-    if (pos.isMocked) return;
+    if (LocationService.isUntrustedMock(pos)) return;
     if (pos.accuracy > _maxAccuracyM) return;
 
     final now = DateTime.now();

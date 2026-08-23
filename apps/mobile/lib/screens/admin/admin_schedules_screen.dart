@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../services/admin_org.dart';
+import '../../services/role_access.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/premium_card.dart';
 import 'admin_widgets.dart';
@@ -21,6 +22,7 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
   List<Map<String, dynamic>> _groups = [];
   bool _loading = true;
   String? _error;
+  Map<String, dynamic>? _user;
 
   @override
   void initState() {
@@ -42,6 +44,7 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
       _loading = true;
       _error = null;
     });
+    _user = await AdminOrg.user();
     final orgId = await AdminOrg.orgId();
     if (orgId == null) {
       setState(() {
@@ -288,9 +291,11 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
 
   @override
   Widget build(BuildContext context) {
+    final canCreate = RoleAccess.canManageSchedule(_user);
     return AdminPageScaffold(
       title: 'Jadval',
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: canCreate
+          ? FloatingActionButton(
         onPressed: () async {
           final choice = await showModalBottomSheet<String>(
             context: context,
@@ -316,7 +321,8 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
           if (choice == 'theory') await _createTheory();
         },
         child: const Icon(Icons.add),
-      ),
+      )
+          : null,
       body: Column(
         children: [
           TabBar(

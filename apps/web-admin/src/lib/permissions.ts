@@ -17,3 +17,11 @@ export function canAccessNav(permissions: Permission[] | undefined, role: string
     }
     return fallbackRoles?.includes(role) ?? false;
 }
+
+/** Mashina / yoqilg‘i / poligon CRUD — API bilan mos. */
+export function canMutateFleet(role?: string | null, permissions?: Permission[]): boolean {
+    if (!role) return false;
+    if (isPlatformRole(role)) return true;
+    if (role === 'DIRECTOR' || role === 'MODERATOR' || role === 'MECHANIC') return true;
+    return hasPermission(permissions ?? [], Permission.VEHICLES_MANAGE);
+}

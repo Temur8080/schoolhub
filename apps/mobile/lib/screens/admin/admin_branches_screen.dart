@@ -56,55 +56,34 @@ class _AdminBranchesScreenState extends State<AdminBranchesScreen> {
     await ActiveBranchService.instance.refresh();
   }
 
-  Future<void> _create() async {
-    final name = TextEditingController();
-    final address = TextEditingController();
-    final phone = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Yangi filial'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: name, decoration: const InputDecoration(labelText: 'Nomi')),
-            TextField(controller: address, decoration: const InputDecoration(labelText: 'Manzil')),
-            TextField(controller: phone, decoration: const InputDecoration(labelText: 'Telefon')),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Bekor')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Yaratish')),
-        ],
-      ),
-    );
-    if (ok != true || name.text.trim().isEmpty) return;
-    final orgId = await AdminOrg.orgId();
-    if (orgId == null) return;
-    final res = await AdminOrg.postJson('/organizations/$orgId/branches', {
-      'name': name.text.trim(),
-      if (address.text.trim().isNotEmpty) 'address': address.text.trim(),
-      if (phone.text.trim().isNotEmpty) 'phone': phone.text.trim(),
-    });
-    if (!mounted) return;
-    if (!res.ok) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.error ?? 'Xato')));
-      return;
-    }
-    await _load();
-  }
-
   @override
   Widget build(BuildContext context) {
     return AdminPageScaffold(
       title: 'Filiallar',
-      subtitle: '${_items.length} ta',
-      floatingActionButton: FloatingActionButton(onPressed: _create, child: const Icon(Icons.add)),
+      subtitle: '${_items.length} ta · faqat ko\'rish',
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
                 if (_error != null) AdminErrorBanner(message: _error!),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                  child: PremiumCard(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      children: [
+                        Icon(Icons.info_outline, size: 18, color: AppColors.textMuted),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Yangi filial qo\'shish faqat Super Admin panelida (Tashkilotlar) amalga oshiriladi.',
+                            style: TextStyle(fontSize: 12.5, color: AppColors.textMuted, height: 1.35),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
                 Expanded(
                   child: _items.isEmpty
                       ? AdminEmpty(message: 'Filiallar yo\'q', onRetry: _load)

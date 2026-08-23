@@ -17,8 +17,8 @@ import 'admin_schedules_screen.dart';
 import 'admin_staff_attendance_screen.dart';
 import 'admin_staff_screen.dart';
 import 'admin_students_screen.dart';
+import 'admin_widgets.dart';
 import '../cameras_screen.dart';
-import '../fleet_map_screen.dart';
 import '../mechanic_work_hub.dart';
 
 class AdminHubScreen extends StatefulWidget {
@@ -52,19 +52,7 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
   }
 
   void _openScaffolded({required String title, required Widget body}) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => Scaffold(
-          backgroundColor: AppColors.bg,
-          appBar: AppBar(
-            title: Text(title),
-            backgroundColor: AppColors.surface,
-            foregroundColor: AppColors.text,
-          ),
-          body: body,
-        ),
-      ),
-    );
+    _open(AdminPageScaffold(title: title, body: body));
   }
 
   @override
@@ -92,10 +80,12 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
           color: AppColors.sky,
           onTap: () => _open(const AdminGroupsScreen()),
         ),
-      if (RoleAccess.canManageSchedule(_user))
+      if (RoleAccess.canViewSchedule(_user))
         _HubItem(
           title: 'Jadval',
-          subtitle: 'Amaliy va nazariy darslar',
+          subtitle: RoleAccess.canManageSchedule(_user)
+              ? 'Amaliy va nazariy darslar'
+              : 'Jadvalni ko‘rish',
           icon: Icons.calendar_month_outlined,
           color: AppColors.primary,
           onTap: () => _open(const AdminSchedulesScreen()),
@@ -140,26 +130,15 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
           color: AppColors.accent,
           onTap: () => _open(const AdminReportsScreen()),
         ),
-      if (RoleAccess.canFleet(_user)) ...[
+      if (RoleAccess.canManageVehicles(_user))
         _HubItem(
-          title: 'Jonli xarita',
-          subtitle: 'GPS, hodimlar, o‘quvchilar, poligon',
-          icon: Icons.map_rounded,
-          color: AppColors.success,
-          onTap: () => _openScaffolded(
-            title: 'Jonli xarita',
-            body: const FleetMapScreen(tabMode: true),
-          ),
-        ),
-        _HubItem(
-          title: 'Xarita boshqaruvi',
+          title: 'Avtopark',
           subtitle: 'Mashina, marshrut, poligon',
           icon: Icons.garage_outlined,
           color: AppColors.sky,
           onTap: () => _open(const AdminFleetAdminScreen()),
         ),
-      ],
-      if (RoleAccess.canCamerasView(_user)) ...[
+      if (RoleAccess.canCamerasView(_user))
         _HubItem(
           title: 'Kameralar',
           subtitle: 'Jonli ko‘rish',
@@ -170,6 +149,7 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
             body: const CamerasScreen(showHeader: false),
           ),
         ),
+      if (RoleAccess.canManageCameras(_user))
         _HubItem(
           title: 'Kamera admin',
           subtitle: 'Agentlar va xonalar',
@@ -177,7 +157,6 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
           color: const Color(0xFFBE123C),
           onTap: () => _open(const AdminCamerasAdminScreen()),
         ),
-      ],
       if (RoleAccess.canMechanicDepartures(_user))
         _HubItem(
           title: 'Chiqish',
@@ -189,10 +168,10 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
             body: const MechanicWorkHub(embedded: true),
           ),
         ),
-      if (RoleAccess.canManageBranches(_user))
+      if (RoleAccess.canViewBranches(_user))
         _HubItem(
           title: 'Filiallar',
-          subtitle: 'Filiallar ro\'yxati',
+          subtitle: 'Filiallar ro\'yxati (faqat ko\'rish)',
           icon: Icons.apartment_outlined,
           color: AppColors.textMuted,
           onTap: () => _open(const AdminBranchesScreen()),
@@ -218,20 +197,6 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
-        Text(
-          'Tashkilot boshqaruvi',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w800,
-            color: AppColors.text,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          RoleAccess.roleLabel(_user?['role'] as String?),
-          style: TextStyle(fontSize: 13, color: AppColors.textMuted),
-        ),
-        const SizedBox(height: 16),
         for (final item in items) ...[
           PremiumCard(
             onTap: item.onTap,

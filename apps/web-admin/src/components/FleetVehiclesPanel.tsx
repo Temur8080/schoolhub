@@ -6,6 +6,7 @@ import { RowActions } from '@/components/ui/RowActions';
 import { ToolbarAddButton } from '@/components/ui/ToolbarIcons';
 import VehicleHistoryModal from '@/components/VehicleHistoryModal';
 import { LicenseCategorySelect } from '@/components/LicenseCategorySelect';
+import { canMutateFleet, type Permission } from '@/lib/permissions';
 
 interface Instructor {
     id: string;
@@ -71,7 +72,9 @@ export default function FleetVehiclesPanel({
     branchId?: string;
     createBranchId?: string;
 }) {
-    const orgId = getUser()?.organizationId;
+    const user = getUser();
+    const orgId = user?.organizationId;
+    const canMutate = canMutateFleet(user?.role, user?.permissions as Permission[] | undefined);
     const [data, setData] = useState<AssignmentsPayload | null>(null);
     const [error, setError] = useState('');
     const [okMsg, setOkMsg] = useState('');
@@ -477,7 +480,9 @@ export default function FleetVehiclesPanel({
                     >
                         {bulkAssigning ? '...' : 'Hammaga'}
                     </button>
-                    <ToolbarAddButton label="Mashina qo‘shish" onClick={openCreate} />
+                    {canMutate && (
+                        <ToolbarAddButton label="Mashina qo‘shish" onClick={openCreate} />
+                    )}
                 </div>
 
                 <div className="table-wrap table-wrap--premium">
@@ -588,8 +593,8 @@ export default function FleetVehiclesPanel({
                                                     serviceHref={`/avtopark?tab=servis&vehicleId=${encodeURIComponent(v.id)}`}
                                                     showHistory
                                                     onHistory={() => setHistoryVehicle(v)}
-                                                    onEdit={() => openEdit(v)}
-                                                    onDelete={() => deleteVehicle(v.id)}
+                                                    onEdit={canMutate ? () => openEdit(v) : undefined}
+                                                    onDelete={canMutate ? () => deleteVehicle(v.id) : undefined}
                                                 />
                                             </td>
                                         </tr>

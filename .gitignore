@@ -28,6 +28,7 @@ apps/mobile/.idea/
 **/__pycache__/
 *.pyc
 apps/camera-agent/**/config.json
+.pgdata/
 !apps/camera-agent/**/config.example.json
 apps/camera-agent/python/dist/
 apps/camera-agent/python/build/

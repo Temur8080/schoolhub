@@ -43,6 +43,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, Permission[]> = {
         Permission.SCHEDULE_VIEW,
         Permission.REPORTS_VIEW,
         Permission.STUDENTS_MANAGE,
+        Permission.GROUPS_MANAGE,
         Permission.CAMERAS_VIEW,
     ],
     [UserRole.REGISTRAR]: [

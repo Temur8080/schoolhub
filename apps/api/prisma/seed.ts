@@ -120,17 +120,20 @@ async function main() {
 
   const superHash = await bcrypt.hash('admin123', 10);
   const directorHash = await bcrypt.hash('Director123!', 10);
+  const staffHash = await bcrypt.hash('Staff123!', 10);
   const instructorHash = await bcrypt.hash('Instructor123!', 10);
   const studentHash = await bcrypt.hash('Student123!', 10);
 
   const users = [
     { phone: '+998901000001', login: 'superadmin', passwordHash: superHash, firstName: 'Super', lastName: 'Admin', role: UserRole.SUPER_ADMIN, organizationId: null, position: 'Super Admin', permissions: [] },
     { phone: '+998901000002', login: 'demo-director', passwordHash: directorHash, firstName: 'Ali', lastName: 'Valiyev', role: UserRole.DIRECTOR, organizationId: org.id, branchId: branch.id, position: 'Direktor', permissions: ORG_PERMISSIONS },
-    { phone: '+998901000003', firstName: 'Dilnoza', lastName: 'Karimova', role: UserRole.REGISTRAR, organizationId: org.id, branchId: branch.id, position: 'Registrator', permissions: ['STUDENTS_MANAGE', 'GROUPS_MANAGE', 'CRM_MANAGE', 'SCHEDULE_MANAGE'] },
-    { phone: '+998901000004', firstName: 'Sardor', lastName: 'Rahimov', role: UserRole.ACCOUNTANT, organizationId: org.id, branchId: branch.id, position: 'Buxgalter', permissions: ['PAYMENTS_MANAGE', 'REPORTS_VIEW'] },
-    { phone: '+998901000005', firstName: 'Nodira', lastName: 'Toshmatova', role: UserRole.THEORY_TEACHER, organizationId: org.id, branchId: branch.id, position: 'Nazariy o\'qituvchi', permissions: ['LMS_MANAGE', 'SCHEDULE_MANAGE', 'STUDENTS_MANAGE'] },
-    { phone: '+998901000006', login: 'demo-instructor', passwordHash: instructorHash, firstName: 'Jasur', lastName: 'Mirzayev', role: UserRole.INSTRUCTOR, organizationId: org.id, branchId: branch.id, position: 'Instruktor', permissions: ['SCHEDULE_MANAGE', 'FLEET_MANAGE'] },
-    { phone: '+998901000007', login: 'demo-instructor-2', passwordHash: instructorHash, firstName: 'Bobur', lastName: 'Saidov', role: UserRole.INSTRUCTOR, organizationId: org.id, branchId: branch.id, position: 'Instruktor', permissions: ['SCHEDULE_MANAGE', 'FLEET_MANAGE'] },
+    { phone: '+998901000017', login: 'demo-moderator', passwordHash: staffHash, firstName: 'Malika', lastName: 'Yusupova', role: UserRole.MODERATOR, organizationId: org.id, branchId: branch.id, position: 'Moderator', permissions: ['FLEET_MANAGE', 'VEHICLES_MANAGE', 'CRM_MANAGE', 'SCHEDULE_MANAGE', 'SCHEDULE_VIEW', 'REPORTS_VIEW', 'STUDENTS_MANAGE', 'GROUPS_MANAGE', 'CAMERAS_VIEW'] },
+    { phone: '+998901000003', login: 'demo-registrar', passwordHash: staffHash, firstName: 'Dilnoza', lastName: 'Karimova', role: UserRole.REGISTRAR, organizationId: org.id, branchId: branch.id, position: 'Registrator', permissions: ['STUDENTS_MANAGE', 'GROUPS_MANAGE', 'CRM_MANAGE', 'SCHEDULE_MANAGE', 'SCHEDULE_VIEW'] },
+    { phone: '+998901000004', login: 'demo-accountant', passwordHash: staffHash, firstName: 'Sardor', lastName: 'Rahimov', role: UserRole.ACCOUNTANT, organizationId: org.id, branchId: branch.id, position: 'Buxgalter', permissions: ['PAYMENTS_MANAGE', 'REPORTS_VIEW', 'SCHEDULE_VIEW'] },
+    { phone: '+998901000005', login: 'demo-theory', passwordHash: staffHash, firstName: 'Nodira', lastName: 'Toshmatova', role: UserRole.THEORY_TEACHER, organizationId: org.id, branchId: branch.id, position: 'Nazariy o\'qituvchi', permissions: ['LMS_MANAGE', 'SCHEDULE_VIEW', 'STUDENTS_MANAGE'] },
+    { phone: '+998901000018', login: 'demo-group-leader', passwordHash: staffHash, firstName: 'Aziza', lastName: 'Nazarova', role: UserRole.GROUP_LEADER, organizationId: org.id, branchId: branch.id, position: 'Guruh rahbari', permissions: ['STUDENTS_MANAGE', 'GROUPS_MANAGE', 'SCHEDULE_MANAGE', 'SCHEDULE_VIEW'] },
+    { phone: '+998901000006', login: 'demo-instructor', passwordHash: instructorHash, firstName: 'Jasur', lastName: 'Mirzayev', role: UserRole.INSTRUCTOR, organizationId: org.id, branchId: branch.id, position: 'Instruktor', permissions: ['SCHEDULE_VIEW', 'FLEET_MANAGE'] },
+    { phone: '+998901000007', login: 'demo-instructor-2', passwordHash: instructorHash, firstName: 'Bobur', lastName: 'Saidov', role: UserRole.INSTRUCTOR, organizationId: org.id, branchId: branch.id, position: 'Instruktor', permissions: ['SCHEDULE_VIEW', 'FLEET_MANAGE'] },
     { phone: '+998901000016', login: 'demo-mechanic', passwordHash: instructorHash, firstName: 'Sardor', lastName: 'Umarov', role: UserRole.MECHANIC, organizationId: org.id, branchId: branch.id, position: 'Mexanik', permissions: ['VEHICLES_MANAGE', 'FLEET_MANAGE', 'REPORTS_VIEW', 'SCHEDULE_VIEW', 'SCHEDULE_MANAGE'] },
   ];
 
@@ -158,6 +161,7 @@ async function main() {
   const teacher = await prisma.user.findUnique({ where: { phone: '+998901000005' } });
   const instructor1 = await prisma.user.findUnique({ where: { phone: '+998901000006' } });
   const instructor2 = await prisma.user.findUnique({ where: { phone: '+998901000007' } });
+  const groupLeader = await prisma.user.findUnique({ where: { phone: '+998901000018' } });
 
   const course = await prisma.course.upsert({
     where: { id: '00000000-0000-0000-0000-000000000001' },
@@ -187,6 +191,8 @@ async function main() {
     update: {
       startDate: new Date(),
       endDate: new Date(Date.now() + 120 * 24 * 60 * 60 * 1000),
+      leaderId: groupLeader?.id,
+      theoryTeacherId: teacher!.id,
     },
     create: {
       id: '00000000-0000-0000-0000-000000000010',
@@ -196,6 +202,7 @@ async function main() {
       name: 'B-2026-01',
       category: 'B',
       theoryTeacherId: teacher!.id,
+      leaderId: groupLeader?.id,
       maxStudents: 24,
       startDate: new Date(),
       endDate: new Date(Date.now() + 120 * 24 * 60 * 60 * 1000),
@@ -468,6 +475,7 @@ async function main() {
   console.log('Seed completed!');
   console.log(`Organization: ${org.name} (${org.id})`);
   console.log('Panel: superadmin / admin123 | demo-director / Director123!');
+  console.log('Staff: demo-moderator|demo-registrar|demo-accountant|demo-theory|demo-group-leader / Staff123!');
   console.log('Mobil o\'quvchi: demo-student-aziz / Student123!');
   console.log('Mobil instruktor: demo-instructor / Instructor123!');
   console.log('Mexanik: demo-mechanic / Instructor123!');

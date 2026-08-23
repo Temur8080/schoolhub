@@ -1,1 +1,7 @@
+#include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"
 #include "Generated.xcconfig"
+
+// Keep products under ios/ (Xcode SRCROOT) to avoid "stale file outside allowed roots"
+FLUTTER_BUILD_DIR=ios/Flutter/ephemeral/flutter_build
+// Apple Silicon simulator: Flutter baʼzi podlar uchun arm64 ni exclude qiladi — iOS 26+ simulatorda bu ishlamaydi.
+EXCLUDED_ARCHS[sdk=iphonesimulator*]=i386
