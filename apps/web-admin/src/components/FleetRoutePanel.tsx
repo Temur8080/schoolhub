@@ -653,7 +653,7 @@ export default function FleetRoutePanel({ branchId = '' }: { branchId?: string }
             return;
         const map = L.map(mapElRef.current, { zoomControl: true, attributionControl: false });
         mapRef.current = map;
-        baseLayersRef.current = syncMapBasemap(map, [], 'detailed', 'light');
+        baseLayersRef.current = syncMapBasemap(map, [], 'standard', 'light');
         areasLayerRef.current = L.layerGroup().addTo(map);
         officeLayerRef.current = L.layerGroup().addTo(map);
         routeLayerRef.current = L.layerGroup().addTo(map);

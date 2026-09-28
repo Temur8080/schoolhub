@@ -4,6 +4,7 @@ import re
 import socket
 import struct
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -14,7 +15,7 @@ from urllib.parse import unquote, urlparse
 
 _H = "http" + "://"
 
-PROBE_XML = f"""<?xml version="1.0" encoding="UTF-8"?>
+PROBE_XML_NVT = f"""<?xml version="1.0" encoding="UTF-8"?>
 <e:Envelope xmlns:e="{_H}www.w3.org/2003/05/soap-envelope"
   xmlns:w="{_H}schemas.xmlsoap.org/ws/2004/08/addressing"
   xmlns:d="{_H}schemas.xmlsoap.org/ws/2005/04/discovery"
@@ -31,6 +32,37 @@ PROBE_XML = f"""<?xml version="1.0" encoding="UTF-8"?>
   </e:Body>
 </e:Envelope>"""
 
+PROBE_XML_DEVICE = f"""<?xml version="1.0" encoding="UTF-8"?>
+<e:Envelope xmlns:e="{_H}www.w3.org/2003/05/soap-envelope"
+  xmlns:w="{_H}schemas.xmlsoap.org/ws/2004/08/addressing"
+  xmlns:d="{_H}schemas.xmlsoap.org/ws/2005/04/discovery"
+  xmlns:tds="{_H}www.onvif.org/ver10/device/wsdl">
+  <e:Header>
+    <w:MessageID>uuid:avtomaktab-{{msg_id}}</w:MessageID>
+    <w:To e:mustUnderstand="true">urn:schemas-xmlsoap-org:ws:2005:04:discovery</w:To>
+    <w:Action e:mustUnderstand="true">{_H}schemas.xmlsoap.org/ws/2005/04/discovery/Probe</w:Action>
+  </e:Header>
+  <e:Body>
+    <d:Probe>
+      <d:Types>tds:Device</d:Types>
+    </d:Probe>
+  </e:Body>
+</e:Envelope>"""
+
+PROBE_XML_ANY = f"""<?xml version="1.0" encoding="UTF-8"?>
+<e:Envelope xmlns:e="{_H}www.w3.org/2003/05/soap-envelope"
+  xmlns:w="{_H}schemas.xmlsoap.org/ws/2004/08/addressing"
+  xmlns:d="{_H}schemas.xmlsoap.org/ws/2005/04/discovery">
+  <e:Header>
+    <w:MessageID>uuid:avtomaktab-{{msg_id}}</w:MessageID>
+    <w:To e:mustUnderstand="true">urn:schemas-xmlsoap-org:ws:2005:04:discovery</w:To>
+    <w:Action e:mustUnderstand="true">{_H}schemas.xmlsoap.org/ws/2005/04/discovery/Probe</w:Action>
+  </e:Header>
+  <e:Body>
+    <d:Probe/>
+  </e:Body>
+</e:Envelope>"""
+
 WS_DISCOVERY_ADDR = "239.255.255.250"
 WS_DISCOVERY_PORT = 3702
 SSDP_PORT = 1900
@@ -39,42 +71,49 @@ SSDP_MSEARCH = (
     "M-SEARCH * HTTP/1.1\r\n"
     f"HOST: {WS_DISCOVERY_ADDR}:{SSDP_PORT}\r\n"
     'MAN: "ssdp:discover"\r\n'
-    "MX: 2\r\n"
+    "MX: 3\r\n"
     "ST: {st}\r\n"
     "\r\n"
 )
 
 SSDP_TARGETS = (
-    "urn:schemas-upnp-org:device:MediaServer:1",
-    "urn:schemas-upnp-org:device:Basic:1",
     "ssdp:all",
     "upnp:rootdevice",
+    "urn:schemas-upnp-org:device:Basic:1",
+    "urn:schemas-upnp-org:device:MediaServer:1",
+    "urn:schemas-upnp-org:device:InternetGatewayDevice:1",
+    "urn:dial-multiscreen-org:service:dial:1",
 )
 
-CAMERA_PORTS = (554, 8554, 80, 8080, 8000, 88, 37777, 8899, 443)
+CAMERA_PORTS = (554, 8554, 80, 8080, 8000, 88, 37777, 8899, 443, 9000, 10554, 34567)
 
 
 def _detect_vendor(text: str) -> str:
     t = text.lower()
     checks = (
         ("hikvision", "HIKVISION"),
-        ("hik ", "HIKVISION"),
+        ("hiksemi", "HIKVISION"),
         ("ds-", "HIKVISION"),
         ("dahua", "DAHUA"),
+        ("amcrest", "DAHUA"),
         ("dh-", "DAHUA"),
         ("ipc-", "DAHUA"),
-        ("uniview", "UNIVIEW"),
-        ("hiksemi", "HIKVISION"),
-        ("axis", "AXIS"),
-        ("bosch", "BOSCH"),
-        ("hanwha", "HANWHA"),
-        ("samsung", "HANWHA"),
-        ("vivotek", "VIVOTEK"),
-        ("reolink", "REOLINK"),
-        ("tp-link", "TPLINK"),
-        ("tapo", "TPLINK"),
-        ("xiaomi", "XIAOMI"),
-        ("imou", "IMOU"),
+        ("uniview", "GENERIC"),
+        ("axis", "GENERIC"),
+        ("bosch", "GENERIC"),
+        ("hanwha", "GENERIC"),
+        ("samsung", "GENERIC"),
+        ("vivotek", "GENERIC"),
+        ("reolink", "GENERIC"),
+        ("tp-link", "GENERIC"),
+        ("tplink", "GENERIC"),
+        ("tapo", "GENERIC"),
+        ("xiaomi", "GENERIC"),
+        ("imou", "GENERIC"),
+        ("foscam", "GENERIC"),
+        ("annke", "GENERIC"),
+        ("lorex", "GENERIC"),
+        ("swann", "GENERIC"),
         ("onvif", "ONVIF"),
     )
     for needle, vendor in checks:
@@ -101,7 +140,8 @@ def _camera_record(
         "macAddress": clean_mac,
         "vendor": vendor,
         "manufacturer": vendor,
-        "status": "OFFLINE",
+        # Qurilma topilgan = tarmoqda javob bergan → ONLINE (parol alohida).
+        "status": "ONLINE",
     }
 
 
@@ -161,13 +201,15 @@ def onvif_discover(timeout_ms: int = 5000) -> list[dict[str, Any]]:
         except OSError:
             pass
         sock.settimeout(0.35)
-        payload = PROBE_XML.format(msg_id=uuid.uuid4()).encode("utf-8")
-        for _ in range(3):
-            try:
-                sock.sendto(payload, (WS_DISCOVERY_ADDR, WS_DISCOVERY_PORT))
-            except OSError:
-                break
-            time.sleep(0.12)
+        probes = (PROBE_XML_NVT, PROBE_XML_DEVICE, PROBE_XML_ANY)
+        for template in probes:
+            payload = template.format(msg_id=uuid.uuid4()).encode("utf-8")
+            for _ in range(2):
+                try:
+                    sock.sendto(payload, (WS_DISCOVERY_ADDR, WS_DISCOVERY_PORT))
+                except OSError:
+                    break
+                time.sleep(0.08)
 
         deadline = time.time() + timeout_ms / 1000
         while time.time() < deadline:
@@ -191,21 +233,22 @@ def onvif_discover(timeout_ms: int = 5000) -> list[dict[str, Any]]:
     return list(found.values())
 
 
-def ssdp_discover(timeout_ms: int = 3500) -> list[dict[str, Any]]:
+def ssdp_discover(timeout_ms: int = 5000) -> list[dict[str, Any]]:
     found: dict[str, dict[str, Any]] = {}
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
         sock.bind(("", 0))
         sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 4)
-        sock.settimeout(0.35)
+        sock.settimeout(0.4)
         for st in SSDP_TARGETS:
             msg = SSDP_MSEARCH.format(st=st).encode("utf-8")
-            try:
-                sock.sendto(msg, (WS_DISCOVERY_ADDR, SSDP_PORT))
-            except OSError:
-                continue
-            time.sleep(0.05)
+            for _ in range(2):
+                try:
+                    sock.sendto(msg, (WS_DISCOVERY_ADDR, SSDP_PORT))
+                except OSError:
+                    continue
+                time.sleep(0.04)
 
         deadline = time.time() + timeout_ms / 1000
         while time.time() < deadline:
@@ -222,29 +265,20 @@ def ssdp_discover(timeout_ms: int = 3500) -> list[dict[str, Any]]:
             loc = re.search(r"(?im)^location:\s*(\S+)", text)
             usn = re.search(r"(?im)^usn:\s*(.+)$", text)
             server = re.search(r"(?im)^server:\s*(.+)$", text)
-            hint = " ".join(
-                part.group(1) for part in (loc, usn, server) if part
+            hint = " ".join(part.group(1) for part in (loc, usn, server) if part)
+            camera_hints = (
+                "camera", "nvr", "dvr", "ipc", "onvif", "hikvision", "dahua",
+                "axis", "uniview", "media", "video", "surveillance", "ipcam",
+                "rtsp", "nvt", "network video", "tapo", "reolink", "imou",
+                "bosch", "vivotek", "hanwha", "samsung",
             )
-            if not any(
-                x in (hint + " " + lower)
-                for x in (
-                    "camera",
-                    "nvr",
-                    "dvr",
-                    "ipc",
-                    "onvif",
-                    "hikvision",
-                    "dahua",
-                    "axis",
-                    "media",
-                    "video",
-                    "Surveillance",
-                    "SurveillanceDevice",
-                )
-            ) and "urn:schemas-upnp-org:device" not in lower:
-                if check_port(addr[0], 554, 250) or check_port(addr[0], 8554, 250):
-                    pass
-                else:
+            looks_like_camera = any(x in (hint + " " + lower) for x in camera_hints)
+            if not looks_like_camera and "urn:schemas-upnp-org:device" not in lower:
+                if not (
+                    check_port(addr[0], 554, 250)
+                    or check_port(addr[0], 8554, 250)
+                    or check_port(addr[0], 80, 250)
+                ):
                     continue
             ip = addr[0]
             if loc:
@@ -252,8 +286,10 @@ def ssdp_discover(timeout_ms: int = 3500) -> list[dict[str, Any]]:
                 if host and re.match(r"^\d{1,3}(?:\.\d{1,3}){3}$", host):
                     ip = host
             vendor = _detect_vendor(hint + " " + text)
+            if vendor == "ONVIF":
+                vendor = "GENERIC"
             key = f"ssdp-{ip}"
-            found[key] = _camera_record(ip=ip, vendor=vendor if vendor != "ONVIF" else "GENERIC", name=f"{vendor} {ip}")
+            found[key] = _camera_record(ip=ip, vendor=vendor, name=f"{vendor} {ip}")
     finally:
         sock.close()
     return list(found.values())
@@ -315,6 +351,41 @@ def _parse_ipconfig_subnets(text: str) -> list[str]:
     return subnets
 
 
+def _prefix_to_mask(prefix: int) -> str:
+    mask_parts = []
+    bits = prefix
+    for _ in range(4):
+        if bits >= 8:
+            mask_parts.append("255")
+            bits -= 8
+        elif bits > 0:
+            mask_parts.append(str(256 - (1 << (8 - bits))))
+            bits = 0
+        else:
+            mask_parts.append("0")
+    return ".".join(mask_parts)
+
+
+def _local_subnets_from_cidr_lines(lines: list[str]) -> list[str]:
+    subnets: list[str] = []
+    for line in lines:
+        line = line.strip()
+        if "/" not in line:
+            continue
+        ip, prefix_raw = line.split("/", 1)
+        try:
+            prefix = int(prefix_raw)
+        except ValueError:
+            continue
+        if not (8 <= prefix <= 30):
+            continue
+        if ip.startswith("127.") or ip.startswith("169.254."):
+            continue
+        mask = _prefix_to_mask(prefix)
+        subnets.extend(_subnet_from_ip(ip, mask))
+    return subnets
+
+
 def _local_subnets_powershell() -> list[str]:
     script = (
         "Get-NetIPAddress -AddressFamily IPv4 | "
@@ -331,39 +402,48 @@ def _local_subnets_powershell() -> list[str]:
         )
     except Exception:
         return []
+    return _local_subnets_from_cidr_lines(out.splitlines())
 
-    subnets: list[str] = []
+
+def _local_subnets_linux() -> list[str]:
+    """Parse `ip -4 -o addr show` (Ubuntu/Debian agent PC)."""
+    try:
+        out = subprocess.check_output(
+            ["ip", "-4", "-o", "addr", "show", "scope", "global"],
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=5,
+        )
+    except Exception:
+        return []
+    cidrs: list[str] = []
     for line in out.splitlines():
-        line = line.strip()
-        if "/" not in line:
+        # Skip WireGuard / docker / loopback-like tunnels — only LAN cameras.
+        if re.search(r"\b(wg0|docker|br-|veth|tun|tailscale)\b", line, re.I):
             continue
-        ip, prefix_raw = line.split("/", 1)
-        try:
-            prefix = int(prefix_raw)
-        except ValueError:
-            continue
-        mask_parts = []
-        bits = prefix
-        for _ in range(4):
-            if bits >= 8:
-                mask_parts.append("255")
-                bits -= 8
-            elif bits > 0:
-                mask_parts.append(str(256 - (1 << (8 - bits))))
-                bits = 0
-            else:
-                mask_parts.append("0")
-        mask = ".".join(mask_parts)
-        if not ip.startswith("127."):
-            subnets.extend(_subnet_from_ip(ip, mask))
-    return subnets
+        # 2: eth0    inet 192.168.1.10/24 brd ...
+        match = re.search(r"\binet\s+(\d{1,3}(?:\.\d{1,3}){3}/\d{1,2})\b", line)
+        if match:
+            cidrs.append(match.group(1))
+    return _local_subnets_from_cidr_lines(cidrs)
 
 
 def local_subnets() -> list[str]:
-    subnets = _parse_ipconfig_subnets(_read_ipconfig())
+    if sys.platform.startswith("linux"):
+        subnets = _local_subnets_linux()
+        if subnets:
+            return subnets
+    try:
+        subnets = _parse_ipconfig_subnets(_read_ipconfig())
+        if subnets:
+            return subnets
+    except Exception:
+        pass
+    subnets = _local_subnets_powershell()
     if subnets:
         return subnets
-    return _local_subnets_powershell()
+    return _local_subnets_linux()
 
 
 def check_port(ip: str, port: int, timeout_ms: int = 450) -> bool:
@@ -515,12 +595,12 @@ def _merge(found: dict[str, dict[str, Any]], cam: dict[str, Any]) -> None:
 
 def scan_local_network(cfg: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     cfg = cfg or {}
-    timeout = int(cfg.get("discoveryTimeoutMs", 5000))
+    timeout = int(cfg.get("discoveryTimeoutMs", 8000))
     found: dict[str, dict[str, Any]] = {}
 
     for cam in onvif_discover(timeout):
         _merge(found, cam)
-    for cam in ssdp_discover(min(timeout, 4000)):
+    for cam in ssdp_discover(max(timeout, 5000)):
         _merge(found, cam)
 
     if cfg.get("subnets"):
@@ -528,18 +608,18 @@ def scan_local_network(cfg: dict[str, Any] | None = None) -> list[dict[str, Any]
     else:
         unique_ips = list(dict.fromkeys(local_subnets()))
 
+    # Full /24 when possible — multi-vendor cameras often silent on SSDP/ONVIF.
     unique_ips = unique_ips[: int(cfg.get("maxScanIps", 254))]
     known_ips = {c.get("ipAddress") for c in found.values()}
 
     def scan_ip(ip: str) -> dict[str, Any] | None:
-        if ip in known_ips:
-            return None
+        # Still probe known SSDP/ONVIF IPs to refine vendor (Hik/Dahua/…).
         return identify_camera(ip)
 
-    batch_size = int(cfg.get("scanBatchSize", 32))
+    batch_size = int(cfg.get("scanBatchSize", 48))
     for i in range(0, len(unique_ips), batch_size):
         batch = unique_ips[i : i + batch_size]
-        with ThreadPoolExecutor(max_workers=batch_size) as pool:
+        with ThreadPoolExecutor(max_workers=min(batch_size, 48)) as pool:
             futures = [pool.submit(scan_ip, ip) for ip in batch]
             for future in as_completed(futures):
                 cam = future.result()

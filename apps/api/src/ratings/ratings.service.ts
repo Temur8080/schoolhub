@@ -4,10 +4,11 @@ import {
     Injectable,
     NotFoundException,
 } from '@nestjs/common';
-import { AppNotificationType, UserRole } from '@prisma/client';
+import { AppNotificationType, SmsTemplate, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { JwtPayload } from '../common/current-user.decorator';
 import { InAppNotificationsService } from '../notifications/in-app-notifications.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { NotifyStudentsDto, SubmitStaffRatingDto } from './ratings.dto';
 
 /** Direktor/moderator — barcha hodimlarni ko‘radi va baholaydi. */
@@ -54,6 +55,7 @@ export class RatingsService {
     constructor(
         private prisma: PrismaService,
         private notifications: InAppNotificationsService,
+        private sms: NotificationsService,
     ) { }
 
     private requireOrg(user: JwtPayload) {
@@ -507,6 +509,11 @@ export class RatingsService {
         if (!title || !body) {
             throw new BadRequestException('Sarlavha va matn majburiy');
         }
+        const sendInApp = dto.sendInApp !== false;
+        const sendSms = dto.sendSms === true;
+        if (!sendInApp && !sendSms) {
+            throw new BadRequestException('Bildirishnoma yoki SMS tanlang');
+        }
         const allowed = await this.myStudents(user);
         const allowedIds = new Set(allowed.map((s) => s.id));
         let targets = allowed;
@@ -532,21 +539,51 @@ export class RatingsService {
         }
         const userIds = targets.map((s) => s.userId).filter((id): id is string => !!id);
         const sender = `${user.role === UserRole.THEORY_TEACHER ? 'Nazariy ustoz' : 'Ustoz'}`;
-        const result = await this.notifications.notifyUsers({
-            organizationId,
-            userIds,
-            title,
-            body: `${body}`,
-            type: AppNotificationType.TEACHER_MESSAGE,
-            payload: {
-                href: '/notifications',
-                fromUserId: user.sub,
-                sender,
-            },
-        });
+        let inAppSent = 0;
+        if (sendInApp) {
+            const result = await this.notifications.notifyUsers({
+                organizationId,
+                userIds,
+                title,
+                body: `${body}`,
+                type: AppNotificationType.TEACHER_MESSAGE,
+                payload: {
+                    href: '/notifications',
+                    fromUserId: user.sub,
+                    sender,
+                },
+            });
+            inAppSent = result.created;
+        }
+        let smsSent = 0;
+        let skippedNoPhone = 0;
+        let smsError = '';
+        if (sendSms) {
+            const smsText = body.slice(0, 640);
+            for (const student of targets) {
+                const phone = student.phone?.trim();
+                if (!phone) {
+                    skippedNoPhone += 1;
+                    continue;
+                }
+                try {
+                    await this.sms.sendSms(organizationId, phone, SmsTemplate.GENERAL, smsText);
+                    smsSent += 1;
+                }
+                catch (e) {
+                    smsError = e instanceof Error ? e.message : 'SMS yuborilmadi';
+                }
+            }
+            if (smsSent === 0 && targets.length > skippedNoPhone) {
+                throw new BadRequestException(smsError || 'SMS yuborilmadi');
+            }
+        }
         return {
-            sent: result.created,
-            total: userIds.length,
+            sent: sendInApp ? inAppSent : smsSent,
+            inAppSent,
+            smsSent,
+            skippedNoPhone,
+            total: targets.length,
         };
     }
 }

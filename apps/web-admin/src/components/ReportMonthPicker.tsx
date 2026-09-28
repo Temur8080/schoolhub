@@ -9,7 +9,7 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { formatMonthUz, localMonthValue } from '@/lib/csv';
+import { formatMonthUz, localMonthValue, localToday } from '@/lib/csv';
 
 function parseYearMonth(ym: string) {
   const parts = String(ym || '').split('-');
@@ -74,11 +74,6 @@ function clampRangeToMonth(ym: string, fromYmd?: string, toYmd?: string) {
 
 function orderedRange(a: string, b: string) {
   return a <= b ? { from: a, to: b } : { from: b, to: a };
-}
-
-function localTodayYmd() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 function moneyShort(n: number) {
@@ -413,7 +408,7 @@ export function ReportMonthPicker({
                     const dateStr = `${viewY}-${String(viewM).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
                     const amt = dayAmounts?.[dateStr];
                     const showAmt = amt != null && Number(amt) > 0;
-                    const isToday = dateStr === localTodayYmd();
+                    const isToday = dateStr === localToday();
                     const inRange = !!(
                       displayFrom &&
                       displayTo &&

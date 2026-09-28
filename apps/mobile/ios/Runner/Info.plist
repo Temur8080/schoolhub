@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.pravera.flutter_foreground_task.refresh</string>
+	</array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
@@ -24,29 +28,22 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Kirish/chiqish va hujjatlar uchun yuzingizni olishda kamera kerak.</string>
+	<string>MControl uses the camera to verify staff attendance with face recognition and to capture document photos for student enrollment.</string>
 	<key>NSFaceIDUsageDescription</key>
-	<string>Kirish va chiqishni Face ID orqali tasdiqlash uchun.</string>
-	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Hujjat rasmini galereyadan tanlash uchun ruxsat kerak.</string>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Amaliy mashg‘ulot, marshrut va GPS kuzatuv uchun joylashuv kerak.</string>
+	<string>MControl uses Face ID to let you sign in and unlock the app quickly and securely.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Ilova yopiq bo‘lsa ham mashina/hodim joylashuvi admin xaritada jonli ko‘rinishi uchun.</string>
+	<string>MControl can optionally share background location so administrators may view vehicle and staff positions on the live map. You can use the app fully without enabling background location.</string>
 	<key>NSLocationAlwaysUsageDescription</key>
-	<string>Ilova yopiq bo‘lsa ham mashina/hodim joylashuvi admin xaritada jonli ko‘rinishi uchun.</string>
-	<key>BGTaskSchedulerPermittedIdentifiers</key>
-	<array>
-		<string>com.pravera.flutter_foreground_task.refresh</string>
-	</array>
-	<key>UIBackgroundModes</key>
-	<array>
-		<string>location</string>
-		<string>fetch</string>
-	</array>
+	<string>MControl can optionally share background location so administrators may view vehicle and staff positions on the live map. You can use the app fully without enabling background location.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>MControl can use your location for optional features such as practical lesson maps, route tracking, and showing your position on the fleet map. Core app features work without Location Services.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>MControl needs access to your photo library so you can select document images for student records.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -70,6 +67,11 @@
 	</dict>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+		<string>fetch</string>
+	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

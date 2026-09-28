@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../services/api_client.dart';
+import '../../services/app_refresh_bus.dart';
 import '../../services/role_access.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
@@ -35,11 +38,32 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
   @override
   void initState() {
     super.initState();
+    AppRefreshBus.instance.addListener(_onLiveRefresh);
     _load();
   }
 
-  Future<void> _load() async {
-    final user = await ApiClient.getUser();
+  @override
+  void dispose() {
+    AppRefreshBus.instance.removeListener(_onLiveRefresh);
+    super.dispose();
+  }
+
+  void _onLiveRefresh() {
+    if (!mounted || _loading) return;
+    unawaited(_load(silent: true));
+  }
+
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() => _loading = true);
+    }
+    Map<String, dynamic>? user;
+    try {
+      user = await ApiClient.refreshUser();
+    } catch (_) {
+      user = null;
+    }
+    user ??= await ApiClient.getUser();
     if (!mounted) return;
     setState(() {
       _user = user;
@@ -57,6 +81,7 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     if (_loading) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -64,114 +89,114 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
     final items = <_HubItem>[
       if (RoleAccess.canViewStudents(_user))
         _HubItem(
-          title: 'O\'quvchilar',
+          title: l10n.students,
           subtitle: RoleAccess.canMutateStudents(_user)
-              ? 'Ro\'yxat, qo\'shish, tahrir'
-              : 'Ro\'yxatni ko\'rish',
+              ? l10n.adminStudentsSubtitleEdit
+              : l10n.adminStudentsSubtitleView,
           icon: Icons.school_outlined,
           color: AppColors.accent,
           onTap: () => _open(const AdminStudentsScreen()),
         ),
       if (RoleAccess.canManageGroups(_user))
         _HubItem(
-          title: 'Guruhlar',
-          subtitle: 'Guruhlar va rahbarlar',
+          title: l10n.groups,
+          subtitle: l10n.adminGroupsSubtitle,
           icon: Icons.groups_outlined,
           color: AppColors.sky,
           onTap: () => _open(const AdminGroupsScreen()),
         ),
       if (RoleAccess.canViewSchedule(_user))
         _HubItem(
-          title: 'Jadval',
+          title: l10n.adminScheduleTitle,
           subtitle: RoleAccess.canManageSchedule(_user)
-              ? 'Amaliy va nazariy darslar'
-              : 'Jadvalni ko‘rish',
+              ? l10n.adminScheduleSubtitleEdit
+              : l10n.adminScheduleSubtitleView,
           icon: Icons.calendar_month_outlined,
           color: AppColors.primary,
           onTap: () => _open(const AdminSchedulesScreen()),
         ),
       if (RoleAccess.canManageStaff(_user))
         _HubItem(
-          title: 'Hodimlar',
-          subtitle: 'Ro\'yxat, tasdiqlash, payroll',
+          title: l10n.ratingStaffList,
+          subtitle: l10n.adminStaffSubtitle,
           icon: Icons.badge_outlined,
           color: AppColors.primaryDark,
           onTap: () => _open(const AdminStaffScreen()),
         ),
       if (RoleAccess.canManageStaff(_user))
         _HubItem(
-          title: 'Keldi / Ketdi',
-          subtitle: 'Hodimlar davomati',
+          title: l10n.adminStaffAttendanceTitle,
+          subtitle: l10n.adminStaffAttendanceSubtitle,
           icon: Icons.fact_check_outlined,
           color: AppColors.success,
           onTap: () => _open(const AdminStaffAttendanceScreen()),
         ),
       if (RoleAccess.canManageCrm(_user))
         _HubItem(
-          title: 'CRM',
-          subtitle: 'Lidlar va konversiya',
+          title: l10n.adminCrmTitle,
+          subtitle: l10n.adminCrmSubtitle,
           icon: Icons.handshake_outlined,
           color: const Color(0xFF7C3AED),
           onTap: () => _open(const AdminCrmScreen()),
         ),
       if (RoleAccess.canManagePayments(_user))
         _HubItem(
-          title: 'To\'lovlar',
-          subtitle: 'Qarzdorlar va to\'lovlar',
+          title: l10n.adminPaymentsTitle,
+          subtitle: l10n.adminPaymentsSubtitle,
           icon: Icons.payments_outlined,
           color: AppColors.success,
           onTap: () => _open(const AdminPaymentsScreen()),
         ),
       if (RoleAccess.canViewReports(_user))
         _HubItem(
-          title: 'Hisobotlar',
-          subtitle: 'KPI, yuklama, GPS',
+          title: l10n.adminReportsTitle,
+          subtitle: l10n.adminReportsSubtitle,
           icon: Icons.insights_outlined,
           color: AppColors.accent,
           onTap: () => _open(const AdminReportsScreen()),
         ),
       if (RoleAccess.canManageVehicles(_user))
         _HubItem(
-          title: 'Avtopark',
-          subtitle: 'Mashina, marshrut, poligon',
+          title: l10n.adminFleetTitle,
+          subtitle: l10n.adminFleetSubtitle,
           icon: Icons.garage_outlined,
           color: AppColors.sky,
           onTap: () => _open(const AdminFleetAdminScreen()),
         ),
       if (RoleAccess.canCamerasView(_user))
         _HubItem(
-          title: 'Kameralar',
-          subtitle: 'Jonli ko‘rish',
+          title: l10n.camerasTitle,
+          subtitle: l10n.adminCamerasSubtitle,
           icon: Icons.videocam_outlined,
           color: AppColors.danger,
           onTap: () => _openScaffolded(
-            title: context.l10n.camerasTitle,
+            title: l10n.camerasTitle,
             body: const CamerasScreen(showHeader: false),
           ),
         ),
       if (RoleAccess.canManageCameras(_user))
         _HubItem(
-          title: 'Kamera admin',
-          subtitle: 'Agentlar va xonalar',
+          title: l10n.adminCameraAdminTitle,
+          subtitle: l10n.adminCameraAdminSubtitle,
           icon: Icons.settings_input_antenna_outlined,
           color: const Color(0xFFBE123C),
           onTap: () => _open(const AdminCamerasAdminScreen()),
         ),
       if (RoleAccess.canMechanicDepartures(_user))
         _HubItem(
-          title: 'Chiqish',
-          subtitle: 'Chiqish tekshiruvi va amaliyot',
+          title: l10n.adminDeparturesTitle,
+          subtitle: l10n.adminDeparturesSubtitle,
           icon: Icons.assignment_turned_in_outlined,
           color: AppColors.warning,
           onTap: () => _openScaffolded(
-            title: context.l10n.mechanicTabDepartures,
+            title: l10n.adminDeparturesTitle,
             body: const MechanicWorkHub(embedded: true),
           ),
         ),
       if (RoleAccess.canViewBranches(_user))
         _HubItem(
-          title: 'Filiallar',
-          subtitle: 'Filiallar ro\'yxati (faqat ko\'rish)',
+          title: l10n.adminBranchesTitle,
+          subtitle: l10n.adminBranchesHubSubtitle,
           icon: Icons.apartment_outlined,
           color: AppColors.textMuted,
           onTap: () => _open(const AdminBranchesScreen()),
@@ -183,7 +208,7 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(
-            'Bu rol uchun boshqaruv modullari yo\'q',
+            l10n.adminHubNoModules,
             textAlign: TextAlign.center,
             style: TextStyle(
               color: AppColors.textMuted,

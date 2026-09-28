@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../l10n/l10n.dart';
 import '../services/pin_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/brand_logo.dart';
@@ -57,6 +58,7 @@ class _PinSetupScreenState extends State<PinSetupScreen> {
   }
 
   Future<void> _afterFullPin() async {
+    final l10n = context.l10n;
     if (!_confirming) {
       await Future<void>.delayed(const Duration(milliseconds: 120));
       if (!mounted) return;
@@ -70,7 +72,7 @@ class _PinSetupScreenState extends State<PinSetupScreen> {
     if (_confirm != _first) {
       HapticFeedback.heavyImpact();
       setState(() {
-        _error = 'PIN-kodlar mos kelmadi. Qayta kiriting.';
+        _error = l10n.pinMismatch;
         _confirming = false;
         _first = '';
         _confirm = '';
@@ -97,12 +99,10 @@ class _PinSetupScreenState extends State<PinSetupScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final title = _confirming
-        ? 'PIN-kodni tasdiqlang'
-        : 'PIN-kod o\'rnating';
-    final subtitle = _confirming
-        ? 'Xavfsizlik uchun PIN-kodni qayta kiriting'
-        : 'Keyingi kirishlar uchun 4 xonali PIN yarating';
+    final l10n = context.l10n;
+    final title = _confirming ? l10n.pinConfirmTitle : l10n.pinSetupTitle;
+    final subtitle =
+        _confirming ? l10n.pinConfirmSubtitle : l10n.pinSetupSubtitle;
 
     return Scaffold(
       backgroundColor: AppColors.bg,

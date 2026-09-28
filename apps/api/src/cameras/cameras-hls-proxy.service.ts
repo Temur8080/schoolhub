@@ -84,16 +84,24 @@ export class CamerasHlsProxyService {
             : upstream.headers.get('content-type') || 'video/mp2t';
         if (fileName.endsWith('.m3u8')) {
             const text = await upstream.text();
-            const apiBase = `${res.req.protocol}://${res.req.get('host')}/api/v1`;
+            const fwdProto = (res.req.get('x-forwarded-proto') || '').split(',')[0].trim();
+            const fwdHost = (res.req.get('x-forwarded-host') || '').split(',')[0].trim();
+            const proto = fwdProto || res.req.protocol || 'https';
+            const host = fwdHost || res.req.get('host') || 'mcontrol.uz';
+            // Always prefer https for public playlist URLs (mixed-content safe).
+            const safeProto = proto === 'http' && host.includes('mcontrol.uz') ? 'https' : proto;
+            const apiBase = `${safeProto}://${host}/api/v1`;
             const body = this.rewritePlaylist(text, apiBase, organizationId, cameraId, token);
             res.setHeader('Content-Type', contentType);
             res.setHeader('Cache-Control', 'no-cache');
+            res.setHeader('Access-Control-Allow-Origin', '*');
             res.send(body);
             return;
         }
         const buffer = Buffer.from(await upstream.arrayBuffer());
         res.setHeader('Content-Type', contentType);
         res.setHeader('Cache-Control', 'no-cache');
+        res.setHeader('Access-Control-Allow-Origin', '*');
         res.send(buffer);
     }
     async getPlaybackInfo(organizationId: string, cameraId: string, user: JwtPayload, token?: string) {

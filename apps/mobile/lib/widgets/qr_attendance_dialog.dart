@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../l10n/l10n.dart';
 import '../services/api_client.dart';
 
 class QrAttendanceDialog extends StatefulWidget {
@@ -20,6 +22,7 @@ class _QrAttendanceDialogState extends State<QrAttendanceDialog> {
   bool _loading = false;
 
   Future<void> _submit() async {
+    final l10n = context.l10n;
     setState(() => _loading = true);
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
@@ -32,32 +35,33 @@ class _QrAttendanceDialogState extends State<QrAttendanceDialog> {
     if (!mounted) return;
     if (res.statusCode == 200 || res.statusCode == 201) {
       messenger.showSnackBar(
-        const SnackBar(content: Text('QR davomat tasdiqlandi')),
+        SnackBar(content: Text(l10n.qrAttendanceConfirmed)),
       );
       navigator.pop(true);
     } else {
       messenger.showSnackBar(
-        const SnackBar(content: Text('Noto\'g\'ri QR kod')),
+        SnackBar(content: Text(l10n.qrCodeInvalid)),
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return AlertDialog(
-      title: const Text('QR kod orqali davomat'),
+      title: Text(l10n.qrAttendanceTitle),
       content: TextField(
         controller: _controller,
-        decoration: const InputDecoration(
-          labelText: 'QR kod',
-          hintText: 'Masalan: A1B2C3D4',
+        decoration: InputDecoration(
+          labelText: l10n.qrCodeLabel,
+          hintText: l10n.qrCodeHint,
         ),
         textCapitalization: TextCapitalization.characters,
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Bekor'),
+          child: Text(l10n.cancel),
         ),
         ElevatedButton(
           onPressed: _loading ? null : _submit,
@@ -67,7 +71,7 @@ class _QrAttendanceDialogState extends State<QrAttendanceDialog> {
                   height: 20,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Text('Tasdiqlash'),
+              : Text(l10n.confirmAction),
         ),
       ],
     );

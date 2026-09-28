@@ -1,14 +1,16 @@
 'use client';
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api, apiBlob, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
 import { StatusBadge } from '@/components/ui/PageHeader';
 import { DataTable, PageBody, PageShell, PersonCell } from '@/components/ui/DataTable';
+import { formatLabel, formatPersonName } from '@/lib/format-text';
 import { RowActions } from '@/components/ui/RowActions';
-import { ToolbarAddButton } from '@/components/ui/ToolbarIcons';
+import { StudentPaymentModal } from '@/components/StudentPaymentModal';
 import { STUDENT_STATUS_LABELS, TRANSMISSION_LABELS, FUEL_TYPE_LABELS, DRIVER_GENDER_LABELS } from '@/lib/status-labels';
+import { Permission, hasPermission } from '@/lib/permissions';
 import { FormRow, FormSection, Modal } from '@/components/ui/Modal';
 import { LicenseCategorySelect } from '@/components/LicenseCategorySelect';
 import {
@@ -166,8 +168,17 @@ function paymentBucket(s: Student): PaymentFilter {
 export default function StudentsPage() {
     const user = getUser();
     const orgId = user?.organizationId;
-    const canSendContract = ['DIRECTOR', 'MODERATOR', 'GROUP_LEADER', 'SUPER_ADMIN'].includes(user?.role ?? '');
-    const canMutateStudents = ['DIRECTOR', 'REGISTRAR', 'GROUP_LEADER', 'SUPER_ADMIN'].includes(user?.role ?? '');
+    const perms = (user?.permissions as Permission[] | undefined) ?? [];
+    const role = user?.role ?? '';
+    const canAccessStudents =
+        hasPermission(perms, Permission.STUDENTS_MANAGE) ||
+        hasPermission(perms, Permission.SCHEDULE_MANAGE) ||
+        ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'GROUP_LEADER', 'INSTRUCTOR', 'THEORY_TEACHER', 'MECHANIC', 'SUPER_ADMIN'].includes(role);
+    const canMutateStudents = hasPermission(perms, Permission.STUDENTS_MANAGE);
+    const canSendContract = canMutateStudents;
+    const canManagePayments =
+        ['DIRECTOR', 'ACCOUNTANT', 'REGISTRAR', 'MODERATOR', 'SUPER_ADMIN'].includes(role) ||
+        hasPermission(perms, Permission.PAYMENTS_MANAGE);
     const router = useRouter();
     const searchParams = useSearchParams();
     const { activeBranchId, branchQuery, createBranchId, } = useBranchContext();
@@ -182,6 +193,8 @@ export default function StudentsPage() {
     const [studentsTotalPages, setStudentsTotalPages] = useState(1);
     const [groups, setGroups] = useState<Group[]>([]);
     const [query, setQuery] = useState('');
+    const [debouncedQuery, setDebouncedQuery] = useState('');
+    const loadSeq = useRef(0);
     const [statusFilter, setStatusFilter] = useState('');
     const [groupFilter, setGroupFilter] = useState(() => searchParams.get('groupId') ?? '');
     const [categoryFilter, setCategoryFilter] = useState('');
@@ -189,6 +202,7 @@ export default function StudentsPage() {
     const [editing, setEditing] = useState<Student | null>(null);
     const [creating, setCreating] = useState(false);
     const [documentStudent, setDocumentStudent] = useState<Student | null>(null);
+    const [paymentStudent, setPaymentStudent] = useState<Student | null>(null);
     const [openingDocument, setOpeningDocument] = useState<string | null>(null);
     const [form, setForm] = useState({
         firstName: '',
@@ -227,14 +241,36 @@ export default function StudentsPage() {
     } | null>(null);
     const [credBusyId, setCredBusyId] = useState<string | null>(null);
     const [sendingContract, setSendingContract] = useState(false);
+
+    useEffect(() => {
+        if (!canAccessStudents) {
+            router.replace('/dashboard');
+        }
+    }, [canAccessStudents, router]);
+
+    useEffect(() => {
+        const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), 300);
+        return () => window.clearTimeout(timer);
+    }, [query]);
+
     function load(page = studentsPage) {
-        if (!orgId)
+        if (!orgId || !canAccessStudents)
             return;
+        const seq = ++loadSeq.current;
         setLoadingStudents(true);
         setLoadError('');
-        const studentParams = new URLSearchParams({ limit: '50', page: String(page) });
+        const studentParams = new URLSearchParams({
+            limit: groupFilter && groupFilter !== '__none__' ? '100' : '50',
+            page: String(page),
+        });
         if (activeBranchId)
             studentParams.set('branchId', activeBranchId);
+        if (groupFilter && groupFilter !== '__none__')
+            studentParams.set('groupId', groupFilter);
+        if (statusFilter)
+            studentParams.set('status', statusFilter);
+        if (debouncedQuery)
+            studentParams.set('q', debouncedQuery);
         api<{
             data: Student[];
             total: number;
@@ -242,6 +278,8 @@ export default function StudentsPage() {
             totalPages: number;
         }>(`/organizations/${orgId}/students?${studentParams}`)
             .then((res) => {
+                if (seq !== loadSeq.current)
+                    return;
                 const next = res.data.filter((s) => s.status !== 'DROPPED');
                 setStudents(next);
                 setStudentsTotal(res.total ?? next.length);
@@ -250,12 +288,17 @@ export default function StudentsPage() {
                 setDocumentStudent((prev) => (prev ? next.find((s) => s.id === prev.id) ?? prev : null));
             })
             .catch((e) => {
+                if (seq !== loadSeq.current)
+                    return;
                 setLoadError(e instanceof Error ? e.message : 'O‘quvchilarni yuklab bo‘lmadi');
             })
-            .finally(() => setLoadingStudents(false));
+            .finally(() => {
+                if (seq === loadSeq.current)
+                    setLoadingStudents(false);
+            });
         api<Group[]>(`/organizations/${orgId}/groups${branchQuery}`).then(setGroups).catch(console.error);
     }
-    useEffect(() => { load(1); }, [orgId, activeBranchId, branchQuery]);
+    useEffect(() => { load(1); }, [orgId, activeBranchId, branchQuery, groupFilter, statusFilter, debouncedQuery]);
 
     async function refreshDocumentStudent(studentId: string) {
         if (!orgId)
@@ -306,28 +349,15 @@ export default function StudentsPage() {
     );
 
     const filtered = useMemo(() => {
-        const q = query.trim().toLowerCase();
         return students.filter((s) => {
             if (statusFilter && s.status !== statusFilter) return false;
             if (groupFilter === '__none__' && s.group?.id) return false;
             if (groupFilter && groupFilter !== '__none__' && s.group?.id !== groupFilter) return false;
             if (categoryFilter && s.category !== categoryFilter) return false;
             if (paymentFilter && paymentBucket(s) !== paymentFilter) return false;
-            if (!q) return true;
-            const hay = [
-                s.firstName,
-                s.lastName,
-                s.middleName,
-                s.phone,
-                s.user?.login,
-                s.group?.name,
-            ]
-                .filter(Boolean)
-                .join(' ')
-                .toLowerCase();
-            return hay.includes(q) || s.phone.includes(query.trim());
+            return true;
         });
-    }, [students, query, statusFilter, groupFilter, categoryFilter, paymentFilter]);
+    }, [students, statusFilter, groupFilter, categoryFilter, paymentFilter]);
 
     function clearFilters() {
         setQuery('');
@@ -367,7 +397,7 @@ export default function StudentsPage() {
                     firstName: form.firstName,
                     lastName: form.lastName,
                     middleName: form.middleName.trim() || null,
-                    phone: form.phone,
+                    phone: form.phone.trim(),
                     category: form.category,
                     status: form.status,
                     ...(form.birthDate ? { birthDate: form.birthDate } : { birthDate: null }),
@@ -416,7 +446,7 @@ export default function StudentsPage() {
                     firstName: createForm.firstName,
                     lastName: createForm.lastName,
                     middleName: createForm.middleName,
-                    phone: createForm.phone,
+                    ...(createForm.phone.trim() ? { phone: createForm.phone.trim() } : {}),
                     category: createForm.category,
                     groupId: createForm.groupId,
                     ...(createForm.birthDate ? { birthDate: createForm.birthDate } : {}),
@@ -587,10 +617,27 @@ export default function StudentsPage() {
             setOpeningDocument(null);
         }
     }
+    if (!canAccessStudents) {
+        return (<PageShell className="page-shell--students">
+        <div className="attendance-top attendance-top--compact page-head">
+          <div className="attendance-top__head">
+            <div className="page-head__title">
+              <h1 className="attendance-top__title">O&apos;quvchilar</h1>
+              <p className="page-desc">Bu bo‘lim uchun huquq yo‘q</p>
+            </div>
+          </div>
+        </div>
+      </PageShell>);
+    }
     return (<PageShell className="page-shell--students">
-      <div className="attendance-top attendance-top--compact">
+      <div className="attendance-top attendance-top--compact page-head">
         <div className="attendance-top__head">
-          <h1 className="attendance-top__title">O&apos;quvchilar</h1>
+          <div className="page-head__title">
+            <h1 className="attendance-top__title">O&apos;quvchilar</h1>
+            <p className="page-desc">
+              Jami {studentsTotal} ta · sahifa {studentsPage}/{studentsTotalPages} · ko‘rsatilmoqda {filtered.length} ta
+            </p>
+          </div>
           <div className="attendance-top__filters students-filters">
             <select className="select students-filter-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Holat">
               <option value="">Barcha holat</option>
@@ -599,7 +646,7 @@ export default function StudentsPage() {
             <select className="select students-filter-select" value={groupFilter} onChange={(e) => setGroupFilter(e.target.value)} aria-label="Guruh">
               <option value="">Barcha guruh</option>
               <option value="__none__">Guruhsiz</option>
-              {groups.map((g) => (<option key={g.id} value={g.id}>{g.name}</option>))}
+              {groups.map((g) => (<option key={g.id} value={g.id}>{formatLabel(g.name)}</option>))}
             </select>
             <select className="select students-filter-select" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} aria-label="Toifa">
               <option value="">Barcha toifa</option>
@@ -616,11 +663,20 @@ export default function StudentsPage() {
                 Tozalash
               </button>
             )}
+            {canMutateStudents && (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => {
+                  setError('');
+                  setCreating(true);
+                }}
+              >
+                O‘quvchi qo‘shish
+              </button>
+            )}
           </div>
         </div>
-        <p className="page-desc" style={{ margin: '2px 0 0' }}>
-          Jami {studentsTotal} ta · sahifa {studentsPage}/{studentsTotalPages} · ko‘rsatilmoqda {filtered.length} ta
-        </p>
       </div>
       <PageBody>
         {loadError && (
@@ -633,15 +689,6 @@ export default function StudentsPage() {
         )}
         <DataTable compact toolbar={(<>
               <input className="input toolbar-search" placeholder="Ism, telefon, login yoki guruh..." value={query} onChange={(e) => setQuery(e.target.value)}/>
-              {canMutateStudents && (
-                <ToolbarAddButton
-                  label="O‘quvchi qo‘shish"
-                  onClick={() => {
-                    setError('');
-                    setCreating(true);
-                  }}
-                />
-              )}
               {studentsTotalPages > 1 && (
                 <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                   <button
@@ -707,11 +754,11 @@ export default function StudentsPage() {
                     )}
                   </div>
                 </td>
-                <td>{s.group?.name || '—'}</td>
+                <td>{s.group?.name ? formatLabel(s.group.name) : '—'}</td>
                 <td><StatusBadge status={s.status}/></td>
                 <td>
                   {s.referredBy ? (<span title={s.referredBy.role}>
-                      {s.referredBy.firstName} {s.referredBy.lastName}
+                      {formatPersonName(`${s.referredBy.firstName} ${s.referredBy.lastName}`)}
                     </span>) : (<span className="cell-muted">—</span>)}
                 </td>
                 <td>
@@ -754,8 +801,16 @@ export default function StudentsPage() {
                 </td>
                 <td className="col-actions">
                   <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center' }}>
-                    {canMutateStudents ? (
-                      <RowActions onEdit={() => openEdit(s)} onDelete={() => deleteStudent(s.id)}/>
+                    {(canMutateStudents || canManagePayments) ? (
+                      <RowActions
+                        showEdit={canMutateStudents}
+                        showDelete={canMutateStudents}
+                        onEdit={canMutateStudents ? () => openEdit(s) : undefined}
+                        onDelete={canMutateStudents ? () => deleteStudent(s.id) : undefined}
+                        showPayment={canManagePayments}
+                        onPayment={canManagePayments ? () => setPaymentStudent(s) : undefined}
+                        paymentTitle="To‘lov"
+                      />
                     ) : null}
                   </div>
                 </td>
@@ -769,7 +824,7 @@ export default function StudentsPage() {
             <div className="modal-header">
               <div>
                 <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>
-                  {documentStudent.firstName} {documentStudent.lastName}
+                  {formatPersonName(`${documentStudent.firstName} ${documentStudent.lastName}`)}
                 </h2>
                 <div className="cell-muted" style={{ marginTop: 4 }}>
                   Pasport, tibbiy ma&apos;lumotnoma va shartnoma
@@ -919,7 +974,6 @@ export default function StudentsPage() {
               !createForm.firstName ||
               !createForm.lastName ||
               !createForm.middleName ||
-              !createForm.phone ||
               !createForm.groupId ||
               createForm.totalFee.trim() === '' ||
               Number(createForm.totalFee) < 0 ||
@@ -946,7 +1000,7 @@ export default function StudentsPage() {
                 <input className="input" value={createForm.middleName} onChange={(e) => setCreateForm((f) => ({ ...f, middleName: e.target.value }))}/>
               </div>
               <div>
-                <label className="field-label">Telefon</label>
+                <label className="field-label">Telefon <span className="cell-muted">(ixtiyoriy)</span></label>
                 <input className="input" placeholder="+998901234567" value={createForm.phone} onChange={(e) => setCreateForm((f) => ({ ...f, phone: e.target.value }))}/>
               </div>
             </FormRow>
@@ -974,7 +1028,7 @@ export default function StudentsPage() {
                 <label className="field-label">Guruh</label>
                 <select className="select" value={createForm.groupId} onChange={(e) => setCreateForm((f) => ({ ...f, groupId: e.target.value }))} disabled={groups.length === 0}>
                   <option value="">{groups.length ? 'Guruhni tanlang' : 'Avval guruh yarating'}</option>
-                  {groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
+                  {groups.map((group) => <option key={group.id} value={group.id}>{formatLabel(group.name)}</option>)}
                 </select>
                 {groups.length === 0 && (<p className="form-modal__hint">
                     Guruh yo&apos;q.{' '}
@@ -1023,10 +1077,10 @@ export default function StudentsPage() {
       {editing && (
         <Modal
           title="O‘quvchini tahrirlash"
-          subtitle={`${editing.firstName} ${editing.lastName}`}
+          subtitle={`${formatPersonName(`${editing.firstName} ${editing.lastName}`)}`}
           onClose={() => setEditing(null)}
           footer={(
-            <button type="button" className="btn btn-primary" onClick={saveEdit} disabled={saving || !form.firstName || !form.lastName || !form.phone}>
+            <button type="button" className="btn btn-primary" onClick={saveEdit} disabled={saving || !form.firstName || !form.lastName}>
               {saving ? 'Saqlanmoqda...' : 'Saqlash'}
             </button>
           )}
@@ -1049,7 +1103,7 @@ export default function StudentsPage() {
                 <input className="input" value={form.middleName} onChange={(e) => setForm((f) => ({ ...f, middleName: e.target.value }))}/>
               </div>
               <div>
-                <label className="field-label">Telefon</label>
+                <label className="field-label">Telefon <span className="cell-muted">(ixtiyoriy)</span></label>
                 <input className="input" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}/>
               </div>
             </FormRow>
@@ -1155,6 +1209,18 @@ export default function StudentsPage() {
             )}
           </FormSection>
         </Modal>
+      )}
+
+      {paymentStudent && orgId && (
+        <StudentPaymentModal
+          orgId={orgId}
+          studentId={paymentStudent.id}
+          studentName={formatPersonName(`${paymentStudent.firstName} ${paymentStudent.lastName}`)}
+          onClose={() => setPaymentStudent(null)}
+          onChanged={() => {
+            load();
+          }}
+        />
       )}
     </PageShell>);
 }

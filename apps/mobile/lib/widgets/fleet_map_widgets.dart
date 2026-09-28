@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../l10n/l10n.dart';
 import '../constants/map_region.dart';
 import '../services/location_service.dart';
 import '../theme/app_colors.dart';
@@ -14,30 +15,28 @@ const Color kMapBlueDark = Color(0xFF0A84FF);
 
 enum FleetMapType {
   standard,
-  detailed,
   satellite;
 
   IconData get icon => switch (this) {
     FleetMapType.standard => Icons.map_outlined,
-    FleetMapType.detailed => Icons.layers_outlined,
     FleetMapType.satellite => Icons.satellite_alt_outlined,
   };
 
   FleetMapType get next => switch (this) {
-    FleetMapType.detailed => FleetMapType.standard,
     FleetMapType.standard => FleetMapType.satellite,
-    FleetMapType.satellite => FleetMapType.detailed,
+    FleetMapType.satellite => FleetMapType.standard,
   };
+}
 
-  String get label => switch (this) {
-    FleetMapType.standard => 'Xarita',
-    FleetMapType.detailed => 'Batafsil',
-    FleetMapType.satellite => 'Sun\'iy yo\'ldosh',
+extension FleetMapTypeL10n on FleetMapType {
+  String localizedLabel(AppLocalizations l10n) => switch (this) {
+    FleetMapType.standard => l10n.fleetMapTypeStandard,
+    FleetMapType.satellite => l10n.fleetMapTypeSatellite,
   };
 }
 
 abstract final class FleetMapStyle {
-  static const userAgent = 'uz.avtomaktab.mobile';
+  static const userAgent = 'uz.mcontrol.mobile';
 
   static const routeCasing = Color(0xFFE8E8ED);
   static const routeMuted = Color(0xFFC7C7CC);
@@ -123,33 +122,8 @@ abstract final class FleetMapStyle {
             : [
                 layer(
                   key: 'standard-light',
-                  url:
-                      'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-                ),
-              ],
-      FleetMapType.detailed =>
-        night
-            ? [
-                layer(
-                  key: 'night-base-detailed',
-                  url:
-                      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+                  url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                   useRetina: false,
-                  enhanceNight: true,
-                ),
-                layer(
-                  key: 'night-labels-detailed',
-                  url:
-                      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
-                  useRetina: false,
-                  enhanceNight: true,
-                ),
-              ]
-            : [
-                layer(
-                  key: 'detailed-voyager',
-                  url:
-                      'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
                 ),
               ],
       FleetMapType.satellite => [
@@ -243,9 +217,12 @@ class MapGlassPanel extends StatelessWidget {
               ),
             ],
           ),
-          child: padding == null
-              ? child
-              : Padding(padding: padding!, child: child),
+          child: Material(
+            type: MaterialType.transparency,
+            child: padding == null
+                ? child
+                : Padding(padding: padding!, child: child),
+          ),
         ),
       ),
     );
@@ -402,7 +379,7 @@ class _FleetMapFrameState extends State<FleetMapFrame> {
   @override
   void initState() {
     super.initState();
-    _mapType = widget.initialMapType ?? FleetMapType.detailed;
+    _mapType = widget.initialMapType ?? FleetMapType.standard;
     if (widget.showMyLocation) {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => _refreshMyLocation(moveCamera: false),
@@ -589,6 +566,7 @@ class _AppleMapControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final night = FleetMapStyle.isNight(context);
     final iconColor = night ? Colors.white : Colors.black87;
     return MapGlassPanel(
@@ -598,7 +576,7 @@ class _AppleMapControls extends StatelessWidget {
         children: [
           _MapControlButton(
             icon: Icons.directions_car_filled_rounded,
-            tooltip: 'Xarita: ${mapType.label}',
+            tooltip: l10n.fleetMapTooltipMap(mapType.localizedLabel(l10n)),
             color: iconColor,
             onTap: onMapType,
             iconKey: ValueKey(mapType),
@@ -613,7 +591,7 @@ class _AppleMapControls extends StatelessWidget {
             ),
             _MapControlButton(
               icon: Icons.fit_screen_rounded,
-              tooltip: 'Hammasini ko‘rsatish',
+              tooltip: l10n.fleetMapShowAll,
               color: iconColor,
               onTap: onFit!,
             ),
@@ -630,7 +608,7 @@ class _AppleMapControls extends StatelessWidget {
               icon: locating
                   ? Icons.hourglass_top_rounded
                   : Icons.navigation_rounded,
-              tooltip: 'Mening joyim',
+              tooltip: l10n.fleetMapMyLocation,
               color: FleetMapStyle.mapBlue(context),
               onTap: onMyLocation!,
             ),
@@ -664,6 +642,7 @@ class _MapControlColumn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final isDarkTheme = Theme.of(context).brightness == Brightness.dark;
     final useDark = dark || isDarkTheme;
     final bg = useDark
@@ -697,7 +676,7 @@ class _MapControlColumn extends StatelessWidget {
         children: [
           _MapControlButton(
             icon: mapType.icon,
-            tooltip: 'Xarita turi: ${mapType.label}',
+            tooltip: l10n.fleetMapTooltipMapType(mapType.localizedLabel(l10n)),
             color: useDark ? AppColors.text : AppColors.accent,
             onTap: onMapType,
             iconKey: ValueKey(mapType),
@@ -705,14 +684,14 @@ class _MapControlColumn extends StatelessWidget {
           Divider(height: 1, thickness: 1, color: divider),
           _MapControlButton(
             icon: Icons.add_rounded,
-            tooltip: 'Yaqinlashtirish',
+            tooltip: l10n.fleetMapZoomIn,
             color: iconColor,
             onTap: onZoomIn,
           ),
           Divider(height: 1, thickness: 1, color: divider),
           _MapControlButton(
             icon: Icons.remove_rounded,
-            tooltip: 'Uzoqlashtirish',
+            tooltip: l10n.fleetMapZoomOut,
             color: iconColor,
             onTap: onZoomOut,
           ),
@@ -722,7 +701,7 @@ class _MapControlColumn extends StatelessWidget {
               icon: locating
                   ? Icons.hourglass_top_rounded
                   : Icons.my_location_rounded,
-              tooltip: 'Mening joyim',
+              tooltip: l10n.fleetMapMyLocation,
               color: AppColors.accent,
               onTap: onMyLocation!,
             ),
@@ -731,7 +710,7 @@ class _MapControlColumn extends StatelessWidget {
             Divider(height: 1, thickness: 1, color: divider),
             _MapControlButton(
               icon: Icons.fit_screen_rounded,
-              tooltip: 'Marshrutni ko\'rsatish',
+              tooltip: l10n.fleetMapShowRoute,
               color: iconColor,
               onTap: onFit!,
             ),

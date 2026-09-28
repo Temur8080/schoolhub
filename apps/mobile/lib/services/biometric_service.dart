@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
@@ -62,7 +64,23 @@ class BiometricService {
         .replaceFirst('PlatformException(', '');
   }
 
-  static Future<bool> authenticate({required String reason}) async {
+  static Future<bool> hasFingerprintHardware() async {
+    try {
+      final types = await _auth.getAvailableBiometrics();
+      if (types.contains(BiometricType.fingerprint)) return true;
+      if (Platform.isAndroid &&
+          !types.contains(BiometricType.face) &&
+          (types.contains(BiometricType.strong) ||
+              types.contains(BiometricType.weak))) {
+        return true;
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> authenticateFingerprint({required String reason}) async {
     final readiness = await checkReadiness();
     if (readiness == BiometricReadiness.notSupported) {
       throw PlatformException(
@@ -76,7 +94,6 @@ class BiometricService {
         message: 'Biometrik ma\'lumotlar yo\'q',
       );
     }
-
     try {
       return await _auth.authenticate(
         localizedReason: reason,
@@ -89,6 +106,10 @@ class BiometricService {
     } on PlatformException {
       rethrow;
     }
+  }
+
+  static Future<bool> authenticate({required String reason}) async {
+    return authenticateFingerprint(reason: reason);
   }
 
   static Future<void> saveSession(String token, String userJson) async {

@@ -164,7 +164,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
     const [selected, setSelected] = useState<MapSelection>(null);
     const [live, setLive] = useState(true);
     const [lastUpdate, setLastUpdate] = useState('');
-    const [mapLayer, setMapLayer] = useState<MapLayerKind>('detailed');
+    const [mapLayer, setMapLayer] = useState<MapLayerKind>('standard');
     const mapTheme: MapTheme = 'light';
     const selectedRef = useRef<MapSelection>(null);
     const focusSelectionRef = useRef<(kind: MapSelectionKind, id: string, lat: number | null | undefined, lng: number | null | undefined) => void>(() => { });
@@ -609,7 +609,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
         if (!containerRef.current || mapRef.current)
             return;
         const map = L.map(containerRef.current, { zoomControl: false, attributionControl: false });
-        basemapRef.current = syncMapBasemap(map, basemapRef.current, 'detailed', 'light');
+        basemapRef.current = syncMapBasemap(map, basemapRef.current, 'standard', 'light');
         map.setView([HAZORASP_CENTER.lat, HAZORASP_CENTER.lng], 14, { animate: false });
         trailsLayerRef.current = L.layerGroup().addTo(map);
         routesLayerRef.current = L.layerGroup().addTo(map);

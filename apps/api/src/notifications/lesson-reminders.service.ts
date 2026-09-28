@@ -193,7 +193,7 @@ export class LessonRemindersService implements OnModuleInit, OnModuleDestroy {
             vehicleId: string | null;
             student: {
                 firstName: string;
-                phone: string;
+                phone: string | null;
                 userId: string | null;
                 organizationId: string;
                 branchId: string | null;
@@ -335,7 +335,7 @@ export class LessonRemindersService implements OnModuleInit, OnModuleDestroy {
     private async notifyStudent(params: {
         organizationId: string;
         studentUserId: string | null;
-        phone: string;
+        phone: string | null;
         firstName: string;
         reminderKey: string;
         lessonType: 'PRACTICAL' | 'THEORY';
@@ -358,7 +358,7 @@ export class LessonRemindersService implements OnModuleInit, OnModuleDestroy {
                 select: { id: true },
             });
             if (existing) return false;
-        } else {
+        } else if (params.phone) {
             // User yo‘q — SMS faqat; so‘nggi 2 soat ichida shu telefon + vaqt bo‘yicha takrorlamaslik.
             const timeHint = this.formatTime(params.startAt);
             const recent = await this.prisma.smsLog.findFirst({
@@ -371,6 +371,8 @@ export class LessonRemindersService implements OnModuleInit, OnModuleDestroy {
                 select: { id: true },
             });
             if (recent) return false;
+        } else {
+            return false;
         }
 
         const time = this.formatTime(params.startAt);
@@ -402,17 +404,19 @@ export class LessonRemindersService implements OnModuleInit, OnModuleDestroy {
             });
         }
 
-        try {
-            await this.sms.sendSms(
-                params.organizationId,
-                params.phone,
-                SmsTemplate.LESSON_REMINDER,
-                body,
-            );
-        } catch (e) {
-            this.logger.warn(
-                `SMS yuborilmadi (${params.phone}): ${e instanceof Error ? e.message : e}`,
-            );
+        if (params.phone) {
+            try {
+                await this.sms.sendSms(
+                    params.organizationId,
+                    params.phone,
+                    SmsTemplate.LESSON_REMINDER,
+                    body,
+                );
+            } catch (e) {
+                this.logger.warn(
+                    `SMS yuborilmadi (${params.phone}): ${e instanceof Error ? e.message : e}`,
+                );
+            }
         }
 
         return true;

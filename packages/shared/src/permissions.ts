@@ -36,6 +36,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, Permission[]> = {
     [UserRole.SUPPORT]: [Permission.PLATFORM_ALL, Permission.ORG_MANAGE, Permission.REPORTS_VIEW],
     [UserRole.DIRECTOR]: [...ORG_PERMISSIONS],
     [UserRole.MODERATOR]: [
+        Permission.STAFF_MANAGE,
         Permission.FLEET_MANAGE,
         Permission.VEHICLES_MANAGE,
         Permission.CRM_MANAGE,
@@ -44,6 +45,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, Permission[]> = {
         Permission.REPORTS_VIEW,
         Permission.STUDENTS_MANAGE,
         Permission.GROUPS_MANAGE,
+        Permission.PAYMENTS_MANAGE,
         Permission.CAMERAS_VIEW,
     ],
     [UserRole.REGISTRAR]: [
@@ -52,12 +54,22 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, Permission[]> = {
         Permission.CRM_MANAGE,
         Permission.SCHEDULE_MANAGE,
         Permission.SCHEDULE_VIEW,
+        Permission.FLEET_MANAGE,
+        Permission.PAYMENTS_MANAGE,
+        Permission.REPORTS_VIEW,
     ],
     [UserRole.GROUP_LEADER]: [
         Permission.STUDENTS_MANAGE,
         Permission.GROUPS_MANAGE,
         Permission.SCHEDULE_MANAGE,
         Permission.SCHEDULE_VIEW,
+        Permission.FLEET_MANAGE,
+    ],
+    [UserRole.INSTRUCTOR]: [
+        Permission.SCHEDULE_VIEW,
+        Permission.FLEET_MANAGE,
+        Permission.STUDENTS_MANAGE,
+        Permission.GROUPS_MANAGE,
     ],
     [UserRole.ACCOUNTANT]: [
         Permission.PAYMENTS_MANAGE,
@@ -69,7 +81,6 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, Permission[]> = {
         Permission.SCHEDULE_VIEW,
         Permission.STUDENTS_MANAGE,
     ],
-    [UserRole.INSTRUCTOR]: [Permission.SCHEDULE_VIEW, Permission.FLEET_MANAGE],
     [UserRole.MECHANIC]: [
         Permission.VEHICLES_MANAGE,
         Permission.FLEET_MANAGE,
@@ -129,11 +140,16 @@ export function resolveEffectivePermissions(role: UserRole, customPermissions: s
     else if (role === UserRole.DIRECTOR) {
         base = ROLE_DEFAULT_PERMISSIONS[UserRole.DIRECTOR] ?? [];
     }
-    else if (customPermissions.length > 0) {
-        base = customPermissions.filter((p): p is Permission => ALL_PERMISSIONS.includes(p as Permission));
-    }
     else {
-        base = ROLE_DEFAULT_PERMISSIONS[role] ?? [];
+        const defaults = ROLE_DEFAULT_PERMISSIONS[role] ?? [];
+        if (customPermissions.length > 0) {
+            const custom = customPermissions.filter((p): p is Permission => ALL_PERMISSIONS.includes(p as Permission));
+            // Rol standarti + maxsus huquqlar (checkbox to‘liq bo‘lmasa ham asosiy huquqlar yo‘qolmasin)
+            base = Array.from(new Set([...defaults, ...custom]));
+        }
+        else {
+            base = defaults;
+        }
     }
     const locked = new Set(lockedPermissions);
     return base.filter((p) => !locked.has(p));

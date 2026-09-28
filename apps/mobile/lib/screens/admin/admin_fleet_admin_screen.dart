@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/l10n.dart';
 import '../../services/admin_org.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/premium_card.dart';
@@ -48,10 +49,11 @@ class _AdminFleetAdminScreenState extends State<AdminFleetAdminScreen>
       _error = null;
     });
     final orgId = await AdminOrg.orgId();
+    if (!mounted) return;
     if (orgId == null) {
       setState(() {
         _loading = false;
-        _error = 'Tashkilot topilmadi';
+        _error = context.l10n.fleetOrgNotFound;
       });
       return;
     }
@@ -74,24 +76,25 @@ class _AdminFleetAdminScreenState extends State<AdminFleetAdminScreen>
   }
 
   Future<void> _addFuel() async {
+    final l10n = context.l10n;
     final name = TextEditingController();
     final lat = TextEditingController(text: '41.3194');
     final lng = TextEditingController(text: '61.0742');
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Yoqilg\'i joyi'),
+        title: Text(l10n.adminFuelLocationTitle),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(controller: name, decoration: const InputDecoration(labelText: 'Nomi')),
-            TextField(controller: lat, decoration: const InputDecoration(labelText: 'Lat')),
-            TextField(controller: lng, decoration: const InputDecoration(labelText: 'Lng')),
+            TextField(controller: name, decoration: InputDecoration(labelText: l10n.adminFuelName)),
+            TextField(controller: lat, decoration: InputDecoration(labelText: l10n.adminLatitude)),
+            TextField(controller: lng, decoration: InputDecoration(labelText: l10n.adminLongitude)),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Bekor')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Saqlash')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.save)),
         ],
       ),
     );
@@ -106,32 +109,33 @@ class _AdminFleetAdminScreenState extends State<AdminFleetAdminScreen>
     });
     if (!mounted) return;
     if (!res.ok) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.error ?? 'Xato')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.error ?? l10n.adminGenericError)));
       return;
     }
     await _load();
   }
 
   Future<void> _addPracticeArea() async {
-    final name = TextEditingController(text: 'Mashq poligoni');
+    final l10n = context.l10n;
+    final name = TextEditingController(text: l10n.adminPracticeAreaDefaultName);
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Poligon'),
+        title: Text(l10n.adminPracticeAreaTitle),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(controller: name, decoration: const InputDecoration(labelText: 'Nomi')),
+            TextField(controller: name, decoration: InputDecoration(labelText: l10n.adminFuelName)),
             const SizedBox(height: 8),
             Text(
-              'Standart to\'rtburchak (Hazorasp markazi atrofida) yaratiladi. Aniq chizish web-admin orqali.',
+              l10n.adminPracticeAreaHint,
               style: TextStyle(fontSize: 12, color: AppColors.textMuted),
             ),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Bekor')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Yaratish')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.adminCreate)),
         ],
       ),
     );
@@ -152,7 +156,7 @@ class _AdminFleetAdminScreenState extends State<AdminFleetAdminScreen>
     });
     if (!mounted) return;
     if (!res.ok) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.error ?? 'Xato')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.error ?? l10n.adminGenericError)));
       return;
     }
     await _load();
@@ -188,6 +192,7 @@ class _AdminFleetAdminScreenState extends State<AdminFleetAdminScreen>
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final body = Column(
       children: [
         TabBar(
@@ -195,11 +200,11 @@ class _AdminFleetAdminScreenState extends State<AdminFleetAdminScreen>
           isScrollable: true,
           labelColor: AppColors.accent,
           unselectedLabelColor: AppColors.textMuted,
-          tabs: const [
-            Tab(text: 'Mashinalar'),
-            Tab(text: 'Marshrut'),
-            Tab(text: 'Yoqilg\'i'),
-            Tab(text: 'Poligon'),
+          tabs: [
+            Tab(text: l10n.adminTabVehicles),
+            Tab(text: l10n.adminTabRoute),
+            Tab(text: l10n.adminTabFuel),
+            Tab(text: l10n.adminPracticeAreaTitle),
           ],
         ),
         if (_error != null) AdminErrorBanner(message: _error!),
@@ -211,30 +216,30 @@ class _AdminFleetAdminScreenState extends State<AdminFleetAdminScreen>
                   children: [
                     _list(
                       _vehicles,
-                      'Mashinalar yo\'q',
+                      l10n.adminVehiclesEmpty,
                       (v) => v['plateNumber']?.toString() ?? '',
                       (v) => '${v['brand'] ?? ''} ${v['model'] ?? ''} · ${v['status'] ?? ''}',
                     ),
                     _list(
                       _routes,
-                      'Marshrutlar yo\'q',
+                      l10n.adminRoutesEmpty,
                       (r) => r['name']?.toString() ?? '',
-                      (r) => 'Radius: ${r['geofenceRadius'] ?? 500} m',
+                      (r) => l10n.radiusLabel((r['geofenceRadius'] as num?)?.toInt() ?? 500),
                     ),
                     _list(
                       _fuel,
-                      'Yoqilg\'i joylari yo\'q',
+                      l10n.adminFuelLocationsEmpty,
                       (f) => f['name']?.toString() ?? '',
                       (f) => '${f['lat']}, ${f['lng']}',
                     ),
                     _list(
                       _areas,
-                      'Poligonlar yo\'q',
+                      l10n.adminAreasEmpty,
                       (a) => a['name']?.toString() ?? '',
                       (a) {
                         final poly = a['polygon'];
                         final n = poly is List ? poly.length : 0;
-                        return '$n nuqta';
+                        return l10n.adminPointsCount('$n');
                       },
                     ),
                   ],
@@ -252,11 +257,11 @@ class _AdminFleetAdminScreenState extends State<AdminFleetAdminScreen>
               mainAxisSize: MainAxisSize.min,
               children: [
                 ListTile(
-                  title: const Text('Yoqilg\'i joyi'),
+                  title: Text(l10n.adminFuelLocationTitle),
                   onTap: () => Navigator.pop(ctx, 'fuel'),
                 ),
                 ListTile(
-                  title: const Text('Poligon'),
+                  title: Text(l10n.adminPracticeAreaTitle),
                   onTap: () => Navigator.pop(ctx, 'area'),
                 ),
               ],
@@ -283,7 +288,7 @@ class _AdminFleetAdminScreenState extends State<AdminFleetAdminScreen>
     }
 
     return AdminPageScaffold(
-      title: 'Avtopark',
+      title: l10n.adminFleetTitle,
       floatingActionButton: fab,
       body: body,
     );

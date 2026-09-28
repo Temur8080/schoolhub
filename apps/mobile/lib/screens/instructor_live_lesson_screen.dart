@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../l10n/l10n.dart';
 import '../constants/map_region.dart';
 import '../services/api_client.dart';
 import '../services/sse_client.dart';
@@ -64,7 +65,7 @@ class _InstructorLiveLessonScreenState extends State<InstructorLiveLessonScreen>
       if (!mounted) return;
       if (response.statusCode != 200) {
         setState(() {
-          _error = 'Ma’lumot yuklanmadi (${response.statusCode})';
+          _error = context.l10n.liveLessonLoadFailed('${response.statusCode}');
           _loading = false;
         });
         return;
@@ -95,6 +96,7 @@ class _InstructorLiveLessonScreenState extends State<InstructorLiveLessonScreen>
   }
 
   Future<void> _confirmNearby() async {
+    final l10n = context.l10n;
     setState(() => _confirming = true);
     try {
       final response = await ApiClient.post(
@@ -106,12 +108,14 @@ class _InstructorLiveLessonScreenState extends State<InstructorLiveLessonScreen>
         final body = jsonDecode(response.body) as Map<String, dynamic>;
         final marked = body['marked'] ?? 0;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$marked o‘quvchi davomatga belgilandi')),
+          SnackBar(content: Text(l10n.liveLessonMarkedCount('$marked'))),
         );
         await _load(silent: true);
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Belgilab bo‘lmadi (${response.statusCode})')),
+          SnackBar(
+            content: Text(l10n.liveLessonMarkFailed('${response.statusCode}')),
+          ),
         );
       }
     } finally {
@@ -127,20 +131,21 @@ class _InstructorLiveLessonScreenState extends State<InstructorLiveLessonScreen>
     return AppColors.textLight;
   }
 
-  String _statusLabel(String? track, String? attendance) {
-    if (attendance == 'PRESENT') return 'Kelgan';
-    if (attendance == 'LATE') return 'Kechikkan';
-    if (attendance == 'ABSENT') return 'Yo‘q';
-    if (track == 'NEARBY') return 'Yaqin';
-    if (track == 'FAR') return 'Uzoq';
-    if (track == 'STALE') return 'Eski GPS';
-    return 'GPS yo‘q';
+  String _statusLabel(AppLocalizations l10n, String? track, String? attendance) {
+    if (attendance == 'PRESENT') return l10n.standingPresent;
+    if (attendance == 'LATE') return l10n.standingLate;
+    if (attendance == 'ABSENT') return l10n.standingAbsent;
+    if (track == 'NEARBY') return l10n.liveLessonStatusNearby;
+    if (track == 'FAR') return l10n.liveLessonStatusFar;
+    if (track == 'STALE') return l10n.liveLessonStatusStale;
+    return l10n.liveLessonStatusNoGps;
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     if (_loading && _data == null) {
-      return const LoadingView();
+      return LoadingView(message: l10n.loading);
     }
     final active = _data?['active'] == true;
     final session = _data?['session'] as Map<String, dynamic>?;
@@ -234,7 +239,7 @@ class _InstructorLiveLessonScreenState extends State<InstructorLiveLessonScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        active ? 'Joriy amaliy dars' : 'Faol dars yo‘q',
+                        active ? l10n.liveLessonActiveTitle : l10n.liveLessonNoActive,
                         style: TextStyle(
                           fontWeight: FontWeight.w700,
                           color: AppColors.text,
@@ -242,8 +247,12 @@ class _InstructorLiveLessonScreenState extends State<InstructorLiveLessonScreen>
                       ),
                       Text(
                         active
-                            ? '${session?['studentCount'] ?? 0} o‘quvchi · $nearbyCount yaqin · ${session?['presentCount'] ?? 0} belgilangan'
-                            : 'Dars boshlanishidan 30 daqiqa oldin kuzatuv ochiladi',
+                            ? l10n.liveLessonSessionSummary(
+                                '${session?['studentCount'] ?? 0}',
+                                '$nearbyCount',
+                                '${session?['presentCount'] ?? 0}',
+                              )
+                            : l10n.liveLessonTrackingOpens,
                         style: TextStyle(fontSize: 12, color: AppColors.textMuted),
                       ),
                     ],
@@ -258,7 +267,7 @@ class _InstructorLiveLessonScreenState extends State<InstructorLiveLessonScreen>
                             height: 18,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Text('Yaqinlarni belgilash'),
+                        : Text(l10n.liveLessonConfirmNearby),
                   ),
               ],
             ),
@@ -334,8 +343,8 @@ class _InstructorLiveLessonScreenState extends State<InstructorLiveLessonScreen>
                           ),
                           Text(
                             dist != null
-                                ? '${_statusLabel(track, attendance)} · $dist m'
-                                : _statusLabel(track, attendance),
+                                ? '${_statusLabel(l10n, track, attendance)} · $dist m'
+                                : _statusLabel(l10n, track, attendance),
                             style: TextStyle(
                               fontSize: 12,
                               color: AppColors.textMuted,

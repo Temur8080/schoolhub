@@ -12,8 +12,11 @@ function parseCategories(raw: unknown): string[] {
         return [...DEFAULT_LICENSE_CATEGORIES];
     const list = raw
         .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
-        .map((item) => normalizeLicenseCategory(item));
-    return [...new Set([...DEFAULT_LICENSE_CATEGORIES, ...list])];
+        .map((item) => normalizeLicenseCategory(item))
+        .filter(Boolean);
+    const unique = [...new Set(list)];
+    // Admin saqlagan ro‘yxat asosiy manba — bo‘sh bo‘lsa standart toifalar.
+    return unique.length > 0 ? unique : [...DEFAULT_LICENSE_CATEGORIES];
 }
 
 @Injectable()
@@ -57,6 +60,31 @@ export class VehiclesService {
             data: { licenseCategories: next },
         });
         return { categories: next, added: true, category };
+    }
+
+    async removeLicenseCategory(organizationId: string, raw: string) {
+        const category = normalizeLicenseCategory(raw);
+        if (!category)
+            throw new BadRequestException('Kategoriya bo‘sh');
+        const org = await this.prisma.organization.findUnique({
+            where: { id: organizationId },
+            select: { licenseCategories: true },
+        });
+        if (!org)
+            throw new NotFoundException('Tashkilot topilmadi');
+        const current = parseCategories(org.licenseCategories);
+        if (!current.includes(category)) {
+            return { categories: current, removed: false, category };
+        }
+        if (current.length <= 1) {
+            throw new BadRequestException('Kamida bitta toifa qolishi kerak');
+        }
+        const next = current.filter((c) => c !== category);
+        await this.prisma.organization.update({
+            where: { id: organizationId },
+            data: { licenseCategories: next },
+        });
+        return { categories: next, removed: true, category };
     }
 
     private async ensureCategorySaved(organizationId: string, category: string) {

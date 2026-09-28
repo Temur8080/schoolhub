@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../l10n/l10n.dart';
 import '../services/api_client.dart';
 import '../services/app_preferences.dart';
+import '../services/app_update_service.dart';
 import '../services/auth_actions.dart';
 import '../services/role_access.dart';
 import '../services/staff_location_service.dart';
@@ -44,6 +45,10 @@ class _StaffSettingsTabState extends State<StaffSettingsTab> {
   String _notifySummary = '';
   int _unreadNotifications = 0;
   bool _bgGpsRunning = false;
+  bool _bgGpsPreferred = false;
+  bool _bgGpsBusy = false;
+  AppVersionInfo? _version;
+  bool _updateBusy = false;
 
   @override
   void initState() {
@@ -65,6 +70,11 @@ class _StaffSettingsTabState extends State<StaffSettingsTab> {
     final lang = await AppPreferences.getLanguage();
     final theme = await AppPreferences.getThemeMode();
     final running = await StaffLocationService.isRunning();
+    final preferred = await AppPreferences.staffBgGpsEnabled();
+    AppVersionInfo? version;
+    try {
+      version = await AppUpdateService.check();
+    } catch (_) {}
     if (!mounted) return;
     final l10n = context.l10n;
     final notifySummary = await AppPreferences.notificationsSummary(l10n);
@@ -86,7 +96,61 @@ class _StaffSettingsTabState extends State<StaffSettingsTab> {
       _notifySummary = notifySummary;
       _unreadNotifications = unread;
       _bgGpsRunning = running;
+      _bgGpsPreferred = preferred;
+      _version = version;
     });
+  }
+
+  Future<void> _openAppUpdate() async {
+    if (_updateBusy) return;
+    setState(() => _updateBusy = true);
+    try {
+      final ok = await AppUpdateService.openStore(_version);
+      if (!ok && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.appUpdateFailed)),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.appUpdateFailed)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _updateBusy = false);
+    }
+  }
+
+  Future<void> _toggleBgGps(bool enabled) async {
+    if (_bgGpsBusy) return;
+    setState(() => _bgGpsBusy = true);
+    try {
+      if (!enabled) {
+        await StaffLocationService.disablePreferred();
+        if (!mounted) return;
+        setState(() {
+          _bgGpsPreferred = false;
+          _bgGpsRunning = false;
+        });
+        return;
+      }
+      final status = await StaffLocationService.requireAndStart();
+      if (!mounted) return;
+      final running = await StaffLocationService.isRunning();
+      setState(() {
+        _bgGpsPreferred = true;
+        _bgGpsRunning = running || status.isTracking;
+      });
+      if (!status.isReady && mounted) {
+        final l10n = context.l10n;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.gpsReadyStatusMessage(status.name))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _bgGpsBusy = false);
+    }
   }
 
   Future<void> _openPersonal() async {
@@ -314,22 +378,42 @@ class _StaffSettingsTabState extends State<StaffSettingsTab> {
                   );
                 },
               ),
-            if (RoleAccess.canNotifyStudents(_user))
+            if (RoleAccess.canNotifyStudents(_user)) ...[
               SettingsTile(
-                icon: Icons.campaign_outlined,
+                icon: Icons.notifications_active_outlined,
                 iconColor: AppColors.accent,
                 iconBg: AppColors.primarySoft,
-                title: l10n.notifyStudentsTitle,
-                subtitle: l10n.notifyStudentsMenuSubtitle,
+                title: l10n.notifyStudentsPushTitle,
+                subtitle: l10n.notifyStudentsPushMenuSubtitle,
                 onTap: () {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => const TeacherNotifyStudentsScreen(),
+                      builder: (_) => const TeacherNotifyStudentsScreen(
+                        channel: NotifyChannel.inApp,
+                      ),
                     ),
                   );
                 },
               ),
+              SettingsTile(
+                icon: Icons.sms_outlined,
+                iconColor: AppColors.accent,
+                iconBg: AppColors.primarySoft,
+                title: l10n.notifyStudentsSmsTitle,
+                subtitle: l10n.notifyStudentsSmsMenuSubtitle,
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const TeacherNotifyStudentsScreen(
+                        channel: NotifyChannel.sms,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
             SettingsTile(
               icon: Icons.payments_outlined,
               iconColor: AppColors.accent,
@@ -393,7 +477,7 @@ class _StaffSettingsTabState extends State<StaffSettingsTab> {
                   : null,
               onTap: _openNotifications,
             ),
-            if (RoleAccess.requiresMandatoryBgGps(
+            if (RoleAccess.supportsBgGps(
               _user?['role'] as String?,
             ))
               SettingsTile(
@@ -401,24 +485,12 @@ class _StaffSettingsTabState extends State<StaffSettingsTab> {
               iconColor: AppColors.accent,
               iconBg: AppColors.primarySoft,
               title: l10n.bgGps,
-              subtitle: _bgGpsRunning ? l10n.bgGpsOn : l10n.bgGpsStarting,
-              trailing: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.primarySoft,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  'ON',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.accent,
-                  ),
-                ),
+              subtitle: _bgGpsRunning
+                  ? l10n.bgGpsOn
+                  : (_bgGpsPreferred ? l10n.bgGpsStarting : l10n.bgGpsOff),
+              trailing: Switch.adaptive(
+                value: _bgGpsPreferred,
+                onChanged: _bgGpsBusy ? null : _toggleBgGps,
               ),
             ),
             SettingsTile(
@@ -442,6 +514,33 @@ class _StaffSettingsTabState extends State<StaffSettingsTab> {
 
           _sectionLabel(l10n.sectionHelp),
           _menuCard([
+            SettingsTile(
+              icon: Icons.system_update_rounded,
+              iconColor: (_version?.updateAvailable ?? false)
+                  ? AppColors.success
+                  : AppColors.accent,
+              iconBg: (_version?.updateAvailable ?? false)
+                  ? AppColors.success.withValues(alpha: 0.12)
+                  : AppColors.primarySoft,
+              title: l10n.appUpdate,
+              subtitle: _version == null
+                  ? l10n.loading
+                  : (_version!.updateAvailable
+                      ? l10n.appUpdateAvailable(
+                          '${_version!.latestVersion} (${_version!.latestBuild})',
+                        )
+                      : l10n.appUpdateCurrent(
+                          '${_version!.version} (${_version!.build})',
+                        )),
+              trailing: _updateBusy
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : null,
+              onTap: _openAppUpdate,
+            ),
             SettingsTile(
               icon: Icons.help_outline_rounded,
               iconColor: AppColors.accent,

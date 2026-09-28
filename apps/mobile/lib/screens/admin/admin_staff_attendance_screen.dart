@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/l10n.dart';
 import '../../services/admin_org.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/premium_card.dart';
@@ -31,10 +32,11 @@ class _AdminStaffAttendanceScreenState extends State<AdminStaffAttendanceScreen>
       _error = null;
     });
     final orgId = await AdminOrg.orgId();
+    if (!mounted) return;
     if (orgId == null) {
       setState(() {
         _loading = false;
-        _error = 'Tashkilot topilmadi';
+        _error = context.l10n.fleetOrgNotFound;
       });
       return;
     }
@@ -57,6 +59,7 @@ class _AdminStaffAttendanceScreenState extends State<AdminStaffAttendanceScreen>
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final summary = _dashboard?['summary'] as Map?;
     final rows = AdminOrg.asList(_dashboard?['staff'] ?? _dashboard?['items'] ?? _dashboard?['records'])
         .whereType<Map>()
@@ -64,8 +67,8 @@ class _AdminStaffAttendanceScreenState extends State<AdminStaffAttendanceScreen>
         .toList();
 
     return AdminPageScaffold(
-      title: 'Keldi / Ketdi',
-      subtitle: 'Hodimlar davomati',
+      title: l10n.adminStaffAttendanceTitle,
+      subtitle: l10n.adminStaffAttendanceSubtitle,
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
@@ -81,16 +84,16 @@ class _AdminStaffAttendanceScreenState extends State<AdminStaffAttendanceScreen>
                         spacing: 16,
                         runSpacing: 8,
                         children: [
-                          _kpi('Kelgan', '${summary['present'] ?? summary['checkedIn'] ?? '—'}'),
-                          _kpi('Kechikkan', '${summary['late'] ?? '—'}'),
-                          _kpi('Yo\'q', '${summary['absent'] ?? '—'}'),
-                          _kpi('Jami', '${summary['total'] ?? rows.length}'),
+                          _kpi(l10n.standingPresent, '${summary['present'] ?? summary['checkedIn'] ?? '—'}'),
+                          _kpi(l10n.standingLate, '${summary['late'] ?? '—'}'),
+                          _kpi(l10n.adminKpiAbsent, '${summary['absent'] ?? '—'}'),
+                          _kpi(l10n.adminKpiTotal, '${summary['total'] ?? rows.length}'),
                         ],
                       ),
                     ),
                   const SizedBox(height: 12),
                   if (rows.isEmpty)
-                    AdminEmpty(message: 'Bugun ma\'lumot yo\'q', onRetry: _load)
+                    AdminEmpty(message: l10n.adminTodayNoData, onRetry: _load)
                   else
                     for (final r in rows)
                       Padding(
@@ -111,7 +114,7 @@ class _AdminStaffAttendanceScreenState extends State<AdminStaffAttendanceScreen>
                                   if (user is Map) {
                                     return '${user['firstName'] ?? ''} ${user['lastName'] ?? ''}'.trim();
                                   }
-                                  return 'Hodim';
+                                  return l10n.staff;
                                 }(),
                                 style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.text),
                               ),

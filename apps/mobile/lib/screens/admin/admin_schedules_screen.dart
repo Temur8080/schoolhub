@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/l10n.dart';
 import '../../services/admin_org.dart';
+import '../../services/app_refresh_bus.dart';
 import '../../services/role_access.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/premium_card.dart';
+import '../mechanic_practical_screen.dart';
 import 'admin_widgets.dart';
 
 class AdminSchedulesScreen extends StatefulWidget {
@@ -28,28 +31,40 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
   void initState() {
     super.initState();
     _tabs = TabController(length: 2, vsync: this);
+    AppRefreshBus.instance.addListener(_onLiveRefresh);
     _load();
   }
 
   @override
   void dispose() {
+    AppRefreshBus.instance.removeListener(_onLiveRefresh);
     _tabs.dispose();
     super.dispose();
   }
 
+  void _onLiveRefresh() {
+    if (!mounted || _loading) return;
+    _load(silent: true);
+  }
+
   List<Map<String, dynamic>> _students = [];
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    } else {
       _error = null;
-    });
+    }
     _user = await AdminOrg.user();
     final orgId = await AdminOrg.orgId();
+    if (!mounted) return;
     if (orgId == null) {
       setState(() {
         _loading = false;
-        _error = 'Tashkilot topilmadi';
+        _error = context.l10n.fleetOrgNotFound;
       });
       return;
     }
@@ -105,117 +120,84 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
   }
 
   Future<void> _createPractical() async {
-    if (_instructors.isEmpty || _vehicles.isEmpty || _students.isEmpty) {
+    // To‘liq qo‘shish/tahrirlash/bekor — mexanik amaliy ekrani
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const MechanicPracticalScreen()),
+    );
+    if (mounted) await _load();
+  }
+
+  List<String> _bookingIds(Map<String, dynamic> session) {
+    final raw = session['bookingIds'];
+    if (raw is List) {
+      return raw.map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
+    }
+    final students = AdminOrg.asList(session['students']);
+    return students
+        .whereType<Map>()
+        .map((e) => e['bookingId']?.toString() ?? '')
+        .where((e) => e.isNotEmpty)
+        .toList();
+  }
+
+  Future<void> _cancelPractical(Map<String, dynamic> session) async {
+    final l10n = context.l10n;
+    final ids = _bookingIds(session);
+    if (ids.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Instruktor, mashina yoki o\'quvchi topilmadi')),
+        SnackBar(content: Text(l10n.adminGenericError)),
       );
       return;
     }
-    String? instructorId = _instructors.first['id']?.toString();
-    String? vehicleId = _vehicles.first['id']?.toString();
-    String? studentId = _students.first['id']?.toString();
-    final startCtrl = TextEditingController(
-      text: DateTime.now().add(const Duration(hours: 1)).toIso8601String().substring(0, 16),
-    );
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: const Text('Amaliy dars'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String>(
-                  initialValue: studentId,
-                  decoration: const InputDecoration(labelText: 'O\'quvchi'),
-                  items: [
-                    for (final s in _students)
-                      DropdownMenuItem(
-                        value: s['id']?.toString(),
-                        child: Text('${s['firstName'] ?? ''} ${s['lastName'] ?? ''}'),
-                      ),
-                  ],
-                  onChanged: (v) => setLocal(() => studentId = v),
-                ),
-                DropdownButtonFormField<String>(
-                  initialValue: instructorId,
-                  decoration: const InputDecoration(labelText: 'Instruktor'),
-                  items: [
-                    for (final i in _instructors)
-                      DropdownMenuItem(
-                        value: i['id']?.toString(),
-                        child: Text('${i['firstName'] ?? ''} ${i['lastName'] ?? ''}'),
-                      ),
-                  ],
-                  onChanged: (v) => setLocal(() {
-                    instructorId = v;
-                    for (final veh in _vehicles) {
-                      final assigned = veh['assignedInstructorId']?.toString() ??
-                          (veh['assignedInstructor'] as Map?)?['id']?.toString();
-                      if (assigned == v) {
-                        vehicleId = veh['id']?.toString();
-                        break;
-                      }
-                    }
-                  }),
-                ),
-                DropdownButtonFormField<String>(
-                  key: ValueKey('vehicle-$vehicleId'),
-                  initialValue: vehicleId,
-                  decoration: const InputDecoration(labelText: 'Mashina'),
-                  items: [
-                    for (final v in _vehicles)
-                      DropdownMenuItem(
-                        value: v['id']?.toString(),
-                        child: Text(v['plateNumber']?.toString() ?? ''),
-                      ),
-                  ],
-                  onChanged: (v) => setLocal(() => vehicleId = v),
-                ),
-                TextField(
-                  controller: startCtrl,
-                  decoration: const InputDecoration(labelText: 'Boshlanish (ISO)'),
-                ),
-              ],
-            ),
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.mechanicPracticalDeleteTitle),
+        content: Text(l10n.mechanicPracticalDeleteBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(l10n.cancel),
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Bekor')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Yaratish')),
-          ],
-        ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(l10n.deleteAction),
+          ),
+        ],
       ),
     );
-    if (ok != true || instructorId == null || vehicleId == null || studentId == null) return;
-    final start = DateTime.tryParse(startCtrl.text.trim());
-    if (start == null) return;
+    if (ok != true) return;
     final orgId = await AdminOrg.orgId();
     if (orgId == null) return;
-    final res = await AdminOrg.postJson('/organizations/$orgId/bookings/session', {
-      'instructorId': instructorId,
-      'vehicleId': vehicleId,
-      'startAt': start.toIso8601String(),
-      'studentIds': [studentId],
-    });
+    final res = await AdminOrg.deleteJson(
+      '/organizations/$orgId/bookings/session',
+      {'bookingIds': ids},
+    );
     if (!mounted) return;
     if (!res.ok) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.error ?? 'Xato')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(res.error ?? l10n.adminGenericError)),
+      );
       return;
     }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(l10n.mechanicDeleted)),
+    );
     await _load();
   }
 
   Future<void> _createTheory() async {
+    final l10n = context.l10n;
     if (_groups.isEmpty || _instructors.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Guruh yoki o\'qituvchi topilmadi')),
+        SnackBar(content: Text(l10n.adminGroupTeacherMissing)),
       );
       return;
     }
     String? groupId = _groups.first['id']?.toString();
     String? instructorId = _instructors.first['id']?.toString();
-    final title = TextEditingController(text: 'Nazariy dars');
+    final title = TextEditingController(text: l10n.adminTheoryLesson);
     final startCtrl = TextEditingController(
       text: DateTime.now().add(const Duration(hours: 1)).toIso8601String().substring(0, 16),
     );
@@ -223,15 +205,15 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          title: const Text('Nazariy dars'),
+          title: Text(l10n.adminTheoryLesson),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                TextField(controller: title, decoration: const InputDecoration(labelText: 'Sarlavha')),
+                TextField(controller: title, decoration: InputDecoration(labelText: l10n.adminTitleLabel)),
                 DropdownButtonFormField<String>(
                   initialValue: groupId,
-                  decoration: const InputDecoration(labelText: 'Guruh'),
+                  decoration: InputDecoration(labelText: l10n.groups),
                   items: [
                     for (final g in _groups)
                       DropdownMenuItem(value: g['id']?.toString(), child: Text(g['name']?.toString() ?? '')),
@@ -240,7 +222,7 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
                 ),
                 DropdownButtonFormField<String>(
                   initialValue: instructorId,
-                  decoration: const InputDecoration(labelText: 'O\'qituvchi'),
+                  decoration: InputDecoration(labelText: l10n.adminTeacher),
                   items: [
                     for (final i in _instructors)
                       DropdownMenuItem(
@@ -250,13 +232,13 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
                   ],
                   onChanged: (v) => setLocal(() => instructorId = v),
                 ),
-                TextField(controller: startCtrl, decoration: const InputDecoration(labelText: 'Boshlanish')),
+                TextField(controller: startCtrl, decoration: InputDecoration(labelText: l10n.adminStartLabel)),
               ],
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Bekor')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Yaratish')),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.adminCreate)),
           ],
         ),
       ),
@@ -275,10 +257,10 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
     });
     if (!mounted) return;
     if (!res.ok) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.error ?? 'Xato')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.error ?? l10n.adminGenericError)));
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Nazariy dars yaratildi')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.adminTheoryCreated)));
   }
 
   String _fmt(String? iso) {
@@ -289,39 +271,315 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
         '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final canCreate = RoleAccess.canManageSchedule(_user);
-    return AdminPageScaffold(
-      title: 'Jadval',
-      floatingActionButton: canCreate
-          ? FloatingActionButton(
-        onPressed: () async {
-          final choice = await showModalBottomSheet<String>(
-            context: context,
-            builder: (ctx) => SafeArea(
+  String _person(Map? p) {
+    if (p == null) return '—';
+    final name = '${p['firstName'] ?? ''} ${p['lastName'] ?? ''}'.trim();
+    return name.isEmpty ? '—' : name;
+  }
+
+  bool _canSwapSession(Map<String, dynamic> session) {
+    if (!RoleAccess.canManageSchedule(_user)) return false;
+    final start = DateTime.tryParse(session['startAt']?.toString() ?? '');
+    if (start == null) return false;
+    return start.toLocal().isAfter(DateTime.now());
+  }
+
+  Future<void> _openPracticalSession(Map<String, dynamic> session) async {
+    final l10n = context.l10n;
+    final students = AdminOrg.asList(session['students'])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    final canSwap = _canSwapSession(session);
+    final canCancel = RoleAccess.canManageSchedule(_user);
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  _fmt(session['startAt']?.toString()),
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.text,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${_person(session['instructor'] as Map?)} · ${(session['vehicle'] as Map?)?['plateNumber'] ?? '—'}',
+                  style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                ),
+                if (canSwap) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    l10n.groupLeaderSwapCard,
+                    style: TextStyle(color: AppColors.accent, fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                if (students.isEmpty)
+                  Text(l10n.adminPracticalEmpty, style: TextStyle(color: AppColors.textMuted))
+                else
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.of(ctx).size.height * 0.45,
+                    ),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: students.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
+                      itemBuilder: (_, i) {
+                        final st = students[i];
+                        final group = (st['group'] as Map?)?['name']?.toString();
+                        return PremiumCard(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      _person(st),
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.text,
+                                      ),
+                                    ),
+                                    if (group != null && group.isNotEmpty)
+                                      Text(
+                                        group,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.textMuted,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              if (canSwap)
+                                TextButton(
+                                  onPressed: () async {
+                                    Navigator.pop(ctx);
+                                    await _swapStudent(session: session, student: st);
+                                  },
+                                  child: Text(l10n.groupLeaderSwapAction),
+                                ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                if (canCancel) ...[
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      Navigator.pop(ctx);
+                      await _cancelPractical(session);
+                    },
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    label: Text(l10n.mechanicPracticalDeleteTitle),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.danger,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _swapStudent({
+    required Map<String, dynamic> session,
+    required Map<String, dynamic> student,
+  }) async {
+    final l10n = context.l10n;
+    final orgId = await AdminOrg.orgId();
+    if (orgId == null) return;
+    final bookingId = student['bookingId']?.toString();
+    if (bookingId == null || bookingId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.adminGenericError)),
+      );
+      return;
+    }
+    final day = (session['startAt']?.toString() ?? '').split('T').first;
+    final bq = AdminOrg.branchQuery(leadingAmp: true);
+    final res = await AdminOrg.getJson(
+      '/organizations/$orgId/bookings/group-leader/swaps?date=${Uri.encodeComponent(day)}$bq',
+    );
+    if (!mounted) return;
+    if (!res.ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(res.error ?? l10n.adminGenericError)),
+      );
+      return;
+    }
+    final data = res.data is Map
+        ? Map<String, dynamic>.from(res.data as Map)
+        : <String, dynamic>{};
+    final candidates = AdminOrg.asList(data['swapCandidates'])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    final sessionStudentIds = AdminOrg.asList(session['students'])
+        .whereType<Map>()
+        .map((e) => e['id']?.toString())
+        .whereType<String>()
+        .toSet();
+    final groupId = (student['group'] as Map?)?['id']?.toString();
+    final isGroupLeader = (_user?['role'] as String?) == 'GROUP_LEADER';
+    final options = candidates.where((c) {
+      final id = c['id']?.toString();
+      if (id == null || sessionStudentIds.contains(id)) return false;
+      if (!isGroupLeader || groupId == null || groupId.isEmpty) return true;
+      final cg = (c['group'] as Map?)?['id']?.toString();
+      return cg == groupId;
+    }).toList();
+    if (options.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.groupLeaderNoSwapCandidates)),
+      );
+      return;
+    }
+
+    String? selected = options.first['id']?.toString();
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setLocal) {
+            final bottom = MediaQuery.of(ctx).viewInsets.bottom;
+            return Padding(
+              padding: EdgeInsets.fromLTRB(20, 16, 20, bottom + 20),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  ListTile(
-                    leading: const Icon(Icons.directions_car),
-                    title: const Text('Amaliy dars'),
-                    onTap: () => Navigator.pop(ctx, 'practical'),
+                  Text(
+                    l10n.groupLeaderSwapTitle,
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.text,
+                    ),
                   ),
-                  ListTile(
-                    leading: const Icon(Icons.menu_book),
-                    title: const Text('Nazariy dars'),
-                    onTap: () => Navigator.pop(ctx, 'theory'),
+                  const SizedBox(height: 6),
+                  Text(
+                    l10n.groupLeaderSwapSubtitle(_person(student)),
+                    style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                  ),
+                  const SizedBox(height: 14),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.of(ctx).size.height * 0.45,
+                    ),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: options.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 6),
+                      itemBuilder: (_, i) {
+                        final c = options[i];
+                        final id = c['id']?.toString();
+                        final g = (c['group'] as Map?)?['name']?.toString();
+                        return RadioListTile<String>(
+                          value: id ?? '',
+                          groupValue: selected,
+                          onChanged: (v) => setLocal(() => selected = v),
+                          title: Text(_person(c)),
+                          subtitle: g == null || g.isEmpty ? null : Text(g),
+                          dense: true,
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: selected == null || selected!.isEmpty
+                        ? null
+                        : () => Navigator.pop(ctx, true),
+                    child: Text(l10n.groupLeaderSwapConfirm),
                   ),
                 ],
               ),
-            ),
-          );
-          if (choice == 'practical') await _createPractical();
-          if (choice == 'theory') await _createTheory();
-        },
-        child: const Icon(Icons.add),
-      )
+            );
+          },
+        );
+      },
+    );
+    if (ok != true || selected == null) return;
+    final swap = await AdminOrg.postJson(
+      '/organizations/$orgId/bookings/group-leader/swap-student',
+      {'bookingId': bookingId, 'newStudentId': selected},
+    );
+    if (!mounted) return;
+    if (!swap.ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(swap.error ?? l10n.adminGenericError)),
+      );
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(l10n.groupLeaderSwapDone)),
+    );
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final canManage = RoleAccess.canManageSchedule(_user);
+    return AdminPageScaffold(
+      title: l10n.adminScheduleTitle,
+      floatingActionButton: canManage
+          ? FloatingActionButton(
+              onPressed: () async {
+                final choice = await showModalBottomSheet<String>(
+                  context: context,
+                  builder: (ctx) => SafeArea(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ListTile(
+                          leading: const Icon(Icons.directions_car),
+                          title: Text(l10n.adminPracticalLesson),
+                          subtitle: Text(l10n.mechanicPracticalAdd),
+                          onTap: () => Navigator.pop(ctx, 'practical'),
+                        ),
+                        ListTile(
+                          leading: const Icon(Icons.menu_book),
+                          title: Text(l10n.adminTheoryLesson),
+                          onTap: () => Navigator.pop(ctx, 'theory'),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+                if (choice == 'practical') await _createPractical();
+                if (choice == 'theory') await _createTheory();
+              },
+              child: const Icon(Icons.add),
+            )
           : null,
       body: Column(
         children: [
@@ -329,9 +587,9 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
             controller: _tabs,
             labelColor: AppColors.accent,
             unselectedLabelColor: AppColors.textMuted,
-            tabs: const [
-              Tab(text: 'Amaliy'),
-              Tab(text: 'Ma\'lumot'),
+            tabs: [
+              Tab(text: l10n.adminTabPractical),
+              Tab(text: l10n.adminTabInfo),
             ],
           ),
           if (_error != null) AdminErrorBanner(message: _error!),
@@ -342,43 +600,108 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
                     controller: _tabs,
                     children: [
                       _practical.isEmpty
-                          ? AdminEmpty(message: 'Amaliy mashg\'ulotlar yo\'q', onRetry: _load)
+                          ? AdminEmpty(
+                              message: l10n.adminPracticalEmpty,
+                              onRetry: _load,
+                            )
                           : RefreshIndicator(
                               onRefresh: _load,
                               child: ListView.separated(
                                 padding: const EdgeInsets.all(16),
                                 itemCount: _practical.length,
-                                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 8),
                                 itemBuilder: (_, i) {
                                   final s = _practical[i];
                                   final instructor = s['instructor'] as Map?;
                                   final vehicle = s['vehicle'] as Map?;
                                   final tracking = s['tracking'] as Map?;
+                                  final canSwap = _canSwapSession(s);
                                   return PremiumCard(
                                     padding: const EdgeInsets.all(14),
+                                    onTap: () => _openPracticalSession(s),
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
-                                        Text(
-                                          _fmt(s['startAt']?.toString()),
-                                          style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.text),
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                _fmt(s['startAt']?.toString()),
+                                                style: TextStyle(
+                                                  fontWeight: FontWeight.w800,
+                                                  color: AppColors.text,
+                                                ),
+                                              ),
+                                            ),
+                                            if (canManage)
+                                              IconButton(
+                                                tooltip: l10n.deleteAction,
+                                                icon: Icon(
+                                                  Icons.delete_outline_rounded,
+                                                  color: AppColors.danger,
+                                                  size: 22,
+                                                ),
+                                                onPressed: () =>
+                                                    _cancelPractical(s),
+                                              )
+                                            else
+                                              Icon(
+                                                Icons.chevron_right_rounded,
+                                                color: AppColors.textLight,
+                                                size: 20,
+                                              ),
+                                          ],
                                         ),
                                         const SizedBox(height: 4),
                                         Text(
                                           '${instructor?['firstName'] ?? ''} ${instructor?['lastName'] ?? ''} · ${vehicle?['plateNumber'] ?? '—'}',
-                                          style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            color: AppColors.textMuted,
+                                          ),
                                         ),
                                         Text(
-                                          'Bandlik: ${s['occupancy'] ?? 0}/${s['capacity'] ?? 1}',
-                                          style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+                                          l10n.adminOccupancy(
+                                            '${s['occupancy'] ?? 0}',
+                                            '${s['capacity'] ?? 1}',
+                                          ),
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            color: AppColors.textMuted,
+                                          ),
                                         ),
+                                        if (canSwap) ...[
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            l10n.groupLeaderSwapAction,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppColors.accent,
+                                            ),
+                                          ),
+                                        ],
                                         if (tracking != null) ...[
                                           const SizedBox(height: 4),
                                           Text(
                                             tracking['reached'] == true
-                                                ? 'Poligon: ${tracking['areaName'] ?? 'yetib bordi'} · ${tracking['totalKm'] ?? 0} km'
-                                                : 'Poligon: hali yetmagan · ${tracking['totalKm'] ?? 0} km',
-                                            style: TextStyle(fontSize: 12, color: AppColors.accent, fontWeight: FontWeight.w700),
+                                                ? l10n.adminPolygonReached(
+                                                    tracking['areaName']
+                                                            ?.toString() ??
+                                                        l10n
+                                                            .adminPolygonReachedDefault,
+                                                    '${tracking['totalKm'] ?? 0}',
+                                                  )
+                                                : l10n.adminPolygonNotReached(
+                                                    '${tracking['totalKm'] ?? 0}',
+                                                  ),
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: AppColors.accent,
+                                              fontWeight: FontWeight.w700,
+                                            ),
                                           ),
                                         ],
                                       ],
@@ -393,13 +716,20 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
                           PremiumCard(
                             padding: const EdgeInsets.all(14),
                             child: Text(
-                              '${_instructors.length} instruktor · ${_vehicles.length} mashina · ${_groups.length} guruh',
-                              style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.text),
+                              l10n.adminScheduleSummary(
+                                '${_instructors.length}',
+                                '${_vehicles.length}',
+                                '${_groups.length}',
+                              ),
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.text,
+                              ),
                             ),
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            'Amaliy va nazariy darsni + tugmasi orqali qo\'shing.',
+                            l10n.adminScheduleHint,
                             style: TextStyle(color: AppColors.textMuted),
                           ),
                         ],

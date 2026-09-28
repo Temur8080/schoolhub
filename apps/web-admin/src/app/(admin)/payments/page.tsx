@@ -9,7 +9,6 @@ import { useBranchContext } from '@/lib/branch-context';
 import { formatSom } from '@/components/charts/Charts';
 import { downloadCsv, formatDateTime, formatMonthUz, localMonthValue, localToday, monthRange } from '@/lib/csv';
 import { statusLabel } from '@/lib/status-labels';
-import { ToolbarAddButton, ToolbarDownloadButton } from '@/components/ui/ToolbarIcons';
 
 interface Payment {
   id: string;
@@ -313,125 +312,113 @@ export default function PaymentsPage() {
       <PageHeader
         title="To‘lovlar"
         description="Qarzdorlar, to‘lov tarixi va moliyaviy ko‘rsatkichlar"
-        actions={
-          <div className="pay-header-actions">
-            <ToolbarDownloadButton label="CSV yuklab olish" onClick={exportCsv} disabled={loading} />
-            <ToolbarAddButton
-              label="Yangi to‘lov"
+        actions={(
+          <>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={exportCsv} disabled={loading}>
+              CSV
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
               onClick={() => {
                 setPickerOpen(true);
                 setStudentQ('');
                 setStudentHits([]);
                 setModalError('');
               }}
-            />
+            >
+              Yangi to‘lov
+            </button>
+          </>
+        )}
+      >
+        <div className="page-head__stats">
+          <div className="page-head__stat">
+            <strong>{formatSom(summary?.completedAmount ?? 0)}</strong>
+            <span>Oy daromadi · {summary?.completedCount ?? 0} ta</span>
           </div>
-        }
-      />
-
-      <section className="pay-kpi-row">
-        <div className="pay-kpi pay-kpi--green">
-          <span>Oy daromadi</span>
-          <strong>{formatSom(summary?.completedAmount ?? 0)} so‘m</strong>
-          <small>{summary?.completedCount ?? 0} ta to‘lov</small>
+          <div className="page-head__stat">
+            <strong>{formatSom(totalDebt)}</strong>
+            <span>Umumiy qarz · {summary?.debtorsCount ?? debtors.length} qarzdor</span>
+          </div>
+          <div className="page-head__stat">
+            <strong>{summary?.pendingCount ?? 0}</strong>
+            <span>Kutilayotgan</span>
+          </div>
+          <div className="page-head__stat">
+            <strong>{formatMonthUz(month)}</strong>
+            <span>{from} — {to}</span>
+          </div>
         </div>
-        <div className="pay-kpi pay-kpi--rose">
-          <span>Umumiy qarz</span>
-          <strong>{formatSom(totalDebt)} so‘m</strong>
-          <small>{summary?.debtorsCount ?? debtors.length} qarzdor</small>
-        </div>
-        <div className="pay-kpi pay-kpi--amber">
-          <span>Kutilayotgan</span>
-          <strong>{summary?.pendingCount ?? 0}</strong>
-          <small>onlayn / jarayonda</small>
-        </div>
-        <div className="pay-kpi pay-kpi--sky">
-          <span>Tanlangan oy</span>
-          <strong className="pay-kpi__period">{formatMonthUz(month)}</strong>
-          <small>
-            {from} — {to}
-          </small>
-        </div>
-      </section>
-
-      <section className="pay-toolbar card">
-        <div className="pay-toolbar__filters">
-          <label>
-            <span>Oy</span>
+        <div className="sch-toolbar" style={{ marginTop: 0, paddingTop: 0, borderTop: 'none' }}>
+          <div className="sch-tabs" role="tablist" aria-label="To‘lov bo‘limlari">
+            {TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                className={`sch-tab${tab === t.id ? ' is-active' : ''}`}
+                onClick={() => setTab(t.id)}
+              >
+                {t.label}
+                {t.id === 'debtors' && debtors.length > 0 ? ` (${debtors.length})` : ''}
+              </button>
+            ))}
+          </div>
+          <div className="sch-actions">
             <input
+              className="input students-filter-select"
               type="month"
               value={month}
+              aria-label="Oy"
               onChange={(e) => changeMonth(e.target.value || localMonthValue())}
             />
-          </label>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => changeMonth(localMonthValue())}
-            disabled={month === localMonthValue()}
-          >
-            Joriy oy
-          </button>
-          {tab === 'payments' && (
-            <>
-              <label>
-                <span>Holat</span>
-                <select value={status} onChange={(e) => setStatus(e.target.value)}>
-                  <option value="">Hammasi</option>
-                  <option value="COMPLETED">To‘langan</option>
-                  <option value="PENDING">Kutilmoqda</option>
-                  <option value="FAILED">Muvaffaqiyatsiz</option>
-                  <option value="REFUNDED">Qaytarilgan</option>
-                </select>
-              </label>
-              <label>
-                <span>Usul</span>
-                <select value={providerFilter} onChange={(e) => setProviderFilter(e.target.value)}>
-                  <option value="">Hammasi</option>
-                  {PROVIDERS.map((p) => (
-                    <option key={p.value} value={p.value}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="pay-toolbar__search">
-                <span>Qidiruv</span>
-                <input
-                  type="search"
-                  placeholder="Ism yoki telefon"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-              </label>
-            </>
-          )}
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => {
-              loadSummaryAndDebtors();
-              loadPayments();
-            }}
-          >
-            Yangilash
-          </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => changeMonth(localMonthValue())}
+              disabled={month === localMonthValue()}
+            >
+              Joriy oy
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                loadSummaryAndDebtors();
+                loadPayments();
+              }}
+            >
+              Yangilash
+            </button>
+          </div>
         </div>
-      </section>
-
-      <nav className="pay-tabs" aria-label="To‘lov bo‘limlari">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            className={`pay-tabs__btn${tab === t.id ? ' is-active' : ''}`}
-            onClick={() => setTab(t.id)}
-          >
-            {t.label}
-            {t.id === 'debtors' && debtors.length > 0 ? ` (${debtors.length})` : ''}
-          </button>
-        ))}
-      </nav>
+      </PageHeader>
+      {tab === 'payments' && (
+        <div className="attendance-top__filters students-filters" style={{ marginBottom: 10 }}>
+          <select className="select students-filter-select" value={status} aria-label="Holat" onChange={(e) => setStatus(e.target.value)}>
+            <option value="">Barcha holat</option>
+            <option value="COMPLETED">To‘langan</option>
+            <option value="PENDING">Kutilmoqda</option>
+            <option value="FAILED">Muvaffaqiyatsiz</option>
+            <option value="REFUNDED">Qaytarilgan</option>
+          </select>
+          <select className="select students-filter-select" value={providerFilter} aria-label="Usul" onChange={(e) => setProviderFilter(e.target.value)}>
+            <option value="">Barcha usul</option>
+            {PROVIDERS.map((p) => (
+              <option key={p.value} value={p.value}>{p.label}</option>
+            ))}
+          </select>
+          <input
+            className="input students-filter-select"
+            type="search"
+            placeholder="Ism yoki telefon"
+            aria-label="Qidiruv"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+      )}
 
       {error && !payFor && <div className="alert alert-error">{error}</div>}
       {loading && tab === 'payments' && !payments.length && <div className="empty">Yuklanmoqda…</div>}

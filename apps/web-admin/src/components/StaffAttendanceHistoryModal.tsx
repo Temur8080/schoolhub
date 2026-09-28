@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import { formatAttendanceDelta, checkInDeltaClass, checkOutDeltaClass, } from '@/lib/attendance-format';
+import { formatPersonName } from '@/lib/format-text';
 interface HistoryCheck {
     id: string;
     time: string;
@@ -80,6 +81,7 @@ function PhotoSlot({ label, photoBase64, tone, onOpen, }: {
     </button>);
 }
 export default function StaffAttendanceHistoryModal({ orgId, staffId, staffName, showLocationInLabels = true, onClose, }: StaffAttendanceHistoryModalProps) {
+    const displayName = formatPersonName(staffName);
     const [month, setMonth] = useState(currentMonthKey());
     const [data, setData] = useState<HistoryData | null>(null);
     const [loading, setLoading] = useState(true);
@@ -120,10 +122,10 @@ export default function StaffAttendanceHistoryModal({ orgId, staffId, staffName,
         <div className="modal-header">
           <div className="attendance-history-modal__head">
             {data?.staff.profilePhotoBase64 ? (<img src={`data:image/jpeg;base64,${data.staff.profilePhotoBase64}`} alt="" className="attendance-history-modal__avatar"/>) : (<div className="attendance-history-modal__avatar attendance-history-modal__avatar--initial">
-                {staffName.trim().charAt(0).toUpperCase()}
+                {displayName.trim().charAt(0).toUpperCase()}
               </div>)}
             <h2 id="attendance-history-title" style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>
-              Keldi / ketdi — {staffName}
+              Keldi / ketdi — {displayName}
             </h2>
           </div>
           <button type="button" className="btn btn-secondary" onClick={onClose} aria-label="Yopish">

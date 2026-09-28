@@ -37,8 +37,15 @@ interface PracticalSession {
 
 type Phase = 'live' | 'next' | 'done' | 'cancelled';
 
-const REFRESH_MS = 20000;
-const MAX_LIVE = 15;
+const REFRESH_MS = 10000;
+const PAGE_SIZE = 12;
+const FLEET_COLS = 4;
+const FLEET_ROWS = 3;
+const SIDE_PAGE_SIZE = 5;
+const PAGE_MS = 8000;
+/** TV/kiosk dizayn canvas — ekranni to‘liq to‘ldirish uchun X/Y alohida scale */
+const DESIGN_W = 1920;
+const DESIGN_H = 1080;
 
 function pad(n: number) {
     return String(n).padStart(2, '0');
@@ -56,6 +63,36 @@ function longDate(d: Date) {
         day: 'numeric',
         month: 'long',
         year: 'numeric',
+    });
+}
+function startOfDay(d: Date) {
+    const x = new Date(d);
+    x.setHours(0, 0, 0, 0);
+    return x;
+}
+function endOfDay(d: Date) {
+    const x = new Date(d);
+    x.setHours(23, 59, 59, 999);
+    return x;
+}
+function addDays(d: Date, n: number) {
+    const x = new Date(d);
+    x.setDate(x.getDate() + n);
+    return x;
+}
+function sameLocalDay(iso: string, day: Date) {
+    const a = new Date(iso);
+    return (
+        a.getFullYear() === day.getFullYear() &&
+        a.getMonth() === day.getMonth() &&
+        a.getDate() === day.getDate()
+    );
+}
+function shortDate(d: Date) {
+    return d.toLocaleDateString('uz-UZ', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
     });
 }
 function phaseOf(s: PracticalSession, now: Date): Phase {
@@ -90,6 +127,40 @@ function SessionStudents({ students }: { students: PracticalSession['students'] 
                 ))}
             </ul>
         </div>
+    );
+}
+
+function SideRow({ session }: { session: PracticalSession }) {
+    const v = plateOf(session.vehicle);
+    const names = session.students
+        .map((st) => `${st.firstName} ${st.lastName}`.trim())
+        .filter(Boolean);
+    return (
+        <article className="jadval-yrow">
+            <div className="jadval-yrow__time">
+                <strong>{time(session.startAt)}</strong>
+                <span>{time(session.endAt)}</span>
+            </div>
+            <div className="jadval-yrow__body">
+                <div className="jadval-yrow__top">
+                    <div className="jadval-yrow__plate">{v.plate}</div>
+                    <span className="jadval-yrow__occ">{session.occupancy}/{session.capacity}</span>
+                </div>
+                <div className="jadval-yrow__who">
+                    {session.instructor.firstName} {session.instructor.lastName}
+                    {v.model ? <em>{v.model}</em> : null}
+                </div>
+                {names.length ? (
+                    <div className="jadval-yrow__students">
+                        {names.map((name, i) => (
+                            <span key={`${name}-${i}`}>{name}</span>
+                        ))}
+                    </div>
+                ) : (
+                    <div className="jadval-yrow__students jadval-yrow__students--empty">O‘quvchi yo‘q</div>
+                )}
+            </div>
+        </article>
     );
 }
 
@@ -167,20 +238,24 @@ export default function JadvalBoardPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [isFullscreen, setIsFullscreen] = useState(false);
+    const [page, setPage] = useState(0);
+    const [sidePage, setSidePage] = useState(0);
+    const [scale, setScale] = useState({ x: 1, y: 1 });
+    const stageRef = useRef<HTMLDivElement>(null);
     const boardRef = useRef<HTMLDivElement>(null);
 
     const load = useCallback(async () => {
         if (!orgId) return;
-        const from = new Date();
-        from.setHours(0, 0, 0, 0);
-        const to = new Date();
-        to.setHours(23, 59, 59, 999);
+        const today = startOfDay(new Date());
+        const from = startOfDay(today);
+        const to = endOfDay(addDays(today, 1));
         try {
             const data = await api<PracticalSession[]>(
                 `/organizations/${orgId}/bookings/practical?${new URLSearchParams({
                     from: from.toISOString(),
                     to: to.toISOString(),
                 })}`,
+                { cache: 'no-store', headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' } },
             );
             setSessions(
                 data
@@ -197,7 +272,7 @@ export default function JadvalBoardPage() {
 
     useEffect(() => {
         if (!getToken()) {
-            router.replace('/login');
+            router.replace('/login?next=/jadval');
             return;
         }
         if (!orgId) {
@@ -205,9 +280,40 @@ export default function JadvalBoardPage() {
             setError('Tashkilot biriktirilmagan');
             return;
         }
-        void load();
-        const id = window.setInterval(() => void load(), REFRESH_MS);
-        return () => window.clearInterval(id);
+
+        let cancelled = false;
+        let timer: number | undefined;
+        let runId = 0;
+
+        const tick = async () => {
+            const id = ++runId;
+            await load();
+            if (cancelled || id !== runId) return;
+            timer = window.setTimeout(() => {
+                void tick();
+            }, REFRESH_MS);
+        };
+
+        void tick();
+
+        const wake = () => {
+            if (document.visibilityState === 'hidden') return;
+            runId += 1;
+            if (timer !== undefined) window.clearTimeout(timer);
+            void tick();
+        };
+        document.addEventListener('visibilitychange', wake);
+        window.addEventListener('focus', wake);
+        window.addEventListener('online', wake);
+
+        return () => {
+            cancelled = true;
+            runId += 1;
+            if (timer !== undefined) window.clearTimeout(timer);
+            document.removeEventListener('visibilitychange', wake);
+            window.removeEventListener('focus', wake);
+            window.removeEventListener('online', wake);
+        };
     }, [orgId, load, router]);
 
     useEffect(() => {
@@ -225,22 +331,122 @@ export default function JadvalBoardPage() {
         return () => document.removeEventListener('fullscreenchange', onFs);
     }, []);
 
+    useEffect(() => {
+        const stage = stageRef.current;
+        if (!stage || document.fullscreenElement) return;
+        const tryFs = () => {
+            void stage.requestFullscreen?.().catch(() => {
+                /* kiosk/user-gesture cheklovi — Firefox --kiosk da allaqachon to‘liq */
+            });
+        };
+        tryFs();
+        const onFirst = () => {
+            tryFs();
+            window.removeEventListener('pointerdown', onFirst);
+            window.removeEventListener('keydown', onFirst);
+        };
+        window.addEventListener('pointerdown', onFirst, { once: true });
+        window.addEventListener('keydown', onFirst, { once: true });
+        return () => {
+            window.removeEventListener('pointerdown', onFirst);
+            window.removeEventListener('keydown', onFirst);
+        };
+    }, []);
+
+    useEffect(() => {
+        const fit = () => {
+            const stage = stageRef.current;
+            const w = stage?.clientWidth || window.innerWidth;
+            const h = stage?.clientHeight || window.innerHeight;
+            const x = w / DESIGN_W;
+            const y = h / DESIGN_H;
+            setScale({
+                x: Number.isFinite(x) && x > 0 ? x : 1,
+                y: Number.isFinite(y) && y > 0 ? y : 1,
+            });
+        };
+        fit();
+        const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fit) : null;
+        if (stageRef.current && ro) ro.observe(stageRef.current);
+        window.addEventListener('resize', fit);
+        window.addEventListener('orientationchange', fit);
+        return () => {
+            ro?.disconnect();
+            window.removeEventListener('resize', fit);
+            window.removeEventListener('orientationchange', fit);
+        };
+    }, []);
+
+    const todayStart = startOfDay(now);
+    const tomorrowStart = startOfDay(addDays(todayStart, 1));
+
     const enriched = useMemo(
         () => sessions.map((s) => ({ ...s, phase: phaseOf(s, now) })),
         [sessions, now],
     );
-    const live = useMemo(() => enriched.filter((s) => s.phase === 'live').slice(0, MAX_LIVE), [enriched]);
-    const upcoming = useMemo(() => enriched.filter((s) => s.phase === 'next'), [enriched]);
-    const board = live.length ? live : upcoming.slice(0, MAX_LIVE);
+    const todaySessions = useMemo(
+        () => enriched.filter((s) => sameLocalDay(s.startAt, todayStart)),
+        [enriched, todayStart.getTime()],
+    );
+    const tomorrowSessions = useMemo(
+        () =>
+            enriched
+                .filter((s) => sameLocalDay(s.startAt, tomorrowStart))
+                .sort((a, b) => +new Date(a.startAt) - +new Date(b.startAt)),
+        [enriched, tomorrowStart.getTime()],
+    );
+    const live = useMemo(() => todaySessions.filter((s) => s.phase === 'live'), [todaySessions]);
+    const upcoming = useMemo(() => todaySessions.filter((s) => s.phase === 'next'), [todaySessions]);
+    const done = useMemo(() => todaySessions.filter((s) => s.phase === 'done'), [todaySessions]);
+    const ordered = useMemo(
+        () => [...live, ...upcoming, ...done],
+        [live, upcoming, done],
+    );
+    const pageCount = Math.max(1, Math.ceil(ordered.length / PAGE_SIZE));
+    const safePage = page % pageCount;
+    const board = ordered.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+    const orderKey = ordered.map((s) => s.id).join('|');
+    useEffect(() => {
+        setPage(0);
+    }, [orderKey]);
+    useEffect(() => {
+        if (pageCount <= 1) return;
+        const id = window.setInterval(() => {
+            setPage((p) => (p + 1) % pageCount);
+        }, PAGE_MS);
+        return () => window.clearInterval(id);
+    }, [pageCount, orderKey]);
+    const tomorrowKey = tomorrowSessions.map((s) => s.id).join('|');
+    const sideCount = Math.max(1, Math.ceil(tomorrowSessions.length / SIDE_PAGE_SIZE));
+    const safeSide = sidePage % sideCount;
+    const sideBoard = tomorrowSessions.slice(safeSide * SIDE_PAGE_SIZE, safeSide * SIDE_PAGE_SIZE + SIDE_PAGE_SIZE);
+    const tomorrowSpan = useMemo(() => {
+        if (!tomorrowSessions.length) return '';
+        const start = tomorrowSessions[0].startAt;
+        const end = tomorrowSessions.reduce((latest, s) =>
+            +new Date(s.endAt) > +new Date(latest) ? s.endAt : latest, tomorrowSessions[0].endAt);
+        return `${time(start)}–${time(end)}`;
+    }, [tomorrowKey]);
+    useEffect(() => {
+        setSidePage(0);
+    }, [tomorrowKey]);
+    useEffect(() => {
+        if (sideCount <= 1) return;
+        const id = window.setInterval(() => {
+            setSidePage((p) => (p + 1) % sideCount);
+        }, PAGE_MS);
+        return () => window.clearInterval(id);
+    }, [sideCount, tomorrowKey]);
     const vehicleCount = useMemo(
-        () => new Set(enriched.map((s) => s.vehicle?.id).filter(Boolean)).size,
-        [enriched],
+        () => new Set(todaySessions.map((s) => s.vehicle?.id).filter(Boolean)).size,
+        [todaySessions],
     );
     const liveStudents = live.reduce((n, s) => n + s.students.length, 0);
-    const doneCount = enriched.filter((s) => s.phase === 'done').length;
+    const doneCount = done.length;
+    const tomorrowStudents = tomorrowSessions.reduce((n, s) => n + s.students.length, 0);
 
     async function toggleFullscreen() {
-        const el = boardRef.current;
+        const el = stageRef.current;
         if (!el) return;
         try {
             if (!document.fullscreenElement) await el.requestFullscreen();
@@ -249,94 +455,149 @@ export default function JadvalBoardPage() {
     }
 
     return (
-        <div className="jadval-board" ref={boardRef}>
-            <header className="jadval-board__top">
-                <div className="jadval-board__brand">
-                    <img src={APP_BRAND.logoSrc} alt="" className="jadval-board__logo" />
-                    <div className="jadval-board__brand-text">
-                        <div className="jadval-board__org">{user?.organizationName || APP_BRAND.name}</div>
-                        <a className="jadval-board__subtitle jadval-board__site" href={APP_BRAND.websiteUrl} target="_blank" rel="noreferrer">
-                            {APP_BRAND.domain}
-                        </a>
-                    </div>
-                </div>
-
-                <div className="jadval-board__center">
-                    <div className="jadval-metrics" aria-label="Statistika">
-                        <div className={`jadval-metric${live.length ? ' is-live' : ''}`}>
-                            <strong>{live.length}</strong><span>Hozir</span>
-                        </div>
-                        <div className={`jadval-metric${liveStudents ? ' is-live' : ''}`}>
-                            <strong>{liveStudents}</strong><span>O‘quvchi</span>
-                        </div>
-                        <div className={`jadval-metric${upcoming.length ? ' is-next' : ''}`}>
-                            <strong>{upcoming.length}</strong><span>Keyingi</span>
-                        </div>
-                        <div className="jadval-metric">
-                            <strong>{doneCount}</strong><span>Yakun</span>
-                        </div>
-                        <div className="jadval-metric">
-                            <strong>{vehicleCount}</strong><span>Mashina</span>
+        <div className="jadval-stage" ref={stageRef}>
+            <div
+                className="jadval-board"
+                ref={boardRef}
+                style={{
+                    width: DESIGN_W,
+                    height: DESIGN_H,
+                    transform: `scale(${scale.x}, ${scale.y})`,
+                }}
+            >
+                <header className="jadval-board__top">
+                    <div className="jadval-board__brand">
+                        <img src={APP_BRAND.logoSrc} alt="" className="jadval-board__logo" />
+                        <div className="jadval-board__brand-text">
+                            <div className="jadval-board__org">{user?.organizationName || APP_BRAND.name}</div>
+                            <a className="jadval-board__subtitle jadval-board__site" href={APP_BRAND.websiteUrl} target="_blank" rel="noreferrer">
+                                {APP_BRAND.domain}
+                            </a>
                         </div>
                     </div>
-                </div>
 
-                <div className="jadval-board__actions">
-                    <button
-                        type="button"
-                        className="jadval-fullscreen-btn"
-                        onClick={() => void toggleFullscreen()}
-                        title={isFullscreen ? 'To‘liq ekrandan chiqish (Esc)' : 'To‘liq ekran'}
-                        aria-pressed={isFullscreen}
-                    >
-                        {isFullscreen ? (
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
-                                <path d="M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                            </svg>
-                        ) : (
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
-                                <path d="M9 3H3v6M15 3h6v6M9 21H3v-6M15 21h6v-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                            </svg>
-                        )}
-                    </button>
-                    <div className="jadval-board__timeblock">
-                        <div className="jadval-board__clock" aria-live="polite" suppressHydrationWarning>{clock(now)}</div>
-                        <div className="jadval-board__date" suppressHydrationWarning>{longDate(now)}</div>
+                    <div className="jadval-board__center">
+                        <div className="jadval-metrics" aria-label="Statistika">
+                            <div className={`jadval-metric${live.length ? ' is-live' : ''}`}>
+                                <strong>{live.length}</strong><span>Hozir</span>
+                            </div>
+                            <div className={`jadval-metric${liveStudents ? ' is-live' : ''}`}>
+                                <strong>{liveStudents}</strong><span>O‘quvchi</span>
+                            </div>
+                            <div className={`jadval-metric${upcoming.length ? ' is-next' : ''}`}>
+                                <strong>{upcoming.length}</strong><span>Keyingi</span>
+                            </div>
+                            <div className="jadval-metric">
+                                <strong>{doneCount}</strong><span>Yakun</span>
+                            </div>
+                            <div className="jadval-metric">
+                                <strong>{vehicleCount}</strong><span>Mashina</span>
+                            </div>
+                        </div>
                     </div>
-                </div>
-            </header>
 
-            {error && <div className="jadval-board__error">{error}</div>}
-
-            {loading && !enriched.length ? (
-                <div className="jadval-board__empty">Yuklanmoqda...</div>
-            ) : !enriched.length ? (
-                <div className="jadval-board__empty">Bugun amaliy mashg&apos;ulot rejalashtirilmagan</div>
-            ) : (
-                <section className="jadval-fleet" aria-label="Jonli mashinalar">
-                    <div className="jadval-fleet__bar">
-                        <strong>
-                            {live.length
-                                ? `Hozir yo‘lda · ${live.length} / ${MAX_LIVE} mashina`
-                                : upcoming.length
-                                    ? `Keyingi chiqishlar · ${Math.min(upcoming.length, MAX_LIVE)}`
-                                    : 'Hozircha faol mashina yo‘q'}
-                        </strong>
-                    </div>
-                    {!board.length ? (
-                        <div className="jadval-board__empty">Faol yoki keyingi dars yo‘q</div>
-                    ) : (
-                        <div
-                            className="jadval-fleet__grid"
-                            style={{ ['--jadval-fleet-cols' as string]: Math.min(5, Math.max(3, board.length)) }}
+                    <div className="jadval-board__actions">
+                        <button
+                            type="button"
+                            className="jadval-fullscreen-btn"
+                            onClick={() => void toggleFullscreen()}
+                            title={isFullscreen ? 'To‘liq ekrandan chiqish (Esc)' : 'To‘liq ekran'}
+                            aria-pressed={isFullscreen}
                         >
-                            {board.map((session, i) => (
-                                <LiveCarCard key={session.id} session={session} index={i} />
-                            ))}
+                            {isFullscreen ? (
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+                                    <path d="M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                                </svg>
+                            ) : (
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+                                    <path d="M9 3H3v6M15 3h6v6M9 21H3v-6M15 21h6v-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                                </svg>
+                            )}
+                        </button>
+                        <div className="jadval-board__timeblock">
+                            <div className="jadval-board__clock" aria-live="polite" suppressHydrationWarning>{clock(now)}</div>
+                            <div className="jadval-board__date" suppressHydrationWarning>{longDate(now)}</div>
                         </div>
-                    )}
-                </section>
-            )}
+                    </div>
+                </header>
+
+                {error && <div className="jadval-board__error">{error}</div>}
+
+                {loading && !enriched.length ? (
+                    <div className="jadval-board__empty">Yuklanmoqda...</div>
+                ) : (
+                    <div className="jadval-body">
+                        <aside className="jadval-yesterday" aria-label="Ertangi jadval">
+                            <div className="jadval-yesterday__head">
+                                <div>
+                                    <strong>Ertaga</strong>
+                                    <span suppressHydrationWarning>
+                                        {shortDate(tomorrowStart)}
+                                        {tomorrowSpan ? ` · ${tomorrowSpan}` : ''}
+                                    </span>
+                                </div>
+                                <em>
+                                    {tomorrowSessions.length
+                                        ? `${tomorrowSessions.length} dars · ${tomorrowStudents}`
+                                        : 'Bo‘sh'}
+                                </em>
+                            </div>
+                            {!tomorrowSessions.length ? (
+                                <div className="jadval-yesterday__empty">Ertaga mashg‘ulot yo‘q</div>
+                            ) : (
+                                <>
+                                    <div className="jadval-yesterday__list">
+                                        {sideBoard.map((session) => (
+                                            <SideRow key={session.id} session={session} />
+                                        ))}
+                                    </div>
+                                    {sideCount > 1 && (
+                                        <div className="jadval-yesterday__pages">
+                                            {safeSide * SIDE_PAGE_SIZE + 1}–{Math.min(tomorrowSessions.length, safeSide * SIDE_PAGE_SIZE + sideBoard.length)} / {tomorrowSessions.length}
+                                        </div>
+                                    )}
+                                </>
+                            )}
+                        </aside>
+
+                        <section className="jadval-fleet" aria-label="Bugungi mashinalar">
+                            <div className="jadval-fleet__bar">
+                                <strong>
+                                    {!todaySessions.length
+                                        ? 'Bugun mashg‘ulot rejalashtirilmagan'
+                                        : live.length
+                                            ? `Bugun · ${live.length} hozir · ${upcoming.length} keyingi · ${doneCount} yakun`
+                                            : upcoming.length
+                                                ? `Bugun · ${upcoming.length} keyingi · ${doneCount} yakun`
+                                                : `Bugun · ${doneCount} yakunlangan`}
+                                </strong>
+                                {pageCount > 1 && (
+                                    <span className="jadval-fleet__pages">
+                                        {safePage * PAGE_SIZE + 1}–{Math.min(ordered.length, safePage * PAGE_SIZE + board.length)} / {ordered.length}
+                                    </span>
+                                )}
+                            </div>
+                            {!todaySessions.length && !loading ? (
+                                <div className="jadval-board__empty">Bugun amaliy mashg&apos;ulot rejalashtirilmagan</div>
+                            ) : !board.length ? (
+                                <div className="jadval-board__empty">Faol yoki keyingi dars yo‘q</div>
+                            ) : (
+                                <div
+                                    className={`jadval-fleet__grid${board.length <= 2 ? ` jadval-fleet__grid--n${board.length}` : ''}${board.length > FLEET_COLS ? ' jadval-fleet__grid--dense' : ''}${board.length > FLEET_COLS * 2 ? ' jadval-fleet__grid--rows3' : ''}`}
+                                    style={{
+                                        ['--jadval-fleet-cols' as string]: Math.min(FLEET_COLS, board.length),
+                                        ['--jadval-fleet-rows' as string]: board.length > FLEET_COLS * 2 ? FLEET_ROWS : 2,
+                                    }}
+                                >
+                                    {board.map((session, i) => (
+                                        <LiveCarCard key={session.id} session={session} index={i} />
+                                    ))}
+                                </div>
+                            )}
+                        </section>
+                    </div>
+                )}
+            </div>
         </div>
     );
 }

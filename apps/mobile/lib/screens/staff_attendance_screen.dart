@@ -9,6 +9,7 @@ import '../widgets/premium_scaffold.dart';
 import '../widgets/staff_ui.dart';
 import '../services/role_access.dart';
 import '../services/location_service.dart';
+import '../services/biometric_service.dart';
 import '../widgets/loading_view.dart';
 import '../widgets/face_id_verify_dialog.dart';
 import '../widgets/premium_card.dart';
@@ -262,18 +263,43 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
         radius;
   }
 
+  Future<String> _resolveVerifyMethod() async {
+    final user = await ApiClient.refreshUser() ?? await ApiClient.getUser();
+    final allowFp = user?['authAllowFingerprint'] == true;
+    final hasFp = allowFp && await BiometricService.hasFingerprintHardware();
+    return hasFp ? 'FINGERPRINT' : 'FACE_ID';
+  }
+
   Future<void> _check(String scheduleId, String checkType) async {
     if (_mockDetected) {
       setState(() => _error = MockLocationException().toString());
       return;
     }
     final l10n = context.l10n;
-    final label = checkType == 'CHECK_IN' ? l10n.staffCheckIn : l10n.staffCheckOut;
-    final photo = await showFaceIdVerifyDialog(
-      context: context,
-      checkLabel: label,
-    );
-    if (photo == null || photo.isEmpty || !mounted) return;
+    final label =
+        checkType == 'CHECK_IN' ? l10n.staffCheckIn : l10n.staffCheckOut;
+    final method = await _resolveVerifyMethod();
+    if (!mounted) return;
+
+    String? photo;
+    if (method == 'FACE_ID') {
+      photo = await showFaceIdVerifyDialog(
+        context: context,
+        checkLabel: label,
+      );
+      if (photo == null || photo.isEmpty || !mounted) return;
+    } else {
+      try {
+        final ok = await BiometricService.authenticateFingerprint(
+          reason: l10n.attendanceFingerprintReason(label.toLowerCase()),
+        );
+        if (!ok || !mounted) return;
+      } catch (e) {
+        if (!mounted) return;
+        setState(() => _error = BiometricService.friendlyError(e));
+        return;
+      }
+    }
 
     setState(() {
       _checking = true;
@@ -289,8 +315,8 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
         'gpsLng': pos.longitude,
         'accuracyMeters': pos.accuracy,
         'isMocked': LocationService.isUntrustedMock(pos),
-        'verifyMethod': 'FACE_ID',
-        'photoBase64': photo,
+        'verifyMethod': method,
+        if (photo != null) 'photoBase64': photo,
       });
       if (res.statusCode != 200 && res.statusCode != 201) {
         final body = jsonDecode(res.body);
@@ -657,6 +683,13 @@ class _AttendanceRecordTile extends StatelessWidget {
                       color: AppColors.textMuted,
                     ),
                   ),
+                ),
+              ] else if (record['verifyMethod'] == 'FINGERPRINT') ...[
+                const SizedBox(width: 4),
+                Icon(
+                  Icons.fingerprint_rounded,
+                  size: 18,
+                  color: AppColors.textMuted,
                 ),
               ],
             ],

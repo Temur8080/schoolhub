@@ -111,10 +111,10 @@ export class StaffCheckDto {
     @ApiProperty({ description: 'Soxta joylashuv ilovasi aniqlanganmi' })
     @IsBoolean()
     isMocked!: boolean;
-    @ApiProperty({ enum: StaffVerifyMethod, description: 'Faqat FACE_ID' })
+    @ApiProperty({ enum: StaffVerifyMethod, description: 'FACE_ID yoki FINGERPRINT' })
     @IsEnum(StaffVerifyMethod)
     verifyMethod!: StaffVerifyMethod;
-    @ApiPropertyOptional({ description: 'Jonli yuz rasmi (base64)' })
+    @ApiPropertyOptional({ description: 'Jonli yuz rasmi (base64) — FACE_ID uchun majburiy' })
     @IsOptional()
     @IsString()
     @MaxLength(2000000)

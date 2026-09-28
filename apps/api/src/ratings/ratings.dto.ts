@@ -54,4 +54,16 @@ export class NotifyStudentsDto {
     @IsOptional()
     @IsString()
     groupId?: string;
+
+    /** Ilova ichidagi bildirishnoma (default: true) */
+    @ApiPropertyOptional({ default: true })
+    @IsOptional()
+    @IsBoolean()
+    sendInApp?: boolean;
+
+    /** SMS (default: false) */
+    @ApiPropertyOptional({ default: false })
+    @IsOptional()
+    @IsBoolean()
+    sendSms?: boolean;
 }

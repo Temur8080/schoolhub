@@ -22,7 +22,6 @@ import 'screens/student_home_screen.dart';
 import 'screens/staff_shell_screen.dart';
 import 'screens/staff_onboarding_screen.dart';
 import 'screens/pending_approval_screen.dart';
-import 'screens/staff_gps_required_screen.dart';
 import 'widgets/loading_view.dart';
 
 void main() {
@@ -53,8 +52,6 @@ class _AvtomaktabAppState extends State<AvtomaktabApp> {
   bool _hasPin = false;
   String _role = '';
   String _onboardingStatus = 'APPROVED';
-  bool _staffGpsReady = false;
-  bool _staffGpsChecking = false;
   String? _loginNotice;
   Locale? _locale;
   ThemeMode _themeMode = ThemeMode.system;
@@ -115,7 +112,6 @@ class _AvtomaktabAppState extends State<AvtomaktabApp> {
         _hasPin = false;
         _role = '';
         _onboardingStatus = 'APPROVED';
-        _staffGpsReady = false;
         _loginNotice = notice;
       });
       return;
@@ -139,15 +135,8 @@ class _AvtomaktabAppState extends State<AvtomaktabApp> {
       _pinUnlocked = false;
       _role = role;
       _onboardingStatus = onboarding;
-      _staffGpsReady = false;
-      _staffGpsChecking =
-          RoleAccess.requiresMandatoryBgGps(role) && onboarding == 'APPROVED';
     });
-    if (RoleAccess.requiresMandatoryBgGps(role) && onboarding == 'APPROVED') {
-      unawaited(_ensureStaffGpsGate());
-    } else {
-      unawaited(StaffLocationService.stop());
-    }
+    unawaited(_maybeStartStaffGps(role, onboarding));
   }
 
   void _onLogin() async {
@@ -162,15 +151,8 @@ class _AvtomaktabAppState extends State<AvtomaktabApp> {
       _pinUnlocked = false;
       _role = role;
       _onboardingStatus = onboarding;
-      _staffGpsReady = false;
-      _staffGpsChecking =
-          RoleAccess.requiresMandatoryBgGps(role) && onboarding == 'APPROVED';
     });
-    if (RoleAccess.requiresMandatoryBgGps(role) && onboarding == 'APPROVED') {
-      unawaited(_ensureStaffGpsGate());
-    } else {
-      unawaited(StaffLocationService.stop());
-    }
+    unawaited(_maybeStartStaffGps(role, onboarding));
   }
 
   void _onPinReady() {
@@ -184,23 +166,16 @@ class _AvtomaktabAppState extends State<AvtomaktabApp> {
     setState(() => _pinUnlocked = true);
   }
 
-  Future<void> _ensureStaffGpsGate() async {
-    if (!mounted) return;
-    setState(() => _staffGpsChecking = true);
-    StaffGpsReadyStatus status;
-    try {
-      status = await StaffLocationService.requireAndStart()
-          .timeout(const Duration(seconds: 12), onTimeout: () {
-        return StaffGpsReadyStatus.failed;
-      });
-    } catch (_) {
-      status = StaffGpsReadyStatus.failed;
+  /// Background GPS is optional — never block app entry (App Store 5.1.5).
+  Future<void> _maybeStartStaffGps(String role, String onboarding) async {
+    if (RoleAccess.supportsBgGps(role) && onboarding == 'APPROVED') {
+      try {
+        await StaffLocationService.tryStartOptional()
+            .timeout(const Duration(seconds: 12));
+      } catch (_) {}
+    } else {
+      await StaffLocationService.stop();
     }
-    if (!mounted) return;
-    setState(() {
-      _staffGpsReady = status.isReady;
-      _staffGpsChecking = false;
-    });
   }
 
   Future<void> _logout() async {
@@ -210,7 +185,6 @@ class _AvtomaktabAppState extends State<AvtomaktabApp> {
       _hasPin = false;
       _role = '';
       _onboardingStatus = 'APPROVED';
-      _staffGpsReady = false;
     });
   }
 
@@ -238,32 +212,15 @@ class _AvtomaktabAppState extends State<AvtomaktabApp> {
     if (_onboardingStatus == 'PENDING_APPROVAL') {
       return PendingApprovalScreen(
         onApproved: () {
-          setState(() {
-            _onboardingStatus = 'APPROVED';
-            _staffGpsReady = false;
-            _staffGpsChecking = RoleAccess.requiresMandatoryBgGps(_role);
-          });
-          if (RoleAccess.requiresMandatoryBgGps(_role)) {
-            unawaited(_ensureStaffGpsGate());
-          }
+          setState(() => _onboardingStatus = 'APPROVED');
+          unawaited(_maybeStartStaffGps(_role, 'APPROVED'));
         },
-      );
-    }
-    if (RoleAccess.requiresMandatoryBgGps(_role) && !_staffGpsReady) {
-      if (_staffGpsChecking) {
-        return const SplashView();
-      }
-      return StaffGpsRequiredScreen(
-        onReady: () => setState(() => _staffGpsReady = true),
       );
     }
     return StaffShellScreen(
       role: _role,
       onLanguageChanged: _onLanguageChanged,
       onThemeChanged: _onThemeChanged,
-      onGpsLost: RoleAccess.requiresMandatoryBgGps(_role)
-          ? () => setState(() => _staffGpsReady = false)
-          : null,
     );
   }
 
@@ -333,11 +290,13 @@ class _AvtomaktabAppState extends State<AvtomaktabApp> {
                 ? Brightness.light
                 : Brightness.dark,
             statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
-            systemNavigationBarColor: scheme.bg,
-            systemNavigationBarDividerColor: scheme.border,
+            // Transparent nav bar — Android 15 edge-to-edge; SafeArea handles insets.
+            systemNavigationBarColor: Colors.transparent,
+            systemNavigationBarDividerColor: Colors.transparent,
             systemNavigationBarIconBrightness: isDark
                 ? Brightness.light
                 : Brightness.dark,
+            systemNavigationBarContrastEnforced: false,
           ),
           child: child ?? const SizedBox.shrink(),
         );
@@ -358,7 +317,8 @@ class _UnsupportedRoleScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = RoleAccess.roleLabel(role, context.l10n);
+    final l10n = context.l10n;
+    final label = RoleAccess.roleLabel(role, l10n);
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -369,7 +329,7 @@ class _UnsupportedRoleScreen extends StatelessWidget {
               Icon(Icons.info_outline_rounded, size: 56, color: AppColors.textMuted),
               const SizedBox(height: 16),
               Text(
-                'Bu rol uchun mobil ilova yo‘q',
+                l10n.unsupportedRoleTitle,
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 20,
@@ -380,15 +340,15 @@ class _UnsupportedRoleScreen extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 label.isEmpty
-                    ? 'Web-admin orqali foydalaning.'
-                    : '$label — web-admin orqali foydalaning.',
+                    ? l10n.unsupportedRoleWebOnly
+                    : l10n.unsupportedRoleWebOnlyNamed(label),
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 14, color: AppColors.textMuted),
               ),
               const SizedBox(height: 28),
               FilledButton(
                 onPressed: () => onLogout(),
-                child: const Text('Chiqish'),
+                child: Text(l10n.logout),
               ),
             ],
           ),

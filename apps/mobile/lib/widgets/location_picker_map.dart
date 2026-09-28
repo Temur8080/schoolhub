@@ -106,7 +106,7 @@ class _LocationPickerMapState extends State<LocationPickerMap> {
                   onTap: (_, latLng) => _setPoint(latLng),
                 ),
                 children: [
-                  ...FleetMapStyle.tileLayers(context, FleetMapType.detailed),
+                  ...FleetMapStyle.tileLayers(context, FleetMapType.standard),
                   CircleLayer(
                     circles: [
                       CircleMarker(

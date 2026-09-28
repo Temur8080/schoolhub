@@ -231,19 +231,16 @@ export default function CrmPage() {
     return (<PageShell>
       <PageHeader title="CRM" description="Yangi mijozlar va konversiya" actions={canManageIntegrations ? (<button type="button" className="btn btn-secondary" onClick={() => setShowIntegrations((v) => !v)}>
               {showIntegrations ? 'Integratsiyani yopish' : 'Telegram / Instagram'}
-            </button>) : undefined}/>
-
-      {pipeline && (<div className="stat-grid">
-          {[
-                { label: 'Yangi arizalar', value: pipeline.leads },
-                { label: 'Qabul', value: pipeline.enrolled },
-                { label: 'Faol', value: pipeline.active },
-                { label: 'Konversiya', value: `${pipeline.conversionRate}%` },
-            ].map((item) => (<div key={item.label} className="stat-card">
-              <div className="stat-label">{item.label}</div>
-              <div className="stat-value">{item.value}</div>
-            </div>))}
-        </div>)}
+            </button>) : undefined}>
+        {pipeline && (
+          <div className="page-head__stats">
+            <div className="page-head__stat"><strong>{pipeline.leads}</strong><span>Yangi arizalar</span></div>
+            <div className="page-head__stat"><strong>{pipeline.enrolled}</strong><span>Qabul</span></div>
+            <div className="page-head__stat"><strong>{pipeline.active}</strong><span>Faol</span></div>
+            <div className="page-head__stat"><strong>{pipeline.conversionRate}%</strong><span>Konversiya</span></div>
+          </div>
+        )}
+      </PageHeader>
 
       {showIntegrations && canManageIntegrations && (<div className="card" style={{ marginBottom: 20, padding: 20 }}>
           <h3 style={{ margin: '0 0 8px', fontSize: 16 }}>Ijtimoiy tarmoq arizalari</h3>

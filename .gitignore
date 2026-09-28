@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-mobile/
 .next/
 build/
 .env
@@ -29,6 +30,7 @@ apps/mobile/.idea/
 *.pyc
 apps/camera-agent/**/config.json
 .pgdata/
+.local/
 !apps/camera-agent/**/config.example.json
 apps/camera-agent/python/dist/
 apps/camera-agent/python/build/

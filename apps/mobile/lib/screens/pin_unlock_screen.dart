@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 
+import '../l10n/l10n.dart';
 import '../services/auth_actions.dart';
 import '../services/biometric_service.dart';
 import '../services/pin_service.dart';
@@ -59,13 +60,14 @@ class _PinUnlockScreenState extends State<PinUnlockScreen> {
 
   Future<void> _tryBiometric() async {
     if (_busy || !_canBiometric) return;
+    final l10n = context.l10n;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
       final ok = await BiometricService.authenticate(
-        reason: 'Ilovaga kirishni tasdiqlang',
+        reason: l10n.pinBiometricReason,
       );
       if (!mounted) return;
       if (ok) {
@@ -100,6 +102,7 @@ class _PinUnlockScreenState extends State<PinUnlockScreen> {
   }
 
   Future<void> _verify() async {
+    final l10n = context.l10n;
     setState(() => _busy = true);
     final ok = await PinService.verifyPin(_pin);
     if (!mounted) return;
@@ -110,28 +113,26 @@ class _PinUnlockScreenState extends State<PinUnlockScreen> {
     HapticFeedback.heavyImpact();
     setState(() {
       _busy = false;
-      _error = 'Noto\'g\'ri PIN-kod';
+      _error = l10n.pinWrong;
       _pin = '';
     });
   }
 
   Future<void> _forgotPin() async {
+    final l10n = context.l10n;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('PIN-kodni tiklash'),
-        content: const Text(
-          'PIN-kodni tiklash uchun tizimdan chiqib, login va parol bilan '
-          'qayta kirishingiz kerak.',
-        ),
+        title: Text(l10n.pinResetTitle),
+        content: Text(l10n.pinResetBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Bekor'),
+            child: Text(l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Chiqish'),
+            child: Text(l10n.logout),
           ),
         ],
       ),
@@ -143,6 +144,7 @@ class _PinUnlockScreenState extends State<PinUnlockScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
       backgroundColor: AppColors.bg,
       body: SafeArea(
@@ -152,7 +154,7 @@ class _PinUnlockScreenState extends State<PinUnlockScreen> {
             const BrandLogo(size: 88, showShadow: true),
             const SizedBox(height: 20),
             Text(
-              'PIN-kodni kiriting',
+              l10n.pinEnterTitle,
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
@@ -169,6 +171,7 @@ class _PinUnlockScreenState extends State<PinUnlockScreen> {
               const SizedBox(height: 12),
               Text(
                 _error!,
+                textAlign: TextAlign.center,
                 style: TextStyle(
                   color: AppColors.danger,
                   fontSize: 13,
@@ -187,7 +190,7 @@ class _PinUnlockScreenState extends State<PinUnlockScreen> {
             TextButton(
               onPressed: _busy ? null : _forgotPin,
               child: Text(
-                'PIN-kod yodingizdan chiqdimi?',
+                l10n.pinForgotPrompt,
                 style: TextStyle(
                   color: AppColors.textMuted,
                   fontWeight: FontWeight.w600,

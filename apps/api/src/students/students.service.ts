@@ -1,9 +1,9 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException, ForbiddenException, } from '@nestjs/common';
+import { Prisma, DocumentType, StaffPayrollAdjustmentType, StudentStatus, UserRole, AttendanceStatus, LessonType, ContractStatus, } from '@prisma/client';
+import { Permission, hasPermission, isPlatformRole, normalizePhone, MAX_GROUP_SIZE } from '@avtomaktab/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { IntegrationService } from '../integration/integration.service';
 import { CreateStudentDto, UpdateStudentDto, EnrollStudentDto, UploadDocumentDto, SetStudentCredentialsDto, StaffReferralStudentDto, } from './students.dto';
-import { normalizePhone, MAX_GROUP_SIZE } from '@avtomaktab/shared';
-import { DocumentType, StaffPayrollAdjustmentType, StudentStatus, UserRole, AttendanceStatus, LessonType, ContractStatus, } from '@prisma/client';
 import { hashPassword, normalizeLogin } from '../common/password.util';
 import { BranchScopeService } from '../common/branch-scope.service';
 import { JwtPayload } from '../common/current-user.decorator';
@@ -13,6 +13,25 @@ import { isGroupFinished } from '../common/student-access.service';
 import { v4 as uuidv4 } from 'uuid';
 import * as path from 'path';
 import * as fs from 'fs';
+const SEARCH_APOSTROPHES = `'‘’\`ʼʻ´`;
+
+function searchTokens(q: string): string[] {
+    return q
+        .trim()
+        .split(/\s+/)
+        .map((token) => token.toLowerCase().replace(/[''‘’`ʼʻ´]/g, '').replace(/[%_\\]/g, ''))
+        .filter((token) => token.length > 0);
+}
+
+function phoneSearchDigits(token: string): string {
+    let digits = token.replace(/\D/g, '');
+    if (digits.startsWith('998') && digits.length > 3)
+        digits = digits.slice(3);
+    if (digits.length > 9)
+        digits = digits.slice(-9);
+    return digits.length >= 3 ? digits : '';
+}
+
 function groupNameToSlug(name: string): string {
     const latin = name
         .toLowerCase()
@@ -120,7 +139,62 @@ export class StudentsService {
         this.branchScope.assertBranchAccess(user, student.branchId);
         return student;
     }
-    private async assertOrgStudentUnique(organizationId: string, phone: string, opts?: {
+
+    /** To‘liq ro‘yxat yoki faqat hodimga bog‘langan o‘quvchilar. */
+    private studentListScope(user: JwtPayload): Prisma.StudentWhereInput | 'ALL' {
+        const perms = (user.permissions ?? []) as Permission[];
+        if (isPlatformRole(user.role as UserRole) || hasPermission(perms, Permission.STUDENTS_MANAGE)) {
+            return 'ALL';
+        }
+        // Jadval tashkilotchilari (mexanik va hokazo) — biriktirish uchun to‘liq ro‘yxat
+        if (hasPermission(perms, Permission.SCHEDULE_MANAGE)) {
+            return 'ALL';
+        }
+        if (user.role === UserRole.GROUP_LEADER) {
+            return { group: { leaderId: user.sub } };
+        }
+        if (user.role === UserRole.THEORY_TEACHER) {
+            return { group: { theoryTeacherId: user.sub } };
+        }
+        if (user.role === UserRole.INSTRUCTOR) {
+            return {
+                OR: [
+                    { group: { instructors: { some: { instructorId: user.sub } } } },
+                    { lessonBookings: { some: { instructorId: user.sub } } },
+                    { schedules: { some: { instructorId: user.sub } } },
+                    {
+                        lessonBookings: {
+                            some: { vehicle: { assignedInstructorId: user.sub } },
+                        },
+                    },
+                    {
+                        schedules: {
+                            some: { vehicle: { assignedInstructorId: user.sub } },
+                        },
+                    },
+                ],
+            };
+        }
+        throw new ForbiddenException('O‘quvchilar ro‘yxatiga ruxsat yo‘q');
+    }
+
+    private parseOptionalPhone(raw?: string | null): string | null {
+        const trimmed = raw?.trim();
+        if (!trimmed)
+            return null;
+        try {
+            return normalizePhone(trimmed);
+        }
+        catch {
+            throw new BadRequestException('Telefon raqami noto‘g‘ri');
+        }
+    }
+
+    private placeholderUserPhone(): string {
+        return `__nophone_${uuidv4().replace(/-/g, '')}`;
+    }
+
+    private async assertOrgStudentUnique(organizationId: string, phone: string | null, opts?: {
         pinfl?: string | null;
         firstName?: string;
         lastName?: string;
@@ -128,17 +202,19 @@ export class StudentsService {
         excludeStudentId?: string;
     }) {
         const excludeStudentId = opts?.excludeStudentId;
-        const phoneDup = await this.prisma.student.findFirst({
-            where: {
-                organizationId,
-                phone,
-                ...(excludeStudentId ? { id: { not: excludeStudentId } } : {}),
-                status: { not: StudentStatus.DROPPED },
-            },
-            select: { id: true },
-        });
-        if (phoneDup) {
-            throw new ConflictException('Bu o‘quvchi ushbu tashkilotda allaqachon mavjud');
+        if (phone) {
+            const phoneDup = await this.prisma.student.findFirst({
+                where: {
+                    organizationId,
+                    phone,
+                    ...(excludeStudentId ? { id: { not: excludeStudentId } } : {}),
+                    status: { not: StudentStatus.DROPPED },
+                },
+                select: { id: true },
+            });
+            if (phoneDup) {
+                throw new ConflictException('Bu o‘quvchi ushbu tashkilotda allaqachon mavjud');
+            }
         }
         const firstName = opts?.firstName?.trim();
         const lastName = opts?.lastName?.trim();
@@ -178,15 +254,17 @@ export class StudentsService {
         }
     }
     async create(organizationId: string, dto: CreateStudentDto, user: JwtPayload) {
-        const phone = normalizePhone(dto.phone);
-        const existingUser = await this.prisma.user.findUnique({
-            where: { phone },
-            select: { id: true, role: true },
-        });
-        if (existingUser) {
-            throw new ConflictException(existingUser.role === UserRole.STUDENT
-                ? 'Bu o‘quvchi allaqachon tizimda mavjud'
-                : 'Bu telefon boshqa hisobga biriktirilgan');
+        const phone = this.parseOptionalPhone(dto.phone);
+        if (phone) {
+            const existingUser = await this.prisma.user.findUnique({
+                where: { phone },
+                select: { id: true, role: true },
+            });
+            if (existingUser) {
+                throw new ConflictException(existingUser.role === UserRole.STUDENT
+                    ? 'Bu o‘quvchi allaqachon tizimda mavjud'
+                    : 'Bu telefon boshqa hisobga biriktirilgan');
+            }
         }
         await this.assertOrgStudentUnique(organizationId, phone, {
             pinfl: dto.pinfl,
@@ -220,12 +298,13 @@ export class StudentsService {
         const { login, password } = await this.resolveStudentCredentials(organizationId, { login: dto.login, password: dto.password }, group?.name);
         const passwordHash = await hashPassword(password);
         const branchId = group?.branchId ?? dto.branchId;
+        const userPhone = phone ?? this.placeholderUserPhone();
         const student = await this.prisma.$transaction(async (tx) => {
             const createdUser = await tx.user.create({
                 data: {
                     organizationId,
                     branchId,
-                    phone,
+                    phone: userPhone,
                     login,
                     passwordHash,
                     appPasswordPlain: password,
@@ -280,15 +359,17 @@ export class StudentsService {
             throw new ForbiddenException('Bu amal uchun ruxsat yo‘q');
         }
         const organizationId = user.organizationId;
-        const phone = normalizePhone(dto.phone);
-        const existingUser = await this.prisma.user.findUnique({
-            where: { phone },
-            select: { id: true, role: true },
-        });
-        if (existingUser) {
-            throw new ConflictException(existingUser.role === UserRole.STUDENT
-                ? 'Bu o‘quvchi allaqachon tizimda mavjud'
-                : 'Bu telefon boshqa hisobga biriktirilgan');
+        const phone = this.parseOptionalPhone(dto.phone);
+        if (phone) {
+            const existingUser = await this.prisma.user.findUnique({
+                where: { phone },
+                select: { id: true, role: true },
+            });
+            if (existingUser) {
+                throw new ConflictException(existingUser.role === UserRole.STUDENT
+                    ? 'Bu o‘quvchi allaqachon tizimda mavjud'
+                    : 'Bu telefon boshqa hisobga biriktirilgan');
+            }
         }
         await this.assertOrgStudentUnique(organizationId, phone, {
             pinfl: dto.pinfl,
@@ -306,12 +387,13 @@ export class StudentsService {
         const { login, password } = await this.resolveStudentCredentials(organizationId, {}, null);
         const passwordHash = await hashPassword(password);
         const now = new Date();
+        const userPhone = phone ?? this.placeholderUserPhone();
         const result = await this.prisma.$transaction(async (tx) => {
             const createdUser = await tx.user.create({
                 data: {
                     organizationId,
                     branchId,
-                    phone,
+                    phone: userPhone,
                     login,
                     passwordHash,
                     appPasswordPlain: password,
@@ -356,7 +438,7 @@ export class StudentsService {
                 reason: string;
             } | null = null;
             if (bonusAmount > 0) {
-                const reason = `O‘qishga olib kelgan: ${student.firstName} ${student.lastName} (${phone})`;
+                const reason = `O‘qishga olib kelgan: ${student.firstName} ${student.lastName}${phone ? ` (${phone})` : ''}`;
                 await tx.staffPayrollAdjustment.create({
                     data: {
                         organizationId,
@@ -419,6 +501,34 @@ export class StudentsService {
             },
         });
     }
+    private async studentIdsMatchingQuery(organizationId: string, q: string): Promise<string[]> {
+        const tokens = searchTokens(q);
+        if (!tokens.length)
+            return [];
+        const hay = Prisma.sql`translate(lower(
+            coalesce(s."firstName", '') || ' ' || coalesce(s."lastName", '') || ' ' || coalesce(s."middleName", '')
+            || ' ' || coalesce(s.phone, '') || ' ' || coalesce(u.login, '') || ' ' || coalesce(g.name, '')
+        ), ${SEARCH_APOSTROPHES}, '')`;
+        const parts = tokens.map((token) => {
+            const like = `%${token}%`;
+            const digits = phoneSearchDigits(token);
+            if (!digits)
+                return Prisma.sql`${hay} LIKE ${like}`;
+            return Prisma.sql`(
+                ${hay} LIKE ${like}
+                OR regexp_replace(coalesce(s.phone, ''), '[^0-9]', '', 'g') LIKE ${'%' + digits + '%'}
+            )`;
+        });
+        const rows = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+            SELECT s.id
+            FROM "Student" s
+            LEFT JOIN "User" u ON u.id = s."userId"
+            LEFT JOIN "Group" g ON g.id = s."groupId"
+            WHERE s."organizationId" = ${organizationId}
+              AND ${Prisma.join(parts, ' AND ')}
+        `);
+        return rows.map((row) => row.id);
+    }
     async findAll(organizationId: string, user: JwtPayload, filters: {
         status?: string;
         groupId?: string;
@@ -432,29 +542,24 @@ export class StudentsService {
         const skip = (page - 1) * limit;
         const scopedBranchId = await this.branchScope.resolveListBranchIdForOrg(organizationId, user, filters.branchId);
         const q = filters.q?.trim();
-        const where = {
-            organizationId,
-            ...(filters.status ? { status: filters.status as StudentStatus } : {}),
-            ...(filters.groupId ? { groupId: filters.groupId } : {}),
-            ...(scopedBranchId ? this.branchScope.listBranchWhere(scopedBranchId) : {}),
-            ...(user.role === UserRole.GROUP_LEADER ? { group: { leaderId: user.sub } } : {}),
-            ...(q
-                ? {
-                    OR: [
-                        { firstName: { contains: q, mode: 'insensitive' as const } },
-                        { lastName: { contains: q, mode: 'insensitive' as const } },
-                        { phone: { contains: q } },
-                    ],
-                }
-                : {}),
-        };
-        const passwordRoles: UserRole[] = [
-            UserRole.SUPER_ADMIN,
-            UserRole.DIRECTOR,
-            UserRole.REGISTRAR,
-            UserRole.GROUP_LEADER,
-        ];
-        const canSeeAppPassword = passwordRoles.includes(user.role as UserRole);
+        const staffScope = this.studentListScope(user);
+        const andParts: Prisma.StudentWhereInput[] = [{ organizationId }];
+        if (filters.status)
+            andParts.push({ status: filters.status as StudentStatus });
+        if (filters.groupId)
+            andParts.push({ groupId: filters.groupId });
+        if (scopedBranchId)
+            andParts.push(this.branchScope.listBranchWhere(scopedBranchId));
+        if (staffScope !== 'ALL')
+            andParts.push(staffScope);
+        if (q) {
+            const ids = await this.studentIdsMatchingQuery(organizationId, q);
+            andParts.push({ id: { in: ids } });
+        }
+        const where: Prisma.StudentWhereInput = { AND: andParts };
+        const canSeeAppPassword =
+            hasPermission((user.permissions ?? []) as Permission[], Permission.STUDENTS_MANAGE) ||
+            user.role === UserRole.GROUP_LEADER;
         const [data, total] = await Promise.all([
             this.prisma.student.findMany({
                 where,
@@ -518,6 +623,22 @@ export class StudentsService {
                 testAttempts: { take: 10, orderBy: { completedAt: 'desc' } },
                 lessonProgress: { include: { module: true } },
                 certificates: true,
+                lessonBookings: {
+                    select: {
+                        instructorId: true,
+                        vehicle: { select: { assignedInstructorId: true } },
+                    },
+                    take: 50,
+                    orderBy: { startAt: 'desc' },
+                },
+                schedules: {
+                    select: {
+                        instructorId: true,
+                        vehicle: { select: { assignedInstructorId: true } },
+                    },
+                    take: 50,
+                    orderBy: { startAt: 'desc' },
+                },
             },
         });
         if (!student)
@@ -525,11 +646,30 @@ export class StudentsService {
         if (user?.organizationId && student.organizationId !== user.organizationId) {
             throw new ForbiddenException('Boshqa tashkilot ma’lumotiga ruxsat yo‘q');
         }
-        if (user?.role === UserRole.GROUP_LEADER && student.group?.leaderId !== user.sub) {
-            throw new ForbiddenException('Faqat o‘z guruhingizdagi o‘quvchilarni ko‘rishingiz mumkin');
-        }
-        if (user)
+        if (user) {
+            const scope = this.studentListScope(user);
+            if (scope !== 'ALL') {
+                if (user.role === UserRole.GROUP_LEADER && student.group?.leaderId !== user.sub) {
+                    throw new ForbiddenException('Faqat o‘z guruhingizdagi o‘quvchilarni ko‘rishingiz mumkin');
+                }
+                else if (user.role === UserRole.THEORY_TEACHER && student.group?.theoryTeacherId !== user.sub) {
+                    throw new ForbiddenException('Faqat o‘z guruhingizdagi o‘quvchilarni ko‘rishingiz mumkin');
+                }
+                else if (user.role === UserRole.INSTRUCTOR) {
+                    const inGroup = student.group?.instructors?.some((i) => i.instructorId === user.sub);
+                    const inBooking = student.lessonBookings?.some(
+                        (b) => b.instructorId === user.sub || b.vehicle?.assignedInstructorId === user.sub,
+                    );
+                    const inSchedule = student.schedules?.some(
+                        (s) => s.instructorId === user.sub || s.vehicle?.assignedInstructorId === user.sub,
+                    );
+                    if (!inGroup && !inBooking && !inSchedule) {
+                        throw new ForbiddenException('Faqat sizga biriktirilgan o‘quvchilarni ko‘rishingiz mumkin');
+                    }
+                }
+            }
             this.branchScope.assertBranchAccess(user, student.branchId);
+        }
         return student;
     }
     async update(id: string, dto: UpdateStudentDto, user: JwtPayload) {
@@ -540,7 +680,7 @@ export class StudentsService {
         });
         if (!existing)
             throw new NotFoundException('O‘quvchi topilmadi');
-        const phone = dto.phone ? normalizePhone(dto.phone) : undefined;
+        const phone = dto.phone !== undefined ? this.parseOptionalPhone(dto.phone) : undefined;
         const current = await this.prisma.student.findUnique({
             where: { id },
             select: {
@@ -568,12 +708,12 @@ export class StudentsService {
                     : 'Bu telefon boshqa hisobga biriktirilgan');
             }
         }
-        if (phone ||
+        if (phone !== undefined ||
             dto.firstName ||
             dto.lastName ||
             dto.middleName !== undefined ||
             dto.pinfl !== undefined) {
-            await this.assertOrgStudentUnique(current.organizationId, phone ?? current.phone, {
+            await this.assertOrgStudentUnique(current.organizationId, phone !== undefined ? phone : current.phone, {
                 pinfl: dto.pinfl !== undefined ? dto.pinfl : current.pinfl,
                 firstName: dto.firstName ?? current.firstName,
                 lastName: dto.lastName ?? current.lastName,
@@ -621,12 +761,15 @@ export class StudentsService {
                 },
             });
             if (existing.userId) {
+                const userPhoneUpdate = phone !== undefined
+                    ? (phone ?? this.placeholderUserPhone())
+                    : undefined;
                 await tx.user.update({
                     where: { id: existing.userId },
                     data: {
                         ...(dto.firstName !== undefined ? { firstName: dto.firstName } : {}),
                         ...(dto.lastName !== undefined ? { lastName: dto.lastName } : {}),
-                        ...(phone !== undefined ? { phone } : {}),
+                        ...(userPhoneUpdate !== undefined ? { phone: userPhoneUpdate } : {}),
                     },
                 });
             }
@@ -713,7 +856,7 @@ export class StudentsService {
                 data: {
                     organizationId,
                     branchId: student.branchId,
-                    phone: student.phone,
+                    phone: student.phone ?? this.placeholderUserPhone(),
                     login,
                     passwordHash,
                     appPasswordPlain: dto.password,
@@ -766,7 +909,7 @@ export class StudentsService {
                 data: {
                     organizationId,
                     branchId: student.branchId,
-                    phone: student.phone,
+                    phone: student.phone ?? this.placeholderUserPhone(),
                     login,
                     passwordHash,
                     appPasswordPlain: password,

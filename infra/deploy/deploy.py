@@ -12,8 +12,6 @@ import paramiko
 HOST = os.environ.get("MCONTROL_HOST", "189.74.96.25")
 USER = os.environ.get("MCONTROL_USER", "root")
 PASSWORD = os.environ.get("MCONTROL_PASS", "")
-if not PASSWORD:
-    raise SystemExit("Set MCONTROL_PASS env var")
 APP_DIR = "/opt/mcontrol"
 DOMAIN = "mcontrol.uz"
 ROOT = Path(__file__).resolve().parents[2]
@@ -93,15 +91,26 @@ def make_tarball(out: Path) -> None:
 def ssh_connect() -> paramiko.SSHClient:
     client = paramiko.SSHClient()
     client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-    client.connect(
-        HOST,
-        username=USER,
-        password=PASSWORD,
-        timeout=40,
-        allow_agent=False,
-        look_for_keys=False,
-        banner_timeout=60,
-    )
+    kwargs: dict = {
+        "hostname": HOST,
+        "username": USER,
+        "timeout": 40,
+        "banner_timeout": 60,
+    }
+    if PASSWORD:
+        kwargs.update(
+            password=PASSWORD,
+            allow_agent=False,
+            look_for_keys=False,
+        )
+    else:
+        # Prefer SSH agent / default keys when no password is provided.
+        kwargs.update(
+            allow_agent=True,
+            look_for_keys=True,
+        )
+        log("Connecting with SSH key (MCONTROL_PASS not set)")
+    client.connect(**kwargs)
     return client
 
 

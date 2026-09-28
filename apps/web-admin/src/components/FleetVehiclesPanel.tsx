@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, getUser } from '@/lib/api';
 import { FormRow, FormSection, Modal } from '@/components/ui/Modal';
 import { RowActions } from '@/components/ui/RowActions';
-import { ToolbarAddButton } from '@/components/ui/ToolbarIcons';
 import VehicleHistoryModal from '@/components/VehicleHistoryModal';
 import { LicenseCategorySelect } from '@/components/LicenseCategorySelect';
 import { canMutateFleet, type Permission } from '@/lib/permissions';
@@ -481,7 +480,9 @@ export default function FleetVehiclesPanel({
                         {bulkAssigning ? '...' : 'Hammaga'}
                     </button>
                     {canMutate && (
-                        <ToolbarAddButton label="Mashina qo‘shish" onClick={openCreate} />
+                        <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>
+                            Mashina qo‘shish
+                        </button>
                     )}
                 </div>
 

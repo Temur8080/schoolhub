@@ -5,9 +5,10 @@ import { api, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
 import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
 import { RowActions } from '@/components/ui/RowActions';
-import { ToolbarAddButton } from '@/components/ui/ToolbarIcons';
 import { LicenseCategorySelect } from '@/components/LicenseCategorySelect';
 import { ROLE_LABELS } from '@/lib/permissions';
+import { formatLabel, formatPersonName } from '@/lib/format-text';
+import { localToday } from '@/lib/csv';
 
 interface PersonRef {
     id: string;
@@ -60,14 +61,6 @@ function formatDate(value?: string | null) {
     return `${d}.${m}.${y}`;
 }
 
-function localToday() {
-    const d = new Date();
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-}
-
 function localPlusMonths(months: number) {
     const d = new Date();
     d.setMonth(d.getMonth() + months);
@@ -79,7 +72,7 @@ function localPlusMonths(months: number) {
 
 function personName(p?: PersonRef | null) {
     if (!p) return '';
-    return `${p.firstName} ${p.lastName}`.trim();
+    return formatPersonName(`${p.firstName} ${p.lastName}`.trim());
 }
 
 export default function GroupsPage() {
@@ -371,9 +364,14 @@ export default function GroupsPage() {
 
     return (
         <PageShell className="page-shell--groups">
-            <div className="attendance-top attendance-top--compact">
+            <div className="attendance-top attendance-top--compact page-head">
                 <div className="attendance-top__head">
-                    <h1 className="attendance-top__title">Guruhlar</h1>
+                    <div className="page-head__title">
+                        <h1 className="attendance-top__title">Guruhlar</h1>
+                        <p className="page-desc">
+                            Jami {groups.length} · Faol {activeCount} · Tugatilgan {completedCount}
+                        </p>
+                    </div>
                     <div className="attendance-top__filters students-filters">
                         <input
                             className="input students-filter-select"
@@ -410,13 +408,12 @@ export default function GroupsPage() {
                             </button>
                         )}
                         {canManage && (
-                            <ToolbarAddButton label="Guruh qo‘shish" onClick={openCreate} />
+                            <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>
+                                Guruh qo‘shish
+                            </button>
                         )}
                     </div>
                 </div>
-                <p className="page-desc" style={{ margin: '6px 0 0' }}>
-                    Jami {groups.length} · Faol {activeCount} · Tugatilgan {completedCount}
-                </p>
             </div>
             <PageBody>
                 {error && (
@@ -452,7 +449,7 @@ export default function GroupsPage() {
                                             style={{ textDecoration: 'none', cursor: 'pointer' }}
                                             title="Guruh o‘quvchilarini ko‘rish"
                                         >
-                                            {g.name}
+                                            {formatLabel(g.name)}
                                         </Link>
                                     </td>
                                     <td><span className="badge badge-blue">{g.category}</span></td>

@@ -18,7 +18,6 @@ function parseDashboardDate(dateStr?: string): Date {
     const [y, m, d] = dateStr.split('-').map(Number);
     if (!y || !m || !d)
         return new Date();
-    // Toshkent kalendar kuni — UTC+5, DST yo‘q.
     return new Date(`${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}T12:00:00+05:00`);
 }
 function dayBounds(d: Date) {
@@ -719,13 +718,26 @@ export class StaffAttendanceService {
                 firstName: true,
                 profilePhotoBase64: true,
                 faceDescriptor: true,
+                authAllowFingerprint: true,
+                fingerprintEnrolled: true,
             },
         });
         if (!staffUser)
             throw new NotFoundException('Hodim topilmadi');
-        this.assertFaceOnly(dto);
-        const photoBase64 = this.requireLiveFacePhoto(dto);
-        await this.assertFaceMatchesEnrolled(user.sub, staffUser, photoBase64);
+        this.assertVerifyMethodForStaff(dto.verifyMethod, staffUser);
+        let photoBase64: string | null = null;
+        if (dto.verifyMethod === StaffVerifyMethod.FACE_ID) {
+            photoBase64 = this.requireLiveFacePhoto(dto);
+            await this.assertFaceMatchesEnrolled(user.sub, staffUser, photoBase64);
+        }
+        else if (dto.verifyMethod === StaffVerifyMethod.FINGERPRINT) {
+            if (!staffUser.fingerprintEnrolled) {
+                await this.prisma.user.update({
+                    where: { id: user.sub },
+                    data: { fingerprintEnrolled: true },
+                });
+            }
+        }
         const now = new Date();
         const scheduleDeltaMinutes = dto.checkType === StaffCheckType.CHECK_IN
             ? nowMin - parseTimeToMinutes(schedule.startTime)
@@ -828,10 +840,19 @@ export class StaffAttendanceService {
         }
         return photo;
     }
-    private assertFaceOnly(dto: StaffCheckDto) {
-        if (dto.verifyMethod !== StaffVerifyMethod.FACE_ID) {
-            throw new ForbiddenException('Davomat faqat yuz orqali.');
+    private assertVerifyMethodForStaff(method: StaffVerifyMethod, staffUser: {
+        authAllowFingerprint: boolean;
+    }) {
+        if (method === StaffVerifyMethod.FINGERPRINT) {
+            if (!staffUser.authAllowFingerprint) {
+                throw new ForbiddenException('Barmoq izi ruxsat etilmagan. Direktor Holatdan yoqishi kerak.');
+            }
+            return;
         }
+        if (method === StaffVerifyMethod.FACE_ID) {
+            return;
+        }
+        throw new ForbiddenException('Davomat faqat yuz yoki barmoq izi orqali.');
     }
     async getMyHistory(user: JwtPayload, limit = 30) {
         return this.prisma.staffAttendanceRecord.findMany({

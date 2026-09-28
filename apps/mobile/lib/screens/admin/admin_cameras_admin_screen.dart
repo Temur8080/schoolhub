@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/l10n.dart';
 import '../../services/admin_org.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/premium_card.dart';
@@ -40,10 +41,11 @@ class _AdminCamerasAdminScreenState extends State<AdminCamerasAdminScreen>
       _error = null;
     });
     final orgId = await AdminOrg.orgId();
+    if (!mounted) return;
     if (orgId == null) {
       setState(() {
         _loading = false;
-        _error = 'Tashkilot topilmadi';
+        _error = context.l10n.fleetOrgNotFound;
       });
       return;
     }
@@ -67,15 +69,16 @@ class _AdminCamerasAdminScreenState extends State<AdminCamerasAdminScreen>
   }
 
   Future<void> _createRoom() async {
+    final l10n = context.l10n;
     final name = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Yangi xona'),
-        content: TextField(controller: name, decoration: const InputDecoration(labelText: 'Nomi')),
+        title: Text(l10n.adminNewRoom),
+        content: TextField(controller: name, decoration: InputDecoration(labelText: l10n.adminFuelName)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Bekor')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Yaratish')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.adminCreate)),
         ],
       ),
     );
@@ -87,22 +90,23 @@ class _AdminCamerasAdminScreenState extends State<AdminCamerasAdminScreen>
     });
     if (!mounted) return;
     if (!res.ok) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.error ?? 'Xato')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.error ?? l10n.adminGenericError)));
       return;
     }
     await _load();
   }
 
   Future<void> _createAgent() async {
+    final l10n = context.l10n;
     final name = TextEditingController(text: 'PC agent');
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Kamera agenti'),
-        content: TextField(controller: name, decoration: const InputDecoration(labelText: 'Nomi')),
+        title: Text(l10n.adminCameraAgent),
+        content: TextField(controller: name, decoration: InputDecoration(labelText: l10n.adminFuelName)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Bekor')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Yaratish')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.adminCreate)),
         ],
       ),
     );
@@ -114,7 +118,7 @@ class _AdminCamerasAdminScreenState extends State<AdminCamerasAdminScreen>
     });
     if (!mounted) return;
     if (!res.ok) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.error ?? 'Xato')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.error ?? l10n.adminGenericError)));
       return;
     }
     final token = res.data is Map ? (res.data as Map)['token'] ?? (res.data as Map)['agentToken'] : null;
@@ -122,9 +126,9 @@ class _AdminCamerasAdminScreenState extends State<AdminCamerasAdminScreen>
       await showDialog(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Agent token'),
+          title: Text(l10n.adminAgentToken),
           content: SelectableText(token.toString()),
-          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l10n.ok))],
         ),
       );
     }
@@ -161,8 +165,9 @@ class _AdminCamerasAdminScreenState extends State<AdminCamerasAdminScreen>
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return AdminPageScaffold(
-      title: 'Kamera admin',
+      title: l10n.adminCameraAdminTitle,
       floatingActionButton: FloatingActionButton(
         onPressed: () async {
           final choice = await showModalBottomSheet<String>(
@@ -171,8 +176,8 @@ class _AdminCamerasAdminScreenState extends State<AdminCamerasAdminScreen>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  ListTile(title: const Text('Agent'), onTap: () => Navigator.pop(ctx, 'agent')),
-                  ListTile(title: const Text('Xona'), onTap: () => Navigator.pop(ctx, 'room')),
+                  ListTile(title: Text(l10n.adminAgentLabel), onTap: () => Navigator.pop(ctx, 'agent')),
+                  ListTile(title: Text(l10n.adminRoomLabel), onTap: () => Navigator.pop(ctx, 'room')),
                 ],
               ),
             ),
@@ -188,7 +193,11 @@ class _AdminCamerasAdminScreenState extends State<AdminCamerasAdminScreen>
             controller: _tabs,
             labelColor: AppColors.accent,
             unselectedLabelColor: AppColors.textMuted,
-            tabs: const [Tab(text: 'Kameralar'), Tab(text: 'Agentlar'), Tab(text: 'Xonalar')],
+            tabs: [
+              Tab(text: l10n.camerasTitle),
+              Tab(text: l10n.adminAgentsTitle),
+              Tab(text: l10n.adminRoomsTitle),
+            ],
           ),
           if (_error != null) AdminErrorBanner(message: _error!),
           Expanded(
@@ -199,21 +208,21 @@ class _AdminCamerasAdminScreenState extends State<AdminCamerasAdminScreen>
                     children: [
                       _list(
                         _cameras,
-                        'Kameralar yo\'q',
-                        (c) => c['name']?.toString() ?? c['label']?.toString() ?? 'Kamera',
+                        l10n.camerasEmpty,
+                        (c) => c['name']?.toString() ?? c['label']?.toString() ?? l10n.cameraDefaultName,
                         (c) => '${c['status'] ?? ''} · ${c['vendor'] ?? ''}',
                       ),
                       _list(
                         _agents,
-                        'Agentlar yo\'q',
-                        (a) => a['name']?.toString() ?? 'Agent',
+                        l10n.adminAgentsEmpty,
+                        (a) => a['name']?.toString() ?? l10n.adminAgentLabel,
                         (a) => '${a['status'] ?? a['isOnline'] ?? ''} · ${a['lastSeenAt'] ?? ''}',
                       ),
                       _list(
                         _rooms,
-                        'Xonalar yo\'q',
-                        (r) => r['name']?.toString() ?? 'Xona',
-                        (r) => '${r['cameraCount'] ?? r['cameras']?.length ?? '—'} kamera',
+                        l10n.adminRoomsEmpty,
+                        (r) => r['name']?.toString() ?? l10n.adminRoomLabel,
+                        (r) => l10n.adminCamerasCount('${r['cameraCount'] ?? r['cameras']?.length ?? '—'}'),
                       ),
                     ],
                   ),

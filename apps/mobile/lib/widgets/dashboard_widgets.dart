@@ -2,7 +2,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
+import '../l10n/l10n.dart';
 import '../theme/app_colors.dart';
+import '../utils/format_text.dart';
 import 'premium_card.dart';
 import 'staff_identity_card.dart';
 
@@ -24,32 +27,34 @@ class DashboardHero extends StatelessWidget {
     this.weekStrip,
   });
 
-  static ({String greeting, IconData icon, List<Color> colors}) periodTheme() {
+  static ({String greeting, IconData icon, List<Color> colors}) periodTheme(
+    AppLocalizations l10n,
+  ) {
     final h = DateTime.now().hour;
     const colors = StaffIdentityCard.heroColors;
     if (h >= 5 && h < 12) {
       return (
-        greeting: 'Xayrli tong',
+        greeting: l10n.greetMorning,
         icon: Icons.wb_twilight_outlined,
         colors: colors,
       );
     }
     if (h >= 12 && h < 17) {
       return (
-        greeting: 'Xayrli kun',
+        greeting: l10n.greetDay,
         icon: Icons.wb_sunny_outlined,
         colors: colors,
       );
     }
     if (h >= 17 && h < 21) {
       return (
-        greeting: 'Xayrli kech',
+        greeting: l10n.greetEvening,
         icon: Icons.nights_stay_outlined,
         colors: colors,
       );
     }
     return (
-      greeting: 'Xayrli tun',
+      greeting: l10n.greetNight,
       icon: Icons.dark_mode_outlined,
       colors: colors,
     );
@@ -57,8 +62,10 @@ class DashboardHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = periodTheme();
+    final theme = periodTheme(context.l10n);
     final icon = periodIcon ?? theme.icon;
+    final displayName = formatPersonName(name);
+    final displayRole = formatLabel(roleLabel);
     final now = DateTime.now();
     final time =
         '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
@@ -92,7 +99,7 @@ class DashboardHero extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      name,
+                      displayName,
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 24,
@@ -101,9 +108,9 @@ class DashboardHero extends StatelessWidget {
                         height: 1.12,
                       ),
                     ),
-                    if (roleLabel.isNotEmpty) ...[
+                    if (displayRole.isNotEmpty) ...[
                       const SizedBox(height: 8),
-                      HeroGlassBadge(label: roleLabel),
+                      HeroGlassBadge(label: displayRole),
                     ],
                   ],
                 ),
@@ -1105,43 +1112,6 @@ String formatSomCompact(num value) {
     return '${(value / 1000).toStringAsFixed(value >= 10000 ? 0 : 1)} ming';
   }
   return value.toInt().toString();
-}
-
-String uzMonthShort(String yyyyMm) {
-  const months = [
-    'Yan',
-    'Fev',
-    'Mar',
-    'Apr',
-    'May',
-    'Iyun',
-    'Iyul',
-    'Avg',
-    'Sen',
-    'Okt',
-    'Noy',
-    'Dek',
-  ];
-  final parts = yyyyMm.split('-');
-  if (parts.length < 2) return yyyyMm;
-  final m = int.tryParse(parts[1]) ?? 1;
-  return months[(m - 1).clamp(0, 11)];
-}
-
-String uzStatusLabel(String? status) {
-  switch (status) {
-    case 'ACTIVE':
-    case 'ENROLLED':
-      return 'Faol';
-    case 'GRADUATED':
-      return 'Bitirgan';
-    case 'DROPPED':
-      return 'Chiqgan';
-    case 'LEAD':
-      return 'Lead';
-    default:
-      return status ?? '';
-  }
 }
 
 Color uzStatusColor(String? status) {

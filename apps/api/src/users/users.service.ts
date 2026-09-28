@@ -190,6 +190,9 @@ export class UsersService {
             lastName: dto.lastName?.trim(),
             middleName: dto.middleName?.trim(),
         };
+        if (dto.authAllowFingerprint !== undefined) {
+            data.authAllowFingerprint = dto.authAllowFingerprint;
+        }
         if (dto.phone) {
             data.phone = normalizePhone(dto.phone);
         }
@@ -431,7 +434,6 @@ export class UsersService {
             },
         });
     }
-    /** List endpoints: omit profilePhotoBase64 (TOAST + multi-MB JSON). */
     private staffListSelect() {
         return {
             id: true,

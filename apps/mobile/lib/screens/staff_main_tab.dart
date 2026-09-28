@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import '../services/active_branch_service.dart';
 import '../services/api_client.dart';
+import '../services/app_refresh_bus.dart';
 import '../services/location_service.dart';
 import '../services/offline_sync.dart';
 import '../services/role_access.dart';
@@ -21,6 +22,7 @@ import '../utils/app_datetime.dart';
 import 'profile/staff_payroll_screen.dart';
 import 'mechanic_fleet_manage_screen.dart';
 import 'mechanic_practical_screen.dart';
+import 'group_leader_swap_screen.dart';
 import 'admin/admin_staff_attendance_screen.dart';
 import 'admin/admin_widgets.dart';
 import 'cameras_screen.dart';
@@ -82,6 +84,7 @@ class _StaffMainTabState extends State<StaffMainTab> {
   void initState() {
     super.initState();
     _branchScope.addListener(_onBranchChanged);
+    AppRefreshBus.instance.addListener(_onLiveRefresh);
     _load();
     _connectivitySub = Connectivity().onConnectivityChanged.listen((result) {
       final online = !result.contains(ConnectivityResult.none);
@@ -95,7 +98,13 @@ class _StaffMainTabState extends State<StaffMainTab> {
   void dispose() {
     _connectivitySub?.cancel();
     _branchScope.removeListener(_onBranchChanged);
+    AppRefreshBus.instance.removeListener(_onLiveRefresh);
     super.dispose();
+  }
+
+  void _onLiveRefresh() {
+    if (!mounted || _loading) return;
+    unawaited(_load(silent: true));
   }
 
   void _onBranchChanged() {
@@ -105,10 +114,17 @@ class _StaffMainTabState extends State<StaffMainTab> {
     }
   }
 
-  Future<void> _load() async {
-    setState(() => _loading = true);
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) setState(() => _loading = true);
     try {
-      _user = await ApiClient.getUser() ?? widget.user;
+      // Bus allaqachon /app/me yangilagan bo‘lishi mumkin; silent da kesh yetarli.
+      if (silent) {
+        _user = await ApiClient.getUser() ?? widget.user;
+      } else {
+        _user = await ApiClient.refreshUser() ??
+            await ApiClient.getUser() ??
+            widget.user;
+      }
       final orgId = _user?['organizationId'] as String?;
 
       if (orgId != null && RoleAccess.isOrgAdmin(_user)) {
@@ -501,7 +517,7 @@ class _StaffMainTabState extends State<StaffMainTab> {
             name: displayName,
             roleLabel: RoleAccess.roleLabel(_user?['role'] as String?, l10n),
             dateLabel: _dateLabel(l10n),
-            periodIcon: DashboardHero.periodTheme().icon,
+            periodIcon: DashboardHero.periodTheme(l10n).icon,
             weekStrip: _heroWeekDays.isEmpty
                 ? null
                 : HeroWeekStrip(
@@ -1570,6 +1586,33 @@ class _StaffMainTabState extends State<StaffMainTab> {
         );
 
     return [
+      PremiumCard(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => const GroupLeaderSwapScreen(),
+            ),
+          );
+        },
+        child: Row(
+          children: [
+            Icon(Icons.swap_horiz_rounded, color: AppColors.accent, size: 22),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                l10n.groupLeaderSwapCard,
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.text,
+                ),
+              ),
+            ),
+            Icon(Icons.chevron_right_rounded, color: AppColors.textLight),
+          ],
+        ),
+      ),
+      const SizedBox(height: 12),
       PremiumCard(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         onTap: () => _openTab('attendance'),

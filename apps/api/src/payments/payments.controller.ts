@@ -1,9 +1,10 @@
 import { Controller, Get, Post, Body, Param, Query } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
+import { Permission } from '@avtomaktab/shared';
 import { PaymentsService } from './payments.service';
 import { CreatePaymentDto, CreateInstallmentPlanDto } from './payments.dto';
-import { Roles } from '../common/decorators';
+import { Roles, RequirePermissions } from '../common/decorators';
 @ApiTags('payments')
 @Controller('organizations/:organizationId/payments')
 export class PaymentsController {
@@ -11,6 +12,7 @@ export class PaymentsController {
     @Post()
     @ApiBearerAuth()
     @Roles(UserRole.ACCOUNTANT, UserRole.DIRECTOR, UserRole.REGISTRAR, UserRole.MODERATOR)
+    @RequirePermissions(Permission.PAYMENTS_MANAGE)
     @ApiOperation({ summary: "To'lov yaratish (naqd/karta yoki Click/Payme link)" })
     create(
     @Param('organizationId')
@@ -22,6 +24,7 @@ export class PaymentsController {
     @Post('installments')
     @ApiBearerAuth()
     @Roles(UserRole.ACCOUNTANT, UserRole.DIRECTOR, UserRole.MODERATOR)
+    @RequirePermissions(Permission.PAYMENTS_MANAGE)
     @ApiOperation({ summary: "Bo'lib to'lash rejasi (maktab ichki)" })
     createInstallment(
     @Body()
@@ -38,6 +41,8 @@ export class PaymentsController {
     }
     @Get('summary')
     @ApiBearerAuth()
+    @Roles(UserRole.ACCOUNTANT, UserRole.DIRECTOR, UserRole.REGISTRAR, UserRole.MODERATOR)
+    @RequirePermissions(Permission.PAYMENTS_MANAGE)
     @ApiOperation({ summary: "To'lovlar KPI va statistika" })
     summary(
     @Param('organizationId')
@@ -53,6 +58,7 @@ export class PaymentsController {
     @Get('debtors')
     @ApiBearerAuth()
     @Roles(UserRole.ACCOUNTANT, UserRole.DIRECTOR, UserRole.REGISTRAR, UserRole.MODERATOR)
+    @RequirePermissions(Permission.PAYMENTS_MANAGE)
     @ApiOperation({ summary: "Qarzdorlar ro'yxati" })
     getDebtors(
     @Param('organizationId')
@@ -61,8 +67,22 @@ export class PaymentsController {
     branchId?: string) {
         return this.service.getDebtors(organizationId, branchId);
     }
+    @Get('student/:studentId')
+    @ApiBearerAuth()
+    @Roles(UserRole.ACCOUNTANT, UserRole.DIRECTOR, UserRole.REGISTRAR, UserRole.MODERATOR, UserRole.GROUP_LEADER)
+    @RequirePermissions(Permission.PAYMENTS_MANAGE)
+    @ApiOperation({ summary: "O‘quvchi to‘lovlari (balans + tarix)" })
+    studentPayments(
+    @Param('organizationId')
+    organizationId: string,
+    @Param('studentId')
+    studentId: string) {
+        return this.service.getStudentPayments(organizationId, studentId);
+    }
     @Get()
     @ApiBearerAuth()
+    @Roles(UserRole.ACCOUNTANT, UserRole.DIRECTOR, UserRole.REGISTRAR, UserRole.MODERATOR)
+    @RequirePermissions(Permission.PAYMENTS_MANAGE)
     findAll(
     @Param('organizationId')
     organizationId: string, 
@@ -81,7 +101,9 @@ export class PaymentsController {
     @Query('q')
     q?: string,
     @Query('branchId')
-    branchId?: string) {
+    branchId?: string,
+    @Query('studentId')
+    studentId?: string) {
         return this.service.findByOrg(organizationId, Number(page) || 1, Number(limit) || 20, {
             status,
             provider,
@@ -89,6 +111,7 @@ export class PaymentsController {
             to,
             q,
             branchId,
+            studentId,
         });
     }
 }

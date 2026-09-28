@@ -26,13 +26,23 @@ npm install
 
 ### 2. Ma'lumotlar bazasi
 
-PostgreSQL ishga tushiring va `apps/api/.env` ni sozlang (`.env.example` dan nusxa oling).
+Docker/Homebrew kerak emas — lokal Postgres (port **5433**) o‘rnatiladi:
+
+```bash
+npm install --prefix .local/postgres embedded-postgres   # bir marta
+npm run db:up                                            # Postgres ishga tushadi
+npm run db:setup                                         # schema + seed (db:up bo‘lsa)
+```
+
+Yoki alohida:
 
 ```bash
 npm run db:generate
-npm run db:migrate
+npm run db:push
 npm run db:seed
 ```
+
+`apps/api/.env` avtomatik `127.0.0.1:5433` ga moslashtiriladi. To‘xtatish: `npm run db:down`.
 
 ### 3. Ishga tushirish
 
@@ -51,11 +61,18 @@ flutter run
 
 ## Demo hisoblar (seed)
 
-| Rol | Telefon | OTP |
-|-----|---------|-----|
-| SuperAdmin | +998901000001 | 123456 |
-| Direktor | +998901000002 | 123456 |
-| O'quvchi | +998901000010 | 123456 |
+Panel / mobil login (parol):
+
+| Rol | Login | Parol |
+|-----|-------|-------|
+| SuperAdmin | `superadmin` | `admin123` |
+| Direktor | `demo-director` | `Director123!` |
+| Guruh rahbari | `demo-group-leader` | `Staff123!` |
+| O‘quvchi | `demo-student-aziz` | `Student123!` |
+| Instruktor | `demo-instructor` | `Instructor123!` |
+| Mexanik | `demo-mechanic` | `Instructor123!` |
+
+OTP mock (agar yoqilgan bo‘lsa): `123456`
 
 ## Modullar
 

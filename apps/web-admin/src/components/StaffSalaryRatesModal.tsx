@@ -42,6 +42,12 @@ function money(v: number | null | undefined) {
     return `${Math.round(v).toLocaleString('uz-UZ')} so‘m`;
 }
 
+const FIRST_PERIOD = PERIOD_OPTIONS[0].value;
+
+function knownPeriod(p: SalaryPeriod | null | undefined): SalaryPeriod {
+    return PERIOD_OPTIONS.some((x) => x.value === p) ? (p as SalaryPeriod) : FIRST_PERIOD;
+}
+
 function periodShort(p: SalaryPeriod | null | undefined) {
     if (!p) return '';
     return PERIOD_OPTIONS.find((x) => x.value === p)?.label.toLowerCase() ?? p.toLowerCase();
@@ -123,7 +129,7 @@ export function StaffSalaryRatesModal({
                         s.hasCustomSalaryRate && s.overrideAmount != null
                             ? String(s.overrideAmount)
                             : '',
-                    period: s.overridePeriod ?? s.basePeriod ?? 'MONTH',
+                    period: s.overridePeriod ?? FIRST_PERIOD,
                 })),
             );
         } catch (e) {
@@ -375,14 +381,14 @@ export function StaffSalaryRatesModal({
                                         </div>
                                         <select
                                             className="input salary-input"
-                                            value={row.period}
-                                            disabled={saving || !hasOverride}
+                                            value={knownPeriod(row.period)}
+                                            disabled={saving}
                                             aria-label="Davr"
                                             onChange={(e) =>
                                                 setStaffRows((prev) =>
                                                     prev.map((r) =>
                                                         r.staffId === row.staffId
-                                                            ? { ...r, period: e.target.value as SalaryPeriod }
+                                                            ? { ...r, period: knownPeriod(e.target.value as SalaryPeriod) }
                                                             : r,
                                                     ),
                                                 )
@@ -400,15 +406,16 @@ export function StaffSalaryRatesModal({
                                             placeholder="Bo‘sh — lavozim bo‘yicha"
                                             value={row.value}
                                             disabled={saving}
-                                            onChange={(e) =>
+                                            onChange={(e) => {
+                                                const value = e.target.value;
                                                 setStaffRows((prev) =>
                                                     prev.map((r) =>
                                                         r.staffId === row.staffId
-                                                            ? { ...r, value: e.target.value }
+                                                            ? { ...r, value, period: knownPeriod(r.period) }
                                                             : r,
                                                     ),
-                                                )
-                                            }
+                                                );
+                                            }}
                                         />
                                         <button
                                             type="button"
@@ -420,7 +427,7 @@ export function StaffSalaryRatesModal({
                                                 setStaffRows((prev) =>
                                                     prev.map((r) =>
                                                         r.staffId === row.staffId
-                                                            ? { ...r, value: '', period: basePeriod ?? 'MONTH' }
+                                                            ? { ...r, value: '', period: FIRST_PERIOD }
                                                             : r,
                                                     ),
                                                 )

@@ -79,7 +79,7 @@ export default function LocationPickerMap({ lat, lng, radiusMeters, onChange, on
         if (!containerRef.current || mapRef.current)
             return;
         const map = L.map(containerRef.current, { zoomControl: true });
-        basemapRef.current = syncMapBasemap(map, basemapRef.current, 'detailed' as MapLayerKind, 'light');
+        basemapRef.current = syncMapBasemap(map, basemapRef.current, 'standard', 'light');
         if (latValid && lngValid) {
             map.setView([centerLat, centerLng], 15);
         }

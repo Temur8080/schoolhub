@@ -217,6 +217,8 @@ class ApiClient {
             Uri.parse('$base$path'),
             headers: {
               'Content-Type': 'application/json',
+              'Cache-Control': 'no-cache',
+              'Pragma': 'no-cache',
               if (token != null) 'Authorization': 'Bearer $token',
             },
           )
@@ -236,6 +238,7 @@ class ApiClient {
             Uri.parse('$base$path'),
             headers: {
               'Content-Type': 'application/json',
+              'Cache-Control': 'no-cache',
               if (token != null) 'Authorization': 'Bearer $token',
             },
             body: jsonEncode(body),

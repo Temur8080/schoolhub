@@ -5,6 +5,7 @@ import { api } from '@/lib/api';
 import { SettingsAlert, SettingsCard, SettingsPanel } from '@/components/settings/SettingsCard';
 
 type NotifyScope = 'student' | 'group' | 'all';
+export type NotifyChannel = 'inApp' | 'sms';
 
 type TeacherStudent = {
     id: string;
@@ -14,7 +15,16 @@ type TeacherStudent = {
     group?: { id: string; name: string } | null;
 };
 
-export function OrgNotifyStudentsPanel() {
+type NotifyResult = {
+    sent: number;
+    total: number;
+    inAppSent?: number;
+    smsSent?: number;
+    skippedNoPhone?: number;
+};
+
+export function OrgNotifyStudentsPanel({ channel }: { channel: NotifyChannel }) {
+    const isSms = channel === 'sms';
     const [students, setStudents] = useState<TeacherStudent[]>([]);
     const [loading, setLoading] = useState(true);
     const [sending, setSending] = useState(false);
@@ -45,8 +55,15 @@ export function OrgNotifyStudentsPanel() {
     }, [load]);
 
     useEffect(() => {
+        setError('');
+        setOk('');
+        setTitle('');
+        setBody('');
+    }, [channel]);
+
+    useEffect(() => {
         if (!ok) return;
-        const t = window.setTimeout(() => setOk(''), 4000);
+        const t = window.setTimeout(() => setOk(''), 5000);
         return () => window.clearTimeout(t);
     }, [ok]);
 
@@ -68,6 +85,17 @@ export function OrgNotifyStudentsPanel() {
             return hay.includes(q);
         });
     }, [students, query]);
+
+    const withPhoneCount = useMemo(() => {
+        if (scope === 'student') {
+            const s = students.find((x) => x.id === studentId);
+            return s?.phone?.trim() ? 1 : 0;
+        }
+        if (scope === 'group') {
+            return students.filter((s) => s.group?.id === groupId && s.phone?.trim()).length;
+        }
+        return students.filter((s) => s.phone?.trim()).length;
+    }, [students, scope, studentId, groupId]);
 
     async function send(e: React.FormEvent) {
         e.preventDefault();
@@ -92,17 +120,27 @@ export function OrgNotifyStudentsPanel() {
         setError('');
         setOk('');
         try {
-            const res = await api<{ sent: number; total: number }>('/app/teacher/notify-students', {
+            const res = await api<NotifyResult>('/app/teacher/notify-students', {
                 method: 'POST',
                 body: JSON.stringify({
                     title: subject,
                     body: text,
+                    sendInApp: !isSms,
+                    sendSms: isSms,
                     ...(scope === 'all' ? { all: true } : {}),
                     ...(scope === 'group' ? { groupId } : {}),
                     ...(scope === 'student' ? { studentIds: [studentId] } : {}),
                 }),
             });
-            setOk(`${res.sent ?? 0} ta bildirishnoma yuborildi`);
+            if (isSms) {
+                const skipped = res.skippedNoPhone ?? 0;
+                setOk(
+                    `${res.smsSent ?? res.sent ?? 0} ta SMS yuborildi` +
+                        (skipped ? ` · ${skipped} ta (telefon yo‘q)` : ''),
+                );
+            } else {
+                setOk(`${res.inAppSent ?? res.sent ?? 0} ta bildirishnoma yuborildi`);
+            }
             setTitle('');
             setBody('');
         } catch (err) {
@@ -118,8 +156,12 @@ export function OrgNotifyStudentsPanel() {
             {ok ? <SettingsAlert type="success">{ok}</SettingsAlert> : null}
 
             <SettingsCard
-                title="Xabar yuborish"
-                description="Bitta o‘quvchi, guruh yoki barcha o‘quvchilarga bildirishnoma"
+                title={isSms ? 'SMS yuborish' : 'Bildirishnoma yuborish'}
+                description={
+                    isSms
+                        ? 'Bitta o‘quvchi, guruh yoki barcha o‘quvchilarga SMS'
+                        : 'Bitta o‘quvchi, guruh yoki barcha o‘quvchilarga ilova bildirishnomasi'
+                }
             >
                 {loading ? (
                     <p className="settings-loading">Yuklanmoqda...</p>
@@ -151,7 +193,9 @@ export function OrgNotifyStudentsPanel() {
 
                         {scope === 'all' && (
                             <div className="notify-hint">
-                                {students.length} ta o‘quvchiga yuboriladi
+                                {isSms
+                                    ? `${withPhoneCount} / ${students.length} ta (telefoni bor)`
+                                    : `${students.length} ta o‘quvchiga yuboriladi`}
                             </div>
                         )}
 
@@ -162,6 +206,9 @@ export function OrgNotifyStudentsPanel() {
                                 <div className="notify-pick-list">
                                     {groups.map((g) => {
                                         const count = students.filter((s) => s.group?.id === g.id).length;
+                                        const phoneCount = students.filter(
+                                            (s) => s.group?.id === g.id && s.phone?.trim(),
+                                        ).length;
                                         return (
                                             <label key={g.id} className={`notify-pick-row${groupId === g.id ? ' is-selected' : ''}`}>
                                                 <input
@@ -172,7 +219,9 @@ export function OrgNotifyStudentsPanel() {
                                                 />
                                                 <span>
                                                     <strong>{g.name}</strong>
-                                                    <span className="cell-muted"> · {count} ta o‘quvchi</span>
+                                                    <span className="cell-muted">
+                                                        {' '}· {isSms ? `${phoneCount}/${count} telefon` : `${count} ta o‘quvchi`}
+                                                    </span>
                                                 </span>
                                             </label>
                                         );
@@ -195,7 +244,9 @@ export function OrgNotifyStudentsPanel() {
                                     <div className="notify-pick-list" style={{ marginTop: 12 }}>
                                         {filteredStudents.map((s) => {
                                             const name = `${s.firstName} ${s.lastName}`.trim();
-                                            const sub = [s.group?.name, s.phone].filter(Boolean).join(' · ');
+                                            const sub = [s.group?.name, s.phone || (isSms ? 'telefon yo‘q' : null)]
+                                                .filter(Boolean)
+                                                .join(' · ');
                                             return (
                                                 <label key={s.id} className={`notify-pick-row${studentId === s.id ? ' is-selected' : ''}`}>
                                                     <input
@@ -234,7 +285,7 @@ export function OrgNotifyStudentsPanel() {
                                     id="notify-body"
                                     className="input"
                                     rows={5}
-                                    maxLength={1000}
+                                    maxLength={isSms ? 640 : 1000}
                                     value={body}
                                     onChange={(e) => setBody(e.target.value)}
                                     required
@@ -242,7 +293,7 @@ export function OrgNotifyStudentsPanel() {
                             </div>
                             <div className="settings-form-grid__actions">
                                 <button type="submit" className="btn btn-primary" disabled={sending}>
-                                    {sending ? 'Yuborilmoqda...' : 'Yuborish'}
+                                    {sending ? 'Yuborilmoqda...' : isSms ? 'SMS yuborish' : 'Bildirishnoma yuborish'}
                                 </button>
                             </div>
                         </div>

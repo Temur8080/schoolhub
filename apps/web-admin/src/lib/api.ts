@@ -68,6 +68,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
     let res: Response;
     try {
         res = await fetch(url, {
+            cache: 'no-store',
             ...options,
             headers: {
                 ...(!isFormData ? { 'Content-Type': 'application/json' } : {}),
@@ -81,11 +82,9 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
     }
     if (!res.ok) {
         const err = await res.json().catch(() => ({ message: res.statusText }));
-        if (res.status === 401 || res.status === 403) {
-            const msg = String(err.message || '');
-            if (msg.includes('Autentifikatsiya') || msg.includes('talab qilinadi')) {
-                clearAuth();
-            }
+        // Faqat autentifikatsiya yo‘qolganda chiqaramiz — 403 (huquq) sessiya o‘chmasin
+        if (res.status === 401) {
+            clearAuth();
         }
         const message = Array.isArray(err.message)
             ? err.message.join('. ')

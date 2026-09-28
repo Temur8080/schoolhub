@@ -12,7 +12,16 @@ import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
 export class BookingsController {
     constructor(private service: BookingsService) { }
     @Get('organizations/:organizationId/bookings/practical')
-    @Roles(UserRole.MECHANIC, UserRole.DIRECTOR, UserRole.MODERATOR)
+    @Roles(
+        UserRole.MECHANIC,
+        UserRole.DIRECTOR,
+        UserRole.MODERATOR,
+        UserRole.INSTRUCTOR,
+        UserRole.THEORY_TEACHER,
+        UserRole.REGISTRAR,
+        UserRole.GROUP_LEADER,
+        UserRole.ACCOUNTANT,
+    )
     @RequirePermissions(Permission.SCHEDULE_VIEW, Permission.SCHEDULE_MANAGE)
     @ApiOperation({ summary: 'Amaliy mashg‘ulotlar (ko‘rish)' })
     getPracticalLessons(
@@ -49,6 +58,50 @@ export class BookingsController {
     @CurrentUser()
     user: JwtPayload) {
         return this.service.mechanicSwapStudent(organizationId, dto, user);
+    }
+    @Get('organizations/:organizationId/bookings/group-leader/swaps')
+    @Roles(
+        UserRole.GROUP_LEADER,
+        UserRole.DIRECTOR,
+        UserRole.MODERATOR,
+        UserRole.REGISTRAR,
+        UserRole.MECHANIC,
+        UserRole.INSTRUCTOR,
+        UserRole.THEORY_TEACHER,
+        UserRole.ACCOUNTANT,
+    )
+    @RequirePermissions(Permission.SCHEDULE_MANAGE)
+    @ApiOperation({ summary: 'Jadval: kelmagan o‘quvchini almashtirish uchun slotlar' })
+    groupLeaderSwaps(
+    @Param('organizationId')
+    organizationId: string,
+    @Query()
+    query: MechanicDeparturesQueryDto,
+    @CurrentUser()
+    user: JwtPayload) {
+        return this.service.getGroupLeaderSwaps(organizationId, query, user);
+    }
+    @Post('organizations/:organizationId/bookings/group-leader/swap-student')
+    @Roles(
+        UserRole.GROUP_LEADER,
+        UserRole.DIRECTOR,
+        UserRole.MODERATOR,
+        UserRole.REGISTRAR,
+        UserRole.MECHANIC,
+        UserRole.INSTRUCTOR,
+        UserRole.THEORY_TEACHER,
+        UserRole.ACCOUNTANT,
+    )
+    @RequirePermissions(Permission.SCHEDULE_MANAGE)
+    @ApiOperation({ summary: 'Jadval: o‘quvchini almashtirish (faqat startAt dan oldin)' })
+    groupLeaderSwapStudent(
+    @Param('organizationId')
+    organizationId: string,
+    @Body()
+    dto: MechanicSwapStudentDto,
+    @CurrentUser()
+    user: JwtPayload) {
+        return this.service.groupLeaderSwapStudent(organizationId, dto, user);
     }
     @Post('organizations/:organizationId/bookings/mechanic/clear-departure')
     @Roles(UserRole.MECHANIC, UserRole.DIRECTOR, UserRole.MODERATOR)
@@ -106,7 +159,14 @@ export class BookingsController {
         return this.service.createBooking(organizationId, dto, user);
     }
     @Post('organizations/:organizationId/bookings/session')
-    @Roles(UserRole.MECHANIC, UserRole.DIRECTOR, UserRole.MODERATOR)
+    @Roles(
+        UserRole.MECHANIC,
+        UserRole.DIRECTOR,
+        UserRole.MODERATOR,
+        UserRole.INSTRUCTOR,
+        UserRole.REGISTRAR,
+        UserRole.GROUP_LEADER,
+    )
     @RequirePermissions(Permission.SCHEDULE_MANAGE)
     @ApiOperation({ summary: 'Bir slotda bir nechta o‘quvchi + marshrut' })
     createSession(
@@ -119,7 +179,14 @@ export class BookingsController {
         return this.service.createPracticalSession(organizationId, dto, user);
     }
     @Patch('organizations/:organizationId/bookings/session')
-    @Roles(UserRole.MECHANIC, UserRole.DIRECTOR, UserRole.MODERATOR)
+    @Roles(
+        UserRole.MECHANIC,
+        UserRole.DIRECTOR,
+        UserRole.MODERATOR,
+        UserRole.INSTRUCTOR,
+        UserRole.REGISTRAR,
+        UserRole.GROUP_LEADER,
+    )
     @RequirePermissions(Permission.SCHEDULE_MANAGE)
     @ApiOperation({ summary: 'Amaliy mashg‘ulotni tahrirlash' })
     updateSession(
@@ -132,7 +199,14 @@ export class BookingsController {
         return this.service.updatePracticalSession(organizationId, dto, user);
     }
     @Delete('organizations/:organizationId/bookings/session')
-    @Roles(UserRole.MECHANIC, UserRole.DIRECTOR, UserRole.MODERATOR)
+    @Roles(
+        UserRole.MECHANIC,
+        UserRole.DIRECTOR,
+        UserRole.MODERATOR,
+        UserRole.INSTRUCTOR,
+        UserRole.REGISTRAR,
+        UserRole.GROUP_LEADER,
+    )
     @RequirePermissions(Permission.SCHEDULE_MANAGE)
     @ApiOperation({ summary: 'Amaliy mashg‘ulotni o‘chirish' })
     deleteSession(
@@ -145,7 +219,14 @@ export class BookingsController {
         return this.service.deletePracticalSession(organizationId, dto.bookingIds, user);
     }
     @Post('organizations/:organizationId/bookings/monthly-plan')
-    @Roles(UserRole.MECHANIC, UserRole.DIRECTOR, UserRole.MODERATOR)
+    @Roles(
+        UserRole.MECHANIC,
+        UserRole.DIRECTOR,
+        UserRole.MODERATOR,
+        UserRole.INSTRUCTOR,
+        UserRole.REGISTRAR,
+        UserRole.GROUP_LEADER,
+    )
     @RequirePermissions(Permission.SCHEDULE_MANAGE)
     @ApiOperation({ summary: 'Oylik amaliy grafik (tanlangan kunlar)' })
     createMonthlyPlan(

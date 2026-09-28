@@ -215,7 +215,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    AppBrand.tagline,
+                    l10n.brandTagline,
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: AppColors.textMuted,

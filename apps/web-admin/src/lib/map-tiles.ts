@@ -1,4 +1,4 @@
-export type MapLayerKind = 'standard' | 'detailed' | 'satellite';
+export type MapLayerKind = 'standard' | 'satellite';
 export type MapTheme = 'light' | 'dark';
 export interface TileLayerSpec {
     url: string;
@@ -7,6 +7,10 @@ export interface TileLayerSpec {
     subdomains?: string;
 }
 const USE_YANDEX = process.env.NEXT_PUBLIC_MAP_TILES === 'yandex';
+const ESRI_DARK_BASE = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+const ESRI_DARK_LABELS = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}';
+const ESRI_SATELLITE = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const ESRI_PLACES = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
 export function getMapTileLayers(kind: MapLayerKind, theme: MapTheme = 'light'): TileLayerSpec[] {
     if (USE_YANDEX) {
         const dark = theme === 'dark' ? '&theme=dark' : '';
@@ -19,45 +23,31 @@ export function getMapTileLayers(kind: MapLayerKind, theme: MapTheme = 'light'):
     if (kind === 'satellite') {
         return [
             {
-                url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+                url: ESRI_SATELLITE,
                 attribution: '© Esri',
                 maxZoom: 19,
             },
             {
-                url: 'https://basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png',
-                attribution: '© CARTO',
-                maxZoom: 20,
+                url: ESRI_PLACES,
+                attribution: '© Esri',
+                maxZoom: 19,
             },
         ];
     }
     const isDark = theme === 'dark';
-    if (kind === 'detailed') {
-        if (isDark) {
-            return [
-                {
-                    url: 'https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-                    attribution: '© CARTO © OpenStreetMap',
-                    maxZoom: 20,
-                },
-                {
-                    url: 'https://basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png',
-                    attribution: '© CARTO',
-                    maxZoom: 20,
-                },
-            ];
-        }
-        return [{
-                url: 'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-                attribution: '© CARTO © OpenStreetMap',
-                maxZoom: 20,
-            }];
-    }
     if (isDark) {
-        return [{
-                url: 'https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-                attribution: '© CARTO © OpenStreetMap',
-                maxZoom: 20,
-            }];
+        return [
+            {
+                url: ESRI_DARK_BASE,
+                attribution: '© Esri',
+                maxZoom: 16,
+            },
+            {
+                url: ESRI_DARK_LABELS,
+                attribution: '© Esri',
+                maxZoom: 16,
+            },
+        ];
     }
     return [{
             url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -67,13 +57,8 @@ export function getMapTileLayers(kind: MapLayerKind, theme: MapTheme = 'light'):
 }
 export const MAP_LAYER_LABELS: Record<MapLayerKind, string> = {
     standard: 'Xarita',
-    detailed: 'Batafsil',
     satellite: 'Sun\'iy yo\'ldosh',
 };
 export function nextMapLayer(kind: MapLayerKind): MapLayerKind {
-    if (kind === 'detailed')
-        return 'standard';
-    if (kind === 'standard')
-        return 'satellite';
-    return 'detailed';
+    return kind === 'standard' ? 'satellite' : 'standard';
 }

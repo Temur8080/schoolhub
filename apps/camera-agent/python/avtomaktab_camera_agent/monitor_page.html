@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MControl · Monitor</title>
+  <style>
+    :root {
+      --bg: #0c1a24;
+      --card: #142836;
+      --line: #1e3a4c;
+      --text: #e8f1f6;
+      --muted: #8aa3b5;
+      --live: #22c55e;
+      --next: #38bdf8;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; height: 100%;
+      background: var(--bg); color: var(--text);
+      font-family: "Segoe UI", system-ui, sans-serif;
+      overflow: hidden;
+    }
+    .shell { display: flex; flex-direction: column; height: 100%; }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 20px; border-bottom: 1px solid var(--line); gap: 16px;
+    }
+    .brand { display: flex; flex-direction: column; gap: 2px; }
+    .brand strong { font-size: 22px; letter-spacing: 0.02em; }
+    .brand span { color: var(--muted); font-size: 13px; }
+    .tabs { display: flex; gap: 8px; }
+    .tabs button {
+      background: transparent; color: var(--muted); border: 1px solid var(--line);
+      border-radius: 999px; padding: 8px 16px; font-size: 14px; cursor: pointer;
+    }
+    .tabs button.active { color: #fff; background: #1d4ed8; border-color: #1d4ed8; }
+    .clock { text-align: right; }
+    .clock .t { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .clock .d { color: var(--muted); font-size: 13px; text-transform: capitalize; }
+    main { flex: 1; min-height: 0; padding: 16px 20px 20px; overflow: auto; }
+    .panel { display: none; height: 100%; }
+    .panel.active { display: block; }
+    .grid {
+      display: grid; gap: 12px;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    }
+    .cam, .sess {
+      background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+      overflow: hidden; min-height: 180px;
+    }
+    .cam video, .cam .ph {
+      width: 100%; aspect-ratio: 16/9; background: #000; object-fit: cover; display: block;
+    }
+    .cam .ph {
+      display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 14px;
+    }
+    .cam .meta, .sess .meta {
+      display: flex; justify-content: space-between; gap: 8px; padding: 10px 12px; font-size: 13px;
+    }
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px; border-radius: 999px;
+      padding: 3px 10px; font-size: 12px; font-weight: 700;
+    }
+    .badge.live { background: rgba(34,197,94,.15); color: var(--live); }
+    .badge.next { background: rgba(56,189,248,.15); color: var(--next); }
+    .badge.off { background: rgba(148,163,184,.12); color: var(--muted); }
+    .sess { padding: 14px; }
+    .sess h3 { margin: 0 0 6px; font-size: 18px; }
+    .sess .sub { color: var(--muted); font-size: 13px; margin-bottom: 10px; }
+    .students { display: flex; flex-wrap: wrap; gap: 6px; }
+    .students span {
+      background: #0c1a24; border: 1px solid var(--line); border-radius: 8px;
+      padding: 4px 8px; font-size: 12px;
+    }
+    .empty {
+      height: 100%; display: flex; align-items: center; justify-content: center;
+      color: var(--muted); font-size: 18px;
+    }
+    .err { color: #fca5a5; padding: 8px 20px; font-size: 13px; }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <div class="brand">
+        <strong id="orgName">MControl</strong>
+        <span>Filial monitor · kameralar va amaliy jadval</span>
+      </div>
+      <div class="tabs">
+        <button type="button" class="active" data-tab="cams">Kameralar</button>
+        <button type="button" data-tab="sched">Jadval</button>
+        <button type="button" data-tab="both">Ikkalasi</button>
+      </div>
+      <div class="clock">
+        <div class="t" id="clock">--:--:--</div>
+        <div class="d" id="date">—</div>
+      </div>
+    </header>
+    <div class="err" id="err" hidden></div>
+    <main>
+      <section class="panel active" id="panel-cams"><div class="grid" id="cams"></div></section>
+      <section class="panel" id="panel-sched"><div class="grid" id="sched"></div></section>
+      <section class="panel" id="panel-both">
+        <div style="display:grid;grid-template-rows:1.1fr 1fr;gap:14px;height:100%;min-height:0">
+          <div class="grid" id="cams2" style="align-content:start"></div>
+          <div class="grid" id="sched2" style="align-content:start"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script>
+    const state = { board: null, players: [] };
+    function pad(n){ return String(n).padStart(2,'0'); }
+    function tick(){
+      const d = new Date();
+      document.getElementById('clock').textContent =
+        `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+      document.getElementById('date').textContent = d.toLocaleDateString('uz-UZ', {
+        weekday:'long', day:'numeric', month:'long', year:'numeric'
+      });
+    }
+    function phase(s, now){
+      if (s.status === 'CANCELLED') return 'cancelled';
+      const t = now.getTime();
+      const a = new Date(s.startAt).getTime();
+      const b = new Date(s.endAt).getTime();
+      if (s.status === 'COMPLETED' || t >= b) return 'done';
+      if (t >= a && t < b) return 'live';
+      return 'next';
+    }
+    function tm(iso){
+      const d = new Date(iso);
+      return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+    function destroyPlayers(){
+      for (const p of state.players) {
+        try { p.destroy ? p.destroy() : p.pause(); } catch(e){}
+      }
+      state.players = [];
+    }
+    function safeId(id){
+      return String(id || '').replace(/[^a-zA-Z0-9._-]/g, '_');
+    }
+    function mountCameras(target){
+      const el = document.getElementById(target);
+      const cams = (state.board?.cameras || []).filter(c => c.credentialsSet && c.externalId);
+      if (!cams.length) {
+        el.innerHTML = '<div class="empty">Kamera yo‘q yoki login/parol kiritilmagan</div>';
+        return;
+      }
+      el.innerHTML = cams.map(c => `
+        <article class="cam" data-ext="${safeId(c.externalId)}">
+          <div class="ph">Yuklanmoqda…</div>
+          <div class="meta">
+            <strong>${c.name || c.externalId}</strong>
+            <span class="badge ${c.status==='ONLINE'?'live':'off'}">${c.status || 'OFFLINE'}</span>
+          </div>
+        </article>`).join('');
+      for (const c of cams) {
+        const card = el.querySelector(`[data-ext="${safeId(c.externalId)}"]`);
+        if (!card) continue;
+        const video = document.createElement('video');
+        video.muted = true; video.autoplay = true; video.playsInline = true; video.controls = false;
+        const src = `/hls/${safeId(c.externalId)}/index.m3u8`;
+        const ph = card.querySelector('.ph');
+        ph.replaceWith(video);
+        if (window.Hls && Hls.isSupported()) {
+          const hls = new Hls({ enableWorker: true, lowLatencyMode: true });
+          hls.loadSource(src);
+          hls.attachMedia(video);
+          state.players.push(hls);
+        } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+          video.src = src;
+          state.players.push(video);
+        } else {
+          video.outerHTML = '<div class="ph">HLS qo‘llab-quvvatlanmaydi</div>';
+        }
+      }
+    }
+    function mountSchedule(target){
+      const el = document.getElementById(target);
+      const now = new Date();
+      const sessions = (state.board?.sessions || [])
+        .map(s => ({...s, phase: phase(s, now)}))
+        .filter(s => s.phase === 'live' || s.phase === 'next');
+      const list = sessions.length ? sessions : (state.board?.sessions || []).slice(0, 12);
+      if (!list.length) {
+        el.innerHTML = '<div class="empty">Bugun amaliy mashg‘ulot yo‘q</div>';
+        return;
+      }
+      el.innerHTML = list.map(s => {
+        const p = phase(s, now);
+        const badge = p === 'live' ? 'live' : p === 'next' ? 'next' : 'off';
+        const label = p === 'live' ? 'Hozir' : p === 'next' ? 'Keyingi' : p;
+        const plate = s.vehicle?.plateNumber || 'Mashinasiz';
+        const model = [s.vehicle?.brand, s.vehicle?.model].filter(Boolean).join(' ');
+        const inst = `${s.instructor?.firstName || ''} ${s.instructor?.lastName || ''}`.trim();
+        const students = (s.students || []).map(st =>
+          `<span>${st.firstName} ${st.lastName}${st.group?.name ? ' · '+st.group.name : ''}</span>`
+        ).join('');
+        return `<article class="sess">
+          <div class="meta"><span class="badge ${badge}">${label}</span><span>${tm(s.startAt)}–${tm(s.endAt)}</span></div>
+          <h3>${plate}</h3>
+          <div class="sub">${model ? model+' · ' : ''}${inst || 'Instruktor'}</div>
+          <div class="students">${students || '<span>O‘quvchi yo‘q</span>'}</div>
+        </article>`;
+      }).join('');
+    }
+    function render(){
+      destroyPlayers();
+      const org = state.board?.organization?.name;
+      if (org) document.getElementById('orgName').textContent = org;
+      mountCameras('cams');
+      mountCameras('cams2');
+      mountSchedule('sched');
+      mountSchedule('sched2');
+    }
+    async function loadBoard(){
+      try {
+        const res = await fetch('/monitor/api/board', { cache: 'no-store' });
+        if (!res.ok) throw new Error('Board ' + res.status);
+        state.board = await res.json();
+        document.getElementById('err').hidden = true;
+        render();
+      } catch (e) {
+        const box = document.getElementById('err');
+        box.hidden = false;
+        box.textContent = 'Monitor ma’lumoti yuklanmadi: ' + e.message;
+      }
+    }
+    document.querySelectorAll('.tabs button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tabs button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const tab = btn.dataset.tab;
+        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+        document.getElementById('panel-' + tab).classList.add('active');
+        render();
+      });
+    });
+    tick();
+    setInterval(tick, 1000);
+    loadBoard();
+    setInterval(loadBoard, 20000);
+  </script>
+</body>
+</html>

@@ -316,15 +316,25 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
                         color: AppColors.text,
                       ),
                     ),
-                    const SizedBox(height: 14),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(l10n.mechanicPracticalStart),
-                      subtitle: Text(
-                        '${AppDateTime.date(start)} · ${AppDateTime.time(start)}',
-                      ),
-                      trailing: const Icon(Icons.schedule_rounded),
-                      onTap: () async {
+                    const SizedBox(height: 16),
+                    _TimeRangeEditor(
+                      start: start,
+                      end: end,
+                      dateLabel: l10n.mechanicPracticalDate,
+                      startLabel: l10n.mechanicPracticalStart,
+                      endLabel: l10n.mechanicPracticalEnd,
+                      durationLabel: () {
+                        final mins = end.difference(start).inMinutes;
+                        if (mins < 60) {
+                          return l10n.mechanicPracticalDurationMin('$mins');
+                        }
+                        final hours = mins / 60;
+                        final label = hours == hours.roundToDouble()
+                            ? '${hours.toInt()}'
+                            : hours.toStringAsFixed(1);
+                        return l10n.mechanicPracticalDuration(label);
+                      }(),
+                      onPickDate: () async {
                         final date = await showDatePicker(
                           context: ctx,
                           initialDate: start,
@@ -335,24 +345,68 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
                             const Duration(days: 90),
                           ),
                         );
-                        if (date == null || !ctx.mounted) return;
+                        if (date == null) return;
+                        setLocal(() {
+                          final prevDur = end.difference(start);
+                          start = DateTime(
+                            date.year,
+                            date.month,
+                            date.day,
+                            start.hour,
+                            start.minute,
+                          );
+                          end = start.add(
+                            prevDur.isNegative || prevDur.inMinutes < 15
+                                ? const Duration(hours: 1)
+                                : prevDur,
+                          );
+                        });
+                      },
+                      onPickStart: () async {
                         final time = await showTimePicker(
                           context: ctx,
                           initialTime: TimeOfDay.fromDateTime(start),
                         );
                         if (time == null) return;
                         setLocal(() {
+                          final prevDur = end.difference(start);
                           start = DateTime(
-                            date.year,
-                            date.month,
-                            date.day,
+                            start.year,
+                            start.month,
+                            start.day,
                             time.hour,
                             time.minute,
                           );
-                          end = start.add(const Duration(hours: 1));
+                          final nextEnd = start.add(
+                            prevDur.isNegative || prevDur.inMinutes < 15
+                                ? const Duration(hours: 1)
+                                : prevDur,
+                          );
+                          end = nextEnd;
+                        });
+                      },
+                      onPickEnd: () async {
+                        final time = await showTimePicker(
+                          context: ctx,
+                          initialTime: TimeOfDay.fromDateTime(end),
+                        );
+                        if (time == null) return;
+                        setLocal(() {
+                          var next = DateTime(
+                            start.year,
+                            start.month,
+                            start.day,
+                            time.hour,
+                            time.minute,
+                          );
+                          if (!next.isAfter(start)) {
+                            next = start.add(const Duration(hours: 1));
+                          }
+                          end = next;
                         });
                       },
                     ),
+                    const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
                       key: ValueKey('vehicle-$vehicleId'),
                       initialValue: vehicleId,
@@ -508,6 +562,9 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
         instructorId == null ||
         selectedStudentIds.isEmpty) {
       return;
+    }
+    if (!end.isAfter(start)) {
+      end = start.add(const Duration(hours: 1));
     }
     if (_areas.isNotEmpty && (areaId == null || areaId!.isEmpty)) {
       _snack(l10n.mechanicPracticalNeedArea, error: true);
@@ -716,6 +773,150 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
       subtitle: l10n.mechanicPracticalSubtitle,
       floatingActionButton: fab,
       body: body,
+    );
+  }
+}
+
+class _TimeRangeEditor extends StatelessWidget {
+  final DateTime start;
+  final DateTime end;
+  final String dateLabel;
+  final String startLabel;
+  final String endLabel;
+  final String durationLabel;
+  final VoidCallback onPickDate;
+  final VoidCallback onPickStart;
+  final VoidCallback onPickEnd;
+
+  const _TimeRangeEditor({
+    required this.start,
+    required this.end,
+    required this.dateLabel,
+    required this.startLabel,
+    required this.endLabel,
+    required this.durationLabel,
+    required this.onPickDate,
+    required this.onPickStart,
+    required this.onPickEnd,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+      decoration: BoxDecoration(
+        color: AppColors.primarySoft.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.7)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _TimeField(
+            label: dateLabel,
+            value: AppDateTime.date(start),
+            icon: Icons.calendar_month_rounded,
+            onTap: onPickDate,
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _TimeField(
+                  label: startLabel,
+                  value: AppDateTime.time(start),
+                  icon: Icons.play_arrow_rounded,
+                  onTap: onPickStart,
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Icon(
+                  Icons.arrow_forward_rounded,
+                  size: 18,
+                  color: AppColors.textMuted,
+                ),
+              ),
+              Expanded(
+                child: _TimeField(
+                  label: endLabel,
+                  value: AppDateTime.time(end),
+                  icon: Icons.stop_rounded,
+                  onTap: onPickEnd,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Text(
+                durationLabel,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.primaryDark,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TimeField extends StatelessWidget {
+  final String label;
+  final String value;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  const _TimeField({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: InputDecorator(
+          decoration: InputDecoration(
+            labelText: label,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: AppColors.border),
+            ),
+            contentPadding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+            suffixIcon: Icon(icon, color: AppColors.primary),
+          ),
+          child: Text(
+            value,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: AppColors.text,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

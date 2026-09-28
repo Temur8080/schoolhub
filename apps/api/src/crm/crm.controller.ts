@@ -1,10 +1,11 @@
 import { Controller, Get, Post, Patch, Delete, Body, Param, Query } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
+import { Permission } from '@avtomaktab/shared';
 import { CrmService } from './crm.service';
 import { SocialLeadsService } from './social-leads.service';
 import { CreateLeadDto, ConvertLeadDto, UpdateLeadDto } from './crm.dto';
-import { Roles } from '../common/decorators';
+import { Roles, RequirePermissions } from '../common/decorators';
 @ApiTags('crm')
 @ApiBearerAuth()
 @Controller('organizations/:organizationId/crm')
@@ -44,6 +45,7 @@ export class CrmController {
     }
     @Post('leads')
     @Roles(UserRole.REGISTRAR, UserRole.DIRECTOR, UserRole.MODERATOR)
+    @RequirePermissions(Permission.CRM_MANAGE)
     @ApiOperation({ summary: 'Yangi ariza (lead)' })
     createLead(
     @Param('organizationId')
@@ -53,6 +55,7 @@ export class CrmController {
         return this.service.createLead(organizationId, dto);
     }
     @Get('leads')
+    @RequirePermissions(Permission.CRM_MANAGE)
     @ApiOperation({ summary: 'Arizalar ro\'yxati' })
     findLeads(
     @Param('organizationId')
@@ -63,6 +66,7 @@ export class CrmController {
     }
     @Patch('leads/:id')
     @Roles(UserRole.REGISTRAR, UserRole.DIRECTOR, UserRole.MODERATOR)
+    @RequirePermissions(Permission.CRM_MANAGE)
     @ApiOperation({ summary: 'Arizani tahrirlash' })
     updateLead(
     @Param('id')
@@ -73,6 +77,7 @@ export class CrmController {
     }
     @Delete('leads/:id')
     @Roles(UserRole.REGISTRAR, UserRole.DIRECTOR, UserRole.MODERATOR)
+    @RequirePermissions(Permission.CRM_MANAGE)
     @ApiOperation({ summary: 'Arizani o\'chirish' })
     deleteLead(
     @Param('id')
@@ -81,6 +86,7 @@ export class CrmController {
     }
     @Post('leads/:id/convert')
     @Roles(UserRole.REGISTRAR, UserRole.DIRECTOR)
+    @RequirePermissions(Permission.CRM_MANAGE)
     @ApiOperation({ summary: 'Arizani o\'quvchiga aylantirish' })
     convert(
     @Param('id')
@@ -90,6 +96,7 @@ export class CrmController {
         return this.service.convertToStudent(id, dto);
     }
     @Get('pipeline')
+    @RequirePermissions(Permission.CRM_MANAGE)
     @ApiOperation({ summary: 'CRM pipeline statistikasi' })
     pipeline(
     @Param('organizationId')

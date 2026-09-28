@@ -1,0 +1,16 @@
+[Unit]
+Description=MControl camera agent (HLS + discovery)
+After=network-online.target wg-quick@wg0.service
+Wants=network-online.target
+Requires=wg-quick@wg0.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/mcontrol/camera-agent
+ExecStart=/opt/mcontrol/camera-agent/.venv/bin/python -m avtomaktab_camera_agent
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

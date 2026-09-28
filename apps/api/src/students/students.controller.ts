@@ -14,7 +14,7 @@ import type { Response } from 'express';
 export class StudentsController {
     constructor(private service: StudentsService) { }
     @Post()
-    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER)
+    @RequirePermissions(Permission.STUDENTS_MANAGE)
     @ApiOperation({ summary: 'Yangi o\'quvchi (lead) yaratish' })
     create(
     @Param('organizationId')
@@ -26,8 +26,22 @@ export class StudentsController {
         return this.service.create(organizationId, dto, user);
     }
     @Get()
-    @Roles(UserRole.MECHANIC, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.GROUP_LEADER, UserRole.SUPER_ADMIN, UserRole.REGISTRAR, UserRole.THEORY_TEACHER)
-    @ApiOperation({ summary: 'O\'quvchilar ro\'yxati' })
+    @Roles(
+        UserRole.DIRECTOR,
+        UserRole.MODERATOR,
+        UserRole.REGISTRAR,
+        UserRole.GROUP_LEADER,
+        UserRole.THEORY_TEACHER,
+        UserRole.INSTRUCTOR,
+        UserRole.MECHANIC,
+        UserRole.SUPER_ADMIN,
+    )
+    @RequirePermissions(
+        Permission.STUDENTS_MANAGE,
+        Permission.SCHEDULE_MANAGE,
+        Permission.SCHEDULE_VIEW,
+    )
+    @ApiOperation({ summary: 'O\'quvchilar ro\'yxati (to\'liq yoki hodimga bog\'langan)' })
     findAll(
     @Param('organizationId')
     organizationId: string, 
@@ -55,7 +69,21 @@ export class StudentsController {
         });
     }
     @Get(':id')
-    @RequirePermissions(Permission.STUDENTS_MANAGE)
+    @Roles(
+        UserRole.DIRECTOR,
+        UserRole.MODERATOR,
+        UserRole.REGISTRAR,
+        UserRole.GROUP_LEADER,
+        UserRole.THEORY_TEACHER,
+        UserRole.INSTRUCTOR,
+        UserRole.MECHANIC,
+        UserRole.SUPER_ADMIN,
+    )
+    @RequirePermissions(
+        Permission.STUDENTS_MANAGE,
+        Permission.SCHEDULE_MANAGE,
+        Permission.SCHEDULE_VIEW,
+    )
     findOne(
     @Param('id')
     id: string, 
@@ -64,7 +92,7 @@ export class StudentsController {
         return this.service.findOne(id, user);
     }
     @Patch(':id')
-    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER)
+    @RequirePermissions(Permission.STUDENTS_MANAGE)
     update(
     @Param('id')
     id: string, 
@@ -75,7 +103,6 @@ export class StudentsController {
         return this.service.update(id, dto, user);
     }
     @Delete(':id')
-    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER)
     @RequirePermissions(Permission.STUDENTS_MANAGE)
     @ApiOperation({ summary: 'O\'quvchini o\'chirish (chiqarib yuborish)' })
     remove(
@@ -86,7 +113,7 @@ export class StudentsController {
         return this.service.remove(id, user);
     }
     @Post(':id/enroll')
-    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER)
+    @RequirePermissions(Permission.STUDENTS_MANAGE)
     @ApiOperation({ summary: 'Guruhga biriktirish' })
     enroll(
     @Param('id')
@@ -98,7 +125,6 @@ export class StudentsController {
         return this.service.enroll(id, dto, user);
     }
     @Post(':id/credentials')
-    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER)
     @RequirePermissions(Permission.STUDENTS_MANAGE)
     @ApiOperation({ summary: 'O\'quvchi mobil login/parol' })
     setCredentials(
@@ -113,7 +139,6 @@ export class StudentsController {
         return this.service.setCredentials(organizationId, id, dto, user);
     }
     @Post(':id/credentials/regenerate')
-    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER)
     @RequirePermissions(Permission.STUDENTS_MANAGE)
     @ApiOperation({ summary: 'Guruh asosida login/parolni yaratish yoki ko‘rsatish' })
     regenerateCredentials(
@@ -126,7 +151,6 @@ export class StudentsController {
         return this.service.regenerateCredentials(organizationId, id, user);
     }
     @Post(':id/documents')
-    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER)
     @RequirePermissions(Permission.STUDENTS_MANAGE)
     @ApiConsumes('multipart/form-data')
     @UseInterceptors(FileInterceptor('file', {

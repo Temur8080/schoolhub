@@ -48,7 +48,7 @@ export class ContractsService {
         viewedAt: Date | null;
         studentNote: string | null;
         createdAt: Date;
-        student?: { id: string; firstName: string; lastName: string; phone: string } | null;
+        student?: { id: string; firstName: string; lastName: string; phone: string | null } | null;
         sentBy?: { id: string; firstName: string; lastName: string } | null;
         group?: { id: string; name: string } | null;
     }, file?: { id: string; fileName: string; mimeType: string | null } | null) {

@@ -47,6 +47,8 @@ async function bootstrap() {
         }
     }
     const app = await NestFactory.create(AppModule, { bodyParser: false });
+    // nginx → Node: X-Forwarded-Proto/Host ishonchli bo‘lsin (HLS https URL).
+    app.getHttpAdapter().getInstance().set('trust proxy', 1);
     app.use(json({ limit: '15mb' }));
     app.use(urlencoded({ extended: true, limit: '15mb' }));
     app.enableCors({
@@ -63,6 +65,7 @@ async function bootstrap() {
             'Content-Type',
             'Authorization',
             'X-Camera-Agent-Token',
+            'X-Camera-Agent-Wg-Ip',
             'Cache-Control',
             'Pragma',
             'Accept',

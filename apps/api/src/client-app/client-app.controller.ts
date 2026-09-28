@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiTags, } from '@nestjs/swag
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { UserRole } from '@prisma/client';
-import { Roles } from '../common/decorators';
+import { Public, Roles } from '../common/decorators';
 import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
 import { UsersService } from '../users/users.service';
 import { VehiclesService } from '../vehicles/vehicles.service';
@@ -19,12 +19,39 @@ import { InitiateStudentPaymentDto } from '../payments/payments.dto';
 @Controller('app')
 export class ClientAppController {
     constructor(private users: UsersService, private vehiclesService: VehiclesService, private auth: AuthService, private telematics: TelematicsService, private students: StudentsService, private payments: PaymentsService) { }
+    @Get('mobile-version')
+    @Public()
+    @ApiOperation({ summary: 'Mobil ilova versiyasi va do‘kon havolalari' })
+    mobileVersion() {
+        const latestBuild = Number(process.env.MOBILE_LATEST_BUILD ?? 7);
+        const minBuild = Number(process.env.MOBILE_MIN_BUILD ?? 1);
+        return {
+            latestVersion: process.env.MOBILE_LATEST_VERSION ?? '1.0.1',
+            latestBuild: Number.isFinite(latestBuild) ? latestBuild : 7,
+            minBuild: Number.isFinite(minBuild) ? minBuild : 1,
+            androidStoreUrl: process.env.MOBILE_ANDROID_STORE_URL ??
+                'https://play.google.com/store/apps/details?id=uz.mcontrol.mobile',
+            iosStoreUrl: process.env.MOBILE_IOS_STORE_URL ??
+                'https://apps.apple.com/app/id6806567814',
+        };
+    }
     @Get('me')
     @ApiOperation({ summary: 'Joriy foydalanuvchi (mobil)' })
     me(
     @CurrentUser()
     user: JwtPayload) {
         return this.auth.getProfile(user.sub);
+    }
+    @Get('license-categories')
+    @Roles(...STAFF_REFERRAL_ROLES, UserRole.MECHANIC)
+    @ApiOperation({ summary: 'Tashkilot haydovchilik toifalari (mobil)' })
+    licenseCategories(
+    @CurrentUser()
+    user: JwtPayload) {
+        if (!user.organizationId) {
+            return { defaults: [], categories: [] };
+        }
+        return this.vehiclesService.getLicenseCategories(user.organizationId);
     }
     @Get('staff/student-referrals')
     @Roles(...STAFF_REFERRAL_ROLES)
@@ -74,7 +101,7 @@ export class ClientAppController {
         return this.users.findInstructorsForApp(user.organizationId, user);
     }
     @Get('teachers')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.THEORY_TEACHER)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.THEORY_TEACHER, UserRole.INSTRUCTOR, UserRole.MECHANIC)
     @ApiOperation({ summary: 'Nazariy o‘qituvchilar (jadval)' })
     teachers(
     @CurrentUser()

@@ -14,8 +14,8 @@ function emit() {
     listeners.forEach((listener) => listener());
 }
 
-function mergeCategories(list: string[], extra?: string): string[] {
-    const next = [...DEFAULT_LICENSE_CATEGORIES];
+function normalizeList(list: string[], extra?: string): string[] {
+    const next: string[] = [];
     for (const item of list) {
         const value = item.trim().toUpperCase().replace(/\s+/g, '');
         if (value && !next.includes(value)) next.push(value);
@@ -24,7 +24,7 @@ function mergeCategories(list: string[], extra?: string): string[] {
         const value = extra.trim().toUpperCase().replace(/\s+/g, '');
         if (value && !next.includes(value)) next.push(value);
     }
-    return next;
+    return next.length > 0 ? next : [...DEFAULT_LICENSE_CATEGORIES];
 }
 
 export function getLicenseCategoriesSnapshot(): string[] {
@@ -45,12 +45,14 @@ export async function ensureLicenseCategoriesLoaded(orgId: string): Promise<stri
         return categoriesCache;
     }
     orgIdCache = orgId;
-    loadPromise = api<{ categories: string[] }>(`/organizations/${orgId}/license-categories`)
+    loadPromise = api<{ categories: string[]; defaults?: string[] }>(
+        `/organizations/${orgId}/license-categories`,
+    )
         .then((data) => {
-            categoriesCache = mergeCategories([
-                ...(data.categories ?? []),
-                ...categoriesCache,
-            ]);
+            const fromApi = data.categories?.length
+                ? data.categories
+                : (data.defaults ?? DEFAULT_LICENSE_CATEGORIES);
+            categoriesCache = normalizeList(fromApi);
             emit();
             return categoriesCache;
         })
@@ -65,12 +67,6 @@ export async function ensureLicenseCategoriesLoaded(orgId: string): Promise<stri
     return loadPromise;
 }
 
-export async function refreshLicenseCategories(orgId: string): Promise<string[]> {
-    orgIdCache = null;
-    loadPromise = null;
-    return ensureLicenseCategoriesLoaded(orgId);
-}
-
 export async function addLicenseCategory(orgId: string, raw: string): Promise<{
     categories: string[];
     category: string;
@@ -81,7 +77,23 @@ export async function addLicenseCategory(orgId: string, raw: string): Promise<{
         `/organizations/${orgId}/license-categories`,
         { method: 'POST', body: JSON.stringify({ category }) },
     );
-    categoriesCache = mergeCategories(res.categories ?? [], res.category);
+    categoriesCache = normalizeList(res.categories ?? [], res.category);
+    orgIdCache = orgId;
+    emit();
+    return { categories: categoriesCache, category: res.category };
+}
+
+export async function removeLicenseCategory(orgId: string, raw: string): Promise<{
+    categories: string[];
+    category: string;
+}> {
+    const category = raw.trim().toUpperCase().replace(/\s+/g, '');
+    if (!category) throw new Error('Toifa kiriting');
+    const res = await api<{ categories: string[]; category: string }>(
+        `/organizations/${orgId}/license-categories/${encodeURIComponent(category)}`,
+        { method: 'DELETE' },
+    );
+    categoriesCache = normalizeList(res.categories ?? []);
     orgIdCache = orgId;
     emit();
     return { categories: categoriesCache, category: res.category };

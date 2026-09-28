@@ -190,9 +190,15 @@ class _FleetAlertsScreenState extends State<FleetAlertsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     SegmentedButton<bool>(
-                      segments: const [
-                        ButtonSegment(value: false, label: Text('Ochiq')),
-                        ButtonSegment(value: true, label: Text('Yopilgan')),
+                      segments: [
+                        ButtonSegment(
+                          value: false,
+                          label: Text(l10n.fleetAlertsOpenTab),
+                        ),
+                        ButtonSegment(
+                          value: true,
+                          label: Text(l10n.fleetAlertsClosedTab),
+                        ),
                       ],
                       selected: {_showResolved},
                       onSelectionChanged: (s) {
@@ -207,10 +213,12 @@ class _FleetAlertsScreenState extends State<FleetAlertsScreen> {
                           child: Text(
                             _alerts.isEmpty
                                 ? (_showResolved
-                                    ? 'Yopilgan ogohlantirish yo‘q'
+                                    ? l10n.fleetAlertsClosedEmpty
                                     : l10n.fleetAlertsNone)
                                 : (_showResolved
-                                    ? '${_alerts.length} ta yopilgan (14 kun)'
+                                    ? l10n.fleetAlertsClosedCount(
+                                        '${_alerts.length}',
+                                      )
                                     : l10n.fleetAlertsOpenCount(_alerts.length)),
                             style: const TextStyle(
                               fontSize: 15,

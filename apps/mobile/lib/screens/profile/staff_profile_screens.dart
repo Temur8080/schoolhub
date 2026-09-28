@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/l10n.dart';
 import '../../services/api_client.dart';
 import '../../services/app_preferences.dart';
+import '../../services/app_update_service.dart';
 import '../../services/biometric_service.dart';
 import '../../services/role_access.dart';
 import '../../theme/app_colors.dart';
@@ -717,8 +718,42 @@ class _StaffProfileThemeScreenState extends State<StaffProfileThemeScreen> {
   }
 }
 
-class StaffProfileHelpScreen extends StatelessWidget {
+class StaffProfileHelpScreen extends StatefulWidget {
   const StaffProfileHelpScreen({super.key});
+
+  @override
+  State<StaffProfileHelpScreen> createState() => _StaffProfileHelpScreenState();
+}
+
+class _StaffProfileHelpScreenState extends State<StaffProfileHelpScreen> {
+  AppVersionInfo? _version;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadVersion();
+  }
+
+  Future<void> _loadVersion() async {
+    final v = await AppUpdateService.check();
+    if (mounted) setState(() => _version = v);
+  }
+
+  Future<void> _openStore() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final ok = await AppUpdateService.openStore(_version);
+      if (!ok && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.appUpdateFailed)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   List<(String, String)> _faq(AppLocalizations l10n) => [
         (l10n.helpFaq1Title, l10n.helpFaq1Body),
@@ -729,6 +764,9 @@ class StaffProfileHelpScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final versionLabel = _version == null
+        ? '…'
+        : '${_version!.version} (${_version!.build})';
     return PremiumScaffold(
       title: l10n.help,
       subtitle: l10n.helpFaqSubtitle,
@@ -776,10 +814,45 @@ class StaffProfileHelpScreen extends StatelessWidget {
                 _contactRow(Icons.email_outlined, 'support@avtomaktab.uz'),
                 const SizedBox(height: 12),
                 Text(
-                  l10n.helpAppVersion('1.0.0'),
+                  l10n.helpAppVersion(versionLabel),
                   style: TextStyle(
                     fontSize: 12,
                     color: AppColors.textMuted.withValues(alpha: 0.9),
+                  ),
+                ),
+                if (_version?.updateAvailable == true) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    l10n.appUpdateAvailable(
+                      '${_version!.latestVersion} (${_version!.latestBuild})',
+                    ),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.success,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: _busy ? null : _openStore,
+                    icon: _busy
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.system_update_rounded, size: 18),
+                    label: Text(
+                      _version?.updateAvailable == true
+                          ? l10n.appUpdateOpenStore
+                          : l10n.appUpdate,
+                    ),
                   ),
                 ),
               ],

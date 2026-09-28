@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
-import { ToolbarAddButton, IconEdit, IconDelete } from '@/components/ui/ToolbarIcons';
+import { IconEdit, IconDelete } from '@/components/ui/ToolbarIcons';
 interface OrgRow {
     id: string;
     name: string;
@@ -82,12 +82,16 @@ export default function OrganizationsListPage() {
         }
     }, []);
     return (<PageShell className="page-shell--flow">
-      <PageHeader title="Tashkilotlar" description="Avtomaktablar · obuna · direktor. To‘lov/CRM kalitlari — Sozlamalar" actions={<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <Link href="/platform/settings" className="btn btn-ghost">
+      <PageHeader title="Tashkilotlar" description="Avtomaktablar · obuna · direktor. To‘lov/CRM kalitlari — Sozlamalar" actions={(
+          <>
+            <Link href="/platform/settings" className="btn btn-secondary btn-sm">
               Platform sozlamalari
             </Link>
-            <ToolbarAddButton label="Yangi tashkilot" onClick={() => setModal({ type: 'create' })} />
-          </div>}/>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => setModal({ type: 'create' })}>
+              Yangi tashkilot
+            </button>
+          </>
+        )}/>
 
       {error && <div className="alert alert-error" style={{ marginBottom: 16 }}>{error}</div>}
 

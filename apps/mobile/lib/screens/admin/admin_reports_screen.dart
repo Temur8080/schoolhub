@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/l10n.dart';
 import '../../services/admin_org.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/premium_card.dart';
@@ -32,10 +33,11 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
       _error = null;
     });
     final orgId = await AdminOrg.orgId();
+    if (!mounted) return;
     if (orgId == null) {
       setState(() {
         _loading = false;
-        _error = 'Tashkilot topilmadi';
+        _error = context.l10n.fleetOrgNotFound;
       });
       return;
     }
@@ -90,6 +92,7 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final summary = _gpsSummary;
     final period = _gps?['period'] is Map
         ? Map<String, dynamic>.from(_gps!['period'] as Map)
@@ -99,7 +102,7 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
         : '${_gps?['date'] ?? ''}';
 
     return AdminPageScaffold(
-      title: 'Hisobotlar',
+      title: l10n.adminReportsTitle,
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
@@ -109,7 +112,7 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                 children: [
                   if (_error != null) AdminErrorBanner(message: _error!),
                   Text(
-                    'Dashboard',
+                    l10n.adminDashboard,
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
                       color: AppColors.text,
@@ -124,18 +127,18 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                       children: [
                         for (final e in [
                           (
-                            'O\'quvchilar',
+                            l10n.students,
                             _dashboard?['students'] ??
                                 _dashboard?['totalStudents']
                           ),
-                          ('Faol', _dashboard?['activeStudents']),
+                          (l10n.statusActive, _dashboard?['activeStudents']),
                           (
-                            'Guruhlar',
+                            l10n.groups,
                             _dashboard?['groups'] ??
                                 _dashboard?['totalGroups']
                           ),
                           (
-                            'Daromad',
+                            l10n.adminRevenue,
                             _dashboard?['revenue'] ??
                                 _dashboard?['monthRevenue']
                           ),
@@ -168,7 +171,7 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    'Qabul tendensiyasi',
+                    l10n.adminEnrollmentTrend,
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
                       color: AppColors.text,
@@ -177,7 +180,7 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                   const SizedBox(height: 8),
                   if (_enrollment.isEmpty)
                     Text(
-                      'Ma\'lumot yo\'q',
+                      l10n.adminNoData,
                       style: TextStyle(color: AppColors.textMuted),
                     )
                   else
@@ -198,7 +201,7 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                         ),
                   const SizedBox(height: 16),
                   Text(
-                    'Yuklama',
+                    l10n.adminWorkload,
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
                       color: AppColors.text,
@@ -207,7 +210,7 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                   const SizedBox(height: 8),
                   if (_workload.isEmpty)
                     Text(
-                      'Ma\'lumot yo\'q',
+                      l10n.adminNoData,
                       style: TextStyle(color: AppColors.textMuted),
                     )
                   else
@@ -228,7 +231,7 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                         ),
                   const SizedBox(height: 16),
                   Text(
-                    'GPS hisobot',
+                    l10n.adminGpsReport,
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
                       color: AppColors.text,
@@ -251,7 +254,7 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                     padding: const EdgeInsets.all(14),
                     child: summary == null
                         ? Text(
-                            'GPS hisobot yo\'q',
+                            l10n.adminGpsReportEmpty,
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
                               color: AppColors.text,
@@ -261,8 +264,10 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Masofa: ${summary['totalDistanceKm'] ?? '—'} km · '
-                                'Avto: ${summary['inVehicleDistanceKm'] ?? '—'} km',
+                                l10n.adminGpsDistance(
+                                  '${summary['totalDistanceKm'] ?? '—'}',
+                                  '${summary['inVehicleDistanceKm'] ?? '—'}',
+                                ),
                                 style: TextStyle(
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.text,
@@ -270,9 +275,14 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                'Hodim: ${summary['activeStaff'] ?? 0} · '
-                                'Ogohlantirish: ${summary['alertsOpen'] ?? 0}/${summary['alertsTotal'] ?? 0} · '
-                                'T${summary['speedingEvents'] ?? 0} · M${summary['offRouteEvents'] ?? 0} · Y${summary['fuelVisits'] ?? 0}',
+                                l10n.adminGpsSummaryLine(
+                                  '${summary['activeStaff'] ?? 0}',
+                                  '${summary['alertsOpen'] ?? 0}',
+                                  '${summary['alertsTotal'] ?? 0}',
+                                  '${summary['speedingEvents'] ?? 0}',
+                                  '${summary['offRouteEvents'] ?? 0}',
+                                  '${summary['fuelVisits'] ?? 0}',
+                                ),
                                 style: TextStyle(
                                   fontSize: 13,
                                   color: AppColors.textMuted,

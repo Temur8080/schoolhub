@@ -210,6 +210,10 @@ export class UpdateStaffDto {
     @IsOptional()
     @IsBoolean()
     isAccessLocked?: boolean;
+    @ApiPropertyOptional({ description: 'Keldi/ketdi uchun barmoq izi ruxsati (Android; iPhone da Face ID qoladi)' })
+    @IsOptional()
+    @IsBoolean()
+    authAllowFingerprint?: boolean;
     @ApiPropertyOptional({ minLength: 6 })
     @IsOptional()
     @IsString()

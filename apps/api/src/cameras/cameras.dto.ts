@@ -5,6 +5,12 @@ export class CreateCameraAgentDto {
     @IsString()
     @MinLength(2)
     name!: string;
+    @IsString()
+    @MinLength(7)
+    wgIp!: string;
+    @IsOptional()
+    @IsInt()
+    streamPort?: number;
     @IsOptional()
     @IsString()
     branchId?: string;
@@ -14,6 +20,13 @@ export class UpdateCameraAgentDto {
     @IsString()
     @MinLength(2)
     name?: string;
+    @IsOptional()
+    @IsString()
+    @MinLength(7)
+    wgIp?: string;
+    @IsOptional()
+    @IsInt()
+    streamPort?: number;
     @IsOptional()
     @IsString()
     branchId?: string;

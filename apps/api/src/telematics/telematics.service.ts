@@ -2138,14 +2138,145 @@ export class TelematicsService {
         const scopedBranchId = user
             ? await this.branchScope.resolveListBranchIdForOrg(organizationId, user, branchId)
             : branchId;
-        return this.prisma.fuelLocation.findMany({
+        const locations = await this.prisma.fuelLocation.findMany({
             where: {
                 organizationId,
                 ...(scopedBranchId ? { OR: [{ branchId: scopedBranchId }, { branchId: null }] } : {}),
             },
             orderBy: { name: 'asc' },
         });
+        if (!locations.length) {
+            return [];
+        }
+        const day = this.dayStart();
+        const dayEnd = new Date(day);
+        dayEnd.setHours(23, 59, 59, 999);
+        const counts = await this.prisma.vehicleEvent.groupBy({
+            by: ['fuelLocationId'],
+            where: {
+                organizationId,
+                eventType: VehicleEventType.FUEL_VISIT,
+                fuelLocationId: { in: locations.map((l) => l.id) },
+                createdAt: { gte: day, lte: dayEnd },
+            },
+            _count: { _all: true },
+        });
+        const countMap = new Map(
+            counts
+                .filter((c) => c.fuelLocationId)
+                .map((c) => [c.fuelLocationId as string, c._count._all]),
+        );
+        return locations.map((l) => ({
+            ...l,
+            todayVisitCount: countMap.get(l.id) ?? 0,
+            todayDate: this.formatDay(day),
+        }));
     }
+
+    async getFuelLocationVisits(
+        organizationId: string,
+        fuelLocationId: string,
+        user: JwtPayload,
+        date?: string,
+    ) {
+        const location = await this.prisma.fuelLocation.findFirst({
+            where: { id: fuelLocationId, organizationId },
+        });
+        if (!location) {
+            throw new NotFoundException('Yoqilg‘i quyish joyi topilmadi');
+        }
+        if (location.branchId) {
+            this.branchScope.assertBranchAccess(user, location.branchId);
+        }
+        const day = this.parseDay(date);
+        const dayEnd = new Date(day);
+        dayEnd.setHours(23, 59, 59, 999);
+        const events = await this.prisma.vehicleEvent.findMany({
+            where: {
+                organizationId,
+                fuelLocationId,
+                eventType: VehicleEventType.FUEL_VISIT,
+                createdAt: { gte: day, lte: dayEnd },
+            },
+            include: {
+                vehicle: {
+                    select: {
+                        id: true,
+                        plateNumber: true,
+                        brand: true,
+                        model: true,
+                    },
+                },
+                user: {
+                    select: { id: true, firstName: true, lastName: true },
+                },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 500,
+        });
+        type VehAgg = {
+            vehicle: {
+                id: string;
+                plateNumber: string;
+                brand: string | null;
+                model: string | null;
+            };
+            visitCount: number;
+            lastEnteredAt: string;
+            entries: Array<{
+                id: string;
+                enteredAt: string;
+                instructor: { id: string; firstName: string; lastName: string } | null;
+            }>;
+        };
+        const byVehicle = new Map<string, VehAgg>();
+        for (const ev of events) {
+            const key = ev.vehicleId;
+            let agg = byVehicle.get(key);
+            if (!agg) {
+                agg = {
+                    vehicle: ev.vehicle,
+                    visitCount: 0,
+                    lastEnteredAt: ev.createdAt.toISOString(),
+                    entries: [],
+                };
+                byVehicle.set(key, agg);
+            }
+            agg.visitCount += 1;
+            agg.entries.push({
+                id: ev.id,
+                enteredAt: ev.createdAt.toISOString(),
+                instructor: ev.user,
+            });
+            if (ev.createdAt.toISOString() > agg.lastEnteredAt) {
+                agg.lastEnteredAt = ev.createdAt.toISOString();
+            }
+        }
+        const vehicles = [...byVehicle.values()].sort(
+            (a, b) => b.visitCount - a.visitCount || b.lastEnteredAt.localeCompare(a.lastEnteredAt),
+        );
+        return {
+            date: this.formatDay(day),
+            location: {
+                id: location.id,
+                name: location.name,
+                address: location.address,
+                radiusMeters: location.radiusMeters,
+            },
+            totalVisits: events.length,
+            uniqueVehicles: vehicles.length,
+            vehicles,
+            visits: events.map((ev) => ({
+                id: ev.id,
+                enteredAt: ev.createdAt.toISOString(),
+                vehicle: ev.vehicle,
+                instructor: ev.user,
+                lat: ev.lat,
+                lng: ev.lng,
+            })),
+        };
+    }
+
     async createFuelLocation(organizationId: string, dto: CreateFuelLocationDto) {
         return this.prisma.fuelLocation.create({
             data: {

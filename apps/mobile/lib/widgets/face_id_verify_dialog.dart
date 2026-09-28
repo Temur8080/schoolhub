@@ -241,7 +241,6 @@ class _FaceIdVerifyDialogState extends State<FaceIdVerifyDialog>
     final faceSize = box.width < box.height ? box.width : box.height;
     final sizeRatio = faceSize / minSide;
 
-    // Yuz dumaloq oynaning katta qismini egallashi kerak
     if (sizeRatio < 0.28) return _FaceVerdict.tooSmall;
 
     final cx = box.left + box.width / 2;
@@ -269,7 +268,6 @@ class _FaceIdVerifyDialogState extends State<FaceIdVerifyDialog>
     final w = src.width;
     final h = src.height;
     final shortSide = math.min(w, h);
-    // Preview dagi dumaloq oyna bilan mos markaziy kvadrat
     final side = (shortSide * _circleFraction).round().clamp(160, shortSide);
     final left = ((w - side) / 2).round();
     final top = ((h - side) / 2).round();
@@ -499,10 +497,8 @@ class _FaceIdVerifyDialogState extends State<FaceIdVerifyDialog>
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // 1) To'liq kamera (aniq)
           _buildCameraLayer(size),
 
-          // 2) Orqa fon blur — dumaloq teshikdan tashqari
           if (_photoBytes == null)
             Positioned.fill(
               child: ClipPath(
@@ -525,7 +521,6 @@ class _FaceIdVerifyDialogState extends State<FaceIdVerifyDialog>
               ),
             ),
 
-          // 3) Dumaloq ring
           Center(
             child: AnimatedBuilder(
               animation: _pulse,
@@ -559,7 +554,6 @@ class _FaceIdVerifyDialogState extends State<FaceIdVerifyDialog>
             ),
           ),
 
-          // 4) UI — matn yuqorida, tugmalar pastda; dumaloq markazda
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
@@ -599,7 +593,6 @@ class _FaceIdVerifyDialogState extends State<FaceIdVerifyDialog>
                     ),
                   ),
                   const Spacer(),
-                  // Dumaloq joyi (Stack markazidagi ring bilan mos)
                   SizedBox(height: circle + 24),
                   const Spacer(),
                   if (_error != null) ...[

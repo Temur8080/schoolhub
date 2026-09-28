@@ -4,18 +4,23 @@ export const STAFF_ROLE_OPTIONS = STAFF_ROLES.map((role) => ({
     value: role as string,
     label: ROLE_LABELS[role],
 }));
-export function canAccessNav(permissions: Permission[] | undefined, role: string, required?: Permission | Permission[], fallbackRoles?: string[]): boolean {
+export function canAccessNav(
+    permissions: Permission[] | undefined,
+    role: string,
+    required?: Permission | Permission[],
+    fallbackRoles?: string[],
+): boolean {
     if (isPlatformRole(role))
         return false;
     if (!required) {
         return fallbackRoles?.length ? fallbackRoles.includes(role) : true;
     }
+    // Rol YOKI huquq — ikkalasidan biri yetarli
     if (fallbackRoles?.includes(role))
         return true;
-    if (permissions?.length) {
+    if (permissions?.length)
         return hasPermission(permissions, required);
-    }
-    return fallbackRoles?.includes(role) ?? false;
+    return false;
 }
 
 /** Mashina / yoqilg‘i / poligon CRUD — API bilan mos. */

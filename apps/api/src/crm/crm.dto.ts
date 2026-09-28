@@ -1,6 +1,19 @@
-import { IsString, IsOptional, IsNumber, MaxLength } from 'class-validator';
+import { IsString, IsOptional, IsNumber, MaxLength, IsIn } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
+
+const CRM_LEAD_STATUSES = [
+    'LEAD',
+    'CONTACTED',
+    'QUALIFIED',
+    'ENROLLED',
+    'LOST',
+    // aliases accepted by API
+    'NEW',
+    'CONVERTED',
+    'REJECTED',
+] as const;
+
 export class CreateLeadDto {
     @ApiProperty()
     @IsString()
@@ -70,4 +83,9 @@ export class UpdateLeadDto {
     @IsOptional()
     @IsString()
     notes?: string;
+    @ApiPropertyOptional({ enum: CRM_LEAD_STATUSES })
+    @IsOptional()
+    @IsString()
+    @IsIn([...CRM_LEAD_STATUSES])
+    status?: string;
 }

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/l10n.dart';
 import '../../services/admin_org.dart';
+import '../../services/app_refresh_bus.dart';
 import '../../services/role_access.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/premium_card.dart';
@@ -22,22 +24,39 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
   @override
   void initState() {
     super.initState();
+    AppRefreshBus.instance.addListener(_onLiveRefresh);
     _load();
+  }
+
+  @override
+  void dispose() {
+    AppRefreshBus.instance.removeListener(_onLiveRefresh);
+    super.dispose();
+  }
+
+  void _onLiveRefresh() {
+    if (!mounted || _loading) return;
+    _load(silent: true);
   }
 
   bool get _canManage => RoleAccess.canMutateGroups(_user);
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    } else {
       _error = null;
-    });
+    }
     _user = await AdminOrg.user();
     final orgId = await AdminOrg.orgId();
     if (orgId == null) {
+      if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = 'Tashkilot topilmadi';
+        _error = context.l10n.fleetOrgNotFound;
       });
       return;
     }
@@ -81,23 +100,22 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
   }
 
   Future<void> _complete(Map<String, dynamic> group) async {
+    final l10n = context.l10n;
     final orgId = await AdminOrg.orgId();
     if (orgId == null || !mounted) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Guruhni tugatish'),
-        content: const Text(
-          'Guruh tugatilsa, o‘quvchilar profiliga kira olmaydi.',
-        ),
+        title: Text(l10n.adminCompleteGroupTitle),
+        content: Text(l10n.adminCompleteGroupBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Bekor'),
+            child: Text(l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Tugatish'),
+            child: Text(l10n.adminFinish),
           ),
         ],
       ),
@@ -110,7 +128,7 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
     if (!res.ok) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(res.error ?? 'Xato')));
+      ).showSnackBar(SnackBar(content: Text(res.error ?? l10n.adminGenericError)));
       return;
     }
     await _load();
@@ -118,9 +136,10 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return AdminPageScaffold(
-      title: 'Guruhlar',
-      subtitle: '${_items.length} ta',
+      title: l10n.groups,
+      subtitle: l10n.adminItemCount('${_items.length}'),
       floatingActionButton: _canManage
           ? FloatingActionButton(
               onPressed: _create,
@@ -134,7 +153,7 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
                 if (_error != null) AdminErrorBanner(message: _error!),
                 Expanded(
                   child: _items.isEmpty
-                      ? AdminEmpty(message: 'Guruhlar yo\'q', onRetry: _load)
+                      ? AdminEmpty(message: l10n.adminGroupsEmpty, onRetry: _load)
                       : RefreshIndicator(
                           onRefresh: _load,
                           child: ListView.separated(
@@ -146,10 +165,16 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
                               final g = _items[i];
                               final leader = g['leader'] as Map?;
                               final leaderName = leader == null
-                                  ? 'Rahbar yo\'q'
+                                  ? l10n.adminNoLeader
                                   : '${leader['firstName'] ?? ''} ${leader['lastName'] ?? ''}'
                                         .trim();
                               final active = g['isActive'] != false;
+                              final count = g['studentCount'] ??
+                                  g['_count']?['students'] ??
+                                  '—';
+                              final studentsLine = active
+                                  ? l10n.adminStudentsCount('$count')
+                                  : '${l10n.adminStudentsCount('$count')} · ${l10n.adminCompleted}';
                               return PremiumCard(
                                 padding: const EdgeInsets.all(14),
                                 child: Column(
@@ -168,7 +193,7 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
                                         ),
                                         if (_canManage && active)
                                           IconButton(
-                                            tooltip: 'Tugatish',
+                                            tooltip: l10n.adminFinish,
                                             onPressed: () => _complete(g),
                                             icon: const Icon(
                                               Icons.flag_outlined,
@@ -185,7 +210,7 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
                                       ),
                                     ),
                                     Text(
-                                      '${g['studentCount'] ?? g['_count']?['students'] ?? '—'} o\'quvchi${active ? '' : ' · Tugatilgan'}',
+                                      studentsLine,
                                       style: TextStyle(
                                         fontSize: 12.5,
                                         color: AppColors.textMuted,
@@ -287,12 +312,13 @@ class _NewGroupSheetState extends State<_NewGroupSheet> {
   }
 
   Future<void> _submit() async {
+    final l10n = context.l10n;
     if (_name.text.trim().isEmpty) {
-      setState(() => _error = 'Guruh nomi majburiy');
+      setState(() => _error = l10n.adminGroupNameRequired);
       return;
     }
     if (_start.text.isEmpty || _end.text.isEmpty) {
-      setState(() => _error = 'Boshlanish va tugash sanalari majburiy');
+      setState(() => _error = l10n.adminDatesRequired);
       return;
     }
     setState(() {
@@ -303,7 +329,7 @@ class _NewGroupSheetState extends State<_NewGroupSheet> {
     if (orgId == null) {
       setState(() {
         _saving = false;
-        _error = 'Tashkilot topilmadi';
+        _error = l10n.fleetOrgNotFound;
       });
       return;
     }
@@ -329,7 +355,7 @@ class _NewGroupSheetState extends State<_NewGroupSheet> {
     if (!res.ok) {
       setState(() {
         _saving = false;
-        _error = res.error ?? 'Xato';
+        _error = res.error ?? l10n.adminGenericError;
       });
       return;
     }
@@ -357,6 +383,7 @@ class _NewGroupSheetState extends State<_NewGroupSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theoryOptions = _theoryTeachers.isNotEmpty
         ? _theoryTeachers
         : _teachers;
@@ -373,7 +400,7 @@ class _NewGroupSheetState extends State<_NewGroupSheet> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Yangi guruh',
+                    l10n.adminNewGroup,
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
@@ -382,7 +409,7 @@ class _NewGroupSheetState extends State<_NewGroupSheet> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Nom, muddat va xodimlarni kiriting.',
+                    l10n.adminNewGroupHint,
                     style: TextStyle(
                       fontSize: 12.5,
                       color: AppColors.textMuted,
@@ -402,7 +429,7 @@ class _NewGroupSheetState extends State<_NewGroupSheet> {
                   TextField(
                     controller: _name,
                     autofocus: true,
-                    decoration: const InputDecoration(labelText: 'Nomi *'),
+                    decoration: InputDecoration(labelText: l10n.adminNameLabel),
                   ),
                   const SizedBox(height: 10),
                   Row(
@@ -410,8 +437,8 @@ class _NewGroupSheetState extends State<_NewGroupSheet> {
                       Expanded(
                         child: TextField(
                           controller: _category,
-                          decoration: const InputDecoration(
-                            labelText: 'Toifa *',
+                          decoration: InputDecoration(
+                            labelText: l10n.adminCategoryLabel,
                           ),
                         ),
                       ),
@@ -420,8 +447,8 @@ class _NewGroupSheetState extends State<_NewGroupSheet> {
                         child: TextField(
                           controller: _maxStudents,
                           keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Maks. o‘quvchilar',
+                          decoration: InputDecoration(
+                            labelText: l10n.adminMaxStudentsLabel,
                           ),
                         ),
                       ),
@@ -430,14 +457,16 @@ class _NewGroupSheetState extends State<_NewGroupSheet> {
                   const SizedBox(height: 10),
                   Row(
                     children: [
-                      Expanded(child: _dateField('Boshlanish *', _start)),
+                      Expanded(
+                        child: _dateField(l10n.adminStartDateLabel, _start),
+                      ),
                       const SizedBox(width: 10),
-                      Expanded(child: _dateField('Tugash *', _end)),
+                      Expanded(child: _dateField(l10n.adminEndDateLabel, _end)),
                     ],
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Muddat tugagach o‘quvchilar profilga kira olmaydi.',
+                    l10n.adminGroupExpiryHint,
                     style: TextStyle(fontSize: 12, color: AppColors.textMuted),
                   ),
                   const SizedBox(height: 16),
@@ -449,13 +478,13 @@ class _NewGroupSheetState extends State<_NewGroupSheet> {
                   else ...[
                     DropdownButtonFormField<String>(
                       initialValue: _leaderId.isEmpty ? '' : _leaderId,
-                      decoration: const InputDecoration(
-                        labelText: 'Guruh rahbari',
+                      decoration: InputDecoration(
+                        labelText: l10n.adminGroupLeaderLabel,
                       ),
                       items: [
-                        const DropdownMenuItem(
+                        DropdownMenuItem(
                           value: '',
-                          child: Text('Biriktirilmagan'),
+                          child: Text(l10n.adminUnassigned),
                         ),
                         ..._leaders.map(
                           (u) => DropdownMenuItem(
@@ -471,13 +500,13 @@ class _NewGroupSheetState extends State<_NewGroupSheet> {
                       initialValue: _theoryTeacherId.isEmpty
                           ? ''
                           : _theoryTeacherId,
-                      decoration: const InputDecoration(
-                        labelText: 'O‘qituvchi (nazariy)',
+                      decoration: InputDecoration(
+                        labelText: l10n.adminTheoryTeacherLabel,
                       ),
                       items: [
-                        const DropdownMenuItem(
+                        DropdownMenuItem(
                           value: '',
-                          child: Text('Biriktirilmagan'),
+                          child: Text(l10n.adminUnassigned),
                         ),
                         ...theoryOptions.map(
                           (u) => DropdownMenuItem(
@@ -491,7 +520,7 @@ class _NewGroupSheetState extends State<_NewGroupSheet> {
                     ),
                     const SizedBox(height: 14),
                     Text(
-                      'Instruktorlar (amaliy)',
+                      l10n.adminInstructorsPractical,
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
                         color: AppColors.text,
@@ -500,7 +529,7 @@ class _NewGroupSheetState extends State<_NewGroupSheet> {
                     const SizedBox(height: 6),
                     if (_instructors.isEmpty)
                       Text(
-                        'Hozircha instruktorlar yo‘q',
+                        l10n.adminNoInstructorsYet,
                         style: TextStyle(
                           color: AppColors.textMuted,
                           fontSize: 13,
@@ -538,14 +567,16 @@ class _NewGroupSheetState extends State<_NewGroupSheet> {
                       onPressed: _saving
                           ? null
                           : () => Navigator.pop(context, false),
-                      child: const Text('Bekor'),
+                      child: Text(l10n.cancel),
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: FilledButton(
                       onPressed: _saving ? null : _submit,
-                      child: Text(_saving ? 'Saqlanmoqda...' : 'Yaratish'),
+                      child: Text(
+                        _saving ? l10n.saving : l10n.adminCreate,
+                      ),
                     ),
                   ),
                 ],

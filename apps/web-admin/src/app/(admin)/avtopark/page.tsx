@@ -65,20 +65,21 @@ export default function AvtoparkPage() {
 
     return (
         <div className="avtopark-page">
-            <PageHeader title="Avtopark" description={TAB_TITLES[tab]} />
-
-            <nav className="tabs tabs--avtopark" aria-label="Avtopark bo‘limlari">
+            <PageHeader title="Avtopark" description={TAB_TITLES[tab]}>
+              <div className="sch-tabs" role="tablist" aria-label="Avtopark bo‘limlari">
                 {TABS.map((item) => (
-                    <button
-                        key={item.id}
-                        type="button"
-                        className={`tab${tab === item.id ? ' active' : ''}`}
-                        onClick={() => goTab(item.id)}
-                    >
-                        {item.label}
-                    </button>
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    className={`sch-tab${tab === item.id ? ' is-active' : ''}`}
+                    onClick={() => goTab(item.id)}
+                  >
+                    {item.label}
+                  </button>
                 ))}
-            </nav>
+              </div>
+            </PageHeader>
 
             {tab === 'marshrut' && <FleetRoutePanel branchId={branchId} />}
             {tab === 'mashinalar' && <FleetVehiclesPanel branchId={branchId} createBranchId={createBranchId} />}

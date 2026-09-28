@@ -1,20 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../l10n/l10n.dart';
 import '../constants/map_region.dart';
 import '../services/admin_org.dart';
 import '../theme/app_colors.dart';
 import 'location_picker_map.dart';
 
-const _weekDays = <({int dow, String label})>[
-  (dow: 1, label: 'Dush'),
-  (dow: 2, label: 'Sesh'),
-  (dow: 3, label: 'Chor'),
-  (dow: 4, label: 'Pay'),
-  (dow: 5, label: 'Jum'),
-  (dow: 6, label: 'Shan'),
-  (dow: 0, label: 'Yak'),
-];
+const _weekDayOrder = <int>[1, 2, 3, 4, 5, 6, 0];
 
 class _DayRow {
   final int dayOfWeek;
@@ -84,12 +77,12 @@ class _StaffWorkScheduleSheetState extends State<_StaffWorkScheduleSheet> {
     super.initState();
     _nameCtrl = TextEditingController();
     _radiusCtrl = TextEditingController(text: '10');
-    _days = _weekDays
+    _days = _weekDayOrder
         .map(
-          (d) => _DayRow(
-            dayOfWeek: d.dow,
-            label: d.label,
-            enabled: d.dow >= 1 && d.dow <= 5,
+          (dow) => _DayRow(
+            dayOfWeek: dow,
+            label: '',
+            enabled: dow >= 1 && dow <= 5,
             start: const TimeOfDay(hour: 9, minute: 0),
             end: const TimeOfDay(hour: 18, minute: 0),
           ),
@@ -149,9 +142,11 @@ class _StaffWorkScheduleSheetState extends State<_StaffWorkScheduleSheet> {
     };
     final branches = AdminOrg.asList(results[2].data);
     final showName = branches.length > 1;
+    final l10n = context.l10n;
+    final defaultLocation = l10n.workScheduleDefaultLocation;
     final soleName = branches.length == 1
-        ? (branches.first as Map)['name']?.toString() ?? 'Ish joyi'
-        : 'Ish joyi';
+        ? (branches.first as Map)['name']?.toString() ?? defaultLocation
+        : defaultLocation;
 
     final office = results[1].ok && results[1].data is Map
         ? Map<String, dynamic>.from(results[1].data as Map)
@@ -159,20 +154,21 @@ class _StaffWorkScheduleSheetState extends State<_StaffWorkScheduleSheet> {
 
     setState(() {
       _showLocationName = showName;
-      _days = _weekDays.map((d) {
-        final row = byDay[d.dow];
+      _days = _weekDayOrder.map((dow) {
+        final row = byDay[dow];
+        final label = l10n.dayShort(dow);
         if (row == null) {
           return _DayRow(
-            dayOfWeek: d.dow,
-            label: d.label,
+            dayOfWeek: dow,
+            label: label,
             enabled: false,
             start: const TimeOfDay(hour: 9, minute: 0),
             end: const TimeOfDay(hour: 18, minute: 0),
           );
         }
         return _DayRow(
-          dayOfWeek: d.dow,
-          label: d.label,
+          dayOfWeek: dow,
+          label: label,
           enabled: true,
           start: _parseTime(row['startTime']?.toString() ?? '09:00'),
           end: _parseTime(row['endTime']?.toString() ?? '18:00'),
@@ -198,9 +194,9 @@ class _StaffWorkScheduleSheetState extends State<_StaffWorkScheduleSheet> {
     });
   }
 
-  String get _resolvedName {
+  String _resolvedName(AppLocalizations l10n) {
     final t = _nameCtrl.text.trim();
-    return t.isEmpty ? 'Ish joyi' : t;
+    return t.isEmpty ? l10n.workScheduleDefaultLocation : t;
   }
 
   Future<void> _pickTime(int index, {required bool start}) async {
@@ -218,6 +214,8 @@ class _StaffWorkScheduleSheetState extends State<_StaffWorkScheduleSheet> {
   }
 
   Future<void> _save(String scope) async {
+    final l10n = context.l10n;
+    final locationName = _resolvedName(l10n);
     setState(() {
       _saving = scope;
       _error = null;
@@ -230,7 +228,7 @@ class _StaffWorkScheduleSheetState extends State<_StaffWorkScheduleSheet> {
             'dayOfWeek': day.dayOfWeek,
             'startTime': _fmt(day.start),
             'endTime': _fmt(day.end),
-            'locationName': _resolvedName,
+            'locationName': locationName,
             'locationLat': _lat,
             'locationLng': _lng,
             'radiusMeters': _radiusMeters,
@@ -242,25 +240,25 @@ class _StaffWorkScheduleSheetState extends State<_StaffWorkScheduleSheet> {
                 'dayOfWeek': day.dayOfWeek,
                 'startTime': _fmt(day.start),
                 'endTime': _fmt(day.end),
-                'locationName': _resolvedName,
+                'locationName': locationName,
                 'locationLat': _lat,
                 'locationLng': _lng,
                 'radiusMeters': _radiusMeters,
               },
             );
-            if (!res.ok) throw Exception(res.error ?? 'Xato');
+            if (!res.ok) throw Exception(res.error ?? l10n.adminGenericError);
           } else {
             final res = await AdminOrg.postJson(
               '/organizations/${widget.orgId}/staff-work-schedules',
               body,
             );
-            if (!res.ok) throw Exception(res.error ?? 'Xato');
+            if (!res.ok) throw Exception(res.error ?? l10n.adminGenericError);
           }
         } else if (day.scheduleId != null) {
           final res = await AdminOrg.deleteJson(
             '/organizations/${widget.orgId}/staff-work-schedules/${day.scheduleId}',
           );
-          if (!res.ok) throw Exception(res.error ?? 'Xato');
+          if (!res.ok) throw Exception(res.error ?? l10n.adminGenericError);
         }
       }
 
@@ -268,13 +266,13 @@ class _StaffWorkScheduleSheetState extends State<_StaffWorkScheduleSheet> {
         final res = await AdminOrg.postJson(
           '/organizations/${widget.orgId}/staff-work-schedules/apply-office-location',
           {
-            'locationName': _resolvedName,
+            'locationName': locationName,
             'locationLat': _lat,
             'locationLng': _lng,
             'radiusMeters': _radiusMeters,
           },
         );
-        if (!res.ok) throw Exception(res.error ?? 'Xato');
+        if (!res.ok) throw Exception(res.error ?? l10n.adminGenericError);
       }
 
       if (!mounted) return;
@@ -290,6 +288,7 @@ class _StaffWorkScheduleSheetState extends State<_StaffWorkScheduleSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final bottom = MediaQuery.of(context).viewInsets.bottom;
     return Padding(
       padding: EdgeInsets.only(bottom: bottom),
@@ -312,8 +311,8 @@ class _StaffWorkScheduleSheetState extends State<_StaffWorkScheduleSheet> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Ish grafigi',
+                        Text(
+                          l10n.workSchedule,
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w800,
@@ -351,7 +350,7 @@ class _StaffWorkScheduleSheetState extends State<_StaffWorkScheduleSheet> {
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                       children: [
                         Text(
-                          'Ish jadvali',
+                          l10n.workScheduleSection,
                           style: TextStyle(
                             fontWeight: FontWeight.w700,
                             color: AppColors.textMuted,
@@ -368,7 +367,7 @@ class _StaffWorkScheduleSheetState extends State<_StaffWorkScheduleSheet> {
                           ),
                         const SizedBox(height: 16),
                         Text(
-                          'Ish joyi va xarita',
+                          l10n.workScheduleLocationSection,
                           style: TextStyle(
                             fontWeight: FontWeight.w700,
                             color: AppColors.textMuted,
@@ -378,16 +377,16 @@ class _StaffWorkScheduleSheetState extends State<_StaffWorkScheduleSheet> {
                         if (_showLocationName) ...[
                           TextField(
                             controller: _nameCtrl,
-                            decoration: const InputDecoration(
-                              labelText: 'Joy nomi',
+                            decoration: InputDecoration(
+                              labelText: l10n.workScheduleLocationName,
                             ),
                           ),
                           const SizedBox(height: 8),
                         ],
                         TextField(
                           controller: _radiusCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Radius (m)',
+                          decoration: InputDecoration(
+                            labelText: l10n.workScheduleRadius,
                           ),
                           keyboardType: TextInputType.number,
                           onChanged: (_) => setState(() {}),
@@ -417,7 +416,7 @@ class _StaffWorkScheduleSheetState extends State<_StaffWorkScheduleSheet> {
                       onPressed: _saving != null
                           ? null
                           : () => Navigator.pop(context),
-                      child: const Text('Bekor'),
+                      child: Text(l10n.cancel),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -426,7 +425,7 @@ class _StaffWorkScheduleSheetState extends State<_StaffWorkScheduleSheet> {
                       onPressed: _saving != null || _loading
                           ? null
                           : () => _save('self'),
-                      child: Text(_saving == 'self' ? '...' : 'Faqat shu'),
+                      child: Text(_saving == 'self' ? '...' : l10n.workScheduleSaveSelf),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -435,7 +434,7 @@ class _StaffWorkScheduleSheetState extends State<_StaffWorkScheduleSheet> {
                       onPressed: _saving != null || _loading
                           ? null
                           : () => _save('all'),
-                      child: Text(_saving == 'all' ? '...' : 'Saqlash'),
+                      child: Text(_saving == 'all' ? '...' : l10n.save),
                     ),
                   ),
                 ],

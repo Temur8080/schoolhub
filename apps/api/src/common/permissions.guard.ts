@@ -31,20 +31,23 @@ export class PermissionsGuard implements CanActivate {
             throw new ForbiddenException('Hisobingiz bloklangan');
         }
         const effective: Permission[] = user.permissions ?? [];
-        if (effective.includes(Permission.PLATFORM_ALL))
+        if (effective.includes(Permission.PLATFORM_ALL) || isPlatformRole(user.role))
             return true;
-        if (requiredPerms?.length) {
-            if (!hasPermission(effective, requiredPerms)) {
-                throw new ForbiddenException('Huquq yetarli emas');
-            }
-        }
-        if (requiredRoles?.length) {
-            if (isPlatformRole(user.role)) {
+
+        const roleOk = !!requiredRoles?.length && requiredRoles.includes(user.role as UserRole);
+        const permOk = !!requiredPerms?.length && hasPermission(effective, requiredPerms);
+
+        // @Roles + @RequirePermissions birga: rol YOKI huquq yetarli
+        if (requiredRoles?.length && requiredPerms?.length) {
+            if (roleOk || permOk)
                 return true;
-            }
-            if (!requiredRoles.includes(user.role as UserRole)) {
-                throw new ForbiddenException('Rol yetarli emas');
-            }
+            throw new ForbiddenException('Huquq yetarli emas');
+        }
+        if (requiredPerms?.length && !permOk) {
+            throw new ForbiddenException('Huquq yetarli emas');
+        }
+        if (requiredRoles?.length && !roleOk) {
+            throw new ForbiddenException('Rol yetarli emas');
         }
         return true;
     }

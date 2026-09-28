@@ -14,6 +14,25 @@ import { encryptCameraPassword, decryptCameraPassword } from './camera-crypto.ut
 import { buildRtspUrl, vendorFromDiscoveryHint } from './camera-rtsp.util';
 import { AgentCameraStatusDto, AgentHeartbeatDto, AgentSyncCamerasDto, CreateCameraAgentDto, CreateCameraRoomDto, CreateSecurityCameraDto, UpdateCameraAgentDto, UpdateCameraCredentialsDto, UpdateCameraRoomDto, UpdateSecurityCameraDto, } from './cameras.dto';
 const AGENT_OFFLINE_MS = 90000;
+const WG_IP_RE = /^(?:\d{1,3}\.){3}\d{1,3}$/;
+
+function normalizeAgentIp(raw?: string | null): string | null {
+    if (!raw)
+        return null;
+    let ip = raw.trim();
+    if (ip.startsWith('::ffff:'))
+        ip = ip.slice(7);
+    if (!WG_IP_RE.test(ip))
+        return null;
+    const parts = ip.split('.').map(Number);
+    if (parts.some((n) => n > 255))
+        return null;
+    return ip;
+}
+
+function agentPublicUrl(wgIp: string, streamPort: number) {
+    return `http://${wgIp}:${streamPort}`;
+}
 @Injectable()
 export class CamerasService {
     constructor(private prisma: PrismaService, private branchScope: BranchScopeService, private access: ResourceAccessService, private snapshots: CamerasSnapshotStore, private realtime: CamerasRealtimeService, private liveStream: CamerasLiveStreamService, private config: ConfigService) { }
@@ -48,17 +67,29 @@ export class CamerasService {
     private generateToken() {
         return randomBytes(32).toString('hex');
     }
-    async resolveAgent(token: string | undefined) {
-        if (!token?.trim()) {
-            throw new UnauthorizedException('Kamera agent token talab qilinadi');
+    async resolveAgent(auth: {
+        token?: string;
+        wgIpHeader?: string;
+        clientIp?: string;
+    }) {
+        const token = auth.token?.trim();
+        if (token) {
+            const byToken = await this.prisma.cameraAgent.findUnique({ where: { token } });
+            if (byToken?.isActive)
+                return byToken;
         }
-        const agent = await this.prisma.cameraAgent.findUnique({
-            where: { token: token.trim() },
-        });
-        if (!agent || !agent.isActive) {
-            throw new UnauthorizedException('Agent token noto\'g\'ri yoki faol emas');
+        const candidates = [
+            normalizeAgentIp(auth.clientIp),
+            normalizeAgentIp(auth.wgIpHeader),
+        ].filter((v): v is string => Boolean(v));
+        for (const ip of candidates) {
+            const byWg = await this.prisma.cameraAgent.findFirst({
+                where: { wgIp: ip, isActive: true },
+            });
+            if (byWg)
+                return byWg;
         }
-        return agent;
+        throw new UnauthorizedException('Kamera agent aniqlanmadi (WireGuard IP)');
     }
     private markAgentSeen(agentId: string, organizationId: string) {
         const now = new Date();
@@ -70,8 +101,8 @@ export class CamerasService {
         });
         return now;
     }
-    async agentHeartbeat(token: string | undefined, dto: AgentHeartbeatDto) {
-        const agent = await this.resolveAgent(token);
+    async agentHeartbeat(auth: { token?: string; wgIpHeader?: string; clientIp?: string }, dto: AgentHeartbeatDto) {
+        const agent = await this.resolveAgent(auth);
         const lastSeenAt = this.markAgentSeen(agent.id, agent.organizationId);
         await this.prisma.cameraAgent.update({
             where: { id: agent.id },
@@ -84,8 +115,8 @@ export class CamerasService {
         });
         return { ok: true, lastSeenAt };
     }
-    async agentSyncCameras(token: string | undefined, dto: AgentSyncCamerasDto) {
-        const agent = await this.resolveAgent(token);
+    async agentSyncCameras(auth: { token?: string; wgIpHeader?: string; clientIp?: string }, dto: AgentSyncCamerasDto) {
+        const agent = await this.resolveAgent(auth);
         const lastSeenAt = this.markAgentSeen(agent.id, agent.organizationId);
         await this.prisma.cameraAgent.update({
             where: { id: agent.id },
@@ -93,7 +124,7 @@ export class CamerasService {
         });
         const synced: string[] = [];
         for (const cam of dto.cameras) {
-            const status = cam.status ?? CameraStatus.OFFLINE;
+            const reported = cam.status ?? CameraStatus.OFFLINE;
             const vendor = vendorFromDiscoveryHint(cam.vendor ?? cam.manufacturer);
             const externalId = cam.externalId || cam.macAddress || (cam.ipAddress ? `ip-${cam.ipAddress}` : null);
             if (!externalId)
@@ -102,6 +133,14 @@ export class CamerasService {
                 where: { agentId: agent.id, externalId },
             });
             if (existing) {
+                // Discovery OFFLINE bilan jonli kamerani o‘chirmasin — snapshot/HLS yangiroq.
+                const recentlyOnline = existing.lastSeenAt &&
+                    Date.now() - existing.lastSeenAt.getTime() < AGENT_OFFLINE_MS;
+                const status = reported === CameraStatus.OFFLINE &&
+                    (existing.status === CameraStatus.ONLINE || recentlyOnline)
+                    ? CameraStatus.ONLINE
+                    : reported;
+                const touchSeen = status === CameraStatus.ONLINE || reported === CameraStatus.ONLINE;
                 await this.prisma.securityCamera.update({
                     where: { id: existing.id },
                     data: {
@@ -113,13 +152,14 @@ export class CamerasService {
                         vendor: existing.credentialsSet ? existing.vendor : vendor,
                         isDiscovered: true,
                         status,
-                        lastSeenAt: status === CameraStatus.ONLINE ? lastSeenAt : existing.lastSeenAt,
+                        lastSeenAt: touchSeen ? lastSeenAt : existing.lastSeenAt,
                         isActive: true,
                     },
                 });
                 synced.push(existing.id);
             }
             else {
+                const status = reported;
                 const created = await this.prisma.securityCamera.create({
                     data: {
                         organizationId: agent.organizationId,
@@ -145,14 +185,14 @@ export class CamerasService {
                 type: 'camera',
                 organizationId: agent.organizationId,
                 cameraId,
-                status,
+                status: reported,
                 lastSeenAt: lastSeenAt.toISOString(),
             });
         }
         return { synced: synced.length };
     }
-    async agentGetStreamConfig(token: string | undefined) {
-        const agent = await this.resolveAgent(token);
+    async agentGetStreamConfig(auth: { token?: string; wgIpHeader?: string; clientIp?: string }) {
+        const agent = await this.resolveAgent(auth);
         const cameras = await this.prisma.securityCamera.findMany({
             where: { agentId: agent.id, isActive: true, credentialsSet: true },
         });
@@ -171,8 +211,114 @@ export class CamerasService {
                 .filter(Boolean),
         };
     }
-    async agentUploadSnapshot(token: string | undefined, externalId: string, imageBase64: string) {
-        const agent = await this.resolveAgent(token);
+
+    /** TV / kiosk board for agent PC (agent token, no JWT). */
+    async agentMonitorBoard(auth: { token?: string; wgIpHeader?: string; clientIp?: string }) {
+        const agent = await this.resolveAgent(auth);
+        this.markAgentSeen(agent.id, agent.organizationId);
+        const org = await this.prisma.organization.findUnique({
+            where: { id: agent.organizationId },
+            select: { id: true, name: true },
+        });
+        const start = new Date();
+        start.setHours(0, 0, 0, 0);
+        const end = new Date();
+        end.setHours(23, 59, 59, 999);
+        const bookings = await this.prisma.lessonBooking.findMany({
+            where: {
+                organizationId: agent.organizationId,
+                startAt: { gte: start, lte: end },
+                ...(agent.branchId
+                    ? { student: { branchId: agent.branchId } }
+                    : {}),
+            },
+            include: {
+                instructor: { select: { id: true, firstName: true, lastName: true } },
+                vehicle: {
+                    select: {
+                        id: true,
+                        plateNumber: true,
+                        brand: true,
+                        model: true,
+                        studentCapacity: true,
+                    },
+                },
+                student: {
+                    select: {
+                        id: true,
+                        firstName: true,
+                        lastName: true,
+                        group: { select: { id: true, name: true } },
+                    },
+                },
+            },
+            orderBy: { startAt: 'asc' },
+        });
+        const sessionMap = new Map<string, {
+            id: string;
+            startAt: string;
+            endAt: string;
+            status: string;
+            instructor: { id: string; firstName: string; lastName: string };
+            vehicle: {
+                id: string;
+                plateNumber: string;
+                brand?: string | null;
+                model?: string | null;
+                studentCapacity: number;
+            } | null;
+            students: Array<{
+                id: string;
+                firstName: string;
+                lastName: string;
+                group?: { id: string; name: string } | null;
+            }>;
+        }>();
+        for (const b of bookings) {
+            const key = `${b.instructorId}|${b.vehicleId ?? 'none'}|${b.startAt.toISOString()}|${b.endAt.toISOString()}`;
+            let session = sessionMap.get(key);
+            if (!session) {
+                session = {
+                    id: b.id,
+                    startAt: b.startAt.toISOString(),
+                    endAt: b.endAt.toISOString(),
+                    status: b.status,
+                    instructor: b.instructor,
+                    vehicle: b.vehicle,
+                    students: [],
+                };
+                sessionMap.set(key, session);
+            }
+            session.students.push({
+                id: b.student.id,
+                firstName: b.student.firstName,
+                lastName: b.student.lastName,
+                group: b.student.group,
+            });
+        }
+        const cameras = await this.prisma.securityCamera.findMany({
+            where: { agentId: agent.id, isActive: true },
+            orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+            select: {
+                id: true,
+                externalId: true,
+                name: true,
+                location: true,
+                status: true,
+                credentialsSet: true,
+            },
+        });
+        return {
+            organization: org,
+            branchId: agent.branchId,
+            generatedAt: new Date().toISOString(),
+            sessions: [...sessionMap.values()],
+            cameras,
+        };
+    }
+
+    async agentUploadSnapshot(auth: { token?: string; wgIpHeader?: string; clientIp?: string }, externalId: string, imageBase64: string) {
+        const agent = await this.resolveAgent(auth);
         const camera = await this.prisma.securityCamera.findFirst({
             where: { agentId: agent.id, externalId },
         });
@@ -203,8 +349,8 @@ export class CamerasService {
         });
         return { ok: true };
     }
-    async agentUpdateStatus(token: string | undefined, externalId: string, dto: AgentCameraStatusDto) {
-        const agent = await this.resolveAgent(token);
+    async agentUpdateStatus(auth: { token?: string; wgIpHeader?: string; clientIp?: string }, externalId: string, dto: AgentCameraStatusDto) {
+        const agent = await this.resolveAgent(auth);
         const camera = await this.prisma.securityCamera.findFirst({
             where: { agentId: agent.id, externalId },
         });
@@ -238,6 +384,7 @@ export class CamerasService {
     private effectiveCameraOnline(camera: {
         status: CameraStatus;
         lastSeenAt: Date | null;
+        credentialsSet?: boolean;
         agent?: {
             lastSeenAt: Date | null;
             isActive: boolean;
@@ -245,12 +392,58 @@ export class CamerasService {
     }) {
         if (camera.status === CameraStatus.ERROR)
             return false;
+        if (!camera.agent)
+            return !!camera.lastSeenAt &&
+                Date.now() - camera.lastSeenAt.getTime() < AGENT_OFFLINE_MS &&
+                camera.status === CameraStatus.ONLINE;
+        if (!this.effectiveAgentOnline(camera.agent))
+            return false;
+        // Agent online + credentials + ONLINE status: stream ishlayotgan.
+        if (camera.credentialsSet && camera.status === CameraStatus.ONLINE)
+            return true;
+        if (camera.credentialsSet && camera.lastSeenAt &&
+            Date.now() - camera.lastSeenAt.getTime() < AGENT_OFFLINE_MS * 3)
+            return true;
         if (!camera.lastSeenAt)
             return false;
-        const snapshotFresh = Date.now() - camera.lastSeenAt.getTime() < AGENT_OFFLINE_MS;
-        if (!camera.agent)
-            return snapshotFresh && camera.status === CameraStatus.ONLINE;
-        return snapshotFresh && this.effectiveAgentOnline(camera.agent);
+        return Date.now() - camera.lastSeenAt.getTime() < AGENT_OFFLINE_MS;
+    }
+    private async probeAgentOverWireGuard(agent: {
+        wgIp: string | null;
+        streamPort: number;
+        publicUrl: string | null;
+    }): Promise<{
+        online: boolean;
+        hostname?: string;
+        version?: string;
+    }> {
+        const bases = [
+            agent.wgIp ? agentPublicUrl(agent.wgIp, agent.streamPort || 9191) : null,
+            agent.publicUrl?.replace(/\/$/, '') || null,
+        ].filter((v): v is string => Boolean(v));
+        for (const base of [...new Set(bases)]) {
+            try {
+                const res = await fetch(`${base}/health`, { signal: AbortSignal.timeout(2500) });
+                if (!res.ok)
+                    continue;
+                const data = (await res.json().catch(() => ({}))) as {
+                    ok?: boolean;
+                    hostname?: string;
+                    version?: string;
+                };
+                if (data.ok !== false) {
+                    return {
+                        online: true,
+                        hostname: data.hostname,
+                        version: data.version,
+                    };
+                }
+            }
+            catch {
+                // try next base
+            }
+        }
+        return { online: false };
     }
     async listAgents(organizationId: string, user: JwtPayload) {
         this.access.assertOrgAccess(user, organizationId);
@@ -262,37 +455,166 @@ export class CamerasService {
                 _count: { select: { cameras: true } },
             },
         });
-        return agents.map((a) => ({
-            id: a.id,
-            name: a.name,
-            branchId: a.branchId,
-            branch: a.branch,
-            hostname: a.hostname,
-            version: a.version,
-            publicUrl: a.publicUrl,
-            lastSeenAt: a.lastSeenAt,
-            isActive: a.isActive,
-            isOnline: this.effectiveAgentOnline(a),
-            cameraCount: a._count.cameras,
-            tokenPreview: `${a.token.slice(0, 8)}…`,
+        const rows = await Promise.all(agents.map(async (a) => {
+            const probe = a.wgIp ? await this.probeAgentOverWireGuard(a) : { online: false };
+            let lastSeenAt = a.lastSeenAt;
+            let hostname = a.hostname;
+            let version = a.version;
+            if (probe.online) {
+                lastSeenAt = new Date();
+                hostname = probe.hostname || hostname;
+                version = probe.version || version;
+                await this.prisma.cameraAgent.update({
+                    where: { id: a.id },
+                    data: {
+                        lastSeenAt,
+                        hostname,
+                        version,
+                        publicUrl: a.wgIp
+                            ? agentPublicUrl(a.wgIp, a.streamPort || 9191)
+                            : a.publicUrl,
+                    },
+                });
+            }
+            const isOnline = probe.online || this.effectiveAgentOnline({
+                lastSeenAt,
+                isActive: a.isActive,
+            });
+            return {
+                id: a.id,
+                name: a.name,
+                branchId: a.branchId,
+                branch: a.branch,
+                wgIp: a.wgIp,
+                streamPort: a.streamPort,
+                hostname,
+                version,
+                publicUrl: a.wgIp
+                    ? agentPublicUrl(a.wgIp, a.streamPort || 9191)
+                    : a.publicUrl,
+                lastSeenAt,
+                isActive: a.isActive,
+                isOnline,
+                cameraCount: a._count.cameras,
+            };
         }));
+        return rows;
     }
+
+    /** Admin UI: filial PC agentida SSDP/ONVIF/IP skanerni ishga tushirish */
+    async triggerDiscover(organizationId: string, user: JwtPayload, agentId?: string) {
+        this.access.assertOrgAccess(user, organizationId);
+        const agents = await this.prisma.cameraAgent.findMany({
+            where: {
+                organizationId,
+                isActive: true,
+                ...(agentId ? { id: agentId } : {}),
+            },
+            orderBy: { createdAt: 'desc' },
+        });
+        if (!agents.length) {
+            throw new BadRequestException(agentId ? 'Agent topilmadi' : 'Faol PC agent yo‘q — avval Agent bo‘limidan qo‘shing');
+        }
+        const results: Array<{
+            agentId: string;
+            name: string;
+            ok: boolean;
+            started?: boolean;
+            running?: boolean;
+            error?: string;
+        }> = [];
+        for (const agent of agents) {
+            const bases = [
+                agent.wgIp ? agentPublicUrl(agent.wgIp, agent.streamPort || 9191) : null,
+                agent.publicUrl?.replace(/\/$/, '') || null,
+            ].filter((v): v is string => Boolean(v));
+            let ok = false;
+            let started: boolean | undefined;
+            let running: boolean | undefined;
+            let error: string | undefined = bases.length ? 'Agent javob bermadi' : 'WireGuard IP yo‘q';
+            for (const base of [...new Set(bases)]) {
+                try {
+                    const res = await fetch(`${base}/api/discover`, {
+                        method: 'POST',
+                        signal: AbortSignal.timeout(8000),
+                    });
+                    const data = (await res.json().catch(() => ({}))) as {
+                        ok?: boolean;
+                        started?: boolean;
+                        running?: boolean;
+                        error?: string;
+                    };
+                    if (res.ok || res.status === 202) {
+                        ok = true;
+                        started = data.started;
+                        running = data.running ?? true;
+                        error = undefined;
+                        break;
+                    }
+                    error = data.error || `HTTP ${res.status}`;
+                }
+                catch (err) {
+                    error = err instanceof Error ? err.message : String(err);
+                }
+            }
+            results.push({
+                agentId: agent.id,
+                name: agent.name,
+                ok,
+                started,
+                running,
+                ...(error ? { error } : {}),
+            });
+        }
+        if (!results.some((r) => r.ok)) {
+            throw new BadRequestException(
+                `SSDP ishga tushmadi: ${results.map((r) => `${r.name}: ${r.error}`).join('; ')}`,
+            );
+        }
+        return {
+            ok: true,
+            message: 'Tarmoqda kameralar qidirilmoqda (SSDP + ONVIF + IP skan)',
+            agents: results,
+        };
+    }
+
     async createAgent(organizationId: string, user: JwtPayload, dto: CreateCameraAgentDto) {
         this.access.assertOrgAccess(user, organizationId);
-        const token = this.generateToken();
+        const wgIp = normalizeAgentIp(dto.wgIp);
+        if (!wgIp) {
+            throw new BadRequestException('WireGuard IP noto‘g‘ri (masalan: 10.66.0.2)');
+        }
+        const streamPort = dto.streamPort && dto.streamPort > 0 ? dto.streamPort : 9191;
+        const existing = await this.prisma.cameraAgent.findFirst({ where: { wgIp } });
+        if (existing) {
+            throw new BadRequestException('Bu WireGuard IP allaqachon band');
+        }
+        const token = this.generateToken(); // internal only — UI/agent token ishlatmaydi
+        const publicUrl = agentPublicUrl(wgIp, streamPort);
+        const probe = await this.probeAgentOverWireGuard({ wgIp, streamPort, publicUrl });
         const agent = await this.prisma.cameraAgent.create({
             data: {
                 organizationId,
                 branchId: dto.branchId,
                 name: dto.name,
                 token,
+                wgIp,
+                streamPort,
+                publicUrl,
+                hostname: probe.hostname,
+                version: probe.version,
+                lastSeenAt: probe.online ? new Date() : null,
+                isActive: true,
             },
         });
         return {
             id: agent.id,
             name: agent.name,
             branchId: agent.branchId,
-            token,
+            wgIp: agent.wgIp,
+            streamPort: agent.streamPort,
+            publicUrl: agent.publicUrl,
+            isOnline: probe.online,
             createdAt: agent.createdAt,
         };
     }
@@ -303,9 +625,27 @@ export class CamerasService {
         });
         if (!agent)
             throw new NotFoundException('Agent topilmadi');
+        const wgIp = dto.wgIp !== undefined ? normalizeAgentIp(dto.wgIp) : undefined;
+        if (dto.wgIp !== undefined && !wgIp) {
+            throw new BadRequestException('WireGuard IP noto‘g‘ri');
+        }
+        if (wgIp && wgIp !== agent.wgIp) {
+            const clash = await this.prisma.cameraAgent.findFirst({ where: { wgIp } });
+            if (clash)
+                throw new BadRequestException('Bu WireGuard IP allaqachon band');
+        }
+        const streamPort = dto.streamPort ?? agent.streamPort ?? 9191;
+        const nextWg = wgIp ?? agent.wgIp;
         return this.prisma.cameraAgent.update({
             where: { id: agentId },
-            data: dto,
+            data: {
+                name: dto.name,
+                branchId: dto.branchId,
+                isActive: dto.isActive,
+                wgIp: nextWg,
+                streamPort,
+                publicUrl: nextWg ? agentPublicUrl(nextWg, streamPort) : agent.publicUrl,
+            },
         });
     }
     async rotateAgentToken(organizationId: string, agentId: string, user: JwtPayload) {

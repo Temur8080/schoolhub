@@ -23,6 +23,11 @@ export class CreatePaymentDto {
     @IsOptional()
     @IsString()
     description?: string;
+    /** Naqd/karta uchun to‘langan sana (ISO yoki YYYY-MM-DD) */
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsDateString()
+    paidAt?: string;
 }
 export class InitiateStudentPaymentDto {
     @ApiProperty({ enum: ONLINE_INITIATE })

@@ -40,8 +40,11 @@ type LoginClient = 'panel' | 'app';
 @Injectable()
 export class AuthService {
     constructor(private prisma: PrismaService, private jwt: JwtService, private config: ConfigService, private permissionsService: PermissionsService, private notifications: NotificationsService, private settings: PlatformSettingsService, private studentAccess: StudentAccessService) { }
-    private async isSmsMock() {
-        return this.settings.getBool('SMS_MOCK', true);
+    private async isSmsMock(organizationId?: string | null) {
+        const raw = await this.settings.resolve('SMS_MOCK', organizationId ? { organizationId } : {});
+        if (raw == null || raw === '')
+            return true;
+        return raw === 'true' || raw === '1' || raw === 'yes';
     }
     async requestOtp(phone: string) {
         const normalized = normalizePhone(phone);
@@ -56,7 +59,7 @@ export class AuthService {
                 },
             });
         }
-        const smsMock = await this.isSmsMock();
+        const smsMock = await this.isSmsMock(user.organizationId);
         const code = smsMock
             ? (await this.settings.get('OTP_MOCK_CODE')) || '123456'
             : String(randomInt(100000, 999999));
@@ -118,18 +121,20 @@ export class AuthService {
         catch {
             phoneCandidate = null;
         }
-        const user = await this.prisma.user.findFirst({
-            where: {
-                OR: [
-                    { login: normalizedLogin },
-                    ...(phoneCandidate ? [{ phone: phoneCandidate }] : []),
-                ],
-            },
-            include: {
-                studentProfile: true,
-                organization: { select: { lockedPermissions: true, isActive: true, name: true, subscriptionEndDate: true, subscriptionNote: true } },
-            },
-        });
+        const include = {
+            studentProfile: true,
+            organization: { select: { lockedPermissions: true, isActive: true, name: true, subscriptionEndDate: true, subscriptionNote: true } },
+        } as const;
+        // Prefer exact login match so invalid/partial phone normalization cannot hijack another account.
+        const user = (await this.prisma.user.findFirst({
+            where: { login: normalizedLogin },
+            include,
+        })) ?? (phoneCandidate
+            ? await this.prisma.user.findFirst({
+                where: { phone: phoneCandidate },
+                include,
+            })
+            : null);
         if (!user?.passwordHash) {
             throw new UnauthorizedException('Login yoki parol noto\'g\'ri');
         }

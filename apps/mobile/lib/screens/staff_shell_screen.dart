@@ -4,6 +4,7 @@ import '../l10n/l10n.dart';
 import '../services/app_preferences.dart';
 import '../services/active_branch_service.dart';
 import '../services/api_client.dart';
+import '../services/app_refresh_bus.dart';
 import '../services/staff_location_service.dart';
 import '../services/role_access.dart';
 import '../widgets/branch_switcher.dart';
@@ -23,7 +24,6 @@ class StaffShellScreen extends StatefulWidget {
   final int initialTab;
   final ValueChanged<AppLanguage>? onLanguageChanged;
   final ValueChanged<AppThemeMode>? onThemeChanged;
-  final VoidCallback? onGpsLost;
 
   const StaffShellScreen({
     super.key,
@@ -31,7 +31,6 @@ class StaffShellScreen extends StatefulWidget {
     this.initialTab = 0,
     this.onLanguageChanged,
     this.onThemeChanged,
-    this.onGpsLost,
   });
 
   @override
@@ -66,9 +65,15 @@ class _StaffShellScreenState extends State<StaffShellScreen>
   }
 
   void _ensureTabs() {
+    final perms = RoleAccess.permissionsOf(_user).join(',');
     final key =
-        '${widget.role}|${_user?['id']}|$showFleet|$showCameras|$showAdmin|$showAttendance|${_user?['organizationName']}';
+        '${widget.role}|${_user?['id']}|$showFleet|$showCameras|$showAdmin|$showAttendance|${_user?['organizationName']}|$perms';
     if (_tabs.isNotEmpty && _tabsCacheKey == key) return;
+    // Huquq/tab o‘zgarsa — keshlangan body eski menyu bilan qolmasin
+    if (_tabsCacheKey != null && _tabsCacheKey != key) {
+      _builtBodies.remove('admin');
+      _builtBodies.remove('home');
+    }
 
     final prevId = (_tabs.isNotEmpty && _tab >= 0 && _tab < _tabs.length)
         ? _tabs[_tab].id
@@ -188,10 +193,12 @@ class _StaffShellScreenState extends State<StaffShellScreen>
     WidgetsBinding.instance.addObserver(this);
     _tab = widget.initialTab;
     _ensureTabs();
+    AppRefreshBus.instance.addListener(_onLiveRefresh);
+    AppRefreshBus.instance.start();
     _loadUser();
-    if (RoleAccess.requiresMandatoryBgGps(widget.role)) {
-      // Boot gate allaqachon start qilgan — faqat sog‘ligini tekshiramiz.
-      unawaited(StaffLocationService.ensureHealthy());
+    if (RoleAccess.supportsBgGps(widget.role)) {
+      // Optional background GPS — never blocks the shell.
+      unawaited(StaffLocationService.tryStartOptional());
     } else {
       unawaited(StaffLocationService.stop());
     }
@@ -199,19 +206,40 @@ class _StaffShellScreenState extends State<StaffShellScreen>
 
   @override
   void dispose() {
+    AppRefreshBus.instance.removeListener(_onLiveRefresh);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _onLiveRefresh() {
+    if (!mounted) return;
+    unawaited(_applyCachedUser());
+  }
+
+  Future<void> _applyCachedUser() async {
+    final user = await ApiClient.getUser();
+    if (!mounted) return;
+    setState(() {
+      _user = user;
+      _ensureTabs();
+    });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      AppRefreshBus.instance.setForeground(true);
+      unawaited(_loadUser());
+      AppRefreshBus.instance.request(minInterval: const Duration(seconds: 2));
       unawaited(_recheckGpsOnResume());
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      AppRefreshBus.instance.setForeground(false);
     }
   }
 
   Future<void> _recheckGpsOnResume() async {
-    if (!RoleAccess.requiresMandatoryBgGps(widget.role)) return;
+    if (!RoleAccess.supportsBgGps(widget.role)) return;
     final now = DateTime.now();
     if (_lastGpsRecheckAt != null &&
         now.difference(_lastGpsRecheckAt!) < const Duration(seconds: 3)) {
@@ -221,30 +249,8 @@ class _StaffShellScreenState extends State<StaffShellScreen>
 
     final status = await StaffLocationService.ensureHealthy();
     if (!mounted) return;
-
-    // Faqat GPS o‘chiq yoki ruxsat yo‘q bo‘lsa blok — vaqtinchalik xatoda chiqarib yubormaymiz.
-    if (status == StaffGpsReadyStatus.locationServiceDisabled ||
-        status == StaffGpsReadyStatus.permissionDenied ||
-        status == StaffGpsReadyStatus.permissionForever ||
-        status == StaffGpsReadyStatus.mockLocation) {
-      widget.onGpsLost?.call();
-      return;
-    }
-
-    if (status.isReady) {
+    if (status.isTracking) {
       unawaited(StaffLocationService.pingIfStale());
-      return;
-    }
-
-    // failed / notification — soft qayta urinish, sessiya saqlanadi
-    final retry = await StaffLocationService.ensureHealthy();
-    if (!mounted) return;
-    if (!retry.isReady &&
-        (retry == StaffGpsReadyStatus.locationServiceDisabled ||
-            retry == StaffGpsReadyStatus.permissionDenied ||
-            retry == StaffGpsReadyStatus.permissionForever ||
-            retry == StaffGpsReadyStatus.mockLocation)) {
-      widget.onGpsLost?.call();
     }
   }
 
@@ -369,6 +375,11 @@ class _StaffShellScreenState extends State<StaffShellScreen>
       onTabChanged: (i) => setState(() {
         if (i >= 0 && i < _tabs.length) {
           _visitedTabIds.add(_tabs[i].id);
+          if (_tabs[i].id == 'home' || _tabs[i].id == 'admin') {
+            AppRefreshBus.instance.request(
+              minInterval: const Duration(seconds: 3),
+            );
+          }
         }
         _tab = i;
       }),

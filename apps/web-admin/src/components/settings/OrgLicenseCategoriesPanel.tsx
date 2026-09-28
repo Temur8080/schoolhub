@@ -3,9 +3,9 @@
 import { useEffect, useState } from 'react';
 import {
   addLicenseCategory,
-  DEFAULT_LICENSE_CATEGORIES,
   ensureLicenseCategoriesLoaded,
   getLicenseCategoriesSnapshot,
+  removeLicenseCategory,
   subscribeLicenseCategories,
 } from '@/lib/license-categories';
 import { IconPlus } from '@/components/ui/ToolbarIcons';
@@ -48,7 +48,23 @@ export function OrgLicenseCategoriesPanel({ orgId }: { orgId: string }) {
     }
   }
 
-  const custom = categories.filter((c) => !DEFAULT_LICENSE_CATEGORIES.includes(c));
+  async function remove(category: string) {
+    if (categories.length <= 1) {
+      setError('Kamida bitta toifa qolishi kerak');
+      return;
+    }
+    setSaving(true);
+    setError('');
+    setOk('');
+    try {
+      await removeLicenseCategory(orgId, category);
+      setOk(`«${category}» olib tashlandi`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Xatolik');
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <SettingsPanel>
@@ -57,7 +73,7 @@ export function OrgLicenseCategoriesPanel({ orgId }: { orgId: string }) {
 
       <SettingsCard
         title="Toifalar ro‘yxati"
-        description="O‘quvchilar va mashinalar uchun haydovchilik toifalari. Standart toifalar o‘chirib bo‘lmaydi."
+        description="O‘quvchilar va mashinalar uchun haydovchilik toifalari. Mobil ilovada shu ro‘yxat ko‘rsatiladi."
       >
         {loading ? (
           <p className="settings-loading">Yuklanmoqda...</p>
@@ -65,20 +81,21 @@ export function OrgLicenseCategoriesPanel({ orgId }: { orgId: string }) {
           <>
             <div className="settings-chip-list">
               {categories.map((c) => (
-                <span
-                  key={c}
-                  className={`settings-chip${DEFAULT_LICENSE_CATEGORIES.includes(c) ? '' : ' is-custom'}`}
-                >
+                <span key={c} className="settings-chip is-custom">
                   {c}
+                  <button
+                    type="button"
+                    className="settings-chip__remove"
+                    onClick={() => void remove(c)}
+                    disabled={saving || categories.length <= 1}
+                    title="Olib tashlash"
+                    aria-label={`${c} ni olib tashlash`}
+                  >
+                    ×
+                  </button>
                 </span>
               ))}
             </div>
-
-            {custom.length > 0 ? (
-              <p className="settings-field-hint" style={{ marginTop: 12 }}>
-                Qo‘shimcha toifalar: {custom.join(', ')}
-              </p>
-            ) : null}
 
             <form onSubmit={add} className="settings-inline-form" style={{ marginTop: 20 }}>
               <div style={{ flex: 1 }}>

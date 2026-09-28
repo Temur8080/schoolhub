@@ -58,7 +58,7 @@ export default function PolygonDrawerMap({ polygon, onChange, height = 420 }: Po
         if (!containerRef.current || mapRef.current)
             return;
         const map = L.map(containerRef.current, { zoomControl: true });
-        basemapRef.current = syncMapBasemap(map, basemapRef.current, 'detailed', 'light');
+        basemapRef.current = syncMapBasemap(map, basemapRef.current, 'standard', 'light');
         if (polygon.length >= 1) {
             const bounds = L.latLngBounds(polygon.map((p) => [p.lat, p.lng] as [number, number]));
             map.fitBounds(bounds.pad(0.25));

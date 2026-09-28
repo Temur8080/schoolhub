@@ -22,7 +22,32 @@ export class PaymentsService {
         });
         if (!student)
             throw new NotFoundException("O'quvchi topilmadi");
-        return this.createPaymentRecord(organizationId, dto.studentId, dto.amount, dto.provider, dto.description, student.phone);
+        if (!Number.isFinite(dto.amount) || dto.amount <= 0) {
+            throw new BadRequestException("Summa noto'g'ri");
+        }
+        const payment = await this.createPaymentRecord(
+            organizationId,
+            dto.studentId,
+            dto.amount,
+            dto.provider,
+            dto.description,
+            student.phone,
+            undefined,
+            dto.paidAt,
+        );
+        const refreshed = await this.prisma.student.findUniqueOrThrow({
+            where: { id: dto.studentId },
+            select: { id: true, totalFee: true, paidAmount: true },
+        });
+        return {
+            ...payment,
+            student: {
+                id: refreshed.id,
+                totalFee: Number(refreshed.totalFee),
+                paidAmount: Number(refreshed.paidAmount),
+                debt: Math.max(0, Number(refreshed.totalFee) - Number(refreshed.paidAmount)),
+            },
+        };
     }
     async initiateForStudent(organizationId: string, studentId: string, dto: InitiateStudentPaymentDto) {
         if (!GATEWAY_PROVIDERS.includes(dto.provider)) {
@@ -62,8 +87,21 @@ export class PaymentsService {
                 ? 'Uzum Nasiya — bo‘lib to‘lash'
                 : 'Onlayn to‘lov'), student.phone, dto.nasiyaPeriodMonths);
     }
-    private async createPaymentRecord(organizationId: string, studentId: string, amount: number, provider: PaymentProvider, description?: string, phone?: string | null, nasiyaPeriodMonths?: number) {
+    private async createPaymentRecord(organizationId: string, studentId: string, amount: number, provider: PaymentProvider, description?: string, phone?: string | null, nasiyaPeriodMonths?: number, paidAt?: string) {
         const offline = provider === PaymentProvider.CASH || provider === PaymentProvider.CARD;
+        let paidAtDate: Date | null = null;
+        if (offline) {
+            if (paidAt) {
+                const parsed = new Date(paidAt.includes('T') ? paidAt : `${paidAt}T12:00:00`);
+                if (Number.isNaN(parsed.getTime())) {
+                    throw new BadRequestException('To‘lov sanasi noto‘g‘ri');
+                }
+                paidAtDate = parsed;
+            }
+            else {
+                paidAtDate = new Date();
+            }
+        }
         const payment = await this.prisma.payment.create({
             data: {
                 organizationId,
@@ -72,7 +110,7 @@ export class PaymentsService {
                 provider,
                 description,
                 status: offline ? PaymentStatus.COMPLETED : PaymentStatus.PENDING,
-                paidAt: offline ? new Date() : null,
+                paidAt: paidAtDate,
             },
         });
         if (payment.status === PaymentStatus.COMPLETED) {
@@ -224,6 +262,7 @@ export class PaymentsService {
         to?: string;
         q?: string;
         branchId?: string;
+        studentId?: string;
     }) {
         const skip = (page - 1) * limit;
         const from = opts?.from ? this.parseDay(opts.from) : undefined;
@@ -257,12 +296,13 @@ export class PaymentsService {
             : {};
         const where: Record<string, unknown> = {
             organizationId,
+            ...(opts?.studentId ? { studentId: opts.studentId } : {}),
             ...(opts?.status ? { status: opts.status as PaymentStatus } : {}),
             ...(opts?.provider ? { provider: opts.provider as PaymentProvider } : {}),
             ...dateFilter,
             ...(Object.keys(studentWhere).length ? { student: studentWhere } : {}),
         };
-        if (page === 1 && !opts?.status && !opts?.provider && !opts?.q) {
+        if (page === 1 && !opts?.status && !opts?.provider && !opts?.q && !opts?.studentId) {
             await this.syncBalanceGaps(organizationId);
         }
         const [data, total] = await Promise.all([
@@ -281,11 +321,56 @@ export class PaymentsService {
                         },
                     },
                 },
-                orderBy: [{ createdAt: 'desc' }],
+                orderBy: [{ paidAt: 'desc' }, { createdAt: 'desc' }],
             }),
             this.prisma.payment.count({ where }),
         ]);
         return { data, total, page, limit, totalPages: Math.ceil(total / limit) || 1 };
+    }
+
+    async getStudentPayments(organizationId: string, studentId: string) {
+        const student = await this.prisma.student.findFirst({
+            where: { id: studentId, organizationId },
+            select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                phone: true,
+                totalFee: true,
+                paidAmount: true,
+                group: { select: { id: true, name: true } },
+            },
+        });
+        if (!student)
+            throw new NotFoundException("O'quvchi topilmadi");
+        const payments = await this.prisma.payment.findMany({
+            where: { organizationId, studentId },
+            orderBy: [{ paidAt: 'desc' }, { createdAt: 'desc' }],
+            take: 100,
+        });
+        const totalFee = Number(student.totalFee);
+        const paidAmount = Number(student.paidAmount);
+        return {
+            student: {
+                id: student.id,
+                firstName: student.firstName,
+                lastName: student.lastName,
+                phone: student.phone,
+                group: student.group,
+                totalFee,
+                paidAmount,
+                debt: Math.max(0, totalFee - paidAmount),
+            },
+            payments: payments.map((p) => ({
+                id: p.id,
+                amount: Number(p.amount),
+                provider: p.provider,
+                status: p.status,
+                description: p.description,
+                paidAt: p.paidAt,
+                createdAt: p.createdAt,
+            })),
+        };
     }
 
     private async syncBalanceGaps(organizationId: string) {

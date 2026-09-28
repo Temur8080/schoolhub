@@ -11,8 +11,6 @@ import {
   localMonthStart,
   localToday,
 } from '@/lib/csv';
-import { ToolbarDownloadButton } from '@/components/ui/ToolbarIcons';
-
 type TabId =
   | 'overview'
   | 'students'
@@ -367,9 +365,11 @@ export default function ReportsPage() {
       <PageHeader
         title="Hisobotlar"
         description="Davr bo‘yicha tayyor hisobotlar — ko‘rish va CSV yuklab olish"
-        actions={
-          <ToolbarDownloadButton label="CSV yuklab olish" onClick={exportCurrent} disabled={!data || loading} />
-        }
+        actions={(
+          <button type="button" className="btn btn-secondary btn-sm" onClick={exportCurrent} disabled={!data || loading}>
+            CSV
+          </button>
+        )}
       />
 
       <section className="rpt-toolbar card">

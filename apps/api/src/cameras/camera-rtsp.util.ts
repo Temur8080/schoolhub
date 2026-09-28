@@ -25,7 +25,7 @@ export function buildRtspUrl(opts: {
 }
 export function vendorFromDiscoveryHint(hint?: string | null): CameraVendor {
     const h = (hint ?? '').toLowerCase();
-    if (h.includes('hikvision') || h.includes('hik'))
+    if (h.includes('hikvision') || h.includes('hiksemi') || /(^|[^a-z])hik([^a-z]|$)/.test(h))
         return CameraVendor.HIKVISION;
     if (h.includes('dahua') || h.includes('amcrest'))
         return CameraVendor.DAHUA;

@@ -37,8 +37,13 @@ class _GroupLeaderTrackingScreenState extends State<GroupLeaderTrackingScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
-    _timer = Timer.periodic(const Duration(seconds: 75), (_) => _load(false));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(_load());
+      _timer = Timer.periodic(const Duration(seconds: 75), (_) {
+        unawaited(_load(false));
+      });
+    });
   }
 
   @override
@@ -124,7 +129,6 @@ class _GroupLeaderTrackingScreenState extends State<GroupLeaderTrackingScreen> {
 
   Future<void> _load([bool showLoading = true]) async {
     if (showLoading && mounted) setState(() => _loading = true);
-    final l10n = mounted ? context.l10n : AppLocalizations('uz');
     try {
       final results = await Future.wait([
         ApiClient.get('/app/group-leader/live-students'),
@@ -133,7 +137,8 @@ class _GroupLeaderTrackingScreenState extends State<GroupLeaderTrackingScreen> {
       final liveRes = results[0];
       final todayRes = results[1];
       if (liveRes.statusCode != 200 && todayRes.statusCode != 200) {
-        throw Exception(l10n.dataFetchFailed);
+        if (!mounted) return;
+        throw Exception(context.l10n.dataFetchFailed);
       }
       if (!mounted) return;
       setState(() {

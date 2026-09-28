@@ -126,8 +126,44 @@ class StaffLocationService {
     if (kIsWeb) return;
     final token = await ApiClient.getToken();
     if (token == null) return;
-    await AppPreferences.setStaffBgGpsEnabled(true);
-    await start();
+    await tryStartOptional();
+  }
+
+  /// Best-effort start: never prompts if Location Services are off / denied.
+  /// App remains fully usable without GPS (App Store Guideline 5.1.5).
+  static Future<StaffGpsReadyStatus> tryStartOptional() async {
+    if (kIsWeb) return StaffGpsReadyStatus.ready;
+
+    final token = await ApiClient.getToken();
+    if (token == null) return StaffGpsReadyStatus.failed;
+
+    final preferred = await AppPreferences.staffBgGpsEnabled();
+    if (!preferred) {
+      await stop();
+      return StaffGpsReadyStatus.idle;
+    }
+
+    await initPlugin();
+    _ensureWindowTimer();
+    final required = await _refreshTrackingWindow();
+    if (!required) {
+      await stop();
+      return StaffGpsReadyStatus.idle;
+    }
+
+    if (!await Geolocator.isLocationServiceEnabled()) {
+      return StaffGpsReadyStatus.locationServiceDisabled;
+    }
+
+    final permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever) {
+      return permission == LocationPermission.deniedForever
+          ? StaffGpsReadyStatus.permissionForever
+          : StaffGpsReadyStatus.permissionDenied;
+    }
+
+    return requireAndStart();
   }
 
   static Future<StaffGpsReadyStatus> requireAndStart() async {
@@ -210,6 +246,13 @@ class StaffLocationService {
 
   static Future<StaffGpsReadyStatus> ensureHealthy() async {
     if (kIsWeb) return StaffGpsReadyStatus.ready;
+
+    final preferred = await AppPreferences.staffBgGpsEnabled();
+    if (!preferred) {
+      await stop();
+      return StaffGpsReadyStatus.idle;
+    }
+
     _ensureWindowTimer();
     final required = await _refreshTrackingWindow();
     if (!required) {
@@ -244,7 +287,7 @@ class StaffLocationService {
       return StaffGpsReadyStatus.ready;
     }
 
-    return requireAndStart();
+    return tryStartOptional();
   }
 
   /// Faqat stream ishlamasa — fallback timer. Stream bilan birga ishlatilmaydi.
@@ -333,6 +376,11 @@ class StaffLocationService {
         await FlutterForegroundTask.stopService();
       }
     } catch (_) {}
+  }
+
+  static Future<void> disablePreferred() async {
+    await AppPreferences.setStaffBgGpsEnabled(false);
+    await stop();
   }
 
   static Future<void> stopForLogout() async {

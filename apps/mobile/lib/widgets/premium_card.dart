@@ -34,7 +34,10 @@ class PremiumCard extends StatelessWidget {
             Border.all(color: AppColors.border.withValues(alpha: 0.9)),
       ),
       padding: padding,
-      child: child,
+      child: Material(
+        type: MaterialType.transparency,
+        child: child,
+      ),
     );
 
     if (onTap == null) return card;

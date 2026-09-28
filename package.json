@@ -16,7 +16,12 @@
     "postinstall": "npm run build --workspace=@avtomaktab/shared",
     "db:generate": "npm run db:generate --workspace=@avtomaktab/api",
     "db:migrate": "npm run db:migrate --workspace=@avtomaktab/api",
-    "db:seed": "npm run db:seed --workspace=@avtomaktab/api"
+    "db:seed": "npm run db:seed --workspace=@avtomaktab/api",
+    "db:up": "node scripts/local-postgres.mjs start",
+    "db:down": "node scripts/local-postgres.mjs stop",
+    "db:status": "node scripts/local-postgres.mjs status",
+    "db:setup": "npm run db:up && npm run db:generate && npm run db:push --workspace=@avtomaktab/api && npm run db:seed",
+    "db:push": "npm run db:push --workspace=@avtomaktab/api"
   },
   "engines": {
     "node": ">=20"

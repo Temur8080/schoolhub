@@ -2,6 +2,8 @@
 
 Filial PC da ishlaydi. Mahalliy tarmoqda kameralarni avtomatik topadi (ONVIF + IP skaner) va web admin ga kadrlarni yuboradi.
 
+**Linux Agent PC (WireGuard + HLS + jadval kiosk):** qarang [`infra/agent-pc/README.md`](../../../infra/agent-pc/README.md).
+
 ## Talablar
 
 - **Windows 10/11**

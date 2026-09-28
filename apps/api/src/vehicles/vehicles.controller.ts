@@ -14,7 +14,16 @@ export class LicenseCategoriesController {
     constructor(private service: VehiclesService) { }
 
     @Get()
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.INSTRUCTOR, UserRole.GROUP_LEADER, UserRole.THEORY_TEACHER, UserRole.MECHANIC)
+    @Roles(
+        UserRole.DIRECTOR,
+        UserRole.MODERATOR,
+        UserRole.REGISTRAR,
+        UserRole.INSTRUCTOR,
+        UserRole.GROUP_LEADER,
+        UserRole.THEORY_TEACHER,
+        UserRole.MECHANIC,
+        UserRole.ACCOUNTANT,
+    )
     @ApiOperation({ summary: 'Tashkilot haydovchilik toifalari' })
     list(
     @Param('organizationId')
@@ -31,6 +40,17 @@ export class LicenseCategoriesController {
     @Body()
     dto: AddLicenseCategoryDto) {
         return this.service.addLicenseCategory(organizationId, dto);
+    }
+
+    @Delete(':category')
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR)
+    @ApiOperation({ summary: 'Toifani olib tashlash' })
+    remove(
+    @Param('organizationId')
+    organizationId: string,
+    @Param('category')
+    category: string) {
+        return this.service.removeLicenseCategory(organizationId, category);
     }
 }
 

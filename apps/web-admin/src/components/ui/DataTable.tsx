@@ -1,4 +1,5 @@
 import { ReactNode } from 'react';
+import { formatLabel, formatPersonName } from '@/lib/format-text';
 interface DataTableProps {
     children: ReactNode;
     toolbar?: ReactNode;
@@ -31,14 +32,16 @@ export function PersonCell({ name, sub, photoBase64, }: {
     sub?: string;
     photoBase64?: string | null;
 }) {
-    const initial = name.trim().charAt(0).toUpperCase() || '?';
+    const displayName = formatPersonName(name);
+    const displaySub = sub ? formatLabel(sub) : undefined;
+    const initial = displayName.trim().charAt(0).toUpperCase() || '?';
     return (<div className="cell-person">
       <div className="cell-avatar">
         {photoBase64 ? (<img src={`data:image/jpeg;base64,${photoBase64}`} alt="" className="cell-avatar__img"/>) : (initial)}
       </div>
       <div>
-        <div className="cell-primary">{name}</div>
-        {sub && <div className="cell-muted">{sub}</div>}
+        <div className="cell-primary">{displayName}</div>
+        {displaySub && <div className="cell-muted">{displaySub}</div>}
       </div>
     </div>);
 }

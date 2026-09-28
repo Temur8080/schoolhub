@@ -13,9 +13,10 @@ export class CreateStudentDto {
     @IsOptional()
     @IsString()
     middleName?: string;
-    @ApiProperty()
+    @ApiPropertyOptional({ description: 'Telefon (ixtiyoriy)' })
+    @IsOptional()
     @IsString()
-    phone!: string;
+    phone?: string;
     @ApiPropertyOptional()
     @IsOptional()
     @IsString()
@@ -85,9 +86,10 @@ export class StaffReferralStudentDto {
     @IsOptional()
     @IsString()
     middleName?: string;
-    @ApiProperty()
+    @ApiPropertyOptional({ description: 'Telefon (ixtiyoriy)' })
+    @IsOptional()
     @IsString()
-    phone!: string;
+    phone?: string;
     @ApiPropertyOptional()
     @IsOptional()
     @IsString()

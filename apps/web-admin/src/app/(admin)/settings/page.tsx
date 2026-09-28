@@ -10,7 +10,7 @@ import { OrgLicenseCategoriesPanel } from '@/components/settings/OrgLicenseCateg
 import { OrgNotifyStudentsPanel } from '@/components/settings/OrgNotifyStudentsPanel';
 import { Spinner } from '@/components/ui/Spinner';
 
-type SettingsTab = 'tashkilot' | 'ish-haqqi' | 'filiallar' | 'toifalar' | 'xabar';
+type SettingsTab = 'tashkilot' | 'ish-haqqi' | 'filiallar' | 'toifalar' | 'bildirishnoma' | 'sms';
 
 const ORG_ADMIN_ROLES = ['DIRECTOR', 'MODERATOR'];
 const NOTIFY_ROLES = ['DIRECTOR', 'MODERATOR', 'INSTRUCTOR', 'THEORY_TEACHER', 'GROUP_LEADER'];
@@ -27,7 +27,8 @@ const ALL_TABS: Array<{
   { id: 'ish-haqqi', label: 'Ish haqqi', hint: 'Hisoblash qoidalari', orgAdminOnly: true },
   { id: 'filiallar', label: 'Filiallar', hint: 'Filiallar ro‘yxati', orgAdminOnly: true, multibranchOnly: true },
   { id: 'toifalar', label: 'Toifalar', hint: 'Haydovchilik toifalari', orgAdminOnly: true },
-  { id: 'xabar', label: 'Xabar', hint: 'O‘quvchilarga bildirishnoma', notifyOnly: true },
+  { id: 'bildirishnoma', label: 'Bildirishnoma', hint: 'Ilova ichida xabar', notifyOnly: true },
+  { id: 'sms', label: 'SMS', hint: 'Telefon raqamiga SMS', notifyOnly: true },
 ];
 
 const TAB_TITLES: Record<SettingsTab, { title: string; description: string }> = {
@@ -47,13 +48,19 @@ const TAB_TITLES: Record<SettingsTab, { title: string; description: string }> = 
     title: 'Haydovchilik toifalari',
     description: 'O‘quvchi va mashinalar uchun toifa ro‘yxati',
   },
-  xabar: {
-    title: 'O‘quvchilarga xabar',
-    description: 'Bitta o‘quvchi, guruh yoki barcha o‘quvchilarga xabar yuborish',
+  bildirishnoma: {
+    title: 'Bildirishnoma',
+    description: 'O‘quvchilarga ilova ichidagi bildirishnoma yuborish',
+  },
+  sms: {
+    title: 'SMS',
+    description: 'O‘quvchilarga telefon orqali SMS yuborish',
   },
 };
 
 function resolveTab(raw: string | null, available: SettingsTab[]): SettingsTab {
+  // eski ?tab=xabar havolasini yangi bo‘limga o‘tkazish
+  if (raw === 'xabar' && available.includes('bildirishnoma')) return 'bildirishnoma';
   if (raw && available.includes(raw as SettingsTab)) return raw as SettingsTab;
   return available[0] ?? 'tashkilot';
 }
@@ -179,7 +186,8 @@ function SettingsPageInner() {
         {tab === 'ish-haqqi' && isOrgAdmin && <OrgPayrollDefaultsPanel orgId={orgId} />}
         {tab === 'filiallar' && isOrgAdmin && isMultiBranch && <OrgBranchesPanel />}
         {tab === 'toifalar' && isOrgAdmin && <OrgLicenseCategoriesPanel orgId={orgId} />}
-        {tab === 'xabar' && canNotify && <OrgNotifyStudentsPanel />}
+        {tab === 'bildirishnoma' && canNotify && <OrgNotifyStudentsPanel channel="inApp" />}
+        {tab === 'sms' && canNotify && <OrgNotifyStudentsPanel channel="sms" />}
       </div>
     </div>
   );

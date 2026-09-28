@@ -317,8 +317,8 @@ async function main() {
 
   await prisma.crmLead.createMany({
     data: [
-      { organizationId: org.id, firstName: 'Rustam', lastName: 'Aliyev', phone: '+998901111111', source: 'Instagram', category: 'B', status: StudentStatus.LEAD, assignedToId: instructor1!.id },
-      { organizationId: org.id, firstName: 'Gulnora', lastName: 'Ergasheva', phone: '+998902222222', source: 'Telegram', category: 'B', status: StudentStatus.LEAD },
+      { organizationId: org.id, firstName: 'Rustam', lastName: 'Aliyev', phone: '+998901111111', source: 'Instagram', category: 'B', status: 'LEAD', assignedToId: instructor1!.id },
+      { organizationId: org.id, firstName: 'Gulnora', lastName: 'Ergasheva', phone: '+998902222222', source: 'Telegram', category: 'B', status: 'LEAD' },
     ],
     skipDuplicates: true,
   });

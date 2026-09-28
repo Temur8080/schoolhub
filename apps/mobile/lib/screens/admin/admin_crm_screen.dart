@@ -1,9 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../../l10n/l10n.dart';
 import '../../services/admin_org.dart';
+import '../../services/app_refresh_bus.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/premium_card.dart';
 import 'admin_widgets.dart';
+
+/// API CrmLeadStatus (+ mobile aliases NEW→LEAD, CONVERTED→ENROLLED).
+const _crmFilters = <String?>[null, 'LEAD', 'CONTACTED', 'QUALIFIED', 'ENROLLED', 'LOST'];
+const _crmActions = <String>['CONTACTED', 'QUALIFIED', 'ENROLLED', 'LOST'];
 
 class AdminCrmScreen extends StatefulWidget {
   const AdminCrmScreen({super.key});
@@ -21,19 +29,55 @@ class _AdminCrmScreenState extends State<AdminCrmScreen> {
   @override
   void initState() {
     super.initState();
+    AppRefreshBus.instance.addListener(_onLiveRefresh);
     _load();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
+  @override
+  void dispose() {
+    AppRefreshBus.instance.removeListener(_onLiveRefresh);
+    super.dispose();
+  }
+
+  void _onLiveRefresh() {
+    if (!mounted || _loading) return;
+    unawaited(_load(silent: true));
+  }
+
+  String _filterLabel(AppLocalizations l10n, String? status) {
+    switch (status) {
+      case 'LEAD':
+      case 'NEW':
+        return l10n.adminFilterNew;
+      case 'CONTACTED':
+        return l10n.adminFilterContacted;
+      case 'QUALIFIED':
+        return l10n.adminFilterQualified;
+      case 'ENROLLED':
+      case 'CONVERTED':
+        return l10n.adminFilterConverted;
+      case 'LOST':
+        return l10n.adminFilterLost;
+      default:
+        return l10n.adminFilterAll;
+    }
+  }
+
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    } else {
       _error = null;
-    });
+    }
     final orgId = await AdminOrg.orgId();
+    if (!mounted) return;
     if (orgId == null) {
       setState(() {
         _loading = false;
-        _error = 'Tashkilot topilmadi';
+        _error = context.l10n.fleetOrgNotFound;
       });
       return;
     }
@@ -57,24 +101,25 @@ class _AdminCrmScreenState extends State<AdminCrmScreen> {
   }
 
   Future<void> _create() async {
+    final l10n = context.l10n;
     final first = TextEditingController();
     final last = TextEditingController();
     final phone = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Yangi lid'),
+        title: Text(l10n.adminNewLead),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(controller: first, decoration: const InputDecoration(labelText: 'Ism')),
-            TextField(controller: last, decoration: const InputDecoration(labelText: 'Familiya')),
-            TextField(controller: phone, decoration: const InputDecoration(labelText: 'Telefon'), keyboardType: TextInputType.phone),
+            TextField(controller: first, decoration: InputDecoration(labelText: l10n.adminFirstName)),
+            TextField(controller: last, decoration: InputDecoration(labelText: l10n.adminLastName)),
+            TextField(controller: phone, decoration: InputDecoration(labelText: l10n.adminPhone), keyboardType: TextInputType.phone),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Bekor')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Saqlash')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.save)),
         ],
       ),
     );
@@ -88,20 +133,21 @@ class _AdminCrmScreenState extends State<AdminCrmScreen> {
     });
     if (!mounted) return;
     if (!res.ok) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.error ?? 'Xato')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.error ?? l10n.adminGenericError)));
       return;
     }
     await _load();
   }
 
   Future<void> _setStatus(String id, String status) async {
+    final l10n = context.l10n;
     final res = await AdminOrg.patchJson(
       '/organizations/${await AdminOrg.orgId()}/crm/leads/$id',
       {'status': status},
     );
     if (!mounted) return;
     if (!res.ok) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.error ?? 'Xato')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.error ?? l10n.adminGenericError)));
       return;
     }
     await _load();
@@ -109,9 +155,10 @@ class _AdminCrmScreenState extends State<AdminCrmScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return AdminPageScaffold(
-      title: 'CRM',
-      subtitle: '${_leads.length} lid',
+      title: l10n.adminCrmTitle,
+      subtitle: l10n.adminLeadsCount('${_leads.length}'),
       floatingActionButton: FloatingActionButton(onPressed: _create, child: const Icon(Icons.add)),
       body: Column(
         children: [
@@ -120,11 +167,11 @@ class _AdminCrmScreenState extends State<AdminCrmScreen> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Row(
               children: [
-                for (final s in [null, 'NEW', 'CONTACTED', 'QUALIFIED', 'CONVERTED', 'LOST'])
+                for (final s in _crmFilters)
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: ChoiceChip(
-                      label: Text(s ?? 'Hammasi'),
+                      label: Text(_filterLabel(l10n, s)),
                       selected: _statusFilter == s,
                       onSelected: (_) {
                         setState(() => _statusFilter = s);
@@ -140,7 +187,7 @@ class _AdminCrmScreenState extends State<AdminCrmScreen> {
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
                 : _leads.isEmpty
-                    ? AdminEmpty(message: 'Lidlar yo\'q', onRetry: _load)
+                    ? AdminEmpty(message: l10n.adminLeadsEmpty, onRetry: _load)
                     : RefreshIndicator(
                         onRefresh: _load,
                         child: ListView.separated(
@@ -149,6 +196,7 @@ class _AdminCrmScreenState extends State<AdminCrmScreen> {
                           separatorBuilder: (_, _) => const SizedBox(height: 8),
                           itemBuilder: (_, i) {
                             final l = _leads[i];
+                            final status = l['status']?.toString();
                             return PremiumCard(
                               padding: const EdgeInsets.all(14),
                               child: Column(
@@ -156,23 +204,24 @@ class _AdminCrmScreenState extends State<AdminCrmScreen> {
                                 children: [
                                   Text(
                                     '${l['firstName'] ?? ''} ${l['lastName'] ?? ''}'.trim().isEmpty
-                                        ? (l['fullName']?.toString() ?? 'Lid')
+                                        ? (l['fullName']?.toString() ?? l10n.adminLeadDefault)
                                         : '${l['firstName'] ?? ''} ${l['lastName'] ?? ''}'.trim(),
                                     style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.text),
                                   ),
                                   Text(
-                                    '${l['phone'] ?? ''} · ${l['status'] ?? ''}',
+                                    '${l['phone'] ?? ''} · ${_filterLabel(l10n, status)}',
                                     style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
                                   ),
                                   const SizedBox(height: 8),
                                   Wrap(
                                     spacing: 6,
                                     children: [
-                                      for (final st in ['CONTACTED', 'QUALIFIED', 'CONVERTED', 'LOST'])
-                                        ActionChip(
-                                          label: Text(st, style: const TextStyle(fontSize: 11)),
-                                          onPressed: () => _setStatus(l['id'].toString(), st),
-                                        ),
+                                      for (final st in _crmActions)
+                                        if (st != status)
+                                          ActionChip(
+                                            label: Text(_filterLabel(l10n, st), style: const TextStyle(fontSize: 11)),
+                                            onPressed: () => _setStatus(l['id'].toString(), st),
+                                          ),
                                     ],
                                   ),
                                 ],

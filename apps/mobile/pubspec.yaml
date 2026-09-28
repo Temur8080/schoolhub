@@ -2,7 +2,7 @@ name: avtomaktab_mobile
 description: "Avtomaktab — o'quvchi va instruktor mobil ilovasi"
 publish_to: 'none'
 
-version: 1.0.0+1
+version: 1.0.1+7
 
 environment:
   sdk: ^3.11.5
@@ -29,6 +29,7 @@ dependencies:
   google_fonts: ^8.2.0
   flutter_local_notifications: ^22.2.0
   timezone: ^0.11.1
+  package_info_plus: ^9.0.0
 
 dev_dependencies:
   flutter_lints: ^6.0.0

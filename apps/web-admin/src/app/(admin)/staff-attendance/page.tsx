@@ -8,6 +8,8 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { RowActions } from '@/components/ui/RowActions';
 import StaffAttendanceHistoryModal from '@/components/StaffAttendanceHistoryModal';
 import StaffMonitorModal from '@/components/StaffMonitorModal';
+import { formatLabel } from '@/lib/format-text';
+import { localToday } from '@/lib/csv';
 import { ROLE_LABELS, Permission, hasPermission } from '@/lib/permissions';
 
 type SalaryPeriod = 'HOUR' | 'DAY' | 'WEEK' | 'MONTH';
@@ -70,14 +72,6 @@ const FILTER_CARDS: Array<{
   { id: 'left', label: 'Ketganlar', tone: 'slate' },
   { id: 'absent', label: 'Kelmaganlar', tone: 'red' },
 ];
-
-function todayInputValue() {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
 
 function formatDisplayDate(iso: string) {
   const [y, m, d] = iso.split('-');
@@ -182,7 +176,7 @@ export default function StaffAttendancePage() {
   ]);
   const { activeBranchId, branches, showBranchColumn } = useBranchContext();
   const branchId = activeBranchId;
-  const [date, setDate] = useState(todayInputValue());
+  const [date, setDate] = useState(localToday());
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState('');
   const [ok, setOk] = useState('');
@@ -457,8 +451,10 @@ export default function StaffAttendancePage() {
                       />
                     </td>
                     <td>
-                      {row.position ||
-                        (ROLE_LABELS[row.role as keyof typeof ROLE_LABELS] ?? row.role)}
+                      {formatLabel(
+                        row.position ||
+                          (ROLE_LABELS[row.role as keyof typeof ROLE_LABELS] ?? row.role),
+                      )}
                     </td>
                     <td>
                       <div className="payroll-stavka">

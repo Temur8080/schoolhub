@@ -92,7 +92,7 @@ function TrailMap({ trail }: { trail: DailyStats['trail'] }) {
     useEffect(() => {
         if (!elRef.current || mapRef.current) return;
         const map = L.map(elRef.current, { zoomControl: true, attributionControl: false });
-        layersRef.current = syncMapBasemap(map, [], 'detailed', 'light');
+        layersRef.current = syncMapBasemap(map, [], 'standard', 'light');
         map.setView([HAZORASP_CENTER.lat, HAZORASP_CENTER.lng], 13);
         mapRef.current = map;
         return () => {

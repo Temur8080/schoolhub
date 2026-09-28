@@ -6,9 +6,8 @@ import { DataTable } from '@/components/ui/DataTable';
 import { Spinner } from '@/components/ui/Spinner';
 import { FormSection, Modal } from '@/components/ui/Modal';
 import { CameraHlsPlayer } from '@/components/CameraHlsPlayer';
-import { api, getApiUrl, getUser } from '@/lib/api';
+import { api, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
-import { ToolbarAddButton } from '@/components/ui/ToolbarIcons';
 type Tab = 'live' | 'devices' | 'agent';
 interface CameraItem {
     id: string;
@@ -34,8 +33,35 @@ interface CameraAgent {
     id: string;
     name: string;
     isOnline: boolean;
+    isActive?: boolean;
+    wgIp?: string | null;
+    streamPort?: number;
     hostname?: string | null;
+    version?: string | null;
+    publicUrl?: string | null;
+    lastSeenAt?: string | null;
     cameraCount: number;
+    branch?: {
+        id: string;
+        name: string;
+    } | null;
+}
+function formatSeenAt(iso?: string | null) {
+    if (!iso)
+        return 'Hali ulanmagan';
+    const ms = Date.now() - new Date(iso).getTime();
+    if (ms < 60_000)
+        return 'Hozirgina';
+    if (ms < 3_600_000)
+        return `${Math.floor(ms / 60_000)} daqiqa oldin`;
+    if (ms < 86_400_000)
+        return `${Math.floor(ms / 3_600_000)} soat oldin`;
+    return new Date(iso).toLocaleString('uz-UZ', {
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+    });
 }
 function StatusBadge({ online, warn }: {
     online?: boolean;
@@ -160,10 +186,14 @@ export default function CamerasPage() {
     const [loading, setLoading] = useState(true);
     const [showAgentModal, setShowAgentModal] = useState(false);
     const [newAgentName, setNewAgentName] = useState('');
-    const [createdToken, setCreatedToken] = useState<string | null>(null);
+    const [newAgentWgIp, setNewAgentWgIp] = useState('10.66.0.');
+    const [creatingAgent, setCreatingAgent] = useState(false);
+    const [busyAgentId, setBusyAgentId] = useState<string | null>(null);
     const [credCamera, setCredCamera] = useState<CameraItem | null>(null);
     const [expandedCamera, setExpandedCamera] = useState<CameraItem | null>(null);
     const [credForm, setCredForm] = useState({ username: 'admin', password: '', vendor: 'HIKVISION', channel: 1 });
+    const [discovering, setDiscovering] = useState(false);
+    const [discoverMsg, setDiscoverMsg] = useState<string | null>(null);
     const load = useCallback(async () => {
         if (!orgId)
             return;
@@ -184,17 +214,40 @@ export default function CamerasPage() {
         return () => clearInterval(t);
     }, [load]);
     const createAgent = async () => {
-        if (!orgId || !newAgentName.trim())
+        if (!orgId || !newAgentName.trim() || !newAgentWgIp.trim())
             return;
-        const res = await api<{
-            token: string;
-        }>(`/organizations/${orgId}/cameras/agents`, {
-            method: 'POST',
-            body: JSON.stringify({ name: newAgentName.trim(), branchId: createBranchId || undefined }),
-        });
-        setCreatedToken(res.token);
-        setNewAgentName('');
-        await load();
+        setCreatingAgent(true);
+        try {
+            await api(`/organizations/${orgId}/cameras/agents`, {
+                method: 'POST',
+                body: JSON.stringify({
+                    name: newAgentName.trim(),
+                    wgIp: newAgentWgIp.trim(),
+                    branchId: createBranchId || undefined,
+                }),
+            });
+            setShowAgentModal(false);
+            setNewAgentName('');
+            setNewAgentWgIp('10.66.0.');
+            await load();
+        }
+        finally {
+            setCreatingAgent(false);
+        }
+    };
+    const deleteAgent = async (agentId: string, name: string) => {
+        if (!orgId)
+            return;
+        if (!confirm(`“${name}” agentini o‘chirasizmi?`))
+            return;
+        setBusyAgentId(agentId);
+        try {
+            await api(`/organizations/${orgId}/cameras/agents/${agentId}`, { method: 'DELETE' });
+            await load();
+        }
+        finally {
+            setBusyAgentId(null);
+        }
     };
     const saveCredentials = async () => {
         if (!orgId || !credCamera || !credForm.password)
@@ -206,6 +259,30 @@ export default function CamerasPage() {
         setCredCamera(null);
         await load();
     };
+    const runSsdpDiscover = async () => {
+        if (!orgId || discovering)
+            return;
+        setDiscovering(true);
+        setDiscoverMsg(null);
+        try {
+            const res = await api<{ message?: string }>(`/organizations/${orgId}/cameras/discover`, {
+                method: 'POST',
+            });
+            setDiscoverMsg(res.message || 'Qidiruv boshlandi…');
+            // Full /24 skan ~30–90s — bir necha marta yangilaymiz
+            window.setTimeout(() => load().catch(console.error), 8000);
+            window.setTimeout(() => load().catch(console.error), 25000);
+            window.setTimeout(() => {
+                load().catch(console.error);
+                setDiscovering(false);
+                setDiscoverMsg((m) => m ? `${m} Ro‘yxat yangilandi.` : 'Qidiruv tugadi.');
+            }, 45000);
+        }
+        catch (err) {
+            setDiscovering(false);
+            setDiscoverMsg(err instanceof Error ? err.message : 'SSDP ishga tushmadi');
+        }
+    };
     const liveCameras = cameras.filter((c) => c.credentialsSet);
     const onlineCount = cameras.filter((c) => c.isOnline).length;
     const needsAuth = cameras.filter((c) => !c.credentialsSet).length;
@@ -214,50 +291,35 @@ export default function CamerasPage() {
         return <div className="card card-pad">Tashkilot topilmadi</div>;
     }
     return (<div>
-      <PageHeader title="Kameralar" description="Real vaqt kuzatuv · Avtomatik topish · PC agent"/>
-
-      <div className="camera-stats">
-        <div className="camera-stat camera-stat--blue">
-          <div className="camera-stat__value">{cameras.length}</div>
-          <div className="camera-stat__label">Jami kamera</div>
-        </div>
-        <div className="camera-stat camera-stat--green">
-          <div className="camera-stat__value">{onlineCount}</div>
-          <div className="camera-stat__label">Jonli</div>
-        </div>
-        <div className="camera-stat camera-stat--amber">
-          <div className="camera-stat__value">{needsAuth}</div>
-          <div className="camera-stat__label">Parol kutilmoqda</div>
-        </div>
-        <div className="camera-stat camera-stat--slate">
-          <div className="camera-stat__value">{roomCount}</div>
-          <div className="camera-stat__label">
-            <Link href="/camera-rooms" className="camera-link-btn">Xonalar →</Link>
-          </div>
-        </div>
-      </div>
-
-      <div className="camera-page-top">
-        <div className="tabs">
-          <button type="button" className={`tab${tab === 'live' ? ' active' : ''}`} onClick={() => setTab('live')}>
-            📺 Jonli ko&apos;rish
+      <PageHeader
+        title="Kameralar"
+        description="Real vaqt kuzatuv · Avtomatik topish · PC agent"
+        actions={canManage && tab === 'agent' ? (
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => {
+              setShowAgentModal(true);
+              setNewAgentName('');
+              setNewAgentWgIp('10.66.0.');
+            }}
+          >
+            Yangi agent
           </button>
-          <button type="button" className={`tab${tab === 'devices' ? ' active' : ''}`} onClick={() => setTab('devices')}>
-            📹 Qurilmalar
-          </button>
-          <button type="button" className={`tab${tab === 'agent' ? ' active' : ''}`} onClick={() => setTab('agent')}>
-            💻 PC agent
-          </button>
+        ) : undefined}
+      >
+        <div className="page-head__stats">
+          <div className="page-head__stat"><strong>{cameras.length}</strong><span>Jami kamera</span></div>
+          <div className="page-head__stat"><strong>{onlineCount}</strong><span>Jonli</span></div>
+          <div className="page-head__stat"><strong>{needsAuth}</strong><span>Parol kutilmoqda</span></div>
+          <div className="page-head__stat"><strong>{roomCount}</strong><span><Link href="/camera-rooms">Xonalar</Link></span></div>
         </div>
-        <div className="camera-page-top__actions">
-          {canManage && tab === 'agent' && (
-            <ToolbarAddButton
-              label="Agent token"
-              onClick={() => { setShowAgentModal(true); setCreatedToken(null); }}
-            />
-          )}
+        <div className="sch-tabs" role="tablist" aria-label="Kameralar">
+          <button type="button" role="tab" className={`sch-tab${tab === 'live' ? ' is-active' : ''}`} onClick={() => setTab('live')}>Jonli ko‘rish</button>
+          <button type="button" role="tab" className={`sch-tab${tab === 'devices' ? ' is-active' : ''}`} onClick={() => setTab('devices')}>Qurilmalar</button>
+          <button type="button" role="tab" className={`sch-tab${tab === 'agent' ? ' is-active' : ''}`} onClick={() => setTab('agent')}>PC agent</button>
         </div>
-      </div>
+      </PageHeader>
 
       {loading ? (<div className="card card-pad" style={{ display: 'flex', justifyContent: 'center', padding: 48 }}>
           <Spinner size={36} label="Yuklanmoqda..."/>
@@ -265,11 +327,33 @@ export default function CamerasPage() {
                   Qurilmalarni ko'rish
                 </button>)}/>) : (<div className="camera-grid">
             {liveCameras.map((c) => (<CameraFeed key={c.id} orgId={orgId} camera={c} onExpand={() => setExpandedCamera(c)}/>))}
-          </div>)) : tab === 'devices' ? (cameras.length === 0 ? (<EmptyBlock icon="🔍" title="Kamera topilmadi" text="Filial PC da agent ishga tushiring — tarmoq avtomatik skanerlanadi (ONVIF / Hikvision)." action={canManage && (<button type="button" className="btn" onClick={() => setTab('agent')}>
-                  Agent sozlash
-                </button>)}/>) : (<DataTable toolbar={<div className="attendance-table-toolbar">
+          </div>)) : tab === 'devices' ? (<>
+          {discoverMsg && (
+            <div className="card card-pad" style={{ marginBottom: 12, fontSize: 13, color: 'var(--muted, #64748b)' }}>
+              {discoverMsg}
+            </div>
+          )}
+          {cameras.length === 0 ? (<EmptyBlock icon="🔍" title="Kamera topilmadi" text="SSDP tugmasi bilan filial tarmog‘ini skanerlang — Hikvision, Dahua, ONVIF va boshqa modellarni topadi." action={canManage && (<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+                  <button type="button" className="btn" disabled={discovering} onClick={() => void runSsdpDiscover()}>
+                    {discovering ? 'Qidirilmoqda…' : 'SSDP qidirish'}
+                  </button>
+                  <button type="button" className="btn btn-secondary" onClick={() => setTab('agent')}>
+                    Agent sozlash
+                  </button>
+                </div>)}/>) : (<DataTable toolbar={<div className="attendance-table-toolbar">
                 <span className="attendance-table-toolbar__meta">{cameras.length} ta kamera</span>
                 {needsAuth > 0 && (<span className="text-warn">{needsAuth} tasiga parol kerak</span>)}
+                {canManage && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ marginLeft: 'auto', fontSize: 13, padding: '6px 14px' }}
+                    disabled={discovering}
+                    onClick={() => void runSsdpDiscover()}
+                  >
+                    {discovering ? 'SSDP…' : 'SSDP qidirish'}
+                  </button>
+                )}
               </div>}>
             <thead>
               <tr>
@@ -312,78 +396,130 @@ export default function CamerasPage() {
                     </td>)}
                 </tr>))}
             </tbody>
-          </DataTable>)) : (<>
-          {agents.length > 0 && (<div className="camera-agent-grid">
-              {agents.map((a) => (<div key={a.id} className="camera-agent-card">
-                  <div className="camera-agent-card__head">
-                    <div>
-                      <div className="camera-agent-card__name">💻 {a.name}</div>
-                      <div className="camera-agent-card__meta">
-                        {a.hostname ?? 'Hostname noma\'lum'}
+          </DataTable>)}
+        </>) : (<>
+          <div className="camera-agent-panel">
+            <div className="camera-agent-panel__summary">
+              <div>
+                <div className="camera-agent-panel__title">Filial PC agentlari</div>
+                <div className="camera-agent-panel__subtitle">
+                  {agents.length === 0
+                    ? 'Hali agent yo‘q'
+                    : `${agentsOnline} / ${agents.length} onlayn`}
+                </div>
+              </div>
+            </div>
+
+            {agents.length === 0 ? (
+              <div className="camera-agent-empty">
+                <p>Filial PC WireGuard IP sini kiriting — server agent holatini shu IP orqali tekshiradi. Token kerak emas.</p>
+                {canManage && (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => {
+                      setShowAgentModal(true);
+                      setNewAgentName('');
+                      setNewAgentWgIp('10.66.0.');
+                    }}
+                  >
+                    Yangi agent
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="camera-agent-list">
+                {agents.map((a) => (
+                  <div
+                    key={a.id}
+                    className={`camera-agent-row${a.isOnline ? ' is-online' : ''}${a.isActive === false ? ' is-inactive' : ''}`}
+                  >
+                    <div className="camera-agent-row__main">
+                      <div className="camera-agent-row__top">
+                        <div className="camera-agent-row__name">{a.name}</div>
+                        {a.isActive === false ? (
+                          <span className="camera-badge camera-badge--offline">O‘chirilgan</span>
+                        ) : (
+                          <StatusBadge online={a.isOnline}/>
+                        )}
+                      </div>
+                      <div className="camera-agent-row__meta">
+                        <span className="camera-agent-row__url">{a.wgIp || 'WG IP yo‘q'}</span>
+                        {a.hostname && <span>{a.hostname}</span>}
+                        {a.version && <span>v{a.version}</span>}
+                        <span>{a.cameraCount} kamera</span>
+                        {a.branch?.name && <span>{a.branch.name}</span>}
+                      </div>
+                      <div className="camera-agent-row__meta camera-agent-row__meta--secondary">
+                        <span>{formatSeenAt(a.lastSeenAt)}</span>
+                        {a.publicUrl && <span className="camera-agent-row__url">{a.publicUrl}</span>}
                       </div>
                     </div>
-                    <StatusBadge online={a.isOnline}/>
+                    {canManage && (
+                      <div className="camera-agent-row__actions">
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          disabled={busyAgentId === a.id}
+                          onClick={() => deleteAgent(a.id, a.name)}
+                        >
+                          O‘chirish
+                        </button>
+                      </div>
+                    )}
                   </div>
-                  <div className="camera-agent-card__stats">
-                    <span>📹 {a.cameraCount} kamera</span>
-                  </div>
-                </div>))}
-            </div>)}
-
-          {agents.length === 0 && (<EmptyBlock icon="💻" title="Agent o'rnatilmagan" text="Filial kompyuterida agent ishga tushiring. Token yarating va config.json ga qo'ying." action={canManage && (<button type="button" className="btn" onClick={() => { setShowAgentModal(true); setCreatedToken(null); }}>
-                    Token yaratish
-                  </button>)}/>)}
-
-          <div className="camera-setup">
-            <div className="camera-setup__head">O&apos;rnatish yo&apos;riqnomasi</div>
-            <pre className="camera-setup__code">{`# Python agent (tavsiya — Windows EXE)
-cd apps/camera-agent/python
-copy config.example.json config.json
-
-# config.json
-{
-  "apiUrl": "${getApiUrl()}",
-  "agentToken": "<webdan_olgan_token>"
-}
-
-python -m avtomaktab_camera_agent
-
-# EXE yig'ish: build.bat → release/AvtomaktabCameraAgent.exe`}</pre>
+                ))}
+              </div>
+            )}
           </div>
-          {agentsOnline > 0 && (<p style={{ marginTop: 12, fontSize: 13, color: 'var(--text-muted)' }}>
-              {agentsOnline}/{agents.length} agent hozir onlayn
-            </p>)}
         </>)}
 
       {expandedCamera && (<CameraViewerModal orgId={orgId} camera={expandedCamera} onClose={() => setExpandedCamera(null)}/>)}
 
       {showAgentModal && (
         <Modal
-          title="PC agent token"
-          subtitle={createdToken ? 'Token faqat bir marta ko‘rsatiladi.' : 'Agent nomini kiriting.'}
+          title="Yangi PC agent"
+          subtitle="WireGuard IP orqali bog‘lanadi — token kerak emas."
           onClose={() => setShowAgentModal(false)}
-          footer={createdToken ? (
-            <button type="button" className="btn btn-primary" onClick={() => setShowAgentModal(false)}>Yopish</button>
-          ) : (
+          footer={(
             <>
               <button type="button" className="btn btn-secondary" onClick={() => setShowAgentModal(false)}>Bekor</button>
-              <button type="button" className="btn btn-primary" onClick={createAgent} disabled={!newAgentName.trim()}>Yaratish</button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={createAgent}
+                disabled={creatingAgent || !newAgentName.trim() || !newAgentWgIp.trim()}
+              >
+                {creatingAgent ? 'Tekshirilmoqda…' : 'Qo‘shish'}
+              </button>
             </>
           )}
         >
-          {createdToken ? (
-            <FormSection title="Token">
-              <p className="form-modal__hint">Nusxalab saqlang:</p>
-              <textarea className="input" readOnly value={createdToken} rows={3} style={{ fontFamily: 'monospace', fontSize: 12 }}/>
-            </FormSection>
-          ) : (
-            <FormSection title="Asosiy">
-              <div>
-                <label className="field-label">Agent nomi</label>
-                <input className="input" value={newAgentName} onChange={(e) => setNewAgentName(e.target.value)} placeholder="Asosiy ofis PC" autoFocus/>
-              </div>
-            </FormSection>
-          )}
+          <FormSection title="Bog‘lanish">
+            <div>
+              <label className="field-label">Agent nomi</label>
+              <input
+                className="input"
+                value={newAgentName}
+                onChange={(e) => setNewAgentName(e.target.value)}
+                placeholder="Asosiy filial PC"
+                autoFocus
+              />
+            </div>
+            <div>
+              <label className="field-label">WireGuard IP</label>
+              <input
+                className="input"
+                value={newAgentWgIp}
+                onChange={(e) => setNewAgentWgIp(e.target.value)}
+                placeholder="10.66.0.2"
+                inputMode="decimal"
+              />
+              <p className="form-modal__hint" style={{ marginTop: 8 }}>
+                Misol: 10.66.0.2 — VPS agentni shu IP dagi :9191 /health orqali tekshiradi.
+              </p>
+            </div>
+          </FormSection>
         </Modal>
       )}
 

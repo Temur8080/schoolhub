@@ -90,19 +90,19 @@ class LocationService {
   static Future<Position?> tryGetCurrentPosition({
     bool skipPermissionCheck = false,
   }) async {
+    final enabled = await Geolocator.isLocationServiceEnabled();
+    if (!enabled) {
+      throw Exception(
+        'GPS o\'chiq. Telefon sozlamalaridan joylashuvni yoqing.',
+      );
+    }
+
     if (!skipPermissionCheck) {
       try {
         await ensurePermission();
       } catch (_) {
         rethrow;
       }
-    }
-
-    final enabled = await Geolocator.isLocationServiceEnabled();
-    if (!enabled) {
-      throw Exception(
-        'GPS o\'chiq. Telefon sozlamalaridan joylashuvni yoqing.',
-      );
     }
 
     final last = await Geolocator.getLastKnownPosition();

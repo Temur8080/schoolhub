@@ -1,7 +1,26 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { CrmLeadStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateLeadDto, ConvertLeadDto, UpdateLeadDto } from './crm.dto';
 import { normalizePhone } from '@avtomaktab/shared';
+
+const CRM_STATUS_ALIASES: Record<string, CrmLeadStatus> = {
+    NEW: CrmLeadStatus.LEAD,
+    CONVERTED: CrmLeadStatus.ENROLLED,
+    REJECTED: CrmLeadStatus.LOST,
+};
+
+function resolveCrmStatus(raw?: string | null): CrmLeadStatus | undefined {
+    if (!raw)
+        return undefined;
+    const key = raw.trim().toUpperCase();
+    if (CRM_STATUS_ALIASES[key])
+        return CRM_STATUS_ALIASES[key];
+    if ((Object.values(CrmLeadStatus) as string[]).includes(key))
+        return key as CrmLeadStatus;
+    throw new BadRequestException(`Noto‘g‘ri lead statusi: ${raw}`);
+}
+
 @Injectable()
 export class CrmService {
     constructor(private prisma: PrismaService) { }
@@ -11,6 +30,7 @@ export class CrmService {
                 ...dto,
                 phone: normalizePhone(dto.phone),
                 organizationId,
+                status: CrmLeadStatus.LEAD,
             },
         });
     }
@@ -38,7 +58,7 @@ export class CrmService {
             where: {
                 organizationId: params.organizationId,
                 phone,
-                status: 'LEAD',
+                status: { in: [CrmLeadStatus.LEAD, CrmLeadStatus.CONTACTED, CrmLeadStatus.QUALIFIED] },
                 createdAt: { gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) },
             },
             orderBy: { createdAt: 'desc' },
@@ -64,16 +84,17 @@ export class CrmService {
                 source: params.source,
                 externalId: params.externalId,
                 notes: params.notes,
-                status: 'LEAD',
+                status: CrmLeadStatus.LEAD,
             },
         });
         return { lead, duplicate: false as const };
     }
     async findLeads(organizationId: string, status?: string) {
+        const resolved = resolveCrmStatus(status);
         return this.prisma.crmLead.findMany({
             where: {
                 organizationId,
-                ...(status ? { status: status as never } : {}),
+                ...(resolved ? { status: resolved } : {}),
             },
             include: {
                 assignedTo: { select: { id: true, firstName: true, lastName: true } },
@@ -85,11 +106,16 @@ export class CrmService {
         const lead = await this.prisma.crmLead.findUnique({ where: { id } });
         if (!lead)
             throw new NotFoundException('Ariza topilmadi');
+        const status = resolveCrmStatus(dto.status);
         return this.prisma.crmLead.update({
             where: { id },
             data: {
-                ...dto,
-                ...(dto.phone ? { phone: normalizePhone(dto.phone) } : {}),
+                firstName: dto.firstName,
+                lastName: dto.lastName,
+                phone: dto.phone ? normalizePhone(dto.phone) : undefined,
+                source: dto.source,
+                notes: dto.notes,
+                ...(status ? { status } : {}),
             },
         });
     }
@@ -119,13 +145,18 @@ export class CrmService {
         });
         await this.prisma.crmLead.update({
             where: { id: leadId },
-            data: { status: 'ENROLLED', convertedStudentId: student.id },
+            data: { status: CrmLeadStatus.ENROLLED, convertedStudentId: student.id },
         });
         return student;
     }
     async getPipelineStats(organizationId: string) {
+        const openStatuses: CrmLeadStatus[] = [
+            CrmLeadStatus.LEAD,
+            CrmLeadStatus.CONTACTED,
+            CrmLeadStatus.QUALIFIED,
+        ];
         const [leads, enrolled, active, graduated] = await Promise.all([
-            this.prisma.crmLead.count({ where: { organizationId, status: 'LEAD' } }),
+            this.prisma.crmLead.count({ where: { organizationId, status: { in: openStatuses } } }),
             this.prisma.student.count({ where: { organizationId, status: 'ENROLLED' } }),
             this.prisma.student.count({ where: { organizationId, status: 'ACTIVE' } }),
             this.prisma.student.count({ where: { organizationId, status: 'GRADUATED' } }),

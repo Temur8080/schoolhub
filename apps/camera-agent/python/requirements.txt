@@ -1,0 +1,2 @@
+# Runtime deps for agent PC (not build/pyinstaller)
+requests>=2.31.0

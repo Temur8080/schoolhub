@@ -26,6 +26,7 @@ export type StaffFormValues = {
   permissions: Permission[];
   isActive: boolean;
   isAccessLocked: boolean;
+  authAllowFingerprint: boolean;
   branchId: string;
 };
 
@@ -394,6 +395,15 @@ export function StaffFormModal({
                   disabled={loading}
                 />
                 Bloklangan
+              </label>
+              <label className="staff-form-check">
+                <input
+                  type="checkbox"
+                  checked={form.authAllowFingerprint}
+                  onChange={(e) => onChange({ ...form, authAllowFingerprint: e.target.checked })}
+                  disabled={loading}
+                />
+                Barmoq izi (keldi/ketdi)
               </label>
             </div>
           </Section>

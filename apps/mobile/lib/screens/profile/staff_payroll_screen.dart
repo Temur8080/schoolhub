@@ -44,7 +44,6 @@ class _StaffPayrollScreenState extends State<StaffPayrollScreen> {
   }
 
   Future<void> _load() async {
-    final l10n = context.l10n;
     setState(() {
       _loading = true;
       _error = null;
@@ -54,6 +53,8 @@ class _StaffPayrollScreenState extends State<StaffPayrollScreen> {
         ApiClient.get('/app/payroll/me?year=$_year&month=$_month'),
         ApiClient.get('/app/payroll/me/history?months=12'),
       ]);
+      if (!mounted) return;
+      final l10n = context.l10n;
       if (res[0].statusCode == 200) {
         _report = jsonDecode(res[0].body) as Map<String, dynamic>;
       } else {

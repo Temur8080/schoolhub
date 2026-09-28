@@ -21,7 +21,12 @@ from .stream import iter_mjpeg_frames
 class CameraAgent:
     def __init__(self, cfg: dict[str, Any]) -> None:
         self.cfg = cfg
-        self.api = ApiClient(cfg["apiUrl"], cfg["agentToken"])
+        wg_ip = str(cfg.get("wgIp") or cfg.get("streamPublicHost") or "").strip()
+        self.api = ApiClient(
+            cfg["apiUrl"],
+            agent_token=str(cfg.get("agentToken") or ""),
+            wg_ip=wg_ip,
+        )
         self.cameras: list[dict[str, Any]] = []
         self._lock = threading.Lock()
         self._streaming_ids: set[str] = set()
@@ -37,7 +42,18 @@ class CameraAgent:
     def public_url(self) -> str:
         return self._hls_server.public_url
 
+    def _refresh_health(self) -> None:
+        with self._lock:
+            cam_count = len(self.cameras)
+        self._hls_server.set_health(
+            hostname=platform.node(),
+            version=__version__,
+            cameras=cam_count,
+            publicUrl=self.public_url,
+        )
+
     def heartbeat(self) -> None:
+        self._refresh_health()
         self.api.request(
             "/camera-agent/heartbeat",
             method="POST",
@@ -50,15 +66,40 @@ class CameraAgent:
 
     def discover_and_sync(self) -> None:
         print("Tarmoqda kameralar qidirilmoqda (ONVIF + SSDP + multi-vendor skaner)...")
-        discovered = scan_local_network(self.cfg)
-        print(f"Topildi: {len(discovered)} ta")
-        if not discovered:
+        self._hls_server.set_discover_status(running=True, lastError=None)
+        try:
+            discovered = scan_local_network(self.cfg)
+            print(f"Topildi: {len(discovered)} ta")
+            if discovered:
+                self.api.request(
+                    "/camera-agent/cameras/sync",
+                    method="POST",
+                    body={"cameras": discovered},
+                )
+            self._hls_server.set_discover_status(
+                running=False,
+                lastCount=len(discovered),
+                lastAt=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                lastError=None,
+            )
+        except Exception as exc:
+            print(f"Discovery xato: {exc}")
+            self._hls_server.set_discover_status(running=False, lastError=str(exc))
+            raise
+
+    def request_discover(self) -> None:
+        """HTTP /api/discover — fon rejimida SSDP/ONVIF/IP skan."""
+        status = getattr(self._hls_server, "_discover_box", {}).get("status") or {}
+        if status.get("running"):
             return
-        self.api.request(
-            "/camera-agent/cameras/sync",
-            method="POST",
-            body={"cameras": discovered},
-        )
+
+        def _run() -> None:
+            try:
+                self.discover_and_sync()
+            except Exception:
+                pass
+
+        threading.Thread(target=_run, daemon=True, name="manual-discover").start()
 
     def fetch_stream_cameras(self) -> list[dict[str, Any]]:
         data = self.api.request("/camera-agent/cameras/config")
@@ -144,27 +185,44 @@ class CameraAgent:
             active = len(cameras)
             if active:
                 print(f"RTSP → HLS: {active} ta kamera ({self.public_url})")
+            # HLS ishlayotgan kameralarni API da ONLINE qilib turamiz.
+            for camera in cameras:
+                external_id = camera.get("externalId")
+                if external_id and self._hls_manager.is_running(external_id):
+                    self.set_camera_status(external_id, "ONLINE")
         except Exception as err:
             print(f"Config: {err}")
 
     def run(self) -> None:
-        token = self.cfg.get("agentToken", "")
-        if not token or "PASTE" in token:
-            print("config.json da agentToken ni web admin → Kameralar → PC agent dan oling")
+        token = str(self.cfg.get("agentToken") or "").strip()
+        wg_ip = str(self.cfg.get("wgIp") or self.cfg.get("streamPublicHost") or "").strip()
+        if (not token or "PASTE" in token) and not wg_ip:
+            print("config.json da wgIp (WireGuard IP, masalan 10.66.0.2) ni yozing")
             sys.exit(1)
 
         print(f"Avtomaktab kamera agenti v{__version__}")
         print(f"API: {self.cfg['apiUrl']}")
+        if wg_ip:
+            print(f"WireGuard IP: {wg_ip}")
         self._hls_server.start()
+        self._hls_server.set_discover_trigger(self.request_discover)
+        self._refresh_health()
         print(f"RTSP/HLS server: {self.public_url}")
+        print(f"Health: {self.public_url}/health")
+        print(f"SSDP discover: {self.public_url}/api/discover")
 
         workers = max(1, min(2, self.cfg.get("uploadWorkers", 1)))
         for _ in range(workers):
             threading.Thread(target=self._upload_worker, daemon=True).start()
 
-        self.heartbeat()
-        self.discover_and_sync()
+        # Boot race: WAN/DNS/VPN hali yo‘q bo‘lishi mumkin — crash o‘rniga kutamiz.
+        self._wait_for_api()
+        try:
+            self.discover_and_sync()
+        except Exception as err:
+            print(f"Discovery: {err}")
         self.refresh_config()
+        self._refresh_health()
 
         threading.Thread(
             target=self._periodic,
@@ -184,6 +242,22 @@ class CameraAgent:
 
         while True:
             time.sleep(3600)
+
+    def _wait_for_api(self) -> None:
+        """heartbeat muvaffaqiyatli bo‘lguncha qayta urinadi (tarmoq ochilishini kutadi)."""
+        delay = 2.0
+        attempt = 0
+        while True:
+            attempt += 1
+            try:
+                self.heartbeat()
+                if attempt > 1:
+                    print(f"API ulandi (urinish #{attempt})")
+                return
+            except Exception as err:
+                print(f"API kutilyapti ({attempt}): {err}")
+                time.sleep(delay)
+                delay = min(delay * 1.5, 30.0)
 
     @staticmethod
     def _periodic(interval_sec: float, fn, label: str) -> None:

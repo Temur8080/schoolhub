@@ -8,7 +8,6 @@ import { Spinner } from '@/components/ui/Spinner';
 import { FormSection, Modal } from '@/components/ui/Modal';
 import { api, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
-import { ToolbarAddButton } from '@/components/ui/ToolbarIcons';
 interface CameraRoom {
     id: string;
     name: string;
@@ -159,26 +158,22 @@ export default function CameraRoomsPage() {
         return <div className="card card-pad">Tashkilot topilmadi</div>;
     }
     return (<div>
-      <PageHeader title="Xonalar" description="Dars xonalari — guruh va kamera bog'lash"/>
-
-      <div className="camera-stats">
-        <div className="camera-stat camera-stat--blue">
-          <div className="camera-stat__value">{rooms.length}</div>
-          <div className="camera-stat__label">Jami xona</div>
+      <PageHeader
+        title="Xonalar"
+        description="Dars xonalari — guruh va kamera bog'lash"
+        actions={canManage ? (
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => openModal()}>
+            Xona qo‘shish
+          </button>
+        ) : undefined}
+      >
+        <div className="page-head__stats">
+          <div className="page-head__stat"><strong>{rooms.length}</strong><span>Jami xona</span></div>
+          <div className="page-head__stat"><strong>{withGroup}</strong><span>Guruh bog‘langan</span></div>
+          <div className="page-head__stat"><strong>{withCamera}</strong><span>Kamera bog‘langan</span></div>
+          <div className="page-head__stat"><strong>{liveRooms}</strong><span>Jonli kuzatuv</span></div>
         </div>
-        <div className="camera-stat camera-stat--slate">
-          <div className="camera-stat__value">{withGroup}</div>
-          <div className="camera-stat__label">Guruh bog&apos;langan</div>
-        </div>
-        <div className="camera-stat camera-stat--amber">
-          <div className="camera-stat__value">{withCamera}</div>
-          <div className="camera-stat__label">Kamera bog&apos;langan</div>
-        </div>
-        <div className="camera-stat camera-stat--green">
-          <div className="camera-stat__value">{liveRooms}</div>
-          <div className="camera-stat__label">Jonli kuzatuv</div>
-        </div>
-      </div>
+      </PageHeader>
 
       <div className="camera-page-top">
         <p style={{ margin: 0, fontSize: 14, color: 'var(--text-muted)' }}>
@@ -186,9 +181,6 @@ export default function CameraRoomsPage() {
           {' '}
           <Link href="/cameras" className="camera-link-btn">Kameralar →</Link>
         </p>
-        <div className="camera-page-top__actions">
-          {canManage && (<ToolbarAddButton label="Xona qo‘shish" onClick={() => openModal()} />)}
-        </div>
       </div>
 
       {loading ? (<div className="card card-pad" style={{ display: 'flex', justifyContent: 'center', padding: 48 }}>
@@ -200,7 +192,11 @@ export default function CameraRoomsPage() {
             <p className="camera-empty__text">
               Avval PC agent orqali kameralarni toping, keyin xona yarating va guruh bilan bog&apos;lang.
             </p>
-            {canManage && (<ToolbarAddButton label="Xona qo‘shish" onClick={() => openModal()} />)}
+            {canManage && (
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => openModal()}>
+                Xona qo‘shish
+              </button>
+            )}
           </div>
         </div>) : (<DataTable toolbar={<div className="attendance-table-toolbar">
               <span className="attendance-table-toolbar__meta">{rooms.length} ta xona</span>

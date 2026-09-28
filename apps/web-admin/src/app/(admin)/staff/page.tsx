@@ -5,12 +5,13 @@ import { api, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
 import { soleBranchId } from '@/lib/branch-ui';
 import { DataTable, PageBody, PageShell, PersonCell } from '@/components/ui/DataTable';
+import { formatLabel } from '@/lib/format-text';
 import { RowActions } from '@/components/ui/RowActions';
 import StaffScheduleModal from '@/components/StaffScheduleModal';
 import { StaffSalaryRatesModal } from '@/components/StaffSalaryRatesModal';
 import { StaffFormModal, type StaffFormValues } from '@/components/StaffEditModal';
 import { ROLE_LABELS, Permission } from '@/lib/permissions';
-import { ToolbarAddButton, ToolbarSalaryButton } from '@/components/ui/ToolbarIcons';
+import { PageHeader } from '@/components/ui/PageHeader';
 
 interface StaffMember {
     id: string;
@@ -25,6 +26,7 @@ interface StaffMember {
     permissions: Permission[];
     isActive: boolean;
     isAccessLocked: boolean;
+    authAllowFingerprint?: boolean;
     onboardingStatus?: string;
     passportSeries?: string;
     passportNumber?: string;
@@ -62,6 +64,7 @@ const emptyForm = (): StaffFormValues => ({
     permissions: [],
     isActive: true,
     isAccessLocked: false,
+    authAllowFingerprint: false,
     branchId: '',
 });
 export default function StaffPage() {
@@ -121,6 +124,7 @@ export default function StaffPage() {
             permissions: [...(s.permissions ?? [])],
             isActive: s.isActive,
             isAccessLocked: s.isAccessLocked,
+            authAllowFingerprint: s.authAllowFingerprint === true,
             branchId: s.branchId ?? s.branch?.id ?? (branches.length === 1 ? soleBranchId(branches) : ''),
         });
     }
@@ -181,6 +185,7 @@ export default function StaffPage() {
                 permissions: editForm.permissions,
                 isActive: editForm.isActive,
                 isAccessLocked: editForm.isAccessLocked,
+                authAllowFingerprint: editForm.authAllowFingerprint,
                 branchId: editForm.branchId || soleBranchId(branches) || null,
             };
             if (editForm.password.trim()) {
@@ -229,6 +234,20 @@ export default function StaffPage() {
         return <div className="alert-error">Tashkilot topilmadi — direktor hisobi bilan kiring</div>;
     }
     return (<PageShell className="page-shell--flow">
+      <PageHeader
+        title="Hodimlar"
+        description={`${rows.length} ta hodim`}
+        actions={(
+          <>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowSalaryRates(true)}>
+              Lavozim va ish haqqi
+            </button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>
+              Hodim qo‘shish
+            </button>
+          </>
+        )}
+      />
       {error && !showAdd && !editing && (<div className="alert alert-error" style={{ marginBottom: 16 }}>{error}</div>)}
 
       {pending.length > 0 && (<div className="card card-pad" style={{ marginBottom: 24, borderColor: '#f59e0b' }}>
@@ -252,13 +271,7 @@ export default function StaffPage() {
         </div>)}
 
       <PageBody>
-        <DataTable toolbar={(<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 12 }}>
-              <strong>Hodimlar ro&apos;yxati</strong>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                <ToolbarSalaryButton onClick={() => setShowSalaryRates(true)} />
-                <ToolbarAddButton soft label="Hodim qo‘shish" onClick={openCreate} />
-              </div>
-            </div>)} footer={`${rows.length} ta hodim`}>
+        <DataTable footer={`${rows.length} ta hodim`}>
           <thead>
             <tr>
               <th>Hodim</th>
@@ -278,7 +291,7 @@ export default function StaffPage() {
                 </td>
                 <td><code>{s.login ?? '—'}</code></td>
                 <td><code>{s.appPasswordPlain ?? '—'}</code></td>
-                <td>{s.position ?? ROLE_LABELS[s.role as keyof typeof ROLE_LABELS] ?? s.role}</td>
+                <td>{formatLabel(s.position ?? ROLE_LABELS[s.role as keyof typeof ROLE_LABELS] ?? s.role)}</td>
                 {showBranchColumn && <td>{s.branch?.name ?? '—'}</td>}
                 <td className="cell-muted" style={{ fontSize: 13 }}>
                   {(s.permissions?.length ?? 0) > 0

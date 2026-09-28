@@ -8,6 +8,8 @@ import '../constants/app_brand.dart';
 import '../l10n/l10n.dart';
 import '../services/api_client.dart';
 import '../services/app_preferences.dart';
+import '../services/app_refresh_bus.dart';
+import '../services/app_update_service.dart';
 import '../services/auth_actions.dart';
 import '../services/location_service.dart';
 import '../services/student_lesson_reminder_service.dart';
@@ -44,7 +46,8 @@ class StudentHomeScreen extends StatefulWidget {
   State<StudentHomeScreen> createState() => _StudentHomeScreenState();
 }
 
-class _StudentHomeScreenState extends State<StudentHomeScreen> {
+class _StudentHomeScreenState extends State<StudentHomeScreen>
+    with WidgetsBindingObserver {
   final _locationSharing = StudentLocationSharingService.instance;
   int _tab = 0;
   bool _loading = true;
@@ -58,30 +61,81 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
   int _unreadCount = 0;
   AppLanguage _language = AppLanguage.uz;
   AppThemeMode _themeMode = AppThemeMode.system;
+  AppVersionInfo? _version;
+  bool _updateBusy = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _locationSharing.addListener(_onLocationSharingChanged);
     _locationSharing.initialize();
+    AppRefreshBus.instance.addListener(_onLiveRefresh);
+    AppRefreshBus.instance.start();
     _loadPrefs();
     _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _locationSharing.removeListener(_onLocationSharingChanged);
+    AppRefreshBus.instance.removeListener(_onLiveRefresh);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      AppRefreshBus.instance.setForeground(true);
+      unawaited(_load(silent: true));
+      unawaited(_loadUnreadCount());
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      AppRefreshBus.instance.setForeground(false);
+    }
+  }
+
+  void _onLiveRefresh() {
+    if (!mounted || _loading) return;
+    unawaited(_load(silent: true));
+    unawaited(_loadUnreadCount());
   }
 
   Future<void> _loadPrefs() async {
     final lang = await AppPreferences.getLanguage();
     final theme = await AppPreferences.getThemeMode();
+    AppVersionInfo? version;
+    try {
+      version = await AppUpdateService.check();
+    } catch (_) {}
     if (!mounted) return;
     setState(() {
       _language = lang;
       _themeMode = theme;
+      _version = version;
     });
   }
 
-  @override
-  void dispose() {
-    _locationSharing.removeListener(_onLocationSharingChanged);
-    super.dispose();
+  Future<void> _openAppUpdate() async {
+    if (_updateBusy) return;
+    setState(() => _updateBusy = true);
+    try {
+      final ok = await AppUpdateService.openStore(_version);
+      if (!ok && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.appUpdateFailed)),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.appUpdateFailed)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _updateBusy = false);
+    }
   }
 
   void _onLocationSharingChanged() {
@@ -128,11 +182,15 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
     }
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    } else {
       _error = null;
-    });
+    }
     try {
       _user = await ApiClient.getUser();
       final from = DateTime.now().subtract(const Duration(days: 1));
@@ -1094,6 +1152,34 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                   final theme = await AppPreferences.getThemeMode();
                   if (mounted) setState(() => _themeMode = theme);
                 },
+              ),
+              Divider(height: 1, indent: 56, color: AppColors.border),
+              SettingsTile(
+                icon: Icons.system_update_rounded,
+                iconColor: (_version?.updateAvailable ?? false)
+                    ? AppColors.success
+                    : AppColors.accent,
+                iconBg: (_version?.updateAvailable ?? false)
+                    ? AppColors.success.withValues(alpha: 0.12)
+                    : AppColors.primarySoft,
+                title: l10n.appUpdate,
+                subtitle: _version == null
+                    ? l10n.loading
+                    : (_version!.updateAvailable
+                        ? l10n.appUpdateAvailable(
+                            '${_version!.latestVersion} (${_version!.latestBuild})',
+                          )
+                        : l10n.appUpdateCurrent(
+                            '${_version!.version} (${_version!.build})',
+                          )),
+                trailing: _updateBusy
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : null,
+                onTap: _openAppUpdate,
               ),
             ],
           ),

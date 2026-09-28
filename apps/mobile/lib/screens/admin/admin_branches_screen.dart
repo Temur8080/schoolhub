@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/l10n.dart';
 import '../../services/active_branch_service.dart';
 import '../../services/admin_org.dart';
 import '../../theme/app_colors.dart';
@@ -30,10 +31,11 @@ class _AdminBranchesScreenState extends State<AdminBranchesScreen> {
       _error = null;
     });
     final orgId = await AdminOrg.orgId();
+    if (!mounted) return;
     if (orgId == null) {
       setState(() {
         _loading = false;
-        _error = 'Tashkilot topilmadi';
+        _error = context.l10n.fleetOrgNotFound;
       });
       return;
     }
@@ -58,9 +60,10 @@ class _AdminBranchesScreenState extends State<AdminBranchesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return AdminPageScaffold(
-      title: 'Filiallar',
-      subtitle: '${_items.length} ta · faqat ko\'rish',
+      title: l10n.adminBranchesTitle,
+      subtitle: l10n.adminBranchesSubtitle('${_items.length}'),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : Column(
@@ -76,7 +79,7 @@ class _AdminBranchesScreenState extends State<AdminBranchesScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'Yangi filial qo\'shish faqat Super Admin panelida (Tashkilotlar) amalga oshiriladi.',
+                            l10n.adminBranchAddHint,
                             style: TextStyle(fontSize: 12.5, color: AppColors.textMuted, height: 1.35),
                           ),
                         ),
@@ -86,7 +89,7 @@ class _AdminBranchesScreenState extends State<AdminBranchesScreen> {
                 ),
                 Expanded(
                   child: _items.isEmpty
-                      ? AdminEmpty(message: 'Filiallar yo\'q', onRetry: _load)
+                      ? AdminEmpty(message: l10n.adminBranchesEmpty, onRetry: _load)
                       : RefreshIndicator(
                           onRefresh: _load,
                           child: ListView.separated(
@@ -110,7 +113,7 @@ class _AdminBranchesScreenState extends State<AdminBranchesScreen> {
                                           ),
                                         ),
                                         Text(
-                                          active ? 'Faol' : 'Nofaol',
+                                          active ? l10n.adminStatusActive : l10n.adminStatusInactive,
                                           style: TextStyle(
                                             fontSize: 12,
                                             fontWeight: FontWeight.w700,

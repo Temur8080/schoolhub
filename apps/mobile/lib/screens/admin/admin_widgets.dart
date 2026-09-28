@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/l10n.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/premium_scaffold.dart';
 
@@ -63,7 +64,10 @@ class AdminEmpty extends StatelessWidget {
             ),
             if (onRetry != null) ...[
               const SizedBox(height: 12),
-              TextButton(onPressed: onRetry, child: const Text('Qayta yuklash')),
+              TextButton(
+                onPressed: onRetry,
+                child: Text(context.l10n.adminReload),
+              ),
             ],
           ],
         ),

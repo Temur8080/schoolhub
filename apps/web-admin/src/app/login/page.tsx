@@ -1,15 +1,27 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { loginWithPassword, setAuth, type SubscriptionWarning } from '@/lib/api';
 import { APP_BRAND } from '@/lib/brand';
+
+function safeNextPath(raw: string | null): string {
+    if (!raw || !raw.startsWith('/') || raw.startsWith('//'))
+        return '/dashboard';
+    return raw;
+}
+
 export default function LoginPage() {
     const router = useRouter();
+    const [nextPath, setNextPath] = useState('/dashboard');
     const [login, setLogin] = useState('');
     const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [subWarning, setSubWarning] = useState<SubscriptionWarning | null>(null);
+    useEffect(() => {
+        const q = new URLSearchParams(window.location.search);
+        setNextPath(safeNextPath(q.get('next')));
+    }, []);
     async function handleLogin(e: React.FormEvent) {
         e.preventDefault();
         setLoading(true);
@@ -22,7 +34,7 @@ export default function LoginPage() {
                 setLoading(false);
                 return;
             }
-            router.push('/dashboard');
+            router.push(nextPath);
         }
         catch (err) {
             setError(err instanceof Error ? err.message : 'Xatolik');
@@ -33,7 +45,7 @@ export default function LoginPage() {
     }
     function handleContinue() {
         setSubWarning(null);
-        router.push('/dashboard');
+        router.push(nextPath);
     }
     return (<div className="login-page">
       <div className="login-card">

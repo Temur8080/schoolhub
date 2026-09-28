@@ -8,6 +8,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Modal } from '@/components/ui/Modal';
 import { StaffPayrollDetailModal } from '@/components/StaffPayrollDetailModal';
 import { ROLE_LABELS } from '@/lib/permissions';
+import { formatLabel } from '@/lib/format-text';
 import { downloadCsv, formatMonthUz, localMonthValue, monthRange } from '@/lib/csv';
 import { ReportMonthPicker, defaultMonthRange } from '@/components/ReportMonthPicker';
 import { PayrollMassPayModal } from '@/components/PayrollMassPayModal';
@@ -512,7 +513,7 @@ export default function PayrollPage() {
                       photoBase64={r.profilePhotoBase64}
                     />
                   </td>
-                  <td>{r.position || '—'}</td>
+                  <td>{formatLabel(r.position || ROLE_LABELS[r.role as keyof typeof ROLE_LABELS] || '—')}</td>
                   <td>
                     <div className="payroll-stavka">
                       <span className="payroll-stavka__amount">

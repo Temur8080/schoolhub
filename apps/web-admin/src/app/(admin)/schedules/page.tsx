@@ -4,7 +4,6 @@ import { api, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
 import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
 import { RowActions } from '@/components/ui/RowActions';
-import { ToolbarAddButton, IconActionButton, IconPlus } from '@/components/ui/ToolbarIcons';
 import { statusLabel } from '@/lib/status-labels';
 import { canManageSchedule, canOrganizePracticalSchedule } from '@/lib/permissions';
 const LESSON_TYPE_LABELS: Record<string, string> = {
@@ -213,6 +212,13 @@ export default function SchedulesPage() {
     const [creatingPractical, setCreatingPractical] = useState(false);
     const [creatingMonthly, setCreatingMonthly] = useState(false);
     const [editingPractical, setEditingPractical] = useState<PracticalSession | null>(null);
+    const [swapTarget, setSwapTarget] = useState<{
+        session: PracticalSession;
+        student: PracticalSession['students'][number];
+    } | null>(null);
+    const [swapCandidates, setSwapCandidates] = useState<StudentOption[]>([]);
+    const [swapNewStudentId, setSwapNewStudentId] = useState('');
+    const [swapLoading, setSwapLoading] = useState(false);
     const [theoryForm, setTheoryForm] = useState(emptyTheory);
     const [practicalForm, setPracticalForm] = useState(emptyPractical);
     const [monthlyForm, setMonthlyForm] = useState(emptyMonthly);
@@ -616,6 +622,85 @@ export default function SchedulesPage() {
             setError(e instanceof Error ? e.message : 'O‘chirish xatosi');
         }
     }
+    function canSwapSession(session: PracticalSession) {
+        if (!canManage)
+            return false;
+        return new Date(session.startAt).getTime() > Date.now();
+    }
+    async function openSwapStudent(session: PracticalSession, student: PracticalSession['students'][number]) {
+        if (!orgId || !canSwapSession(session))
+            return;
+        setError('');
+        setSwapLoading(true);
+        setSwapTarget({ session, student });
+        setSwapNewStudentId('');
+        try {
+            const day = session.startAt.slice(0, 10);
+            const params = new URLSearchParams({ date: day });
+            if (activeBranchId)
+                params.set('branchId', activeBranchId);
+            const data = await api<{
+                swapCandidates?: Array<StudentOption & {
+                    group?: {
+                        id: string;
+                        name: string;
+                    };
+                }>;
+            }>(`/organizations/${orgId}/bookings/group-leader/swaps?${params.toString()}`);
+            const taken = new Set(session.students.map((s) => s.id));
+            const groupId = student.group?.id;
+            const isGroupLeader = user?.role === 'GROUP_LEADER';
+            const list = (data.swapCandidates ?? []).filter((c) => {
+                if (taken.has(c.id))
+                    return false;
+                if (!isGroupLeader || !groupId)
+                    return true;
+                return (c as {
+                    group?: {
+                        id: string;
+                    };
+                }).group?.id === groupId;
+            });
+            setSwapCandidates(list);
+            if (list[0])
+                setSwapNewStudentId(list[0].id);
+        }
+        catch (e) {
+            setSwapTarget(null);
+            setError(e instanceof Error ? e.message : 'Kandidatlar yuklanmadi');
+        }
+        finally {
+            setSwapLoading(false);
+        }
+    }
+    async function confirmSwapStudent() {
+        if (!orgId || !swapTarget || !swapNewStudentId)
+            return;
+        const bookingId = swapTarget.student.bookingId;
+        if (!bookingId) {
+            setError('Bandlov topilmadi');
+            return;
+        }
+        setSwapLoading(true);
+        setError('');
+        try {
+            await api(`/organizations/${orgId}/bookings/group-leader/swap-student`, {
+                method: 'POST',
+                body: JSON.stringify({
+                    bookingId,
+                    newStudentId: swapNewStudentId,
+                }),
+            });
+            setSwapTarget(null);
+            loadPractical(selectedGroup || undefined);
+        }
+        catch (e) {
+            setError(e instanceof Error ? e.message : 'Almashtirish xatosi');
+        }
+        finally {
+            setSwapLoading(false);
+        }
+    }
     async function saveMonthly() {
         if (!orgId)
             return;
@@ -741,9 +826,15 @@ export default function SchedulesPage() {
       </div>);
     }
     return (<PageShell className="page-shell--schedules">
-      <div className="attendance-top attendance-top--compact">
+      <div className="attendance-top attendance-top--compact page-head">
         <div className="attendance-top__head">
-          <h1 className="attendance-top__title">Dars jadvali</h1>
+          <div className="page-head__title">
+            <h1 className="attendance-top__title">Dars jadvali</h1>
+            <p className="page-desc sch-meta">
+              {groupName} · {MONTH_LABELS[filterMonth - 1]} {filterYear}
+              {!canManage ? ' · Faqat ko‘rish' : ''}
+            </p>
+          </div>
           <div className="attendance-top__filters students-filters">
             <select
               className="select students-filter-select"
@@ -777,15 +868,6 @@ export default function SchedulesPage() {
             <a href="/jadval" target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm">
               Monitor
             </a>
-            {canManage && (<>
-                <IconActionButton label="Oylik jadval qo‘shish" variant="secondary" onClick={openCreateMonthly} disabled={!groups.length}>
-                  <IconPlus />
-                </IconActionButton>
-                <ToolbarAddButton label="Amaliy dars qo‘shish" onClick={openCreatePractical} disabled={!groups.length} />
-                <IconActionButton label="Nazariy dars qo‘shish" variant="secondary" onClick={openCreateTheory} disabled={!groups.length}>
-                  <IconPlus />
-                </IconActionButton>
-              </>)}
           </div>
         </div>
         <div className="sch-toolbar">
@@ -811,14 +893,23 @@ export default function SchedulesPage() {
               <span className="sch-tab__count">{schedules.length}</span>
             </button>
           </div>
-          <p className="page-desc sch-meta">
-            {groupName}
-            {!canManage ? ' · Faqat ko‘rish' : ''}
-          </p>
+          {canManage && (
+            <div className="sch-actions">
+              <button type="button" className="btn btn-secondary btn-sm" onClick={openCreateMonthly} disabled={!groups.length}>
+                Oylik grafik
+              </button>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={openCreateTheory} disabled={!groups.length}>
+                Nazariy dars
+              </button>
+              <button type="button" className="btn btn-primary btn-sm" onClick={openCreatePractical} disabled={!groups.length}>
+                Amaliy dars
+              </button>
+            </div>
+          )}
         </div>
       </div>
       <PageBody>
-        {error && !creatingTheory && !creatingPractical && !creatingMonthly && !editing && !editingPractical && (
+        {error && !creatingTheory && !creatingPractical && !creatingMonthly && !editing && !editingPractical && !swapTarget && (
           <div className="alert alert-error">{error}</div>
         )}
 
@@ -898,9 +989,21 @@ export default function SchedulesPage() {
                   <td>
                     <div className="sch-chips">
                       {session.students.map((student) => (
-                        <span key={student.id} className="sch-chip" title={student.phone}>
-                          {student.firstName} {student.lastName.charAt(0)}.
-                        </span>
+                        canSwapSession(session) ? (
+                          <button
+                            key={student.id}
+                            type="button"
+                            className="sch-chip sch-chip--action"
+                            title={`${student.phone || ''} · Almashtirish`}
+                            onClick={() => void openSwapStudent(session, student)}
+                          >
+                            {student.firstName} {student.lastName.charAt(0)}.
+                          </button>
+                        ) : (
+                          <span key={student.id} className="sch-chip" title={student.phone}>
+                            {student.firstName} {student.lastName.charAt(0)}.
+                          </span>
+                        )
                       ))}
                       {!session.students.length && <span className="cell-muted">—</span>}
                     </div>
@@ -984,6 +1087,53 @@ export default function SchedulesPage() {
           </DataTable>)}
       </PageBody>
 
+      {swapTarget && (<div className="modal-overlay" onClick={() => !swapLoading && setSwapTarget(null)} role="presentation">
+          <div className="modal-panel form-modal sch-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+            <div className="modal-header">
+              <div>
+                <h2 className="sch-modal__title">O‘quvchini almashtirish</h2>
+                <div className="cell-muted">
+                  {swapTarget.student.firstName} {swapTarget.student.lastName}
+                  {' · '}
+                  {formatDateShort(swapTarget.session.startAt)} {formatTimeShort(swapTarget.session.startAt)}
+                </div>
+              </div>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSwapTarget(null)} disabled={swapLoading}>✕</button>
+            </div>
+            <div className="sch-modal__body">
+              {error && <div className="alert alert-error">{error}</div>}
+              <p className="cell-muted" style={{ marginBottom: 12 }}>
+                Faqat dars boshlanishidan oldin. O‘rniga boshqa o‘quvchini tanlang.
+              </p>
+              <label className="field-label">Yangi o‘quvchi</label>
+              <select
+                className="select"
+                value={swapNewStudentId}
+                disabled={swapLoading || !swapCandidates.length}
+                onChange={(e) => setSwapNewStudentId(e.target.value)}
+              >
+                {!swapCandidates.length && <option value="">Bo‘sh o‘quvchi yo‘q</option>}
+                {swapCandidates.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.firstName} {c.lastName}
+                    {c.phone ? ` · ${c.phone}` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="form-modal__footer">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void confirmSwapStudent()}
+                disabled={swapLoading || !swapNewStudentId}
+              >
+                {swapLoading ? 'Saqlanmoqda...' : 'Almashtirish'}
+              </button>
+            </div>
+          </div>
+        </div>)}
+
       {canManage && creatingTheory && (<div className="modal-overlay" onClick={() => setCreatingTheory(false)} role="presentation">
           <div className="modal-panel form-modal sch-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
             <div className="modal-header">
@@ -1063,35 +1213,33 @@ export default function SchedulesPage() {
             <div className="modal-header">
               <div>
                 <h2 className="sch-modal__title">{editingPractical ? 'Amaliy darsni tahrirlash' : 'Amaliy dars'}</h2>
-                <div className="cell-muted">{editingPractical ? groupName : (createGroupNames || 'Guruh tanlang')}</div>
+                <div className="cell-muted">{createGroupNames || 'Guruh tanlang'}</div>
               </div>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setCreatingPractical(false); setEditingPractical(null); }}>✕</button>
             </div>
             <div className="sch-modal__body">
               {error && <div className="alert alert-error">{error}</div>}
-              {!editingPractical && (
-                <div>
-                  <label className="field-label">
-                    Guruhlar · {createGroupIds.length} tanlandi
-                  </label>
-                  <div className="sch-checklist">
-                    {groups.map((g) => {
-                      const checked = createGroupIds.includes(g.id);
-                      return (
-                        <label key={g.id} className={`sch-checklist__item${checked ? ' is-checked' : ''}`}>
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => applyPracticalGroups(toggleId(createGroupIds, g.id))}
-                          />
-                          <span>{g.name}</span>
-                        </label>
-                      );
-                    })}
-                    {!groups.length && <div className="cell-muted">Guruh yo‘q</div>}
-                  </div>
+              <div>
+                <label className="field-label">
+                  Guruhlar · {createGroupIds.length} tanlandi
+                </label>
+                <div className="sch-checklist">
+                  {groups.map((g) => {
+                    const checked = createGroupIds.includes(g.id);
+                    return (
+                      <label key={g.id} className={`sch-checklist__item${checked ? ' is-checked' : ''}`}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => applyPracticalGroups(toggleId(createGroupIds, g.id))}
+                        />
+                        <span>{g.name}</span>
+                      </label>
+                    );
+                  })}
+                  {!groups.length && <div className="cell-muted">Guruh yo‘q</div>}
                 </div>
-              )}
+              </div>
               <StudentMultiSelect value={practicalForm.studentIds} capacity={vehicles.find((v) => v.id === practicalForm.vehicleId)?.studentCapacity} onChange={(studentIds) => setPracticalForm((f) => ({ ...f, studentIds }))}/>
               <div className="sch-modal__row">
                 <div>
@@ -1169,7 +1317,7 @@ export default function SchedulesPage() {
             </div>
             <div className="form-modal__footer">
               <button type="button" className="btn btn-primary" onClick={savePractical} disabled={saving
-                || (!editingPractical && !createGroupId)
+                || !createGroupIds.length
                 || !practicalForm.studentIds.length
                 || !practicalForm.instructorId
                 || !practicalForm.vehicleId

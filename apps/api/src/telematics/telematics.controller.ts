@@ -8,6 +8,25 @@ import { RegisterGpsDeviceDto, CreateRouteDto, UpdateRouteDto, AssignVehicleRout
 import { Roles, RequirePermissions } from '../common/decorators';
 import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
 import type { Response } from 'express';
+
+/** Sidebar Xarita/Avtopark bilan bir xil — ko‘rsa, o‘qiy olishi kerak */
+const FLEET_VIEW_ROLES: UserRole[] = [
+    UserRole.DIRECTOR,
+    UserRole.MODERATOR,
+    UserRole.MECHANIC,
+    UserRole.INSTRUCTOR,
+    UserRole.GROUP_LEADER,
+    UserRole.REGISTRAR,
+    UserRole.THEORY_TEACHER,
+    UserRole.SUPER_ADMIN,
+    UserRole.SUPPORT,
+];
+const FLEET_VIEW_PERMS: Permission[] = [
+    Permission.FLEET_MANAGE,
+    Permission.VEHICLES_MANAGE,
+    Permission.STAFF_MANAGE,
+];
+
 @ApiTags('telematics')
 @ApiBearerAuth()
 @Controller('organizations/:organizationId/telematics')
@@ -24,7 +43,8 @@ export class TelematicsController {
         return this.service.registerDevice(organizationId, dto);
     }
     @Get('live')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.INSTRUCTOR, UserRole.SUPER_ADMIN, UserRole.SUPPORT)
+    @Roles(...FLEET_VIEW_ROLES)
+    @RequirePermissions(...FLEET_VIEW_PERMS)
     @ApiOperation({ summary: 'Real vaqt GPS (polling)' })
     getLive(
     @Param('organizationId')
@@ -36,7 +56,8 @@ export class TelematicsController {
         return this.service.getLiveFleet(organizationId, user, branchId);
     }
     @Sse('live/stream')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.INSTRUCTOR, UserRole.SUPER_ADMIN, UserRole.SUPPORT)
+    @Roles(...FLEET_VIEW_ROLES)
+    @RequirePermissions(...FLEET_VIEW_PERMS)
     @ApiOperation({ summary: 'Real vaqt GPS (SSE stream, ?token= JWT)' })
     liveStream(
     @Param('organizationId')
@@ -144,8 +165,8 @@ export class TelematicsController {
         return this.service.assignInstructorToVehicle(organizationId, vehicleId, dto.instructorId);
     }
     @Get('assignments')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.INSTRUCTOR, UserRole.SUPER_ADMIN)
-    @RequirePermissions(Permission.FLEET_MANAGE)
+    @Roles(...FLEET_VIEW_ROLES)
+    @RequirePermissions(...FLEET_VIEW_PERMS)
     @ApiOperation({ summary: 'Mashina — instruktor — marshrut biriktirish' })
     getAssignments(
     @Param('organizationId')
@@ -207,7 +228,8 @@ export class TelematicsController {
         return this.service.getAlerts(organizationId, resolved === 'true', user, branchId, { from, to, alertType: alertType as import('@prisma/client').GpsAlertType | undefined, vehicleId });
     }
     @Get('fuel-locations')
-    @RequirePermissions(Permission.FLEET_MANAGE)
+    @Roles(...FLEET_VIEW_ROLES)
+    @RequirePermissions(...FLEET_VIEW_PERMS)
     @ApiOperation({ summary: 'Yoqilg\'i quyish joylari' })
     listFuelLocations(
     @Param('organizationId')
@@ -217,6 +239,21 @@ export class TelematicsController {
     @Query('branchId')
     branchId?: string) {
         return this.service.listFuelLocations(organizationId, user, branchId);
+    }
+    @Get('fuel-locations/:id/visits')
+    @Roles(...FLEET_VIEW_ROLES)
+    @RequirePermissions(...FLEET_VIEW_PERMS)
+    @ApiOperation({ summary: 'Yoqilg‘i joyiga kunlik kirishlar (mashina / vaqt)' })
+    getFuelLocationVisits(
+    @Param('organizationId')
+    organizationId: string,
+    @Param('id')
+    id: string,
+    @CurrentUser()
+    user: JwtPayload,
+    @Query('date')
+    date?: string) {
+        return this.service.getFuelLocationVisits(organizationId, id, user, date);
     }
     @Post('fuel-locations')
     @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC)
@@ -251,8 +288,8 @@ export class TelematicsController {
         return this.service.deleteFuelLocation(organizationId, id);
     }
     @Get('practice-areas')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.INSTRUCTOR, UserRole.SUPER_ADMIN)
-    @RequirePermissions(Permission.FLEET_MANAGE, Permission.SCHEDULE_MANAGE)
+    @Roles(...FLEET_VIEW_ROLES)
+    @RequirePermissions(...FLEET_VIEW_PERMS, Permission.SCHEDULE_MANAGE, Permission.SCHEDULE_VIEW)
     @ApiOperation({ summary: 'Mashq poligonlari' })
     listPracticeAreas(
     @Param('organizationId')

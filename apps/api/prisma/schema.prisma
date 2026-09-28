@@ -31,6 +31,14 @@ enum StudentStatus {
   SUSPENDED
 }
 
+enum CrmLeadStatus {
+  LEAD
+  CONTACTED
+  QUALIFIED
+  ENROLLED
+  LOST
+}
+
 enum ContractStatus {
   SENT
   ACCEPTED
@@ -513,7 +521,7 @@ model Student {
   firstName        String
   lastName         String
   middleName       String?
-  phone            String
+  phone            String?
   pinfl            String?
   birthDate        DateTime?
   category         String          @default("B")
@@ -1527,7 +1535,7 @@ model CrmLead {
 
   externalId         String?
   category           String?
-  status             StudentStatus    @default(LEAD)
+  status             CrmLeadStatus    @default(LEAD)
   notes              String?
   assignedToId       String?
   convertedStudentId String?
@@ -1561,7 +1569,11 @@ model CameraAgent {
   organizationId String
   branchId       String?
   name           String
+  /// Legacy internal key (optional for agents). Prefer wgIp + WireGuard.
   token          String    @unique
+  /// WireGuard IP (e.g. 10.66.0.2) — agent identity and reachability.
+  wgIp           String?   @unique
+  streamPort     Int       @default(9191)
   hostname       String?
   version        String?
   publicUrl      String?

@@ -10,10 +10,17 @@ import '../../widgets/loading_view.dart';
 import '../../widgets/premium_card.dart';
 import '../../widgets/premium_scaffold.dart';
 
+enum NotifyChannel { inApp, sms }
+
 enum _NotifyScope { student, group, all }
 
 class TeacherNotifyStudentsScreen extends StatefulWidget {
-  const TeacherNotifyStudentsScreen({super.key});
+  final NotifyChannel channel;
+
+  const TeacherNotifyStudentsScreen({
+    super.key,
+    this.channel = NotifyChannel.inApp,
+  });
 
   @override
   State<TeacherNotifyStudentsScreen> createState() =>
@@ -32,6 +39,8 @@ class _TeacherNotifyStudentsScreenState
   final _titleCtrl = TextEditingController();
   final _bodyCtrl = TextEditingController();
   String _query = '';
+
+  bool get _isSms => widget.channel == NotifyChannel.sms;
 
   @override
   void initState() {
@@ -95,6 +104,17 @@ class _TeacherNotifyStudentsScreenState
     }).toList();
   }
 
+  int _phoneCountForGroup(String? groupId) {
+    if (groupId == null) return 0;
+    return _students
+        .where(
+          (s) =>
+              s['group']?['id']?.toString() == groupId &&
+              (s['phone']?.toString().trim().isNotEmpty ?? false),
+        )
+        .length;
+  }
+
   int get _groupCount {
     if (_groupId == null) return 0;
     return _students.where((s) => s['group']?['id']?.toString() == _groupId).length;
@@ -126,6 +146,8 @@ class _TeacherNotifyStudentsScreenState
     final res = await ApiClient.post('/app/teacher/notify-students', {
       'title': title,
       'body': body,
+      'sendInApp': !_isSms,
+      'sendSms': _isSms,
       if (_scope == _NotifyScope.all) 'all': true,
       if (_scope == _NotifyScope.group) 'groupId': _groupId,
       if (_scope == _NotifyScope.student) 'studentIds': [_studentId],
@@ -138,12 +160,29 @@ class _TeacherNotifyStudentsScreenState
           : _scope == _NotifyScope.group
               ? _groupCount
               : _students.length;
+      var skipped = 0;
       try {
         final decoded = jsonDecode(res.body);
-        if (decoded is Map) sent = (decoded['sent'] as num?)?.toInt() ?? sent;
+        if (decoded is Map) {
+          if (_isSms) {
+            sent = (decoded['smsSent'] as num?)?.toInt() ??
+                (decoded['sent'] as num?)?.toInt() ??
+                sent;
+            skipped = (decoded['skippedNoPhone'] as num?)?.toInt() ?? 0;
+          } else {
+            sent = (decoded['inAppSent'] as num?)?.toInt() ??
+                (decoded['sent'] as num?)?.toInt() ??
+                sent;
+          }
+        }
       } catch (_) {}
+      final msg = _isSms
+          ? (skipped > 0
+              ? l10n.notifyStudentsSmsSentSkipped(sent, skipped)
+              : l10n.notifyStudentsSmsSent(sent))
+          : l10n.notifyStudentsSent(sent);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.notifyStudentsSent(sent))),
+        SnackBar(content: Text(msg)),
       );
       Navigator.pop(context);
     } else {
@@ -185,8 +224,10 @@ class _TeacherNotifyStudentsScreenState
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return PremiumScaffold(
-      title: l10n.notifyStudentsTitle,
-      subtitle: l10n.notifyStudentsSubtitle,
+      title: _isSms ? l10n.notifyStudentsSmsTitle : l10n.notifyStudentsPushTitle,
+      subtitle: _isSms
+          ? l10n.notifyStudentsSmsSubtitle
+          : l10n.notifyStudentsPushSubtitle,
       body: _loading
           ? LoadingView(message: l10n.loading)
           : _error != null
@@ -221,11 +262,27 @@ class _TeacherNotifyStudentsScreenState
                       PremiumCard(
                         child: ListTile(
                           contentPadding: EdgeInsets.zero,
-                          leading: Icon(Icons.groups_outlined,
-                              color: AppColors.accent),
+                          leading: Icon(
+                            _isSms ? Icons.sms_outlined : Icons.groups_outlined,
+                            color: AppColors.accent,
+                          ),
                           title: Text(l10n.notifyStudentsAll),
                           subtitle: Text(
-                            l10n.notifyStudentsAllHint(_students.length),
+                            _isSms
+                                ? l10n.notifyStudentsSmsAllHint(
+                                    _students
+                                        .where(
+                                          (s) =>
+                                              (s['phone']
+                                                      ?.toString()
+                                                      .trim()
+                                                      .isNotEmpty ??
+                                                  false),
+                                        )
+                                        .length,
+                                    _students.length,
+                                  )
+                                : l10n.notifyStudentsAllHint(_students.length),
                           ),
                         ),
                       )
@@ -246,15 +303,28 @@ class _TeacherNotifyStudentsScreenState
                                   value: g['id']!,
                                   title: Text(g['name'] ?? ''),
                                   subtitle: Text(
-                                    l10n.notifyStudentsAllHint(
-                                      _students
-                                          .where(
-                                            (s) =>
-                                                s['group']?['id']?.toString() ==
-                                                g['id'],
+                                    _isSms
+                                        ? l10n.notifyStudentsSmsAllHint(
+                                            _phoneCountForGroup(g['id']),
+                                            _students
+                                                .where(
+                                                  (s) =>
+                                                      s['group']?['id']
+                                                          ?.toString() ==
+                                                      g['id'],
+                                                )
+                                                .length,
                                           )
-                                          .length,
-                                    ),
+                                        : l10n.notifyStudentsAllHint(
+                                            _students
+                                                .where(
+                                                  (s) =>
+                                                      s['group']?['id']
+                                                          ?.toString() ==
+                                                      g['id'],
+                                                )
+                                                .length,
+                                          ),
                                   ),
                                 ),
                             ],
@@ -291,7 +361,11 @@ class _TeacherNotifyStudentsScreenState
                                     [
                                       if (s['group']?['name'] != null)
                                         '${s['group']['name']}',
-                                      if (s['phone'] != null) '${s['phone']}',
+                                      if (s['phone'] != null &&
+                                          '${s['phone']}'.trim().isNotEmpty)
+                                        '${s['phone']}'
+                                      else if (_isSms)
+                                        l10n.notifyStudentsNoPhone,
                                     ].join(' · '),
                                     style: TextStyle(
                                       color: AppColors.textMuted,
@@ -316,7 +390,7 @@ class _TeacherNotifyStudentsScreenState
                           ),
                           TextField(
                             controller: _bodyCtrl,
-                            maxLength: 1000,
+                            maxLength: _isSms ? 640 : 1000,
                             maxLines: 4,
                             decoration: InputDecoration(
                               labelText: l10n.notifyStudentsBody,
@@ -329,7 +403,11 @@ class _TeacherNotifyStudentsScreenState
                     FilledButton(
                       onPressed: _sending ? null : _send,
                       child: Text(
-                        _sending ? l10n.loading : l10n.notifyStudentsSend,
+                        _sending
+                            ? l10n.loading
+                            : (_isSms
+                                ? l10n.notifyStudentsSendSms
+                                : l10n.notifyStudentsSendPush),
                       ),
                     ),
                   ],

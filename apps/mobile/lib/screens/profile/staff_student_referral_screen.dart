@@ -333,7 +333,9 @@ class _ReferralFormSheetState extends State<_ReferralFormSheet> {
   final _last = TextEditingController();
   final _phone = TextEditingController();
   final _pinfl = TextEditingController();
+  List<String> _categories = const ['B'];
   String _category = 'B';
+  bool _categoriesLoading = true;
   String? _transmission;
   String? _fuel;
   String? _driverGender;
@@ -343,6 +345,51 @@ class _ReferralFormSheetState extends State<_ReferralFormSheet> {
   String? _passportName;
   Uint8List? _medBytes;
   String? _medName;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCategories();
+  }
+
+  Future<void> _loadCategories() async {
+    try {
+      final res = await ApiClient.get('/app/license-categories');
+      if (!mounted) return;
+      if (res.statusCode == 200) {
+        final body = jsonDecode(res.body);
+        final list = <String>[];
+        if (body is Map) {
+          final cats = body['categories'];
+          if (cats is List) {
+            for (final e in cats) {
+              final s = e?.toString().trim() ?? '';
+              if (s.isNotEmpty) list.add(s);
+            }
+          }
+          if (list.isEmpty) {
+            final defaults = body['defaults'];
+            if (defaults is List) {
+              for (final e in defaults) {
+                final s = e?.toString().trim() ?? '';
+                if (s.isNotEmpty) list.add(s);
+              }
+            }
+          }
+        }
+        if (list.isNotEmpty) {
+          setState(() {
+            _categories = list;
+            _category = list.contains(_category) ? _category : list.first;
+            _categoriesLoading = false;
+          });
+          return;
+        }
+      }
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() => _categoriesLoading = false);
+  }
 
   @override
   void dispose() {
@@ -376,7 +423,7 @@ class _ReferralFormSheetState extends State<_ReferralFormSheet> {
     final first = _first.text.trim();
     final last = _last.text.trim();
     final phone = _phone.text.trim();
-    if (first.isEmpty || last.isEmpty || phone.isEmpty) {
+    if (first.isEmpty || last.isEmpty) {
       setState(() => _error = l10n.referralFormRequired);
       return;
     }
@@ -387,7 +434,7 @@ class _ReferralFormSheetState extends State<_ReferralFormSheet> {
     final res = await ApiClient.post('/app/staff/student-referrals', {
       'firstName': first,
       'lastName': last,
-      'phone': phone,
+      if (phone.isNotEmpty) 'phone': phone,
       if (_pinfl.text.trim().isNotEmpty) 'pinfl': _pinfl.text.trim(),
       'category': _category,
       if (_transmission != null) 'preferredTransmission': _transmission,
@@ -493,7 +540,7 @@ class _ReferralFormSheetState extends State<_ReferralFormSheet> {
               const SizedBox(height: 10),
               TextField(
                 controller: _phone,
-                decoration: InputDecoration(labelText: l10n.phone),
+                decoration: InputDecoration(labelText: '${l10n.phone} (${l10n.optional})'),
                 keyboardType: TextInputType.phone,
               ),
               const SizedBox(height: 10),
@@ -504,16 +551,32 @@ class _ReferralFormSheetState extends State<_ReferralFormSheet> {
               ),
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
-                initialValue: _category,
-                decoration: InputDecoration(labelText: l10n.category),
-                items: const [
-                  DropdownMenuItem(value: 'B', child: Text('B')),
-                  DropdownMenuItem(value: 'A', child: Text('A')),
-                  DropdownMenuItem(value: 'C', child: Text('C')),
+                key: ValueKey('cat-${_categories.join(',')}-$_category'),
+                initialValue: _categories.contains(_category)
+                    ? _category
+                    : (_categories.isNotEmpty ? _categories.first : null),
+                decoration: InputDecoration(
+                  labelText: l10n.category,
+                  suffixIcon: _categoriesLoading
+                      ? const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        )
+                      : null,
+                ),
+                items: [
+                  for (final c in _categories)
+                    DropdownMenuItem(value: c, child: Text(c)),
                 ],
-                onChanged: (v) {
-                  if (v != null) setState(() => _category = v);
-                },
+                onChanged: _categoriesLoading
+                    ? null
+                    : (v) {
+                        if (v != null) setState(() => _category = v);
+                      },
               ),
               const SizedBox(height: 14),
               _PrefChipRow(

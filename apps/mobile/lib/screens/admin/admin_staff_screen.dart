@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../../l10n/l10n.dart';
 import '../../services/admin_org.dart';
+import '../../services/app_refresh_bus.dart';
 import '../../services/role_access.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/premium_card.dart';
@@ -23,19 +27,34 @@ class _AdminStaffScreenState extends State<AdminStaffScreen> {
   @override
   void initState() {
     super.initState();
+    AppRefreshBus.instance.addListener(_onLiveRefresh);
     _load();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  @override
+  void dispose() {
+    AppRefreshBus.instance.removeListener(_onLiveRefresh);
+    super.dispose();
+  }
+
+  void _onLiveRefresh() {
+    if (!mounted || _loading) return;
+    unawaited(_load(silent: true));
+  }
+
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     final orgId = await AdminOrg.orgId();
+    if (!mounted) return;
     if (orgId == null) {
       setState(() {
         _loading = false;
-        _error = 'Tashkilot topilmadi';
+        _error = context.l10n.fleetOrgNotFound;
       });
       return;
     }
@@ -68,6 +87,7 @@ class _AdminStaffScreenState extends State<AdminStaffScreen> {
   }
 
   Future<void> _approve(String userId) async {
+    final l10n = context.l10n;
     final orgId = await AdminOrg.orgId();
     if (orgId == null) return;
     final res = await AdminOrg.postJson(
@@ -76,13 +96,14 @@ class _AdminStaffScreenState extends State<AdminStaffScreen> {
     );
     if (!mounted) return;
     if (!res.ok) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.error ?? 'Xato')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.error ?? l10n.adminGenericError)));
       return;
     }
     await _load();
   }
 
   Future<void> _editSchedule(Map<String, dynamic> staff) async {
+    final l10n = context.l10n;
     final orgId = await AdminOrg.orgId();
     if (orgId == null || !mounted) return;
     final id = staff['id']?.toString();
@@ -93,11 +114,12 @@ class _AdminStaffScreenState extends State<AdminStaffScreen> {
       context: context,
       orgId: orgId,
       staffId: id,
-      staffName: name.isEmpty ? 'Hodim' : name,
+      staffName: name.isEmpty ? l10n.staff : name,
     );
   }
 
   Future<void> _editPayroll(Map<String, dynamic> staff) async {
+    final l10n = context.l10n;
     final orgId = await AdminOrg.orgId();
     if (orgId == null) return;
     if (!mounted) return;
@@ -108,10 +130,11 @@ class _AdminStaffScreenState extends State<AdminStaffScreen> {
     final latePenalty = TextEditingController(
       text: staff['latePenaltyPerMinute']?.toString() ?? '0',
     );
+    final staffName = '${staff['firstName'] ?? ''} ${staff['lastName'] ?? ''}'.trim();
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('${staff['firstName'] ?? ''} — ish haqi'),
+        title: Text(l10n.adminPayrollFor(staffName)),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -119,19 +142,19 @@ class _AdminStaffScreenState extends State<AdminStaffScreen> {
               TextField(
                 controller: salary,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Asosiy stavka (so\'m)',
+                decoration: InputDecoration(
+                  labelText: l10n.adminBaseSalary,
                 ),
               ),
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
                 initialValue: period,
-                decoration: const InputDecoration(labelText: 'Davr'),
-                items: const [
-                  DropdownMenuItem(value: 'HOUR', child: Text('Soatlik')),
-                  DropdownMenuItem(value: 'DAY', child: Text('Kunlik')),
-                  DropdownMenuItem(value: 'WEEK', child: Text('Haftalik')),
-                  DropdownMenuItem(value: 'MONTH', child: Text('Oylik')),
+                decoration: InputDecoration(labelText: l10n.adminPeriod),
+                items: [
+                  DropdownMenuItem(value: 'HOUR', child: Text(l10n.adminSalaryHourly)),
+                  DropdownMenuItem(value: 'DAY', child: Text(l10n.adminSalaryDaily)),
+                  DropdownMenuItem(value: 'WEEK', child: Text(l10n.adminSalaryWeekly)),
+                  DropdownMenuItem(value: 'MONTH', child: Text(l10n.adminSalaryMonthly)),
                 ],
                 onChanged: (v) {
                   if (v != null) period = v;
@@ -141,8 +164,8 @@ class _AdminStaffScreenState extends State<AdminStaffScreen> {
               TextField(
                 controller: latePenalty,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Kechikish jarimasi (1 daqiqa)',
+                decoration: InputDecoration(
+                  labelText: l10n.adminLatePenalty,
                 ),
               ),
             ],
@@ -151,11 +174,11 @@ class _AdminStaffScreenState extends State<AdminStaffScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Bekor'),
+            child: Text(l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Saqlash'),
+            child: Text(l10n.save),
           ),
         ],
       ),
@@ -175,21 +198,22 @@ class _AdminStaffScreenState extends State<AdminStaffScreen> {
     if (!mounted) return;
     if (!res.ok) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(res.error ?? 'Xato')),
+        SnackBar(content: Text(res.error ?? l10n.adminGenericError)),
       );
       return;
     }
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Ish haqqi saqlandi')),
+      SnackBar(content: Text(l10n.adminPayrollSaved)),
     );
     await _load();
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return AdminPageScaffold(
-      title: 'Hodimlar',
-      subtitle: '${_staff.length} ta',
+      title: l10n.staff,
+      subtitle: l10n.adminItemCount('${_staff.length}'),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
@@ -199,7 +223,7 @@ class _AdminStaffScreenState extends State<AdminStaffScreen> {
                 children: [
                   if (_error != null) AdminErrorBanner(message: _error!),
                   if (_pending.isNotEmpty) ...[
-                    Text('Tasdiqlash kutilmoqda', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.text)),
+                    Text(l10n.adminPendingApproval, style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.text)),
                     const SizedBox(height: 8),
                     for (final p in _pending)
                       Padding(
@@ -210,13 +234,13 @@ class _AdminStaffScreenState extends State<AdminStaffScreen> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  '${p['firstName'] ?? ''} ${p['lastName'] ?? ''} · ${RoleAccess.roleLabel(p['role']?.toString())}',
+                                  '${p['firstName'] ?? ''} ${p['lastName'] ?? ''} · ${RoleAccess.roleLabel(p['role']?.toString(), l10n)}',
                                   style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.text),
                                 ),
                               ),
                               FilledButton(
                                 onPressed: () => _approve(p['id'].toString()),
-                                child: const Text('Tasdiqlash'),
+                                child: Text(l10n.adminApprove),
                               ),
                             ],
                           ),
@@ -224,10 +248,10 @@ class _AdminStaffScreenState extends State<AdminStaffScreen> {
                       ),
                     const SizedBox(height: 12),
                   ],
-                  Text('Barcha hodimlar', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.text)),
+                  Text(l10n.adminAllStaff, style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.text)),
                   const SizedBox(height: 8),
                   if (_staff.isEmpty)
-                    const AdminEmpty(message: 'Hodimlar yo\'q')
+                    AdminEmpty(message: l10n.adminStaffEmpty)
                   else
                     for (final s in _staff)
                       Padding(
@@ -245,14 +269,14 @@ class _AdminStaffScreenState extends State<AdminStaffScreen> {
                                       style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.text),
                                     ),
                                     Text(
-                                      '${RoleAccess.roleLabel(s['role']?.toString())} · ${s['phone'] ?? ''}',
+                                      '${RoleAccess.roleLabel(s['role']?.toString(), l10n)} · ${s['phone'] ?? ''}',
                                       style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
                                     ),
                                   ],
                                 ),
                               ),
                               IconButton(
-                                tooltip: 'Ish grafigi',
+                                tooltip: l10n.adminWorkScheduleTooltip,
                                 onPressed: () => _editSchedule(s),
                                 icon: Icon(
                                   Icons.schedule_rounded,
@@ -260,7 +284,7 @@ class _AdminStaffScreenState extends State<AdminStaffScreen> {
                                 ),
                               ),
                               IconButton(
-                                tooltip: 'Ish haqi',
+                                tooltip: l10n.adminPayrollTooltip,
                                 onPressed: () => _editPayroll(s),
                                 icon: Icon(
                                   Icons.payments_outlined,

@@ -7,21 +7,24 @@ from typing import Any
 
 
 class ApiClient:
-    def __init__(self, api_url: str, agent_token: str) -> None:
+    def __init__(self, api_url: str, agent_token: str = "", wg_ip: str = "") -> None:
         self.api_url = api_url.rstrip("/")
-        self.agent_token = agent_token
+        self.agent_token = (agent_token or "").strip()
+        self.wg_ip = (wg_ip or "").strip()
 
     def request(self, path: str, method: str = "GET", body: dict[str, Any] | None = None) -> Any:
         url = f"{self.api_url}{path}"
         data = json.dumps(body).encode("utf-8") if body is not None else None
+        headers = {"Content-Type": "application/json"}
+        if self.agent_token:
+            headers["X-Camera-Agent-Token"] = self.agent_token
+        if self.wg_ip:
+            headers["X-Camera-Agent-Wg-Ip"] = self.wg_ip
         req = urllib.request.Request(
             url,
             data=data,
             method=method,
-            headers={
-                "Content-Type": "application/json",
-                "X-Camera-Agent-Token": self.agent_token,
-            },
+            headers=headers,
         )
         try:
             with urllib.request.urlopen(req, timeout=45) as resp:
