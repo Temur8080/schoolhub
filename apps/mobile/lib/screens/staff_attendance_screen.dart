@@ -253,14 +253,21 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
     final lat = (schedule['locationLat'] as num?)?.toDouble();
     final lng = (schedule['locationLng'] as num?)?.toDouble();
     if (lat == null || lng == null) return false;
-    final radius = (schedule['radiusMeters'] as num?)?.toDouble() ?? 10;
+    // API bilan bir xil: min 40 m + GPS xatosi (maks +40 m)
+    final configured = (schedule['radiusMeters'] as num?)?.toDouble() ?? 50;
+    final base = configured < 40 ? 40.0 : configured;
+    final accuracy = _position!.accuracy;
+    final slack = accuracy.isFinite && accuracy > 0
+        ? (accuracy > 40 ? 40.0 : accuracy)
+        : 0.0;
+    final allowed = base + slack;
     return LocationService.distanceMeters(
           _position!.latitude,
           _position!.longitude,
           lat,
           lng,
         ) <=
-        radius;
+        allowed;
   }
 
   Future<String> _resolveVerifyMethod() async {

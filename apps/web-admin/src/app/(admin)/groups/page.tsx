@@ -5,10 +5,20 @@ import { api, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
 import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
 import { RowActions } from '@/components/ui/RowActions';
-import { LicenseCategorySelect } from '@/components/LicenseCategorySelect';
 import { ROLE_LABELS } from '@/lib/permissions';
 import { formatLabel, formatPersonName } from '@/lib/format-text';
-import { localToday } from '@/lib/csv';
+
+function IconContract() {
+    return (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <line x1="16" y1="13" x2="8" y2="13"/>
+            <line x1="16" y1="17" x2="8" y2="17"/>
+            <polyline points="10 9 9 9 8 9"/>
+        </svg>
+    );
+}
 
 interface PersonRef {
     id: string;
@@ -37,17 +47,6 @@ interface StaffCandidate {
     role?: string;
 }
 
-const emptyCreate = {
-    name: '',
-    category: 'B',
-    maxStudents: 24,
-    theoryTeacherId: '',
-    instructorIds: [] as string[],
-    leaderId: '',
-    startDate: '',
-    endDate: '',
-};
-
 function toDateInput(value?: string | null) {
     if (!value) return '';
     return value.slice(0, 10);
@@ -61,15 +60,6 @@ function formatDate(value?: string | null) {
     return `${d}.${m}.${y}`;
 }
 
-function localPlusMonths(months: number) {
-    const d = new Date();
-    d.setMonth(d.getMonth() + months);
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-}
-
 function personName(p?: PersonRef | null) {
     if (!p) return '';
     return formatPersonName(`${p.firstName} ${p.lastName}`.trim());
@@ -80,14 +70,12 @@ export default function GroupsPage() {
     const orgId = user?.organizationId;
     const canManage = ['DIRECTOR', 'MODERATOR', 'SUPER_ADMIN'].includes(user?.role ?? '');
     const canSendContract = ['DIRECTOR', 'MODERATOR', 'GROUP_LEADER', 'SUPER_ADMIN'].includes(user?.role ?? '');
-    const { branchQuery, createBranchId } = useBranchContext();
+    const { branchQuery } = useBranchContext();
     const [groups, setGroups] = useState<Group[]>([]);
     const [leaders, setLeaders] = useState<StaffCandidate[]>([]);
     const [teachers, setTeachers] = useState<StaffCandidate[]>([]);
-    const [creating, setCreating] = useState(false);
     const [sendingGroupId, setSendingGroupId] = useState<string | null>(null);
     const [editing, setEditing] = useState<Group | null>(null);
-    const [createForm, setCreateForm] = useState(emptyCreate);
     const [form, setForm] = useState({
         name: '',
         maxStudents: 24,
@@ -119,7 +107,8 @@ export default function GroupsPage() {
             const fromBranch = new URLSearchParams(branchQuery.slice(1));
             fromBranch.forEach((v, k) => params.set(k, v));
         }
-        params.set('status', 'all');
+        params.set('status', 'confirmed');
+        params.set('kind', 'STANDARD');
         api<Group[]>(`/organizations/${orgId}/groups?${params}`)
             .then(setGroups)
             .catch(console.error);
@@ -200,11 +189,6 @@ export default function GroupsPage() {
         }
     }
 
-    function openCreate() {
-        setCreating(true);
-        setCreateForm({ ...emptyCreate, startDate: localToday(), endDate: localPlusMonths(4) });
-        setError('');
-    }
 
     function openEdit(g: Group) {
         setEditing(g);
@@ -222,38 +206,6 @@ export default function GroupsPage() {
 
     function toggleInstructor(list: string[], id: string) {
         return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
-    }
-
-    async function saveCreate() {
-        if (!orgId) return;
-        if (!createForm.startDate || !createForm.endDate) {
-            setError('Boshlanish va tugash sanalari majburiy');
-            return;
-        }
-        setSaving(true);
-        setError('');
-        try {
-            await api(`/organizations/${orgId}/groups`, {
-                method: 'POST',
-                body: JSON.stringify({
-                    name: createForm.name.trim(),
-                    category: createForm.category,
-                    maxStudents: createForm.maxStudents,
-                    theoryTeacherId: createForm.theoryTeacherId || undefined,
-                    instructorIds: createForm.instructorIds.length ? createForm.instructorIds : undefined,
-                    leaderId: createForm.leaderId || undefined,
-                    branchId: createBranchId || undefined,
-                    startDate: createForm.startDate,
-                    endDate: createForm.endDate,
-                }),
-            });
-            setCreating(false);
-            load();
-        } catch (e) {
-            setError(e instanceof Error ? e.message : 'Xatolik');
-        } finally {
-            setSaving(false);
-        }
     }
 
     async function saveEdit() {
@@ -369,7 +321,7 @@ export default function GroupsPage() {
                     <div className="page-head__title">
                         <h1 className="attendance-top__title">Guruhlar</h1>
                         <p className="page-desc">
-                            Jami {groups.length} · Faol {activeCount} · Tugatilgan {completedCount}
+                            Tasdiqlangan guruhlar · Faol {activeCount} · Tugatilgan {completedCount}
                         </p>
                     </div>
                     <div className="attendance-top__filters students-filters">
@@ -407,11 +359,9 @@ export default function GroupsPage() {
                                 Tozalash
                             </button>
                         )}
-                        {canManage && (
-                            <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>
-                                Guruh qo‘shish
-                            </button>
-                        )}
+                        <Link href="/group-intake" className="btn btn-secondary btn-sm">
+                            Guruh yig‘ish →
+                        </Link>
                     </div>
                 </div>
             </div>
@@ -472,16 +422,19 @@ export default function GroupsPage() {
                                         {g.leader ? personName(g.leader) : 'Biriktirilmagan'}
                                     </td>
                                     <td className="col-actions">
-                                        <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', alignItems: 'center' }}>
+                                        <div className="row-actions" onClick={(e) => e.stopPropagation()}>
                                             {canSendContract && g.isActive !== false && (
                                                 <button
                                                     type="button"
-                                                    className="btn btn-secondary btn-sm"
+                                                    className="icon-btn icon-btn-schedule"
                                                     disabled={sendingGroupId === g.id}
                                                     title="Guruhga shartnoma yuborish"
+                                                    aria-label="Shartnoma yuborish"
                                                     onClick={() => void sendGroupContract(g)}
                                                 >
-                                                    {sendingGroupId === g.id ? '...' : 'Shartnoma'}
+                                                    {sendingGroupId === g.id
+                                                        ? <span className="icon-btn__spin" aria-hidden />
+                                                        : <IconContract />}
                                                 </button>
                                             )}
                                             {canManage ? (
@@ -516,82 +469,6 @@ export default function GroupsPage() {
                     </tbody>
                 </DataTable>
             </PageBody>
-
-            {creating && (
-                <div className="modal-overlay" onClick={() => setCreating(false)} role="presentation">
-                    <div className="modal-panel group-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="new-group-title">
-                        <div className="modal-header">
-                            <div>
-                                <h2 id="new-group-title" style={{ margin: 0, fontWeight: 700 }}>Yangi guruh</h2>
-                                <p className="group-modal__sub">Nom, muddat va xodimlarni kiriting.</p>
-                            </div>
-                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setCreating(false)}>✕</button>
-                        </div>
-                        <div className="group-modal__body">
-                            {error && <div className="alert alert-error">{error}</div>}
-                            <section className="group-modal__section">
-                                <h3 className="group-modal__section-title">Asosiy</h3>
-                                <div>
-                                    <label className="field-label">Nomi *</label>
-                                    <input className="input" value={createForm.name} onChange={(e) => setCreateForm((f) => ({ ...f, name: e.target.value }))} placeholder="Masalan: B-12" />
-                                </div>
-                                <div className="group-modal__row">
-                                    <div>
-                                        <label className="field-label">Toifa *</label>
-                                        <LicenseCategorySelect
-                                            value={createForm.category}
-                                            onChange={(category) => setCreateForm((f) => ({ ...f, category }))}
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="field-label">Maks. o&apos;quvchilar</label>
-                                        <input className="input" type="number" min={1} max={24} value={createForm.maxStudents} onChange={(e) => setCreateForm((f) => ({ ...f, maxStudents: Number(e.target.value) }))} />
-                                    </div>
-                                </div>
-                            </section>
-                            <section className="group-modal__section">
-                                <h3 className="group-modal__section-title">O‘qish muddati</h3>
-                                <p className="group-modal__hint">Boshlanish va tugash sanalari majburiy. Muddat tugagach o‘quvchilar profilga kira olmaydi.</p>
-                                <div className="group-modal__row">
-                                    <div>
-                                        <label className="field-label">Boshlanish *</label>
-                                        <input className="input" type="date" required value={createForm.startDate} onChange={(e) => setCreateForm((f) => ({ ...f, startDate: e.target.value }))} />
-                                    </div>
-                                    <div>
-                                        <label className="field-label">Tugash *</label>
-                                        <input className="input" type="date" required value={createForm.endDate} onChange={(e) => setCreateForm((f) => ({ ...f, endDate: e.target.value }))} />
-                                    </div>
-                                </div>
-                            </section>
-                            <section className="group-modal__section">
-                                <h3 className="group-modal__section-title">Xodimlar</h3>
-                                <div>
-                                    <label className="field-label">Guruh rahbari</label>
-                                    <select className="select" value={createForm.leaderId} onChange={(e) => setCreateForm((f) => ({ ...f, leaderId: e.target.value }))}>
-                                        <option value="">Biriktirilmagan</option>
-                                        {leaders.map((leader) => (
-                                            <option key={leader.id} value={leader.id}>
-                                                {leader.firstName} {leader.lastName}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-                                <TeacherFields
-                                    theoryTeacherId={createForm.theoryTeacherId}
-                                    instructorIds={createForm.instructorIds}
-                                    onTheoryChange={(theoryTeacherId) => setCreateForm((f) => ({ ...f, theoryTeacherId }))}
-                                    onInstructorsChange={(instructorIds) => setCreateForm((f) => ({ ...f, instructorIds }))}
-                                />
-                            </section>
-                        </div>
-                        <div className="group-modal__footer">
-                            <button type="button" className="btn btn-primary" onClick={saveCreate} disabled={saving || !createForm.name.trim() || !createForm.startDate || !createForm.endDate}>
-                                {saving ? 'Saqlanmoqda...' : 'Guruhni yaratish'}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
 
             {editing && (
                 <div className="modal-overlay" onClick={() => setEditing(null)} role="presentation">

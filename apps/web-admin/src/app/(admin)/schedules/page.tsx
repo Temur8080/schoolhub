@@ -6,6 +6,7 @@ import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
 import { RowActions } from '@/components/ui/RowActions';
 import { statusLabel } from '@/lib/status-labels';
 import { canManageSchedule, canOrganizePracticalSchedule } from '@/lib/permissions';
+import { formatPersonDisplay } from '@/lib/format-text';
 const LESSON_TYPE_LABELS: Record<string, string> = {
     THEORY: 'Nazariy',
     PRACTICAL: 'Amaliy',
@@ -19,9 +20,23 @@ function monthRange(year: number, month: number) {
     const to = new Date(year, month, 0, 23, 59, 59, 999);
     return { from: from.toISOString(), to: to.toISOString() };
 }
+function dayRange(year: number, month: number, day: number) {
+    const from = new Date(year, month - 1, day, 0, 0, 0, 0);
+    const to = new Date(year, month - 1, day, 23, 59, 59, 999);
+    return { from: from.toISOString(), to: to.toISOString() };
+}
+function filterRange(year: number, month: number, day: number | '') {
+    if (day === '' || day < 1) return monthRange(year, month);
+    return dayRange(year, month, day);
+}
 interface Group {
     id: string;
     name: string;
+    kind?: string;
+}
+
+function groupScheduleLabel(g: Group) {
+    return g.kind === 'RETRAINING' ? `${g.name} · Qayta tayyorlash` : g.name;
 }
 interface StaffOption {
     id: string;
@@ -60,6 +75,12 @@ interface StudentOption {
     firstName: string;
     lastName: string;
     phone: string;
+}
+interface SwapCandidate extends StudentOption {
+    group?: {
+        id: string;
+        name: string;
+    };
 }
 interface Schedule {
     id: string;
@@ -206,6 +227,7 @@ export default function SchedulesPage() {
     const [selectedGroup, setSelectedGroup] = useState('');
     const [filterYear, setFilterYear] = useState(() => new Date().getFullYear());
     const [filterMonth, setFilterMonth] = useState(() => new Date().getMonth() + 1);
+    const [filterDay, setFilterDay] = useState<number | ''>(() => new Date().getDate());
     const [createGroupId, setCreateGroupId] = useState('');
     const [createGroupIds, setCreateGroupIds] = useState<string[]>([]);
     const [creatingTheory, setCreatingTheory] = useState(false);
@@ -216,7 +238,8 @@ export default function SchedulesPage() {
         session: PracticalSession;
         student: PracticalSession['students'][number];
     } | null>(null);
-    const [swapCandidates, setSwapCandidates] = useState<StudentOption[]>([]);
+    const [swapCandidates, setSwapCandidates] = useState<SwapCandidate[]>([]);
+    const [swapFilterGroupId, setSwapFilterGroupId] = useState('');
     const [swapNewStudentId, setSwapNewStudentId] = useState('');
     const [swapLoading, setSwapLoading] = useState(false);
     const [theoryForm, setTheoryForm] = useState(emptyTheory);
@@ -228,12 +251,17 @@ export default function SchedulesPage() {
     const [error, setError] = useState('');
     const [planResult, setPlanResult] = useState('');
     const monthDayCount = useMemo(() => daysInMonth(monthlyForm.year, monthlyForm.month), [monthlyForm.year, monthlyForm.month]);
+    const filterDayCount = useMemo(() => daysInMonth(filterYear, filterMonth), [filterYear, filterMonth]);
     const filterYearOptions = useMemo(() => {
         const y = new Date().getFullYear();
         return [y - 1, y, y + 1];
     }, []);
+    useEffect(() => {
+        if (filterDay === '') return;
+        if (filterDay > filterDayCount) setFilterDay(filterDayCount);
+    }, [filterDay, filterDayCount]);
     function loadSchedules(groupId?: string) {
-        const { from, to } = monthRange(filterYear, filterMonth);
+        const { from, to } = filterRange(filterYear, filterMonth, filterDay);
         const params = new URLSearchParams({ from, to, lessonType: 'THEORY' });
         if (groupId)
             params.set('groupId', groupId);
@@ -244,7 +272,7 @@ export default function SchedulesPage() {
     function loadPractical(groupId?: string) {
         if (!orgId)
             return;
-        const { from, to } = monthRange(filterYear, filterMonth);
+        const { from, to } = filterRange(filterYear, filterMonth, filterDay);
         const params = new URLSearchParams({ from, to });
         if (groupId)
             params.set('groupId', groupId);
@@ -370,16 +398,22 @@ export default function SchedulesPage() {
         if (!orgId)
             return;
         loadOptions();
-        api<Group[]>(`/organizations/${orgId}/groups${branchQuery}`).then((g) => {
-            setGroups(g);
-            setSelectedGroup((prev) => {
-                if (!prev)
+        {
+            const gParams = new URLSearchParams();
+            if (branchQuery.startsWith('?')) {
+                new URLSearchParams(branchQuery.slice(1)).forEach((v, k) => gParams.set(k, v));
+            }
+            // Oddiy + qayta tayyorlash (faol) — nazariy/amaliy mashg‘ulotlarga
+            gParams.set('status', 'active');
+            void api<Group[]>(`/organizations/${orgId}/groups?${gParams}`).then((g) => {
+                setGroups(g);
+                setSelectedGroup((prev) => {
+                    if (!prev) return '';
+                    if (g.some((item) => item.id === prev)) return prev;
                     return '';
-                if (g.some((item) => item.id === prev))
-                    return prev;
-                return '';
-            });
-        }).catch(console.error);
+                });
+            }).catch(console.error);
+        }
     }, [orgId, branchQuery, activeBranchId]);
     useEffect(() => {
         if (!orgId) {
@@ -394,19 +428,24 @@ export default function SchedulesPage() {
             loadStudents(selectedGroup);
         else
             setStudents([]);
-    }, [selectedGroup, orgId, activeBranchId, filterYear, filterMonth]);
+    }, [selectedGroup, orgId, activeBranchId, filterYear, filterMonth, filterDay]);
     const groupName = selectedGroup
-        ? (groups.find((g) => g.id === selectedGroup)?.name ?? '')
+        ? (() => {
+            const g = groups.find((x) => x.id === selectedGroup);
+            return g ? groupScheduleLabel(g) : '';
+        })()
         : 'Barcha guruhlar';
-    const createGroupName = groups.find((g) => g.id === createGroupId)?.name ?? '';
+    const createGroupName = (() => {
+        const g = groups.find((x) => x.id === createGroupId);
+        return g ? groupScheduleLabel(g) : '';
+    })();
     const createGroupNames = groups
         .filter((g) => createGroupIds.includes(g.id))
-        .map((g) => g.name)
+        .map((g) => groupScheduleLabel(g))
         .join(', ');
     const showGroupCol = !selectedGroup;
     const theoryStaff = [...teachers, ...instructors.filter((i) => !teachers.some((t) => t.id === i.id))];
     const selectedVehicle = vehicles.find((v) => v.id === practicalForm.vehicleId || v.id === monthlyForm.vehicleId);
-
     function applyInstructorChoice<T extends {
         instructorId: string;
         vehicleId: string;
@@ -627,6 +666,21 @@ export default function SchedulesPage() {
             return false;
         return new Date(session.startAt).getTime() > Date.now();
     }
+    const swapCandidateGroups = useMemo(() => {
+        const byId = new Map<string, string>();
+        for (const c of swapCandidates) {
+            if (c.group?.id)
+                byId.set(c.group.id, c.group.name || groups.find((g) => g.id === c.group!.id)?.name || c.group.id);
+        }
+        return [...byId.entries()]
+            .map(([id, name]) => ({ id, name }))
+            .sort((a, b) => a.name.localeCompare(b.name, 'uz'));
+    }, [swapCandidates, groups]);
+    const filteredSwapCandidates = useMemo(() => {
+        if (!swapFilterGroupId)
+            return swapCandidates;
+        return swapCandidates.filter((c) => c.group?.id === swapFilterGroupId);
+    }, [swapCandidates, swapFilterGroupId]);
     async function openSwapStudent(session: PracticalSession, student: PracticalSession['students'][number]) {
         if (!orgId || !canSwapSession(session))
             return;
@@ -634,36 +688,31 @@ export default function SchedulesPage() {
         setSwapLoading(true);
         setSwapTarget({ session, student });
         setSwapNewStudentId('');
+        setSwapFilterGroupId(student.group?.id || selectedGroup || '');
         try {
             const day = session.startAt.slice(0, 10);
             const params = new URLSearchParams({ date: day });
             if (activeBranchId)
                 params.set('branchId', activeBranchId);
             const data = await api<{
-                swapCandidates?: Array<StudentOption & {
-                    group?: {
-                        id: string;
-                        name: string;
-                    };
-                }>;
+                swapCandidates?: SwapCandidate[];
             }>(`/organizations/${orgId}/bookings/group-leader/swaps?${params.toString()}`);
             const taken = new Set(session.students.map((s) => s.id));
-            const groupId = student.group?.id;
-            const isGroupLeader = user?.role === 'GROUP_LEADER';
-            const list = (data.swapCandidates ?? []).filter((c) => {
-                if (taken.has(c.id))
-                    return false;
-                if (!isGroupLeader || !groupId)
-                    return true;
-                return (c as {
-                    group?: {
-                        id: string;
-                    };
-                }).group?.id === groupId;
-            });
+            const list = (data.swapCandidates ?? []).filter((c) => !taken.has(c.id));
             setSwapCandidates(list);
-            if (list[0])
-                setSwapNewStudentId(list[0].id);
+            const preferredGroup = student.group?.id || selectedGroup || '';
+            const groupHasCandidates = preferredGroup
+                ? list.some((c) => c.group?.id === preferredGroup)
+                : false;
+            const initialGroup = groupHasCandidates
+                ? preferredGroup
+                : (list.find((c) => c.group?.id)?.group?.id || '');
+            setSwapFilterGroupId(initialGroup);
+            const inGroup = initialGroup
+                ? list.filter((c) => c.group?.id === initialGroup)
+                : list;
+            if (inGroup[0])
+                setSwapNewStudentId(inGroup[0].id);
         }
         catch (e) {
             setSwapTarget(null);
@@ -803,25 +852,66 @@ export default function SchedulesPage() {
             setError(e instanceof Error ? e.message : 'O‘chirish xatosi');
         }
     }
-    function StudentMultiSelect({ value, onChange, capacity, }: {
+    function bookedStudentIdsForSlot(startAt: string, endAt: string, excludeSessionId?: string | null) {
+        const start = startAt ? new Date(startAt) : null;
+        const end = endAt ? new Date(endAt) : null;
+        const hasWindow = !!(start && end && Number.isFinite(start.getTime()) && Number.isFinite(end.getTime()) && start < end);
+        const dayFilter = typeof filterDay === 'number' ? filterDay : null;
+        const ids = new Set<string>();
+        for (const session of practical) {
+            if (excludeSessionId && session.id === excludeSessionId)
+                continue;
+            if (session.status === 'CANCELLED')
+                continue;
+            const sStart = new Date(session.startAt);
+            const sEnd = new Date(session.endAt);
+            if (hasWindow) {
+                if (!(sStart < end! && sEnd > start!))
+                    continue;
+            }
+            else if (dayFilter != null) {
+                if (sStart.getFullYear() !== filterYear
+                    || sStart.getMonth() + 1 !== filterMonth
+                    || sStart.getDate() !== dayFilter) {
+                    continue;
+                }
+            }
+            else {
+                // Oylik filtr — bandlarni yashirmaymiz (oylik grafik uchun)
+                continue;
+            }
+            for (const student of session.students)
+                ids.add(student.id);
+        }
+        return ids;
+    }
+    function StudentMultiSelect({ value, onChange, capacity, startAt, endAt, excludeSessionId, }: {
         value: string[];
         onChange: (next: string[]) => void;
         capacity?: number;
+        startAt?: string;
+        endAt?: string;
+        excludeSessionId?: string | null;
     }) {
+        const booked = bookedStudentIdsForSlot(startAt ?? '', endAt ?? '', excludeSessionId);
+        const selectable = students.filter((student) => value.includes(student.id) || !booked.has(student.id));
         return (<div>
         <label className="field-label">
           O&apos;quvchilar {capacity ? `(maks ${capacity})` : ''} · {value.length} tanlandi
         </label>
         <div className="sch-checklist">
-          {students.map((student) => {
+          {selectable.map((student) => {
                 const checked = value.includes(student.id);
                 const disabled = !checked && !!capacity && value.length >= capacity;
                 return (<label key={student.id} className={`sch-checklist__item${disabled ? ' is-disabled' : ''}${checked ? ' is-checked' : ''}`}>
                 <input type="checkbox" checked={checked} disabled={disabled} onChange={() => onChange(toggleId(value, student.id))}/>
-                <span>{student.firstName} {student.lastName}</span>
+                <span>{formatPersonDisplay(student)}</span>
               </label>);
             })}
-          {!students.length && <div className="cell-muted">{createGroupIds.length ? 'Tanlangan guruhlarda o‘quvchi yo‘q' : 'Guruh tanlang'}</div>}
+          {!students.length && <div className="cell-muted">{createGroupIds.length || createGroupId ? 'Tanlangan guruhlarda o‘quvchi yo‘q' : 'Guruh tanlang'}</div>}
+          {!!students.length && !selectable.length && (
+            <div className="cell-muted">Bu vaqtda guruhdagi barcha o‘quvchilar allaqachon band</div>
+          )}
         </div>
       </div>);
     }
@@ -831,8 +921,9 @@ export default function SchedulesPage() {
           <div className="page-head__title">
             <h1 className="attendance-top__title">Dars jadvali</h1>
             <p className="page-desc sch-meta">
-              {groupName} · {MONTH_LABELS[filterMonth - 1]} {filterYear}
+              {groupName} · {filterDay === '' ? `${MONTH_LABELS[filterMonth - 1]} ${filterYear}` : `${filterDay} ${MONTH_LABELS[filterMonth - 1]} ${filterYear}`}
               {!canManage ? ' · Faqat ko‘rish' : ''}
+              {' · '}kunlik tarix
             </p>
           </div>
           <div className="attendance-top__filters students-filters">
@@ -843,12 +934,14 @@ export default function SchedulesPage() {
               aria-label="Guruh"
             >
               <option value="">Barcha guruhlar</option>
-              {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+              {groups.map((g) => <option key={g.id} value={g.id}>{groupScheduleLabel(g)}</option>)}
             </select>
             <select
               className="select students-filter-select"
               value={filterMonth}
-              onChange={(e) => setFilterMonth(Number(e.target.value))}
+              onChange={(e) => {
+                setFilterMonth(Number(e.target.value));
+              }}
               aria-label="Oy"
             >
               {MONTH_LABELS.map((label, i) => (
@@ -865,6 +958,33 @@ export default function SchedulesPage() {
                 <option key={y} value={y}>{y}</option>
               ))}
             </select>
+            <select
+              className="select students-filter-select"
+              value={filterDay === '' ? '' : String(filterDay)}
+              onChange={(e) => {
+                const v = e.target.value;
+                setFilterDay(v === '' ? '' : Number(v));
+              }}
+              aria-label="Kun"
+            >
+              <option value="">Butun oy (tarix)</option>
+              {Array.from({ length: filterDayCount }, (_, i) => i + 1).map((d) => (
+                <option key={d} value={d}>{d}-kun</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                const n = new Date();
+                setFilterYear(n.getFullYear());
+                setFilterMonth(n.getMonth() + 1);
+                setFilterDay(n.getDate());
+              }}
+              title="Bugungi kun"
+            >
+              Bugun
+            </button>
             <a href="/jadval" target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm">
               Monitor
             </a>
@@ -893,19 +1013,21 @@ export default function SchedulesPage() {
               <span className="sch-tab__count">{schedules.length}</span>
             </button>
           </div>
-          {canManage && (
-            <div className="sch-actions">
-              <button type="button" className="btn btn-secondary btn-sm" onClick={openCreateMonthly} disabled={!groups.length}>
-                Oylik grafik
-              </button>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={openCreateTheory} disabled={!groups.length}>
-                Nazariy dars
-              </button>
-              <button type="button" className="btn btn-primary btn-sm" onClick={openCreatePractical} disabled={!groups.length}>
-                Amaliy dars
-              </button>
-            </div>
-          )}
+          <div className="sch-actions">
+            {canManage && (
+              <>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={openCreateMonthly} disabled={!groups.length}>
+                  Oylik grafik
+                </button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={openCreateTheory} disabled={!groups.length}>
+                  Nazariy dars
+                </button>
+                <button type="button" className="btn btn-primary btn-sm" onClick={openCreatePractical} disabled={!groups.length}>
+                  Amaliy dars
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </div>
       <PageBody>
@@ -916,6 +1038,7 @@ export default function SchedulesPage() {
         {tab === 'practical' ? (<DataTable footer={`${practical.length} ta mashg‘ulot`}>
             <thead>
               <tr>
+                <th className="col-no">№</th>
                 <th>Vaqt</th>
                 {showGroupCol && <th>Guruh</th>}
                 <th>Instruktor</th>
@@ -929,10 +1052,11 @@ export default function SchedulesPage() {
               </tr>
             </thead>
             <tbody>
-              {practical.map((session) => {
+              {practical.map((session, i) => {
                 const groupNames = [...new Set(session.students.map((s) => s.group?.name).filter(Boolean))];
                 return (
                 <tr key={session.id}>
+                  <td className="col-no">{i + 1}</td>
                   <td>
                     <div className="sch-time">
                       <span className="cell-primary">{formatDateShort(session.startAt)}</span>
@@ -950,7 +1074,7 @@ export default function SchedulesPage() {
                   )}
                   <td>
                     <span className="cell-primary">
-                      {session.instructor.firstName} {session.instructor.lastName}
+                      {formatPersonDisplay(session.instructor)}
                     </span>
                   </td>
                   <td>
@@ -997,11 +1121,11 @@ export default function SchedulesPage() {
                             title={`${student.phone || ''} · Almashtirish`}
                             onClick={() => void openSwapStudent(session, student)}
                           >
-                            {student.firstName} {student.lastName.charAt(0)}.
+                            {student.lastName} {student.firstName?.charAt(0)}.
                           </button>
                         ) : (
                           <span key={student.id} className="sch-chip" title={student.phone}>
-                            {student.firstName} {student.lastName.charAt(0)}.
+                            {student.lastName} {student.firstName?.charAt(0)}.
                           </span>
                         )
                       ))}
@@ -1022,12 +1146,15 @@ export default function SchedulesPage() {
               );
               })}
               {!practical.length && (
-                <tr><td colSpan={(canManage ? 9 : 8) + (showGroupCol ? 1 : 0)} className="empty">Amaliy mashg‘ulotlar yo‘q</td></tr>
+                <tr><td colSpan={(canManage ? 10 : 9) + (showGroupCol ? 1 : 0)} className="empty">
+                  Amaliy mashg‘ulotlar yo‘q
+                </td></tr>
               )}
             </tbody>
           </DataTable>) : (<DataTable footer={`${schedules.length} ta dars`}>
             <thead>
               <tr>
+                <th className="col-no">№</th>
                 <th>Dars</th>
                 {showGroupCol && <th>Guruh</th>}
                 <th>Turi</th>
@@ -1038,8 +1165,9 @@ export default function SchedulesPage() {
               </tr>
             </thead>
             <tbody>
-              {schedules.map((s) => (
+              {schedules.map((s, i) => (
                 <tr key={s.id}>
+                  <td className="col-no">{i + 1}</td>
                   <td>
                     <span className="cell-primary">
                       {s.title || LESSON_TYPE_LABELS[s.lessonType] || s.lessonType}
@@ -1068,7 +1196,7 @@ export default function SchedulesPage() {
                   <td className="cell-muted">{s.location || '—'}</td>
                   <td>
                     {s.instructor
-                      ? <span className="cell-primary">{s.instructor.firstName} {s.instructor.lastName}</span>
+                      ? <span className="cell-primary">{formatPersonDisplay(s.instructor)}</span>
                       : <span className="cell-muted">—</span>}
                   </td>
                   {canManage && (
@@ -1080,7 +1208,7 @@ export default function SchedulesPage() {
               ))}
               {!schedules.length && (
                 <tr>
-                  <td colSpan={(canManage ? 6 : 5) + (showGroupCol ? 1 : 0)} className="empty">Jadval bo‘sh</td>
+                  <td colSpan={(canManage ? 7 : 6) + (showGroupCol ? 1 : 0)} className="empty">Jadval bo‘sh</td>
                 </tr>
               )}
             </tbody>
@@ -1093,7 +1221,7 @@ export default function SchedulesPage() {
               <div>
                 <h2 className="sch-modal__title">O‘quvchini almashtirish</h2>
                 <div className="cell-muted">
-                  {swapTarget.student.firstName} {swapTarget.student.lastName}
+                  {formatPersonDisplay(swapTarget.student)}
                   {' · '}
                   {formatDateShort(swapTarget.session.startAt)} {formatTimeShort(swapTarget.session.startAt)}
                 </div>
@@ -1103,19 +1231,39 @@ export default function SchedulesPage() {
             <div className="sch-modal__body">
               {error && <div className="alert alert-error">{error}</div>}
               <p className="cell-muted" style={{ marginBottom: 12 }}>
-                Faqat dars boshlanishidan oldin. O‘rniga boshqa o‘quvchini tanlang.
+                Faqat dars boshlanishidan oldin. Avval guruhni, keyin o‘quvchini tanlang.
               </p>
+              <label className="field-label">Guruh</label>
+              <select
+                className="select"
+                value={swapFilterGroupId}
+                disabled={swapLoading || !swapCandidateGroups.length}
+                onChange={(e) => {
+                  const nextGroup = e.target.value;
+                  setSwapFilterGroupId(nextGroup);
+                  const nextList = nextGroup
+                    ? swapCandidates.filter((c) => c.group?.id === nextGroup)
+                    : swapCandidates;
+                  setSwapNewStudentId(nextList[0]?.id ?? '');
+                }}
+                style={{ marginBottom: 12 }}
+              >
+                {!swapCandidateGroups.length && <option value="">Guruh yo‘q</option>}
+                {swapCandidateGroups.map((g) => (
+                  <option key={g.id} value={g.id}>{g.name}</option>
+                ))}
+              </select>
               <label className="field-label">Yangi o‘quvchi</label>
               <select
                 className="select"
                 value={swapNewStudentId}
-                disabled={swapLoading || !swapCandidates.length}
+                disabled={swapLoading || !filteredSwapCandidates.length}
                 onChange={(e) => setSwapNewStudentId(e.target.value)}
               >
-                {!swapCandidates.length && <option value="">Bo‘sh o‘quvchi yo‘q</option>}
-                {swapCandidates.map((c) => (
+                {!filteredSwapCandidates.length && <option value="">Bo‘sh o‘quvchi yo‘q</option>}
+                {filteredSwapCandidates.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.firstName} {c.lastName}
+                    {formatPersonDisplay(c)}
                     {c.phone ? ` · ${c.phone}` : ''}
                   </option>
                 ))}
@@ -1153,7 +1301,7 @@ export default function SchedulesPage() {
                   onChange={(e) => applyCreateGroup(e.target.value)}
                 >
                   <option value="">Tanlang</option>
-                  {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                  {groups.map((g) => <option key={g.id} value={g.id}>{groupScheduleLabel(g)}</option>)}
                 </select>
               </div>
               <div>
@@ -1164,7 +1312,7 @@ export default function SchedulesPage() {
                 <label className="field-label">O&apos;qituvchi</label>
                 <select className="select" value={theoryForm.instructorId} onChange={(e) => setTheoryForm((f) => ({ ...f, instructorId: e.target.value }))}>
                   <option value="">Tanlanmagan</option>
-                  {theoryStaff.map((person) => (<option key={person.id} value={person.id}>{person.firstName} {person.lastName}</option>))}
+                  {theoryStaff.map((person) => (<option key={person.id} value={person.id}>{formatPersonDisplay(person)}</option>))}
                 </select>
               </div>
               <div className="sch-modal__row">
@@ -1233,20 +1381,27 @@ export default function SchedulesPage() {
                           checked={checked}
                           onChange={() => applyPracticalGroups(toggleId(createGroupIds, g.id))}
                         />
-                        <span>{g.name}</span>
+                        <span>{groupScheduleLabel(g)}</span>
                       </label>
                     );
                   })}
                   {!groups.length && <div className="cell-muted">Guruh yo‘q</div>}
                 </div>
               </div>
-              <StudentMultiSelect value={practicalForm.studentIds} capacity={vehicles.find((v) => v.id === practicalForm.vehicleId)?.studentCapacity} onChange={(studentIds) => setPracticalForm((f) => ({ ...f, studentIds }))}/>
+              <StudentMultiSelect
+                value={practicalForm.studentIds}
+                capacity={vehicles.find((v) => v.id === practicalForm.vehicleId)?.studentCapacity}
+                startAt={practicalForm.startAt}
+                endAt={practicalForm.endAt}
+                excludeSessionId={editingPractical?.id}
+                onChange={(studentIds) => setPracticalForm((f) => ({ ...f, studentIds }))}
+              />
               <div className="sch-modal__row">
                 <div>
                   <label className="field-label">Instruktor</label>
                   <select className="select" value={practicalForm.instructorId} onChange={(e) => setPracticalForm((f) => applyInstructorChoice(f, e.target.value))}>
                     <option value="">Tanlang</option>
-                    {instructors.map((person) => (<option key={person.id} value={person.id}>{person.firstName} {person.lastName}</option>))}
+                    {instructors.map((person) => (<option key={person.id} value={person.id}>{formatPersonDisplay(person)}</option>))}
                   </select>
                 </div>
                 <div>
@@ -1299,6 +1454,8 @@ export default function SchedulesPage() {
                             next.endAt = toLocalInput(d.toISOString());
                           }
                         }
+                        const booked = bookedStudentIdsForSlot(next.startAt, next.endAt, editingPractical?.id);
+                        next.studentIds = next.studentIds.filter((id) => !booked.has(id));
                         return next;
                       });
                     }}
@@ -1310,7 +1467,15 @@ export default function SchedulesPage() {
                     className="input"
                     type="datetime-local"
                     value={practicalForm.endAt}
-                    onChange={(e) => setPracticalForm((f) => ({ ...f, endAt: e.target.value }))}
+                    onChange={(e) => setPracticalForm((f) => {
+                      const endAt = e.target.value;
+                      const booked = bookedStudentIdsForSlot(f.startAt, endAt, editingPractical?.id);
+                      return {
+                        ...f,
+                        endAt,
+                        studentIds: f.studentIds.filter((id) => !booked.has(id)),
+                      };
+                    })}
                   />
                 </div>
               </div>
@@ -1353,10 +1518,14 @@ export default function SchedulesPage() {
                   }}
                 >
                   <option value="">Tanlang</option>
-                  {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                  {groups.map((g) => <option key={g.id} value={g.id}>{groupScheduleLabel(g)}</option>)}
                 </select>
               </div>
-              <StudentMultiSelect value={monthlyForm.studentIds} capacity={vehicles.find((v) => v.id === monthlyForm.vehicleId)?.studentCapacity} onChange={(studentIds) => setMonthlyForm((f) => ({ ...f, studentIds }))}/>
+              <StudentMultiSelect
+                value={monthlyForm.studentIds}
+                capacity={vehicles.find((v) => v.id === monthlyForm.vehicleId)?.studentCapacity}
+                onChange={(studentIds) => setMonthlyForm((f) => ({ ...f, studentIds }))}
+              />
               <div className="sch-modal__row">
                 <div>
                   <label className="field-label">Instruktor</label>
@@ -1370,7 +1539,7 @@ export default function SchedulesPage() {
                     });
                   }}>
                     <option value="">Tanlang</option>
-                    {instructors.map((person) => (<option key={person.id} value={person.id}>{person.firstName} {person.lastName}</option>))}
+                    {instructors.map((person) => (<option key={person.id} value={person.id}>{formatPersonDisplay(person)}</option>))}
                   </select>
                 </div>
                 <div>

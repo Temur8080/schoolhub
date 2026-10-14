@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { SettingsAlert, SettingsCard, SettingsPanel } from '@/components/settings/SettingsCard';
+import { PhoneInput, phonePayload } from '@/components/ui/FormattedInputs';
 
 type OrgProfile = {
   name: string;
@@ -70,7 +71,7 @@ export function OrgProfilePanel({ orgId }: { orgId: string }) {
         method: 'PATCH',
         body: JSON.stringify({
           name: form.name.trim(),
-          phone: form.phone.trim(),
+          phone: phonePayload(form.phone),
           address: form.address.trim(),
           email: form.email.trim(),
           licenseNo: form.licenseNo.trim(),
@@ -117,12 +118,10 @@ export function OrgProfilePanel({ orgId }: { orgId: string }) {
           </div>
           <div>
             <label className="field-label" htmlFor="org-phone">Telefon</label>
-            <input
+            <PhoneInput
               id="org-phone"
-              className="input"
               value={form.phone}
-              onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
-              placeholder="+998901234567"
+              onChange={(phone) => setForm((f) => ({ ...f, phone }))}
             />
           </div>
           <div>

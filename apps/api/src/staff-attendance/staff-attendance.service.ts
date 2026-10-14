@@ -8,9 +8,23 @@ import { JwtPayload } from '../common/current-user.decorator';
 import { BranchScopeService } from '../common/branch-scope.service';
 import { FaceMatchService } from '../common/face-match.service';
 import { StaffAttendanceLiveUpdate, StaffAttendanceRealtimeService, } from './staff-attendance-realtime.service';
-const MAX_GPS_ACCURACY_METERS = 50;
+/** Telefon GPS ofisda ko‘pincha 20–80 m xato beradi — 10 m radius deyarli ishlamaydi. */
+const MAX_GPS_ACCURACY_METERS = 100;
+const DEFAULT_GEOFENCE_RADIUS_M = 50;
+const MIN_GEOFENCE_RADIUS_M = 40;
+/** GPS uncertainty ni radiusga qo‘shish (maks). */
+const GPS_ACCURACY_SLACK_M = 40;
 const CHECK_IN_EARLY_MINUTES = 60;
 const CHECK_OUT_LATE_MINUTES = 120;
+
+function effectiveCheckRadius(scheduleRadius: number, accuracyMeters?: number | null): number {
+    const base = Math.max(scheduleRadius || DEFAULT_GEOFENCE_RADIUS_M, MIN_GEOFENCE_RADIUS_M);
+    const slack =
+        accuracyMeters != null && Number.isFinite(accuracyMeters) && accuracyMeters > 0
+            ? Math.min(accuracyMeters, GPS_ACCURACY_SLACK_M)
+            : 0;
+    return base + slack;
+}
 type AttendanceRowStatus = 'AT_WORK' | 'LATE' | 'ABSENT' | 'LEFT' | 'NO_SCHEDULE';
 function parseDashboardDate(dateStr?: string): Date {
     if (!dateStr)
@@ -67,7 +81,7 @@ export class StaffAttendanceService {
                 locationName: dto.locationName,
                 locationLat: dto.locationLat,
                 locationLng: dto.locationLng,
-                radiusMeters: dto.radiusMeters ?? 10,
+                radiusMeters: dto.radiusMeters ?? DEFAULT_GEOFENCE_RADIUS_M,
             },
             include: {
                 user: { select: { id: true, firstName: true, lastName: true, role: true } },
@@ -123,7 +137,7 @@ export class StaffAttendanceService {
         locationLng: number;
         radiusMeters?: number;
     }) {
-        const radiusMeters = location.radiusMeters ?? 10;
+        const radiusMeters = location.radiusMeters ?? DEFAULT_GEOFENCE_RADIUS_M;
         const result = await this.prisma.staffWorkSchedule.updateMany({
             where: { organizationId },
             data: {
@@ -660,7 +674,9 @@ export class StaffAttendanceService {
             throw new ForbiddenException('Soxta joylashuv aniqlandi. Fake GPS ilovasini o\'chiring va qayta urinib ko\'ring');
         }
         if (dto.accuracyMeters != null && dto.accuracyMeters > MAX_GPS_ACCURACY_METERS) {
-            throw new BadRequestException(`GPS aniqligi yetarli emas (${Math.round(dto.accuracyMeters)} m). Ochiq joyda kutib, qayta urinib ko\'ring`);
+            throw new BadRequestException(
+                `GPS aniqligi yetarli emas (${Math.round(dto.accuracyMeters)} m). Oyna yonida / ochiq joyda bir oz kutib, qayta urinib ko‘ring`,
+            );
         }
         const schedule = await this.prisma.staffWorkSchedule.findFirst({
             where: {
@@ -671,9 +687,12 @@ export class StaffAttendanceService {
             },
         });
         if (!schedule)
-            throw new NotFoundException('Ish grafigi topilmadi');
+            throw new NotFoundException('Ish grafigi topilmadi. Direktor/admin ish grafigini belgilashi kerak');
         if (schedule.dayOfWeek !== todayDayOfWeek()) {
-            throw new BadRequestException('Bugun bu ish grafigi uchun kun emas');
+            const dayNames = ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba'];
+            throw new BadRequestException(
+                `Bugun (${dayNames[todayDayOfWeek()] ?? '—'}) bu grafik uchun kun emas. Grafik kuni: ${dayNames[schedule.dayOfWeek] ?? schedule.dayOfWeek}`,
+            );
         }
         const nowMin = nowMinutesLocal();
         const startMin = parseTimeToMinutes(schedule.startTime) - CHECK_IN_EARLY_MINUTES;
@@ -683,8 +702,12 @@ export class StaffAttendanceService {
             throw new BadRequestException(`Belgilangan vaqt oralig\'ida emas (${schedule.startTime}–${schedule.endTime})`);
         }
         const dist = distanceMeters(dto.gpsLat, dto.gpsLng, schedule.locationLat, schedule.locationLng);
-        if (dist > schedule.radiusMeters) {
-            throw new BadRequestException(`Ish joyidan juda uzoqdasiz (${Math.round(dist)} m). Ruxsat: ${schedule.radiusMeters} m radius`);
+        const allowedRadius = effectiveCheckRadius(schedule.radiusMeters, dto.accuracyMeters);
+        if (dist > allowedRadius) {
+            throw new BadRequestException(
+                `Ish joyidan juda uzoqdasiz (${Math.round(dist)} m). Ruxsat: ~${Math.round(allowedRadius)} m` +
+                    (dto.accuracyMeters != null ? ` (GPS ±${Math.round(dto.accuracyMeters)} m)` : ''),
+            );
         }
         const { start: startOfDay, end: endOfDay } = tashkentDayBounds();
         const todayForSchedule = await this.prisma.staffAttendanceRecord.findMany({

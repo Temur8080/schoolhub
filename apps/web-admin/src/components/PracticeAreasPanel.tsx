@@ -158,14 +158,14 @@ export default function PracticeAreasPanel({ branchId = '' }: { branchId?: strin
                 <div className="card card-pad cell-muted">Hali mashq poligoni belgilanmagan</div>
             ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    {areas.map((area) => (
+                    {areas.map((area, i) => (
                         <div
                             key={area.id}
                             className="card card-pad"
                             style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}
                         >
                             <div>
-                                <div style={{ fontWeight: 700 }}>{area.name}</div>
+                                <div style={{ fontWeight: 700 }}><span className="list-no">{i + 1}</span>{area.name}</div>
                                 <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>
                                     {area.polygon?.length ?? 0} ta nuqta
                                     {!area.isActive ? ' · nofaol' : ''}

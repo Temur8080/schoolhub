@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
 import { SettingsAlert, SettingsCard, SettingsPanel } from '@/components/settings/SettingsCard';
+import { MoneyInput } from '@/components/ui/FormattedInputs';
 
 type CalcMode = 'workdays' | 'fixed';
 type AttendanceMode = 'first_last' | 'all_segments';
@@ -404,21 +405,34 @@ export function OrgPayrollDefaultsPanel({ orgId }: { orgId: string }) {
                 ['bonusPerMinute', 'Bonus / min (so‘m)'],
                 ['bonusGraceMinutes', 'Bonus uchun chegara (min)'],
               ] as const
-            ).map(([key, label]) => (
+            ).map(([key, label]) => {
+              const isMoney = key === 'latePerMinute' || key === 'maxDailyFine' || key === 'bonusPerMinute';
+              return (
               <label key={key} className="salary-calc-field">
                 <span className="salary-calc-sub">{label}</span>
-                <input
-                  className="input"
-                  type="number"
-                  min={0}
-                  disabled={!policy.enabled}
-                  value={policy[key]}
-                  onChange={(e) =>
-                    setPolicy((p) => ({ ...p, [key]: asInt(e.target.value, 0) }))
-                  }
-                />
+                {isMoney ? (
+                  <MoneyInput
+                    disabled={!policy.enabled}
+                    value={String(policy[key] || '')}
+                    onChange={(digits) =>
+                      setPolicy((p) => ({ ...p, [key]: Number(digits) || 0 }))
+                    }
+                  />
+                ) : (
+                  <input
+                    className="input"
+                    type="number"
+                    min={0}
+                    disabled={!policy.enabled}
+                    value={policy[key]}
+                    onChange={(e) =>
+                      setPolicy((p) => ({ ...p, [key]: asInt(e.target.value, 0) }))
+                    }
+                  />
+                )}
               </label>
-            ))}
+              );
+            })}
           </div>
 
           <div className="salary-calc-override-head">
@@ -464,7 +478,25 @@ export function OrgPayrollDefaultsPanel({ orgId }: { orgId: string }) {
                       ['bonusPerMinute', 'Bonus / min'],
                       ['bonusGraceMinutes', 'Bonus chegara'],
                     ] as const
-                  ).map(([key, ph]) => (
+                  ).map(([key, ph]) => {
+                    const isMoney = key === 'latePerMinute' || key === 'maxDailyFine' || key === 'bonusPerMinute';
+                    return isMoney ? (
+                      <MoneyInput
+                        key={key}
+                        placeholder={ph}
+                        title={ph}
+                        value={item[key] == null ? '' : String(item[key])}
+                        onChange={(digits) =>
+                          setOverrides((prev) => ({
+                            ...prev,
+                            [empId]: {
+                              ...prev[empId],
+                              [key]: Number(digits) || 0,
+                            },
+                          }))
+                        }
+                      />
+                    ) : (
                     <input
                       key={key}
                       className="input"
@@ -483,7 +515,8 @@ export function OrgPayrollDefaultsPanel({ orgId }: { orgId: string }) {
                         }))
                       }
                     />
-                  ))}
+                    );
+                  })}
                   <button
                     type="button"
                     className="salary-calc-del-btn"

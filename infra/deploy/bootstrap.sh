@@ -35,13 +35,18 @@ sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE mcontrol TO mcontrol;
 mkdir -p /var/www/certbot
 mkdir -p "$APP_DIR"
 
-# Nginx site
+# Nginx site (HTTP template; re-apply cert immediately if already issued)
 cp "$APP_DIR/infra/deploy/nginx-mcontrol.conf" /etc/nginx/sites-available/mcontrol
 ln -sfn /etc/nginx/sites-available/mcontrol /etc/nginx/sites-enabled/mcontrol
 rm -f /etc/nginx/sites-enabled/default
 nginx -t
 systemctl enable nginx
 systemctl reload nginx
+if [ -f "/etc/letsencrypt/live/${DOMAIN}/fullchain.pem" ]; then
+  certbot --nginx -d "$DOMAIN" -d "www.${DOMAIN}" --non-interactive --agree-tos \
+    --register-unsafely-without-email --redirect || true
+  nginx -t && systemctl reload nginx || true
+fi
 
 ufw allow OpenSSH || true
 ufw allow 'Nginx Full' || true

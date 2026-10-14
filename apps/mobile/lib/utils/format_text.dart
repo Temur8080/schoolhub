@@ -5,6 +5,19 @@ String formatPersonName(String? value) {
   return parts.map(_formatToken).join(' ');
 }
 
+/// Familiya Ism (Sharif) tartibida.
+String personDisplayName(dynamic person) {
+  if (person is! Map) return '';
+  final parts = [
+    person['lastName'],
+    person['firstName'],
+    person['middleName'],
+  ].map((e) => e?.toString().trim() ?? '').where((e) => e.isNotEmpty);
+  return parts.join(' ');
+}
+
+String formatPersonDisplay(dynamic person) => formatPersonName(personDisplayName(person));
+
 String formatLabel(String? value) => formatPersonName(value);
 
 String _formatToken(String token) {

@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, UnauthorizedException, ForbiddenException, BadRequestException, } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { CameraStatus, CameraVendor } from '@prisma/client';
+import { CameraStatus, CameraVendor, UserRole } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import type { Response } from 'express';
 import { PrismaService } from '../prisma/prisma.service';
@@ -28,6 +28,105 @@ function normalizeAgentIp(raw?: string | null): string | null {
     if (parts.some((n) => n > 255))
         return null;
     return ip;
+}
+
+type RoomEquipmentItem = { name: string; qty: number };
+
+type RoomEquipment = {
+    items: RoomEquipmentItem[];
+};
+
+const LEGACY_EQUIP_LABELS: Array<{ key: string; label: string }> = [
+    { key: 'desks', label: 'Parta' },
+    { key: 'tables', label: 'Stol' },
+    { key: 'chairs', label: 'Stul' },
+    { key: 'boards', label: 'Doska' },
+    { key: 'cabinets', label: 'Shkaf' },
+    { key: 'computers', label: 'Kompyuter' },
+    { key: 'projectors', label: 'Proyektor' },
+];
+
+function qty(n: unknown): number {
+    const v = typeof n === 'number' ? n : Number(n);
+    if (!Number.isFinite(v) || v < 0)
+        return 0;
+    return Math.min(Math.floor(v), 9999);
+}
+
+function normalizeItems(raw: unknown): RoomEquipmentItem[] {
+    if (!Array.isArray(raw))
+        return [];
+    const out: RoomEquipmentItem[] = [];
+    const seen = new Set<string>();
+    for (const item of raw) {
+        if (!item || typeof item !== 'object')
+            continue;
+        const name = String((item as { name?: unknown }).name ?? '').trim().slice(0, 80);
+        if (!name)
+            continue;
+        const key = name.toLocaleLowerCase('uz');
+        if (seen.has(key))
+            continue;
+        seen.add(key);
+        const n = qty((item as { qty?: unknown }).qty);
+        if (n <= 0)
+            continue;
+        out.push({ name, qty: n });
+        if (out.length >= 60)
+            break;
+    }
+    return out;
+}
+
+function itemsFromLegacy(raw: Record<string, unknown>): RoomEquipmentItem[] {
+    const items: RoomEquipmentItem[] = [];
+    for (const { key, label } of LEGACY_EQUIP_LABELS) {
+        const n = qty(raw[key]);
+        if (n > 0)
+            items.push({ name: label, qty: n });
+    }
+    items.push(...normalizeItems(raw.extras));
+    return normalizeItems(items);
+}
+
+function normalizeEquipment(raw?: Record<string, unknown> | null): RoomEquipment {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return { items: [] };
+    }
+    if (Array.isArray(raw.items)) {
+        return { items: normalizeItems(raw.items) };
+    }
+    return { items: itemsFromLegacy(raw) };
+}
+
+function parseEquipment(raw: unknown): RoomEquipment {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return { items: [] };
+    }
+    return normalizeEquipment(raw as Record<string, unknown>);
+}
+
+async function assertResponsibleStaff(
+    prisma: PrismaService,
+    organizationId: string,
+    staffId: string | undefined | null,
+): Promise<string | null | undefined> {
+    if (staffId === undefined)
+        return undefined;
+    if (!staffId)
+        return null;
+    const staff = await prisma.user.findFirst({
+        where: {
+            id: staffId,
+            organizationId,
+            role: { notIn: [UserRole.STUDENT, UserRole.PARENT] },
+            isActive: true,
+        },
+        select: { id: true },
+    });
+    if (!staff)
+        throw new NotFoundException('Mas\'ul hodim topilmadi');
+    return staff.id;
 }
 
 function agentPublicUrl(wgIp: string, streamPort: number) {
@@ -776,6 +875,9 @@ export class CamerasService {
                     },
                 },
                 branch: { select: { id: true, name: true } },
+                responsibleStaff: {
+                    select: { id: true, firstName: true, lastName: true, middleName: true, role: true, position: true },
+                },
             },
         });
         return rooms.map((r) => ({
@@ -783,7 +885,18 @@ export class CamerasService {
             name: r.name,
             branchId: r.branchId,
             branch: r.branch,
+            equipment: parseEquipment(r.equipment),
             group: r.group,
+            responsibleStaff: r.responsibleStaff
+                ? {
+                    id: r.responsibleStaff.id,
+                    firstName: r.responsibleStaff.firstName,
+                    lastName: r.responsibleStaff.lastName,
+                    middleName: r.responsibleStaff.middleName,
+                    role: r.responsibleStaff.role,
+                    position: r.responsibleStaff.position,
+                }
+                : null,
             camera: r.camera
                 ? {
                     id: r.camera.id,
@@ -820,6 +933,8 @@ export class CamerasService {
             if (!group)
                 throw new NotFoundException('Guruh topilmadi');
         }
+        const responsibleStaffId = await assertResponsibleStaff(this.prisma, organizationId, dto.responsibleStaffId);
+        const equipment = normalizeEquipment(dto.equipment as Record<string, unknown> | null | undefined);
         return this.prisma.cameraRoom.create({
             data: {
                 organizationId,
@@ -827,10 +942,15 @@ export class CamerasService {
                 name: dto.name,
                 groupId: dto.groupId,
                 cameraId: dto.cameraId,
+                responsibleStaffId: responsibleStaffId ?? null,
+                equipment,
             },
             include: {
                 group: { select: { id: true, name: true } },
                 camera: { select: { id: true, name: true } },
+                responsibleStaff: {
+                    select: { id: true, firstName: true, lastName: true, middleName: true, role: true, position: true },
+                },
             },
         });
     }
@@ -852,12 +972,24 @@ export class CamerasService {
                 throw new BadRequestException('Kamera boshqa xonaga biriktirilgan');
             }
         }
+        const responsibleStaffId = await assertResponsibleStaff(this.prisma, organizationId, dto.responsibleStaffId);
         return this.prisma.cameraRoom.update({
             where: { id: roomId },
-            data: dto,
+            data: {
+                ...(dto.name !== undefined ? { name: dto.name } : {}),
+                ...(dto.branchId !== undefined ? { branchId: dto.branchId || null } : {}),
+                ...(dto.groupId !== undefined ? { groupId: dto.groupId || null } : {}),
+                ...(dto.cameraId !== undefined ? { cameraId: dto.cameraId || null } : {}),
+                ...(responsibleStaffId !== undefined ? { responsibleStaffId } : {}),
+                ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+                ...(dto.equipment !== undefined ? { equipment: normalizeEquipment(dto.equipment as Record<string, unknown>) } : {}),
+            },
             include: {
                 group: { select: { id: true, name: true } },
                 camera: { select: { id: true, name: true } },
+                responsibleStaff: {
+                    select: { id: true, firstName: true, lastName: true, middleName: true, role: true, position: true },
+                },
             },
         });
     }

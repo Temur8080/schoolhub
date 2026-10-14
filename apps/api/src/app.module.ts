@@ -30,6 +30,8 @@ import { RatingsModule } from './ratings/ratings.module';
 import { OrgSettingsModule } from './org-settings/org-settings.module';
 import { ContractsModule } from './contracts/contracts.module';
 import { DisciplineModule } from './discipline/discipline.module';
+import { ExpensesModule } from './expenses/expenses.module';
+import { ExamsModule } from './exams/exams.module';
 @Global()
 @Module({
     providers: [PrismaService],
@@ -53,6 +55,8 @@ export class PrismaModule {
         AttendanceModule,
         LmsModule,
         PaymentsModule,
+        ExpensesModule,
+        ExamsModule,
         IntegrationModule,
         ReportsModule,
         PlatformModule,

@@ -134,6 +134,7 @@ export default function NotificationsPage() {
           </div>) : (<DataTable footer={`${items.length} ta`}>
             <thead>
               <tr>
+                <th className="col-no">№</th>
                 <th>Sarlavha</th>
                 <th>Matn</th>
                 <th>Vaqt</th>
@@ -142,7 +143,7 @@ export default function NotificationsPage() {
               </tr>
             </thead>
             <tbody>
-              {items.map((item) => {
+              {items.map((item, i) => {
                 const unread = !item.readAt;
                 const alertId = gpsAlertIdOf(item);
                 const isGps = item.type === 'GPS_ALERT' || Boolean(alertId);
@@ -153,6 +154,7 @@ export default function NotificationsPage() {
                             markRead(item);
                         }
                     }}>
+                    <td className="col-no">{i + 1}</td>
                     <td>
                       <span className="cell-primary">{item.title}</span>
                       {isGps && (<div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
@@ -177,7 +179,7 @@ export default function NotificationsPage() {
                   </tr>);
             })}
               {!items.length && (<tr>
-                  <td colSpan={5} className="empty">
+                  <td colSpan={6} className="empty">
                     Bildirishnomalar yo‘q
                   </td>
                 </tr>)}

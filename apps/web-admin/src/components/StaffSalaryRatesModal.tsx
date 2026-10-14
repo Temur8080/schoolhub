@@ -5,6 +5,7 @@ import { api } from '@/lib/api';
 import { Modal } from '@/components/ui/Modal';
 import { PERIOD_OPTIONS, SalaryPeriod } from '@/components/PayrollSettingsForm';
 import { IconDelete, IconPlus } from '@/components/ui/ToolbarIcons';
+import { MoneyInput } from '@/components/ui/FormattedInputs';
 
 type PositionRow = {
     position: string;
@@ -267,8 +268,11 @@ export function StaffSalaryRatesModal({
                         <div className="salary-role-rows">
                             {positions.map((row, index) => (
                                 <div className="salary-role-row" key={index}>
+                                    <div style={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
+                                    <span className="list-no">{index + 1}</span>
                                     <input
                                         className="input salary-input"
+                                        style={{ flex: 1, minWidth: 0 }}
                                         list="salary-position-hints"
                                         autoComplete="off"
                                         placeholder="Masalan: Instructor"
@@ -282,6 +286,7 @@ export function StaffSalaryRatesModal({
                                             )
                                         }
                                     />
+                                    </div>
                                     <select
                                         className="input salary-input"
                                         value={row.period}
@@ -303,16 +308,15 @@ export function StaffSalaryRatesModal({
                                             </option>
                                         ))}
                                     </select>
-                                    <input
+                                    <MoneyInput
                                         className="input salary-input"
-                                        inputMode="numeric"
                                         placeholder="0"
                                         value={row.amount}
                                         disabled={saving}
-                                        onChange={(e) =>
+                                        onChange={(amount) =>
                                             setPositions((prev) =>
                                                 prev.map((r, i) =>
-                                                    i === index ? { ...r, amount: e.target.value } : r,
+                                                    i === index ? { ...r, amount } : r,
                                                 ),
                                             )
                                         }
@@ -360,7 +364,7 @@ export function StaffSalaryRatesModal({
                             <span aria-hidden="true" />
                         </div>
                         <div className="salary-emp-list">
-                            {staffRows.map((row) => {
+                            {staffRows.map((row, i) => {
                                 const draftBase = draftRateByPosition.get(row.position.trim().toLowerCase());
                                 const baseAmount = draftBase?.amount ?? row.baseAmount;
                                 const basePeriod = draftBase?.period ?? row.basePeriod;
@@ -371,7 +375,7 @@ export function StaffSalaryRatesModal({
                                         className={`salary-emp-row${hasOverride ? ' salary-emp-row--override' : ''}`}
                                     >
                                         <div className="salary-emp-info">
-                                            <div className="salary-emp-name">{row.name}</div>
+                                            <div className="salary-emp-name"><span className="list-no">{i + 1}</span>{row.name}</div>
                                             <div className="salary-emp-meta">
                                                 {row.position}
                                                 {' · '}
@@ -400,14 +404,12 @@ export function StaffSalaryRatesModal({
                                                 </option>
                                             ))}
                                         </select>
-                                        <input
+                                        <MoneyInput
                                             className="input salary-input"
-                                            inputMode="numeric"
                                             placeholder="Bo‘sh — lavozim bo‘yicha"
                                             value={row.value}
                                             disabled={saving}
-                                            onChange={(e) => {
-                                                const value = e.target.value;
+                                            onChange={(value) => {
                                                 setStaffRows((prev) =>
                                                     prev.map((r) =>
                                                         r.staffId === row.staffId

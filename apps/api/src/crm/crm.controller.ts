@@ -12,7 +12,7 @@ import { Roles, RequirePermissions } from '../common/decorators';
 export class CrmController {
     constructor(private service: CrmService, private social: SocialLeadsService) { }
     @Get('social-settings')
-    @Roles(UserRole.DIRECTOR, UserRole.SUPER_ADMIN, UserRole.SUPPORT)
+    @Roles(UserRole.DIRECTOR, UserRole.SUPER_ADMIN, UserRole.SUPPORT, UserRole.MARKETOLOG, UserRole.MODERATOR)
     @ApiOperation({ summary: 'Telegram / Instagram integratsiya sozlamalari' })
     socialSettings(
     @Param('organizationId')
@@ -20,7 +20,7 @@ export class CrmController {
         return this.social.getSocialSettings(organizationId);
     }
     @Patch('social-settings')
-    @Roles(UserRole.DIRECTOR, UserRole.SUPER_ADMIN, UserRole.SUPPORT)
+    @Roles(UserRole.DIRECTOR, UserRole.SUPER_ADMIN, UserRole.SUPPORT, UserRole.MARKETOLOG, UserRole.MODERATOR)
     @ApiOperation({ summary: 'Ijtimoiy tarmoq webhook sozlamalarini saqlash' })
     updateSocialSettings(
     @Param('organizationId')
@@ -36,7 +36,7 @@ export class CrmController {
         return this.social.updateSocialSettings(organizationId, body);
     }
     @Post('social-settings/telegram-webhook')
-    @Roles(UserRole.DIRECTOR, UserRole.SUPER_ADMIN, UserRole.SUPPORT)
+    @Roles(UserRole.DIRECTOR, UserRole.SUPER_ADMIN, UserRole.SUPPORT, UserRole.MARKETOLOG, UserRole.MODERATOR)
     @ApiOperation({ summary: 'Telegram setWebhook chaqirish' })
     registerTelegramWebhook(
     @Param('organizationId')
@@ -44,7 +44,7 @@ export class CrmController {
         return this.social.registerTelegramWebhook(organizationId);
     }
     @Post('leads')
-    @Roles(UserRole.REGISTRAR, UserRole.DIRECTOR, UserRole.MODERATOR)
+    @Roles(UserRole.REGISTRAR, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MARKETOLOG)
     @RequirePermissions(Permission.CRM_MANAGE)
     @ApiOperation({ summary: 'Yangi ariza (lead)' })
     createLead(
@@ -65,7 +65,7 @@ export class CrmController {
         return this.service.findLeads(organizationId, status);
     }
     @Patch('leads/:id')
-    @Roles(UserRole.REGISTRAR, UserRole.DIRECTOR, UserRole.MODERATOR)
+    @Roles(UserRole.REGISTRAR, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MARKETOLOG)
     @RequirePermissions(Permission.CRM_MANAGE)
     @ApiOperation({ summary: 'Arizani tahrirlash' })
     updateLead(
@@ -76,7 +76,7 @@ export class CrmController {
         return this.service.updateLead(id, dto);
     }
     @Delete('leads/:id')
-    @Roles(UserRole.REGISTRAR, UserRole.DIRECTOR, UserRole.MODERATOR)
+    @Roles(UserRole.REGISTRAR, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MARKETOLOG)
     @RequirePermissions(Permission.CRM_MANAGE)
     @ApiOperation({ summary: 'Arizani o\'chirish' })
     deleteLead(
@@ -85,7 +85,7 @@ export class CrmController {
         return this.service.deleteLead(id);
     }
     @Post('leads/:id/convert')
-    @Roles(UserRole.REGISTRAR, UserRole.DIRECTOR)
+    @Roles(UserRole.REGISTRAR, UserRole.DIRECTOR, UserRole.MARKETOLOG, UserRole.MODERATOR)
     @RequirePermissions(Permission.CRM_MANAGE)
     @ApiOperation({ summary: 'Arizani o\'quvchiga aylantirish' })
     convert(

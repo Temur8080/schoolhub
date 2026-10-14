@@ -490,6 +490,7 @@ export default function FleetVehiclesPanel({
                     <table className="table table--premium fleet-vehicles__table">
                         <thead>
                             <tr>
+                                <th className="col-no">№</th>
                                 <th>Mashina</th>
                                 <th>Holat</th>
                                 <th>Hodim</th>
@@ -501,19 +502,20 @@ export default function FleetVehiclesPanel({
                         <tbody>
                             {filtered.length === 0 ? (
                                 <tr>
-                                    <td colSpan={6} className="empty">
+                                    <td colSpan={7} className="empty">
                                         {summary.total === 0
                                             ? 'Mashina yo‘q. “+” tugmasini bosing.'
                                             : 'Filter yoki qidiruv bo‘yicha natija yo‘q.'}
                                     </td>
                                 </tr>
                             ) : (
-                                filtered.map((v) => {
+                                filtered.map((v, i) => {
                                     const gps = gpsStatus(v);
                                     const ready = !!v.assignedInstructor && !!v.defaultRouteId;
                                     const busySaving = saving?.startsWith(v.id);
                                     return (
                                         <tr key={v.id} className={!ready ? 'fleet-vehicles__row--warn' : undefined}>
+                                            <td className="col-no">{i + 1}</td>
                                             <td>
                                                 <div className="fleet-vehicles__plate">
                                                     <span className="fleet-vehicles__plate-badge">{v.plateNumber}</span>

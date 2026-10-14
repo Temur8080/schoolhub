@@ -6,7 +6,9 @@ import '../../l10n/l10n.dart';
 import '../../services/admin_org.dart';
 import '../../services/app_refresh_bus.dart';
 import '../../theme/app_colors.dart';
+import '../../widgets/list_no.dart';
 import '../../widgets/premium_card.dart';
+import '../../widgets/typed_input_formatters.dart';
 import 'admin_widgets.dart';
 
 /// API CrmLeadStatus (+ mobile aliases NEW→LEAD, CONVERTED→ENROLLED).
@@ -104,7 +106,7 @@ class _AdminCrmScreenState extends State<AdminCrmScreen> {
     final l10n = context.l10n;
     final first = TextEditingController();
     final last = TextEditingController();
-    final phone = TextEditingController();
+    final phone = TextEditingController(text: uzPhonePrefix);
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -114,7 +116,12 @@ class _AdminCrmScreenState extends State<AdminCrmScreen> {
           children: [
             TextField(controller: first, decoration: InputDecoration(labelText: l10n.adminFirstName)),
             TextField(controller: last, decoration: InputDecoration(labelText: l10n.adminLastName)),
-            TextField(controller: phone, decoration: InputDecoration(labelText: l10n.adminPhone), keyboardType: TextInputType.phone),
+            TextField(
+              controller: phone,
+              decoration: InputDecoration(labelText: l10n.adminPhone),
+              keyboardType: TextInputType.phone,
+              inputFormatters: [UzPhoneFormatter()],
+            ),
           ],
         ),
         actions: [
@@ -129,7 +136,7 @@ class _AdminCrmScreenState extends State<AdminCrmScreen> {
     final res = await AdminOrg.postJson('/organizations/$orgId/crm/leads', {
       'firstName': first.text.trim(),
       'lastName': last.text.trim(),
-      'phone': phone.text.trim(),
+      'phone': phonePayload(phone.text),
     });
     if (!mounted) return;
     if (!res.ok) {
@@ -199,7 +206,12 @@ class _AdminCrmScreenState extends State<AdminCrmScreen> {
                             final status = l['status']?.toString();
                             return PremiumCard(
                               padding: const EdgeInsets.all(14),
-                              child: Column(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  ListNo(i + 1),
+                                  Expanded(
+                                    child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
@@ -223,6 +235,9 @@ class _AdminCrmScreenState extends State<AdminCrmScreen> {
                                             onPressed: () => _setStatus(l['id'].toString(), st),
                                           ),
                                     ],
+                                  ),
+                                ],
+                                    ),
                                   ),
                                 ],
                               ),

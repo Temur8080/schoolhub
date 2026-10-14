@@ -5,13 +5,14 @@ import { api, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
 import { soleBranchId } from '@/lib/branch-ui';
 import { DataTable, PageBody, PageShell, PersonCell } from '@/components/ui/DataTable';
-import { formatLabel } from '@/lib/format-text';
+import { comparePersonName, formatLabel } from '@/lib/format-text';
 import { RowActions } from '@/components/ui/RowActions';
 import StaffScheduleModal from '@/components/StaffScheduleModal';
 import { StaffSalaryRatesModal } from '@/components/StaffSalaryRatesModal';
 import { StaffFormModal, type StaffFormValues } from '@/components/StaffEditModal';
 import { ROLE_LABELS, Permission } from '@/lib/permissions';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { phonePayload } from '@/components/ui/FormattedInputs';
 
 interface StaffMember {
     id: string;
@@ -148,7 +149,7 @@ export default function StaffPage() {
                 body: JSON.stringify({
                     firstName: createForm.firstName.trim(),
                     lastName: createForm.lastName.trim(),
-                    phone: createForm.phone.trim() || undefined,
+                    phone: phonePayload(createForm.phone) || undefined,
                     login: createForm.login,
                     password: createForm.password,
                     role: createForm.role,
@@ -179,7 +180,7 @@ export default function StaffPage() {
                 firstName: editForm.firstName.trim(),
                 lastName: editForm.lastName.trim(),
                 middleName: editForm.middleName.trim(),
-                phone: editForm.phone.trim(),
+                phone: phonePayload(editForm.phone),
                 role: editForm.role,
                 position: editForm.position.trim() || editForm.role,
                 permissions: editForm.permissions,
@@ -229,7 +230,7 @@ export default function StaffPage() {
             setError(err instanceof Error ? err.message : "O'chirishda xatolik");
         }
     }
-    const rows = staff.filter((s) => s.role !== 'DIRECTOR');
+    const rows = staff.filter((s) => s.role !== 'DIRECTOR').sort(comparePersonName);
     if (!orgId) {
         return <div className="alert-error">Tashkilot topilmadi — direktor hisobi bilan kiring</div>;
     }
@@ -252,7 +253,7 @@ export default function StaffPage() {
 
       {pending.length > 0 && (<div className="card card-pad" style={{ marginBottom: 24, borderColor: '#f59e0b' }}>
           <h3 style={{ marginTop: 0 }}>Tasdiqlash kutilmoqda ({pending.length})</h3>
-          {pending.map((p) => (<div key={p.id} style={{
+          {[...pending].sort(comparePersonName).map((p) => (<div key={p.id} style={{
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
@@ -274,6 +275,7 @@ export default function StaffPage() {
         <DataTable footer={`${rows.length} ta hodim`}>
           <thead>
             <tr>
+              <th className="col-no">№</th>
               <th>Hodim</th>
               <th>Login</th>
               <th>Parol</th>
@@ -285,7 +287,8 @@ export default function StaffPage() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((s) => (<tr key={s.id} style={{ cursor: 'pointer' }} onClick={() => openEdit(s)}>
+            {rows.map((s, i) => (<tr key={s.id} style={{ cursor: 'pointer' }} onClick={() => openEdit(s)}>
+                <td className="col-no">{i + 1}</td>
                 <td>
                   <PersonCell name={`${s.firstName} ${s.lastName}`} photoBase64={s.profilePhotoBase64}/>
                 </td>
@@ -312,7 +315,7 @@ export default function StaffPage() {
                   <RowActions onEdit={() => openEdit(s)} showSchedule onSchedule={() => setScheduleStaff(s)} onDelete={() => deleteStaff(s.id)}/>
                 </td>
               </tr>))}
-            {!rows.length && <tr><td colSpan={showBranchColumn ? 8 : 7} className="empty">Hodimlar yo&apos;q</td></tr>}
+            {!rows.length && <tr><td colSpan={showBranchColumn ? 9 : 8} className="empty">Hodimlar yo&apos;q</td></tr>}
           </tbody>
         </DataTable>
       </PageBody>

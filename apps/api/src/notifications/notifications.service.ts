@@ -1,12 +1,17 @@
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { PlatformSettingsService } from '../platform/platform-settings.service';
-import { SmsTemplate } from '@prisma/client';
+import { AppNotificationType, SmsTemplate, StudentStatus, UserRole } from '@prisma/client';
 import { sendEskizSms } from './eskiz-sms.client';
+import { InAppNotificationsService } from './in-app-notifications.service';
 @Injectable()
 export class NotificationsService {
     private readonly logger = new Logger(NotificationsService.name);
-    constructor(private prisma: PrismaService, private settings: PlatformSettingsService) { }
+    constructor(
+        private prisma: PrismaService,
+        private settings: PlatformSettingsService,
+        private inApp: InAppNotificationsService,
+    ) { }
     async sendSms(organizationId: string | null, phone: string, template: SmsTemplate, message: string) {
         const ctx = organizationId ? { organizationId } : {};
         const smsMock = await this.isMock(ctx);
@@ -146,5 +151,86 @@ export class NotificationsService {
             orderBy: { sentAt: 'desc' },
             take: limit,
         });
+    }
+
+    async clearGroupFullNotice(organizationId: string, groupId: string) {
+        await this.prisma.appNotification.deleteMany({
+            where: {
+                organizationId,
+                type: AppNotificationType.SYSTEM,
+                payload: { path: ['groupFullKey'], equals: `group-full:${groupId}` },
+            },
+        });
+    }
+
+    async notifyAdminsIfGroupFull(organizationId: string, groupId: string) {
+        const group = await this.prisma.group.findFirst({
+            where: { id: groupId, organizationId, isActive: true },
+            select: { id: true, name: true, maxStudents: true },
+        });
+        if (!group) return { sent: 0, full: false };
+
+        const count = await this.prisma.student.count({
+            where: {
+                groupId: group.id,
+                status: { in: [StudentStatus.ENROLLED, StudentStatus.ACTIVE] },
+            },
+        });
+        if (count < group.maxStudents) return { sent: 0, full: false };
+
+        const already = await this.prisma.appNotification.findFirst({
+            where: {
+                organizationId,
+                type: AppNotificationType.SYSTEM,
+                payload: { path: ['groupFullKey'], equals: `group-full:${group.id}` },
+            },
+            select: { id: true },
+        });
+        if (already) return { sent: 0, full: true };
+
+        const admins = await this.prisma.user.findMany({
+            where: {
+                organizationId,
+                isActive: true,
+                role: { in: [UserRole.DIRECTOR, UserRole.MODERATOR] },
+            },
+            select: { id: true, phone: true },
+            take: 40,
+        });
+        if (!admins.length) return { sent: 0, full: true };
+
+        const smsText =
+            `"${group.name}" guruhida ${count} ta o‘quvchi yozildi. Tasdiqlashingizni kutmoqda.`;
+
+        await this.inApp.notifyUsers({
+            organizationId,
+            userIds: admins.map((a) => a.id),
+            title: 'Guruh to‘ldi',
+            body: smsText,
+            type: AppNotificationType.SYSTEM,
+            payload: {
+                href: '/groups',
+                groupId: group.id,
+                groupFullKey: `group-full:${group.id}`,
+            },
+        }).catch(() => undefined);
+
+        let sent = 0;
+        const phones = new Set<string>();
+        for (const admin of admins) {
+            const phone = (admin.phone ?? '').trim();
+            if (!phone || phones.has(phone)) continue;
+            phones.add(phone);
+            try {
+                await this.sendSms(organizationId, phone, SmsTemplate.GROUP_FULL, smsText);
+                sent += 1;
+            } catch (e) {
+                this.logger.warn(
+                    `Guruh to‘liq SMS yuborilmadi (${phone}): ${e instanceof Error ? e.message : e}`,
+                );
+            }
+        }
+
+        return { sent, full: true };
     }
 }

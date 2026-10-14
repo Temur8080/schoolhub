@@ -24,7 +24,7 @@ const TABS: Array<{ id: AvtoparkTab; label: string }> = [
 const TAB_TITLES: Record<AvtoparkTab, string> = {
     marshrut: "Yo'nalish — ofisdan poligonga",
     mashinalar: 'Mashinalar',
-    servis: 'Servis / Nazorat',
+    servis: 'Yoqilg‘i, ta’mir va texnik yozuvlar',
     yoqilgi: "Yoqilg'i joylari",
     poligon: 'Poligonlar',
 };

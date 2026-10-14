@@ -7,9 +7,23 @@ import '../../services/admin_org.dart';
 import '../../services/app_refresh_bus.dart';
 import '../../services/role_access.dart';
 import '../../theme/app_colors.dart';
+import '../../widgets/list_no.dart';
 import '../../widgets/premium_card.dart';
+import '../../widgets/typed_input_formatters.dart';
 import '../../widgets/staff_work_schedule_sheet.dart';
 import 'admin_widgets.dart';
+
+int _byFirstName(Map a, Map b) {
+  final first = (a['firstName'] ?? '')
+      .toString()
+      .toLowerCase()
+      .compareTo((b['firstName'] ?? '').toString().toLowerCase());
+  if (first != 0) return first;
+  return (a['lastName'] ?? '')
+      .toString()
+      .toLowerCase()
+      .compareTo((b['lastName'] ?? '').toString().toLowerCase());
+}
 
 class AdminStaffScreen extends StatefulWidget {
   const AdminStaffScreen({super.key});
@@ -75,12 +89,14 @@ class _AdminStaffScreenState extends State<AdminStaffScreen> {
       _staff = AdminOrg.asList(results[0].data)
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
-          .toList();
+          .toList()
+        ..sort(_byFirstName);
       _pending = results[1].ok
-          ? AdminOrg.asList(results[1].data)
+          ? (AdminOrg.asList(results[1].data)
               .whereType<Map>()
               .map((e) => Map<String, dynamic>.from(e))
               .toList()
+            ..sort(_byFirstName))
           : [];
       _loading = false;
     });
@@ -124,11 +140,11 @@ class _AdminStaffScreenState extends State<AdminStaffScreen> {
     if (orgId == null) return;
     if (!mounted) return;
     final salary = TextEditingController(
-      text: staff['baseSalary']?.toString() ?? '0',
+      text: groupThousands(staff['baseSalary']?.toString() ?? '0'),
     );
     var period = (staff['salaryPeriod'] as String?) ?? 'MONTH';
     final latePenalty = TextEditingController(
-      text: staff['latePenaltyPerMinute']?.toString() ?? '0',
+      text: groupThousands(staff['latePenaltyPerMinute']?.toString() ?? '0'),
     );
     final staffName = '${staff['firstName'] ?? ''} ${staff['lastName'] ?? ''}'.trim();
     final ok = await showDialog<bool>(
@@ -142,6 +158,7 @@ class _AdminStaffScreenState extends State<AdminStaffScreen> {
               TextField(
                 controller: salary,
                 keyboardType: TextInputType.number,
+                inputFormatters: [ThousandsSeparatorFormatter()],
                 decoration: InputDecoration(
                   labelText: l10n.adminBaseSalary,
                 ),
@@ -164,6 +181,7 @@ class _AdminStaffScreenState extends State<AdminStaffScreen> {
               TextField(
                 controller: latePenalty,
                 keyboardType: TextInputType.number,
+                inputFormatters: [ThousandsSeparatorFormatter()],
                 decoration: InputDecoration(
                   labelText: l10n.adminLatePenalty,
                 ),
@@ -225,21 +243,22 @@ class _AdminStaffScreenState extends State<AdminStaffScreen> {
                   if (_pending.isNotEmpty) ...[
                     Text(l10n.adminPendingApproval, style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.text)),
                     const SizedBox(height: 8),
-                    for (final p in _pending)
+                    for (var i = 0; i < _pending.length; i++)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),
                         child: PremiumCard(
                           padding: const EdgeInsets.all(12),
                           child: Row(
                             children: [
+                              ListNo(i + 1),
                               Expanded(
                                 child: Text(
-                                  '${p['firstName'] ?? ''} ${p['lastName'] ?? ''} · ${RoleAccess.roleLabel(p['role']?.toString(), l10n)}',
+                                  '${_pending[i]['firstName'] ?? ''} ${_pending[i]['lastName'] ?? ''} · ${RoleAccess.roleLabel(_pending[i]['role']?.toString(), l10n)}',
                                   style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.text),
                                 ),
                               ),
                               FilledButton(
-                                onPressed: () => _approve(p['id'].toString()),
+                                onPressed: () => _approve(_pending[i]['id'].toString()),
                                 child: Text(l10n.adminApprove),
                               ),
                             ],
@@ -253,13 +272,16 @@ class _AdminStaffScreenState extends State<AdminStaffScreen> {
                   if (_staff.isEmpty)
                     AdminEmpty(message: l10n.adminStaffEmpty)
                   else
-                    for (final s in _staff)
-                      Padding(
+                    for (var i = 0; i < _staff.length; i++) ...[
+                      Builder(builder: (context) {
+                      final s = _staff[i];
+                      return Padding(
                         padding: const EdgeInsets.only(bottom: 8),
                         child: PremiumCard(
                           padding: const EdgeInsets.all(14),
                           child: Row(
                             children: [
+                              ListNo(i + 1),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -294,7 +316,9 @@ class _AdminStaffScreenState extends State<AdminStaffScreen> {
                             ],
                           ),
                         ),
-                      ),
+                      );
+                      }),
+                    ],
                 ],
               ),
             ),

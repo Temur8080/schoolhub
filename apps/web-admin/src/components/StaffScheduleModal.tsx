@@ -65,7 +65,7 @@ export default function StaffScheduleModal({ orgId, staffId, staffName, onClose,
     }>>([]);
     const [locationLat, setLocationLat] = useState<number>(HAZORASP_CENTER.lat);
     const [locationLng, setLocationLng] = useState<number>(HAZORASP_CENTER.lng);
-    const [radiusMeters, setRadiusMeters] = useState(10);
+    const [radiusMeters, setRadiusMeters] = useState(50);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState<'all' | 'self' | null>(null);
     const [error, setError] = useState('');
@@ -265,7 +265,7 @@ export default function StaffScheduleModal({ orgId, staffId, staffName, onClose,
                     </div>)}
                   <div>
                     <label className="field-label">Radius (m)</label>
-                    <input className="input" type="number" min={5} max={100} value={radiusMeters} onChange={(e) => setRadiusMeters(Number(e.target.value) || 10)}/>
+                    <input className="input" type="number" min={15} max={300} value={radiusMeters} onChange={(e) => setRadiusMeters(Number(e.target.value) || 50)}/>
                   </div>
                 </div>
 

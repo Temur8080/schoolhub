@@ -23,13 +23,17 @@ const ORG_ROUTES = [
     '/payroll',
     '/students',
     '/groups',
+    '/group-intake',
+    '/retraining',
     '/schedules',
+    '/exams',
     '/fleet',
     '/avtopark',
     '/cameras',
     '/camera-rooms',
     '/crm',
     '/payments',
+    '/expenses',
     '/reports',
     '/branches',
     '/settings',
@@ -66,9 +70,12 @@ const NAV_GROUPS: Array<{
     {
         label: "O'quv jarayoni",
         items: [
+            { href: '/group-intake', label: 'Guruh yig‘ish', permission: Permission.GROUPS_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR'], orgOnly: true },
+            { href: '/retraining', label: 'Qayta tayyorlash', permission: Permission.GROUPS_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR'], orgOnly: true },
             { href: '/groups', label: 'Guruhlar', permission: Permission.GROUPS_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'GROUP_LEADER', 'INSTRUCTOR'], orgOnly: true },
-            { href: '/students', label: "O'quvchilar", permission: Permission.STUDENTS_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'GROUP_LEADER', 'THEORY_TEACHER', 'INSTRUCTOR', 'MECHANIC'], orgOnly: true },
-            { href: '/schedules', label: 'Jadval', permission: [Permission.SCHEDULE_MANAGE, Permission.SCHEDULE_VIEW], roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'INSTRUCTOR', 'THEORY_TEACHER', 'GROUP_LEADER', 'MECHANIC', 'ACCOUNTANT'], orgOnly: true },
+            { href: '/students', label: "O'quvchilar", permission: Permission.STUDENTS_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'GROUP_LEADER', 'THEORY_TEACHER', 'INSTRUCTOR', 'MECHANIC', 'MARKETOLOG'], orgOnly: true },
+            { href: '/schedules', label: 'Jadval', permission: [Permission.SCHEDULE_MANAGE, Permission.SCHEDULE_VIEW], roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'INSTRUCTOR', 'THEORY_TEACHER', 'GROUP_LEADER', 'MECHANIC', 'ACCOUNTANT', 'MARKETOLOG'], orgOnly: true },
+            { href: '/exams', label: 'Imtihonlar', permission: Permission.STUDENTS_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'GROUP_LEADER'], orgOnly: true },
         ],
     },
     {
@@ -95,14 +102,15 @@ const NAV_GROUPS: Array<{
     {
         label: 'Savdo',
         items: [
-            { href: '/crm', label: 'CRM', permission: Permission.CRM_MANAGE, roles: ['REGISTRAR', 'MODERATOR'], orgOnly: true },
+            { href: '/crm', label: 'CRM', permission: Permission.CRM_MANAGE, roles: ['REGISTRAR', 'MODERATOR', 'MARKETOLOG'], orgOnly: true },
             { href: '/payments', label: "To'lovlar", permission: Permission.PAYMENTS_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'ACCOUNTANT'], orgOnly: true },
+            { href: '/expenses', label: 'Xarajatlar', permission: Permission.EXPENSES_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'ACCOUNTANT', 'MECHANIC', 'REGISTRAR'], orgOnly: true },
         ],
     },
     {
         label: 'Analitika',
         items: [
-            { href: '/reports', label: 'Hisobotlar', permission: Permission.REPORTS_VIEW, roles: ['ACCOUNTANT', 'MODERATOR', 'MECHANIC'], orgOnly: true },
+            { href: '/reports', label: 'Hisobotlar', permission: Permission.REPORTS_VIEW, roles: ['ACCOUNTANT', 'MODERATOR', 'MECHANIC', 'MARKETOLOG'], orgOnly: true },
         ],
     },
     {
@@ -146,6 +154,16 @@ function visibleItem(item: NavItem, user: AuthUser) {
 }
 function navHrefPath(href: string) {
     return href.split('?')[0] || href;
+}
+function navigateTo(href: string, router: ReturnType<typeof useRouter>) {
+    if (typeof window === 'undefined')
+        return;
+    const next = new URL(href, window.location.origin);
+    const cur = window.location.pathname + window.location.search;
+    const target = next.pathname + next.search;
+    if (cur === target)
+        return;
+    router.push(target);
 }
 function isNavHrefActive(href: string, pathname: string, search: string) {
     const [path, query = ''] = href.split('?');
@@ -197,6 +215,11 @@ function AdminShell({ user, children }: {
     useEffect(() => {
         setSidebarOpen(false);
         setSearch(typeof window !== 'undefined' ? window.location.search : '');
+        const id = window.requestAnimationFrame(() => {
+            const active = document.querySelector('.sidebar-nav a.nav-link.active') as HTMLElement | null;
+            active?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        });
+        return () => window.cancelAnimationFrame(id);
     }, [pathname]);
     useEffect(() => {
         if (user.organizationId) {
@@ -267,42 +290,64 @@ function AdminShell({ user, children }: {
                     const children = (item.children ?? []).filter((c) => visibleItem(c, user));
                     if (children.length > 0) {
                         const childActive = children.some((c) => isNavHrefActive(c.href, pathname, search) || pathname === navHrefPath(c.href) || pathname.startsWith(navHrefPath(c.href) + '/'));
-                        const open = openMenus[item.href] ?? childActive;
+                        const open = openMenus[item.href] === true || (openMenus[item.href] !== false && childActive);
+                        const firstHref = children[0]?.href ?? item.href;
                         return (<div key={item.href} className={`nav-sub${open ? ' is-open' : ''}`}>
-                      <button type="button" className={`nav-link nav-link--parent${childActive ? ' active' : ''}`} aria-expanded={open} onClick={() => setOpenMenus((m) => ({ ...m, [item.href]: !open }))}>
-                        <span className="nav-link__label">{item.label}</span>
-                        <span className="nav-link__chevron" aria-hidden>▾</span>
-                      </button>
+                      <div className={`nav-link nav-link--parent${childActive ? ' active' : ''}`}>
+                        <a
+                          href={firstHref}
+                          className="nav-link__label"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            setOpenMenus((m) => ({ ...m, [item.href]: true }));
+                            setSidebarOpen(false);
+                            navigateTo(firstHref, router);
+                          }}
+                        >
+                          {item.label}
+                        </a>
+                        <button
+                          type="button"
+                          className="nav-link__chevron-btn"
+                          aria-label={open ? 'Yopish' : 'Ochish'}
+                          aria-expanded={open}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setOpenMenus((m) => ({ ...m, [item.href]: !open }));
+                          }}
+                        >
+                          <span className="nav-link__chevron" aria-hidden>▾</span>
+                        </button>
+                      </div>
                       {open && (<div className="nav-sub__items">
-                          {children.map((child) => (<Link
+                          {children.map((child) => (<a
                               key={child.href}
                               href={child.href}
                               className={`nav-link nav-link--child${isNavHrefActive(child.href, pathname, search) || pathname === navHrefPath(child.href) || pathname.startsWith(navHrefPath(child.href) + '/') ? ' active' : ''}`}
                               onClick={(e) => {
                                 e.preventDefault();
                                 setSidebarOpen(false);
-                                window.location.assign(child.href);
+                                navigateTo(child.href, router);
                               }}
                             >
                               <span className="nav-link__label">{child.label}</span>
-                            </Link>))}
+                            </a>))}
                         </div>)}
                     </div>);
                     }
-                    return (<Link
+                    return (<a
                     key={item.href}
                     href={item.href}
                     className={`nav-link${pathname === item.href || pathname.startsWith(item.href + '/') ? ' active' : ''}`}
                     onClick={(e) => {
                       e.preventDefault();
                       setSidebarOpen(false);
-                      if (window.location.pathname !== item.href) {
-                        window.location.assign(item.href);
-                      }
+                      navigateTo(item.href, router);
                     }}
                   >
                     <span className="nav-link__label">{item.label}</span>
-                  </Link>);
+                  </a>);
                 })}
               </div>);
         })}
@@ -323,13 +368,7 @@ function AdminShell({ user, children }: {
                 ? `Bildirishnomalar, ${unreadCount} o‘qilmagan`
                 : 'Bildirishnomalar'}
               title="Bildirishnomalar"
-              onClick={(e) => {
-                e.preventDefault();
-                setSidebarOpen(false);
-                if (window.location.pathname !== '/notifications') {
-                  window.location.assign('/notifications');
-                }
-              }}
+              onClick={() => setSidebarOpen(false)}
             >
                 <svg className="notif-bell__icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden>
                   <path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm8-3H4v-1.5l1.5-1.5V11a6.5 6.5 0 0 1 5-6.32V4a1.5 1.5 0 0 1 3 0v.68A6.5 6.5 0 0 1 18.5 11v4.5L20 17.5V19Z"/>
@@ -362,7 +401,7 @@ export function AdminClientShell({ children }: {
 }) {
     const pathname = usePathname();
     const router = useRouter();
-    const [user, setUser] = useState<AuthUser | null>(null);
+    const [user, setUser] = useState<AuthUser | null>(() => getUser());
     useEffect(() => {
         if (!getToken()) {
             setUser(null);
@@ -403,7 +442,6 @@ export function AdminClientShell({ children }: {
         <main className="main">
           <div className="main-inner loading-shell">
             <Spinner size={36} label="Yuklanmoqda..."/>
-            <div hidden><BranchProvider>{children}</BranchProvider></div>
           </div>
         </main>
       </div>);

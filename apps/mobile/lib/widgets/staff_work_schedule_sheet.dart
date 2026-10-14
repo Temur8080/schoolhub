@@ -76,7 +76,7 @@ class _StaffWorkScheduleSheetState extends State<_StaffWorkScheduleSheet> {
   void initState() {
     super.initState();
     _nameCtrl = TextEditingController();
-    _radiusCtrl = TextEditingController(text: '10');
+    _radiusCtrl = TextEditingController(text: '50');
     _days = _weekDayOrder
         .map(
           (dow) => _DayRow(
@@ -108,7 +108,7 @@ class _StaffWorkScheduleSheetState extends State<_StaffWorkScheduleSheet> {
   String _fmt(TimeOfDay t) =>
       '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
-  int get _radiusMeters => int.tryParse(_radiusCtrl.text.trim()) ?? 10;
+  int get _radiusMeters => int.tryParse(_radiusCtrl.text.trim()) ?? 50;
 
   Future<void> _load() async {
     setState(() {
@@ -181,12 +181,12 @@ class _StaffWorkScheduleSheetState extends State<_StaffWorkScheduleSheet> {
         _nameCtrl.text = first['locationName']?.toString() ?? soleName;
         _lat = (first['locationLat'] as num?)?.toDouble() ?? _lat;
         _lng = (first['locationLng'] as num?)?.toDouble() ?? _lng;
-        _radiusCtrl.text = '${(first['radiusMeters'] as num?)?.toInt() ?? 10}';
+        _radiusCtrl.text = '${(first['radiusMeters'] as num?)?.toInt() ?? 50}';
       } else if (office != null) {
         _nameCtrl.text = office['locationName']?.toString() ?? soleName;
         _lat = (office['locationLat'] as num?)?.toDouble() ?? _lat;
         _lng = (office['locationLng'] as num?)?.toDouble() ?? _lng;
-        _radiusCtrl.text = '${(office['radiusMeters'] as num?)?.toInt() ?? 10}';
+        _radiusCtrl.text = '${(office['radiusMeters'] as num?)?.toInt() ?? 50}';
       } else {
         _nameCtrl.text = soleName;
       }

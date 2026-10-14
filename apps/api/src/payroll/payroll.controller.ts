@@ -123,6 +123,24 @@ export class PayrollController {
     dto: CreateStaffPayrollPayoutDto) {
         return this.service.createPayout(organizationId, staffId, user.sub, dto);
     }
+    @Get('organizations/:organizationId/payroll/payouts')
+    @Roles(...PAYROLL_ADMIN_ROLES)
+    @ApiOperation({ summary: 'Oy bo‘yicha berilgan ish haqi to‘lovlari' })
+    listPayouts(
+    @Param('organizationId')
+    organizationId: string,
+    @Query('year')
+    year?: string,
+    @Query('month')
+    month?: string,
+    @Query('branchId')
+    branchId?: string) {
+        return this.service.listPayouts(organizationId, {
+            year: year ? parseInt(year, 10) : undefined,
+            month: month ? parseInt(month, 10) : undefined,
+            branchId,
+        });
+    }
     @Post('organizations/:organizationId/payroll/payouts/bulk')
     @Roles(...PAYROLL_ADMIN_ROLES)
     @ApiOperation({ summary: 'Qoldiq ish haqlarini ommaviy berish' })

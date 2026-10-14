@@ -3,6 +3,7 @@ class RoleAccess {
     'DIRECTOR',
     'INSTRUCTOR',
     'MECHANIC',
+    'MARKETOLOG',
     'REGISTRAR',
     'GROUP_LEADER',
     'ACCOUNTANT',
@@ -57,29 +58,28 @@ class RoleAccess {
     return permissions.any(have.contains);
   }
 
-  /// JWT dagi effective `permissions` asosiy manba.
-  /// Bo‘sh bo‘lsa (eski client) — rol defaultiga qaytadi.
-  static bool _permFirst(
+  /// Rol YOKI huquq — ikkalasidan biri yetarli (web `canAccessNav` bilan bir xil).
+  /// Qisman `permissions` ro‘yxati bo‘lsa ham rol defaulti yo‘qolmasin.
+  static bool _roleOrPerm(
     Map<String, dynamic>? user, {
     required List<String> permissions,
     required List<String> defaultRoles,
   }) {
     if (isPlatformAdmin(user)) return true;
-    final have = permissionsOf(user);
-    if (have.isNotEmpty) {
-      return permissions.any(have.contains);
-    }
     final role = user?['role'] as String? ?? '';
-    return defaultRoles.contains(role);
+    if (defaultRoles.contains(role)) return true;
+    final have = permissionsOf(user);
+    if (have.isEmpty) return false;
+    return permissions.any(have.contains);
   }
 
-  static bool canManageStaff(Map<String, dynamic>? user) => _permFirst(
+  static bool canManageStaff(Map<String, dynamic>? user) => _roleOrPerm(
         user,
         permissions: const ['STAFF_MANAGE'],
         defaultRoles: const ['DIRECTOR'],
       );
 
-  static bool canManageStudents(Map<String, dynamic>? user) => _permFirst(
+  static bool canManageStudents(Map<String, dynamic>? user) => _roleOrPerm(
         user,
         permissions: const ['STUDENTS_MANAGE'],
         defaultRoles: const [
@@ -88,6 +88,7 @@ class RoleAccess {
           'REGISTRAR',
           'THEORY_TEACHER',
           'GROUP_LEADER',
+          'MARKETOLOG',
         ],
       );
 
@@ -104,10 +105,22 @@ class RoleAccess {
     return canManageSchedule(user);
   }
 
-  static bool canMutateStudents(Map<String, dynamic>? user) => _permFirst(
+  static bool canMutateStudents(Map<String, dynamic>? user) => _roleOrPerm(
         user,
         permissions: const ['STUDENTS_MANAGE'],
         defaultRoles: const ['DIRECTOR', 'REGISTRAR', 'GROUP_LEADER'],
+      );
+
+  /// Rasmiy GAI imtihonlari (yozish + natija)
+  static bool canManageExams(Map<String, dynamic>? user) => _roleOrPerm(
+        user,
+        permissions: const ['STUDENTS_MANAGE'],
+        defaultRoles: const [
+          'DIRECTOR',
+          'MODERATOR',
+          'REGISTRAR',
+          'GROUP_LEADER',
+        ],
       );
 
   /// Boshqaruv (admin) tab — berilgan huquqlarga qarab (rol bloklanmaydi).
@@ -117,6 +130,7 @@ class RoleAccess {
         canManageGroups(user) ||
         canManageCrm(user) ||
         canManagePayments(user) ||
+        canManageExpenses(user) ||
         canManageStaff(user) ||
         canViewBranches(user) ||
         canViewReports(user) ||
@@ -126,7 +140,7 @@ class RoleAccess {
         canManageVehicles(user);
   }
 
-  static bool canManageGroups(Map<String, dynamic>? user) => _permFirst(
+  static bool canManageGroups(Map<String, dynamic>? user) => _roleOrPerm(
         user,
         permissions: const ['GROUPS_MANAGE'],
         defaultRoles: const [
@@ -137,13 +151,19 @@ class RoleAccess {
         ],
       );
 
-  static bool canMutateGroups(Map<String, dynamic>? user) => _permFirst(
+  static bool canMutateGroups(Map<String, dynamic>? user) => _roleOrPerm(
         user,
         permissions: const ['GROUPS_MANAGE'],
         defaultRoles: const ['DIRECTOR', 'MODERATOR'],
       );
 
-  static bool canViewSchedule(Map<String, dynamic>? user) => _permFirst(
+  static bool canSendContract(Map<String, dynamic>? user) => _roleOrPerm(
+        user,
+        permissions: const ['GROUPS_MANAGE', 'STUDENTS_MANAGE'],
+        defaultRoles: const ['DIRECTOR', 'MODERATOR', 'GROUP_LEADER'],
+      );
+
+  static bool canViewSchedule(Map<String, dynamic>? user) => _roleOrPerm(
         user,
         permissions: const ['SCHEDULE_VIEW', 'SCHEDULE_MANAGE'],
         defaultRoles: const [
@@ -152,13 +172,14 @@ class RoleAccess {
           'REGISTRAR',
           'GROUP_LEADER',
           'MECHANIC',
+          'MARKETOLOG',
           'INSTRUCTOR',
           'THEORY_TEACHER',
           'ACCOUNTANT',
         ],
       );
 
-  static bool canManageSchedule(Map<String, dynamic>? user) => _permFirst(
+  static bool canManageSchedule(Map<String, dynamic>? user) => _roleOrPerm(
         user,
         permissions: const ['SCHEDULE_MANAGE'],
         defaultRoles: const [
@@ -170,13 +191,13 @@ class RoleAccess {
         ],
       );
 
-  static bool canManageCrm(Map<String, dynamic>? user) => _permFirst(
+  static bool canManageCrm(Map<String, dynamic>? user) => _roleOrPerm(
         user,
         permissions: const ['CRM_MANAGE'],
-        defaultRoles: const ['DIRECTOR', 'MODERATOR', 'REGISTRAR'],
+        defaultRoles: const ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'MARKETOLOG'],
       );
 
-  static bool canManagePayments(Map<String, dynamic>? user) => _permFirst(
+  static bool canManagePayments(Map<String, dynamic>? user) => _roleOrPerm(
         user,
         permissions: const ['PAYMENTS_MANAGE'],
         defaultRoles: const [
@@ -187,7 +208,19 @@ class RoleAccess {
         ],
       );
 
-  static bool canViewReports(Map<String, dynamic>? user) => _permFirst(
+  static bool canManageExpenses(Map<String, dynamic>? user) => _roleOrPerm(
+        user,
+        permissions: const ['EXPENSES_MANAGE'],
+        defaultRoles: const [
+          'DIRECTOR',
+          'MODERATOR',
+          'ACCOUNTANT',
+          'MECHANIC',
+          'REGISTRAR',
+        ],
+      );
+
+  static bool canViewReports(Map<String, dynamic>? user) => _roleOrPerm(
         user,
         permissions: const ['REPORTS_VIEW'],
         defaultRoles: const [
@@ -195,12 +228,13 @@ class RoleAccess {
           'MODERATOR',
           'ACCOUNTANT',
           'MECHANIC',
+          'MARKETOLOG',
         ],
       );
 
   static bool canViewBranches(Map<String, dynamic>? user) => isOrgAdmin(user);
 
-  static bool canManageVehicles(Map<String, dynamic>? user) => _permFirst(
+  static bool canManageVehicles(Map<String, dynamic>? user) => _roleOrPerm(
         user,
         permissions: const ['VEHICLES_MANAGE'],
         defaultRoles: const ['DIRECTOR', 'MODERATOR', 'MECHANIC'],
@@ -220,7 +254,7 @@ class RoleAccess {
     return role == 'MECHANIC';
   }
 
-  static bool canFleet(Map<String, dynamic>? user) => _permFirst(
+  static bool canFleet(Map<String, dynamic>? user) => _roleOrPerm(
         user,
         permissions: const ['FLEET_MANAGE', 'VEHICLES_MANAGE'],
         defaultRoles: const [
@@ -243,7 +277,7 @@ class RoleAccess {
     return hasPerm(user, 'FLEET_MANAGE') && hasPerm(user, 'VEHICLES_MANAGE');
   }
 
-  static bool canCamerasView(Map<String, dynamic>? user) => _permFirst(
+  static bool canCamerasView(Map<String, dynamic>? user) => _roleOrPerm(
         user,
         permissions: const ['CAMERAS_VIEW'],
         defaultRoles: const ['DIRECTOR', 'MODERATOR'],
@@ -271,6 +305,7 @@ class RoleAccess {
       'DIRECTOR': 'Direktor',
       'INSTRUCTOR': 'Instruktor',
       'MECHANIC': 'Mexanik',
+      'MARKETOLOG': 'Marketolog',
       'REGISTRAR': 'Registrator',
       'GROUP_LEADER': 'Guruh rahbari',
       'ACCOUNTANT': 'Buxgalter',

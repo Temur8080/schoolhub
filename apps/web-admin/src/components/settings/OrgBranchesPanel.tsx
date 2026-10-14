@@ -7,6 +7,7 @@ import { DataTable } from '@/components/ui/DataTable';
 import { RowActions } from '@/components/ui/RowActions';
 import { StatusBadge } from '@/components/ui/PageHeader';
 import { FormSection, Modal } from '@/components/ui/Modal';
+import { PhoneInput, phonePayload } from '@/components/ui/FormattedInputs';
 import { SettingsAlert, SettingsCard, SettingsPanel } from '@/components/settings/SettingsCard';
 
 const emptyForm = { name: '', address: '', phone: '' };
@@ -66,7 +67,7 @@ export function OrgBranchesPanel() {
                 body: JSON.stringify({
                     name: form.name.trim(),
                     address: form.address.trim() || undefined,
-                    phone: form.phone.trim() || undefined,
+                    phone: phonePayload(form.phone) || undefined,
                 }),
             });
             setEditing(null);
@@ -112,6 +113,7 @@ export function OrgBranchesPanel() {
                 <DataTable footer={`${branches.length} ta filial`}>
                     <thead>
                         <tr>
+                            <th className="col-no">№</th>
                             <th>Nomi</th>
                             <th>Manzil</th>
                             <th>Telefon</th>
@@ -123,10 +125,11 @@ export function OrgBranchesPanel() {
                         </tr>
                     </thead>
                     <tbody>
-                        {branches.map((b) => {
+                        {branches.map((b, i) => {
                             const active = b.isActive !== false;
                             return (
                                 <tr key={b.id}>
+                                    <td className="col-no">{i + 1}</td>
                                     <td><span className="cell-primary">{b.name}</span></td>
                                     <td>{b.address || '—'}</td>
                                     <td>{b.phone || '—'}</td>
@@ -148,7 +151,7 @@ export function OrgBranchesPanel() {
                             );
                         })}
                         {!branches.length && (
-                            <tr><td colSpan={canEdit ? 8 : 7} className="empty">Filiallar yo&apos;q</td></tr>
+                            <tr><td colSpan={canEdit ? 9 : 8} className="empty">Filiallar yo&apos;q</td></tr>
                         )}
                     </tbody>
                 </DataTable>
@@ -178,7 +181,7 @@ export function OrgBranchesPanel() {
                         </div>
                         <div>
                             <label className="field-label">Telefon</label>
-                            <input className="input" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} />
+                            <PhoneInput value={form.phone} onChange={(phone) => setForm((f) => ({ ...f, phone }))} />
                         </div>
                     </FormSection>
                 </Modal>

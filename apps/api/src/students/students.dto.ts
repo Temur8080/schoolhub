@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsEnum, IsNumber, IsDateString, IsBoolean, MaxLength, Min, } from 'class-validator';
+import { IsString, IsOptional, IsEnum, IsNumber, IsDateString, IsBoolean, MaxLength, Min, ValidateIf, } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { StudentStatus, DocumentType, TransmissionType, FuelType, DriverGenderPreference, } from '@prisma/client';
 import { Type } from 'class-transformer';
@@ -74,6 +74,10 @@ export class CreateStudentDto {
     @IsNumber()
     @Min(0)
     paidAmount?: number;
+    @ApiPropertyOptional({ description: 'Olib kelgan hodim (ixtiyoriy, faqat direktor/moderator)' })
+    @IsOptional()
+    @IsString()
+    referredByUserId?: string;
 }
 export class StaffReferralStudentDto {
     @ApiProperty()
@@ -194,6 +198,11 @@ export class UpdateStudentDto {
     @IsNumber()
     @Min(0)
     paidAmount?: number;
+    @ApiPropertyOptional({ description: 'Olib kelgan hodim (ixtiyoriy). null — olib tashlash', nullable: true })
+    @IsOptional()
+    @ValidateIf((_, v) => v !== null)
+    @IsString()
+    referredByUserId?: string | null;
 }
 export class EnrollStudentDto {
     @ApiProperty()

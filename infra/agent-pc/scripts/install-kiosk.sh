@@ -105,6 +105,14 @@ export XDG_RUNTIME_DIR="/run/user/$(id -u "$KUSER")"
 export XDG_CONFIG_HOME="${KHOME}/.config"
 mkdir -p "\$XDG_RUNTIME_DIR"
 
+# Bitta autostart — parallel ishga tushish profilni lock qilib Firefox ni
+# har 1–2 soniyada yopib/ochib login sahifasiga qaytarardi.
+exec 9>"\$PROFILE/kiosk.lock"
+if ! flock -n 9; then
+  echo "\$(date -Is) autostart already running" >> "\$LOG"
+  exit 0
+fi
+
 sleep 2
 (
   for i in \$(seq 1 90); do
@@ -123,10 +131,15 @@ sleep 2
 ) &
 
 while true; do
+  if pgrep -u "\$USER" -f "firefox-esr .*--profile \$PROFILE" >/dev/null 2>&1; then
+    sleep 10
+    continue
+  fi
+  rm -f "\$PROFILE/.parentlock" "\$PROFILE/lock" 2>/dev/null || true
   echo "\$(date -Is) starting firefox-esr" >> "\$LOG"
-  firefox-esr --kiosk --profile "\$PROFILE" "\$URL" >>"\$LOG" 2>&1
+  firefox-esr --kiosk --no-remote --profile "\$PROFILE" "\$URL" >>"\$LOG" 2>&1
   echo "\$(date -Is) firefox exited code=\$?" >> "\$LOG"
-  sleep 2
+  sleep 5
 done
 EOF
 chmod +x "$KHOME/.config/openbox/autostart"

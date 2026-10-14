@@ -762,7 +762,7 @@ export default function FleetRoutePanel({ branchId = '' }: { branchId?: string }
                         <div className="cell-muted">Avto variant yo‘q — qo‘lda chizing</div>
                     )}
                     <div className="approach-list">
-                        {approaches.map((approach) => {
+                        {approaches.map((approach, i) => {
                             const active = approach.key === selectedApproachKey;
                             const dist = approach.key === selectedApproachKey && routeDistanceM != null
                                 ? routeDistanceM
@@ -774,7 +774,7 @@ export default function FleetRoutePanel({ branchId = '' }: { branchId?: string }
                                     className={`approach-item${active ? ' is-active' : ''}`}
                                     onClick={() => void selectApproach(approach.key)}
                                 >
-                                    <span className="approach-item__title">{approach.label}</span>
+                                    <span className="approach-item__title"><span className="list-no">{i + 1}</span>{approach.label}</span>
                                     <span className="approach-item__meta">
                                         {dist != null ? formatDistanceKm(dist) : '—'}
                                         {approach.durationSec != null ? ` · ${formatDuration(approach.durationSec)}` : ''}

@@ -871,6 +871,47 @@ export class PayrollService {
             items: created,
         };
     }
+    async listPayouts(organizationId: string, opts: { year?: number; month?: number; branchId?: string } = {}) {
+        const now = new Date();
+        const year = opts.year && Number.isFinite(opts.year) ? opts.year : now.getFullYear();
+        const month = opts.month && Number.isFinite(opts.month) ? opts.month : now.getMonth() + 1;
+        const rows = await this.prisma.staffPayrollPayout.findMany({
+            where: {
+                organizationId,
+                periodYear: year,
+                periodMonth: month,
+                ...(opts.branchId ? { user: { branchId: opts.branchId } } : {}),
+            },
+            include: {
+                user: {
+                    select: { id: true, firstName: true, lastName: true, phone: true, role: true, position: true },
+                },
+            },
+            orderBy: { paidAt: 'desc' },
+            take: 500,
+        });
+        const items = rows.map((row) => ({
+            id: row.id,
+            staffId: row.userId,
+            firstName: row.user.firstName,
+            lastName: row.user.lastName,
+            phone: row.user.phone,
+            role: row.user.role,
+            position: row.user.position,
+            amount: this.num(row.amount),
+            method: row.method,
+            note: row.note,
+            paidAt: row.paidAt.toISOString(),
+            periodYear: row.periodYear,
+            periodMonth: row.periodMonth,
+        }));
+        return {
+            period: { year, month },
+            count: items.length,
+            totalAmount: items.reduce((s, p) => s + p.amount, 0),
+            items,
+        };
+    }
     private mapAdjustment(row: {
         id: string;
         type: StaffPayrollAdjustmentType;

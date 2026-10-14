@@ -120,12 +120,35 @@ export class ReportsService {
             where: { organizationId, role: 'INSTRUCTOR', isActive: true },
             select: { id: true, firstName: true, lastName: true },
         });
-        const performance = await Promise.all(instructors.map(async (instructor) => {
-            const schedules = await this.prisma.schedule.count({ where: { instructorId: instructor.id } });
-            const attendances = await this.prisma.attendance.count({
-                where: { markedById: instructor.id, status: 'PRESENT' },
-            });
-            return { ...instructor, schedules, attendancesMarked: attendances };
+        const [scheduleCounts, attendanceCounts] = await Promise.all([
+            this.prisma.schedule.groupBy({
+                by: ['instructorId'],
+                where: { instructorId: { in: instructors.map((i) => i.id) } },
+                _count: { _all: true },
+            }),
+            this.prisma.attendance.groupBy({
+                by: ['markedById'],
+                where: {
+                    markedById: { in: instructors.map((i) => i.id) },
+                    status: 'PRESENT',
+                },
+                _count: { _all: true },
+            }),
+        ]);
+        const schedMap = new Map(
+            scheduleCounts
+                .filter((r): r is typeof r & { instructorId: string } => !!r.instructorId)
+                .map((r) => [r.instructorId, r._count._all]),
+        );
+        const attMap = new Map(
+            attendanceCounts
+                .filter((r): r is typeof r & { markedById: string } => !!r.markedById)
+                .map((r) => [r.markedById, r._count._all]),
+        );
+        const performance = instructors.map((instructor) => ({
+            ...instructor,
+            schedules: schedMap.get(instructor.id) ?? 0,
+            attendancesMarked: attMap.get(instructor.id) ?? 0,
         }));
         return performance.sort((a, b) => b.schedules - a.schedules);
     }
@@ -134,37 +157,96 @@ export class ReportsService {
         today.setHours(0, 0, 0, 0);
         const tomorrow = new Date(today);
         tomorrow.setDate(tomorrow.getDate() + 1);
-        const instructors = await this.prisma.user.findMany({
-            where: { organizationId, role: 'INSTRUCTOR', isActive: true },
-            select: { id: true, firstName: true, lastName: true },
+        const weekEnd = new Date(today.getTime() + 7 * 86400000);
+        const bookingStatuses = ['CONFIRMED', 'PENDING'] as const;
+
+        const [instructors, vehicles, todayByInstructor, weekByInstructor, todayByVehicle, gpsDevices] =
+            await Promise.all([
+                this.prisma.user.findMany({
+                    where: { organizationId, role: 'INSTRUCTOR', isActive: true },
+                    select: { id: true, firstName: true, lastName: true },
+                }),
+                this.prisma.vehicle.findMany({
+                    where: { organizationId, status: 'ACTIVE' },
+                    select: { id: true, plateNumber: true },
+                }),
+                this.prisma.lessonBooking.groupBy({
+                    by: ['instructorId'],
+                    where: {
+                        organizationId,
+                        startAt: { gte: today, lt: tomorrow },
+                        status: { in: [...bookingStatuses] },
+                    },
+                    _count: { _all: true },
+                }),
+                this.prisma.lessonBooking.groupBy({
+                    by: ['instructorId'],
+                    where: {
+                        organizationId,
+                        startAt: { gte: today, lt: weekEnd },
+                        status: { in: [...bookingStatuses] },
+                    },
+                    _count: { _all: true },
+                }),
+                this.prisma.schedule.groupBy({
+                    by: ['vehicleId'],
+                    where: {
+                        vehicleId: { not: null },
+                        startAt: { gte: today, lt: tomorrow },
+                        OR: [
+                            { group: { organizationId } },
+                            { student: { organizationId } },
+                            { instructor: { organizationId } },
+                        ],
+                    },
+                    _count: { _all: true },
+                }),
+                this.prisma.gpsDevice.findMany({
+                    where: { organizationId },
+                    select: {
+                        vehicleId: true,
+                        lastLat: true,
+                        lastLng: true,
+                        lastSeenAt: true,
+                        isActive: true,
+                    },
+                }),
+            ]);
+
+        const todayMap = new Map(todayByInstructor.map((r) => [r.instructorId, r._count._all]));
+        const weekMap = new Map(weekByInstructor.map((r) => [r.instructorId, r._count._all]));
+        const vehicleTodayMap = new Map(
+            todayByVehicle
+                .filter((r): r is typeof r & { vehicleId: string } => !!r.vehicleId)
+                .map((r) => [r.vehicleId, r._count._all]),
+        );
+        const gpsMap = new Map(gpsDevices.map((g) => [g.vehicleId, g]));
+
+        const instructorLoad = instructors.map((i) => {
+            const todayLessons = todayMap.get(i.id) ?? 0;
+            const weekLessons = weekMap.get(i.id) ?? 0;
+            return {
+                ...i,
+                todayLessons,
+                weekLessons,
+                utilizationPct: Math.min(100, weekLessons * 10),
+            };
         });
-        const vehicles = await this.prisma.vehicle.findMany({
-            where: { organizationId, status: 'ACTIVE' },
-            select: { id: true, plateNumber: true },
+        const vehicleLoad = vehicles.map((v) => {
+            const gps = gpsMap.get(v.id);
+            return {
+                ...v,
+                todayLessons: vehicleTodayMap.get(v.id) ?? 0,
+                gps: gps
+                    ? {
+                        lastLat: gps.lastLat,
+                        lastLng: gps.lastLng,
+                        lastSeenAt: gps.lastSeenAt,
+                        isActive: gps.isActive,
+                    }
+                    : null,
+            };
         });
-        const instructorLoad = await Promise.all(instructors.map(async (i) => {
-            const todayBookings = await this.prisma.lessonBooking.count({
-                where: { instructorId: i.id, startAt: { gte: today, lt: tomorrow }, status: { in: ['CONFIRMED', 'PENDING'] } },
-            });
-            const weekBookings = await this.prisma.lessonBooking.count({
-                where: {
-                    instructorId: i.id,
-                    startAt: { gte: today, lt: new Date(today.getTime() + 7 * 86400000) },
-                    status: { in: ['CONFIRMED', 'PENDING'] },
-                },
-            });
-            return { ...i, todayLessons: todayBookings, weekLessons: weekBookings, utilizationPct: Math.min(100, weekBookings * 10) };
-        }));
-        const vehicleLoad = await Promise.all(vehicles.map(async (v) => {
-            const todayUsage = await this.prisma.schedule.count({
-                where: { vehicleId: v.id, startAt: { gte: today, lt: tomorrow } },
-            });
-            const gps = await this.prisma.gpsDevice.findUnique({
-                where: { vehicleId: v.id },
-                select: { lastLat: true, lastLng: true, lastSeenAt: true, isActive: true },
-            });
-            return { ...v, todayLessons: todayUsage, gps };
-        }));
         return { instructors: instructorLoad, vehicles: vehicleLoad, generatedAt: new Date().toISOString() };
     }
     async getGpsSummary(organizationId: string, opts?: {

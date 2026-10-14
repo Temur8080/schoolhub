@@ -153,9 +153,9 @@ export default function StaffAttendanceHistoryModal({ orgId, staffId, staffName,
         <div className="attendance-history-modal__body">
           {error && <div className="alert alert-error">{error}</div>}
           {loading ? (<p className="cell-muted">Yuklanmoqda...</p>) : !data?.days.length ? (<p className="cell-muted">Bu davrda qaydlar yo&apos;q</p>) : (<div className="attendance-history-list">
-              {data?.days.map((day) => (<article key={`${day.date}-${day.scheduleId}`} className="attendance-history-day">
+              {data?.days.map((day, i) => (<article key={`${day.date}-${day.scheduleId}`} className="attendance-history-day">
                   <div className="attendance-history-day__head">
-                    <h3 className="attendance-history-day__date">{formatDayLabel(day.date)}</h3>
+                    <h3 className="attendance-history-day__date"><span className="list-no">{i + 1}</span>{formatDayLabel(day.date)}</h3>
                     <span className="attendance-history-day__count">{day.recordCount} ta qayd</span>
                   </div>
 

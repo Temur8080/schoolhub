@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/l10n.dart';
 import '../../services/admin_org.dart';
 import '../../theme/app_colors.dart';
+import '../../widgets/list_no.dart';
 import '../../widgets/premium_card.dart';
 import 'admin_widgets.dart';
 
@@ -177,7 +178,12 @@ class _AdminFleetAdminScreenState extends State<AdminFleetAdminScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title(item), style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.text)),
+                Row(
+                  children: [
+                    ListNo(i + 1),
+                    Expanded(child: Text(title(item), style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.text))),
+                  ],
+                ),
                 if (sub != null) ...[
                   const SizedBox(height: 4),
                   Text(sub(item), style: TextStyle(fontSize: 12.5, color: AppColors.textMuted)),

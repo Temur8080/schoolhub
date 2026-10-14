@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { api, getUser } from '@/lib/api';
 import { FormRow, FormSection, Modal } from '@/components/ui/Modal';
+import { PhoneInput, phonePayload } from '@/components/ui/FormattedInputs';
 import { PageHeader, StatusBadge } from '@/components/ui/PageHeader';
 import { DataTable, PageBody, PageShell, PersonCell } from '@/components/ui/DataTable';
 import { RowActions } from '@/components/ui/RowActions';
@@ -64,7 +65,7 @@ function SourceBadge({ source }: {
 export default function CrmPage() {
     const user = getUser();
     const orgId = user?.organizationId;
-    const canManageIntegrations = user?.role === 'DIRECTOR' || user?.role === 'SUPER_ADMIN' || user?.role === 'SUPPORT';
+    const canManageIntegrations = user?.role === 'DIRECTOR' || user?.role === 'SUPER_ADMIN' || user?.role === 'SUPPORT' || user?.role === 'MARKETOLOG' || user?.role === 'MODERATOR';
     const [leads, setLeads] = useState<Lead[]>([]);
     const [pipeline, setPipeline] = useState<Pipeline | null>(null);
     const [editing, setEditing] = useState<Lead | null>(null);
@@ -129,7 +130,7 @@ export default function CrmPage() {
         try {
             await api(`/organizations/${orgId}/crm/leads/${editing.id}`, {
                 method: 'PATCH',
-                body: JSON.stringify(form),
+                body: JSON.stringify({ ...form, phone: phonePayload(form.phone) }),
             });
             setEditing(null);
             load();
@@ -315,6 +316,7 @@ export default function CrmPage() {
         <DataTable footer={`${leads.length} ta ariza`}>
           <thead>
             <tr>
+              <th className="col-no">№</th>
               <th>Ariza</th>
               <th>Manba</th>
               <th>Holat</th>
@@ -323,8 +325,9 @@ export default function CrmPage() {
             </tr>
           </thead>
           <tbody>
-            {leads.map((l) => (<tr key={l.id}>
-                <td><PersonCell name={`${l.firstName} ${l.lastName}`}/></td>
+            {leads.map((l, i) => (<tr key={l.id}>
+                <td className="col-no">{i + 1}</td>
+                <td><PersonCell name={`${l.lastName} ${l.firstName}`}/></td>
                 <td><SourceBadge source={l.source}/></td>
                 <td><StatusBadge status={l.status}/></td>
                 <td className="cell-muted">{new Date(l.createdAt).toLocaleDateString('uz-UZ')}</td>
@@ -337,7 +340,7 @@ export default function CrmPage() {
                   </div>
                 </td>
               </tr>))}
-            {!leads.length && <tr><td colSpan={5} className="empty">Arizalar yo'q</td></tr>}
+            {!leads.length && <tr><td colSpan={6} className="empty">Arizalar yo'q</td></tr>}
           </tbody>
         </DataTable>
       </PageBody>
@@ -368,7 +371,7 @@ export default function CrmPage() {
             </FormRow>
             <div>
               <label className="field-label">Telefon</label>
-              <input className="input" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}/>
+              <PhoneInput value={form.phone} onChange={(phone) => setForm((f) => ({ ...f, phone }))}/>
             </div>
             <div>
               <label className="field-label">Manba</label>

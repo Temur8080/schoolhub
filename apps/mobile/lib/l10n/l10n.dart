@@ -267,6 +267,8 @@ class AppLocalizations {
         return t('roleInstructor');
       case 'MECHANIC':
         return t('roleMechanic');
+      case 'MARKETOLOG':
+        return t('roleMarketolog');
       case 'STUDENT':
         return t('roleStudent');
       case 'PARENT':
@@ -1555,6 +1557,16 @@ class AppLocalizations {
   String get adminStudentsSubtitleEdit => t('adminStudentsSubtitleEdit');
   String get adminStudentsSubtitleView => t('adminStudentsSubtitleView');
   String get adminGroupsSubtitle => t('adminGroupsSubtitle');
+  String get adminGroupIntake => t('adminGroupIntake');
+  String get adminGroupIntakeSubtitle => t('adminGroupIntakeSubtitle');
+  String get adminGroupIntakeEmpty => t('adminGroupIntakeEmpty');
+  String get adminGroupIntakeEmptyHint => t('adminGroupIntakeEmptyHint');
+  String get adminRetraining => t('adminRetraining');
+  String get adminRetrainingSubtitle => t('adminRetrainingSubtitle');
+  String get adminRetrainingEmpty => t('adminRetrainingEmpty');
+  String get adminRetrainingEmptyHint => t('adminRetrainingEmptyHint');
+  String get adminRetrainingActive => t('adminRetrainingActive');
+  String get adminConfirmGroupBodyIntake => t('adminConfirmGroupBodyIntake');
   String get adminScheduleTitle => t('adminScheduleTitle');
   String get adminScheduleSubtitleEdit => t('adminScheduleSubtitleEdit');
   String get adminScheduleSubtitleView => t('adminScheduleSubtitleView');
@@ -1564,6 +1576,57 @@ class AppLocalizations {
   String get adminCrmSubtitle => t('adminCrmSubtitle');
   String get adminPaymentsTitle => t('adminPaymentsTitle');
   String get adminPaymentsSubtitle => t('adminPaymentsSubtitle');
+  String get adminExpensesTitle => t('adminExpensesTitle');
+  String get adminExpensesSubtitle => t('adminExpensesSubtitle');
+  String get adminExpensesEmpty => t('adminExpensesEmpty');
+  String get adminExpensesAdd => t('adminExpensesAdd');
+  String get adminExpensesTitleField => t('adminExpensesTitleField');
+  String get adminExpensesCategory => t('adminExpensesCategory');
+  String get adminExamsTitle => t('adminExamsTitle');
+  String get adminExamsSubtitle => t('adminExamsSubtitle');
+  String get adminExamsSendTitle => t('adminExamsSendTitle');
+  String get adminExamsSendShort => t('adminExamsSendShort');
+  String get adminExamsType => t('adminExamsType');
+  String get adminExamsStatus => t('adminExamsStatus');
+  String get adminExamsDate => t('adminExamsDate');
+  String get adminExamsResult => t('adminExamsResult');
+  String get adminExamsResultTitle => t('adminExamsResultTitle');
+  String get adminExamsScore => t('adminExamsScore');
+  String get adminExamsProtocol => t('adminExamsProtocol');
+  String get adminExamsSave => t('adminExamsSave');
+  String get adminExamsSaved => t('adminExamsSaved');
+  String get adminExamsGraduated => t('adminExamsGraduated');
+  String get adminExamsEmpty => t('adminExamsEmpty');
+  String get adminExamsNoCandidates => t('adminExamsNoCandidates');
+  String get adminExamsAwaiting => t('adminExamsAwaiting');
+  String get adminExamsPassed => t('adminExamsPassed');
+  String get adminExamsFailed => t('adminExamsFailed');
+  String get adminExamsAll => t('adminExamsAll');
+  String get adminExamsAllGroups => t('adminExamsAllGroups');
+  String get adminExamsSendSms => t('adminExamsSendSms');
+  String adminExamsScheduled(String n) => tr('adminExamsScheduled', {'n': n});
+  String adminExamsScheduledSms(String n, String sms) =>
+      tr('adminExamsScheduledSms', {'n': n, 'sms': sms});
+  String get adminExamsResultMore => t('adminExamsResultMore');
+  String get adminExamsResultEdit => t('adminExamsResultEdit');
+  String get adminSendContract => t('adminSendContract');
+  String adminSendContractAsk(String name) =>
+      tr('adminSendContractAsk', {'name': name});
+  String adminContractSent(String sent, String skipped) =>
+      tr('adminContractSent', {'sent': sent, 'skipped': skipped});
+  String get adminExpensesSaved => t('adminExpensesSaved');
+  String adminExpensesTotal(String amount) => tr('adminExpensesTotal', {'amount': amount});
+  String get adminExpensesNote => t('adminExpensesNote');
+  String get adminExpensesDate => t('adminExpensesDate');
+  String get adminExpensesMethod => t('adminExpensesMethod');
+  String get adminExpensesUpdated => t('adminExpensesUpdated');
+  String get adminExpensesDeleted => t('adminExpensesDeleted');
+  String get adminExpensesDeleteAsk => t('adminExpensesDeleteAsk');
+  String adminExpensesPrevPeriod(String amount) => tr('adminExpensesPrevPeriod', {'amount': amount});
+  String get adminExpensesAll => t('adminExpensesAll');
+  String get adminExpensesSearch => t('adminExpensesSearch');
+  String get adminFilterByDay => t('adminFilterByDay');
+  String get adminWholeMonth => t('adminWholeMonth');
   String get adminReportsTitle => t('adminReportsTitle');
   String get adminReportsSubtitle => t('adminReportsSubtitle');
   String get adminFleetTitle => t('adminFleetTitle');
@@ -1589,6 +1652,12 @@ class AppLocalizations {
   String unsupportedRoleWebOnlyNamed(String role) => tr('unsupportedRoleWebOnlyNamed', {'role': role});
   String get adminCompleteGroupTitle => t('adminCompleteGroupTitle');
   String get adminCompleteGroupBody => t('adminCompleteGroupBody');
+  String get adminConfirmGroupTitle => t('adminConfirmGroupTitle');
+  String get adminConfirmGroupBody => t('adminConfirmGroupBody');
+  String get adminConfirmGroup => t('adminConfirmGroup');
+  String get adminGroupConfirmed => t('adminGroupConfirmed');
+  String get adminGroupConfirmWaiting => t('adminGroupConfirmWaiting');
+  String adminGroupConfirmSmsSent(String n) => tr('adminGroupConfirmSmsSent', {'n': n});
   String get adminGroupsEmpty => t('adminGroupsEmpty');
   String get adminNoLeader => t('adminNoLeader');
   String adminStudentsCount(String n) => tr('adminStudentsCount', {'n': n});
@@ -1622,6 +1691,9 @@ class AppLocalizations {
   String get adminTabPractical => t('adminTabPractical');
   String get adminTabInfo => t('adminTabInfo');
   String get adminPracticalEmpty => t('adminPracticalEmpty');
+  String get adminPracticalAllFull => t('adminPracticalAllFull');
+  String get adminShowFullSessions => t('adminShowFullSessions');
+  String get adminStudentsAllBooked => t('adminStudentsAllBooked');
   String adminOccupancy(String used, String total) => tr('adminOccupancy', {'used': used, 'total': total});
   String adminPolygonReached(String name, String km) => tr('adminPolygonReached', {'name': name, 'km': km});
   String adminPolygonNotReached(String km) => tr('adminPolygonNotReached', {'km': km});
@@ -1644,6 +1716,8 @@ class AppLocalizations {
   String get adminPayrollTooltip => t('adminPayrollTooltip');
   String get adminNewStudent => t('adminNewStudent');
   String get adminEditStudent => t('adminEditStudent');
+  String get adminReferredBy => t('adminReferredBy');
+  String get adminReferredByNone => t('adminReferredByNone');
   String get adminPaymentTitle => t('adminPaymentTitle');
   String get adminPaymentAdd => t('adminPaymentAdd');
   String get adminPaymentAmount => t('adminPaymentAmount');

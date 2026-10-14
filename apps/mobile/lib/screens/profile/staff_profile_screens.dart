@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../l10n/l10n.dart';
 import '../../services/api_client.dart';
@@ -13,6 +14,7 @@ import '../../widgets/face_id_verify_dialog.dart';
 import '../../widgets/premium_card.dart';
 import '../../widgets/premium_scaffold.dart';
 import '../../widgets/soft_action_icons.dart';
+import '../../widgets/typed_input_formatters.dart';
 import '../../widgets/staff_avatar.dart';
 import 'staff_notifications_inbox_screen.dart';
 
@@ -98,8 +100,9 @@ class _StaffProfilePersonalScreenState
         user?['lastName'] as String? ?? rf?['lastName']?.toString() ?? '';
     _middleName.text =
         user?['middleName'] as String? ?? rf?['middleName']?.toString() ?? '';
-    _phone.text =
-        user?['phone'] as String? ?? rf?['phone']?.toString() ?? '+998';
+    _phone.text = formatUzPhone(
+      user?['phone'] as String? ?? rf?['phone']?.toString() ?? '',
+    );
     _passportSeries.text =
         user?['passportSeries'] as String? ??
         rf?['passportSeries']?.toString() ??
@@ -202,7 +205,7 @@ class _StaffProfilePersonalScreenState
         'firstName': _firstName.text.trim(),
         'lastName': _lastName.text.trim(),
         'middleName': _middleName.text.trim(),
-        'phone': _phone.text.trim(),
+        'phone': phonePayload(_phone.text),
         'passportSeries': _passportSeries.text.trim(),
         'passportNumber': _passportNumber.text.trim(),
       });
@@ -348,6 +351,7 @@ class _StaffProfilePersonalScreenState
                         _phone,
                         enabled: _canEdit,
                         keyboard: TextInputType.phone,
+                        formatters: [UzPhoneFormatter()],
                       ),
                       _field(
                         l10n.profileFieldPassportSeries,
@@ -447,6 +451,7 @@ class _StaffProfilePersonalScreenState
     TextEditingController ctrl, {
     bool enabled = true,
     TextInputType? keyboard,
+    List<TextInputFormatter>? formatters,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -454,6 +459,7 @@ class _StaffProfilePersonalScreenState
         controller: ctrl,
         enabled: enabled,
         keyboardType: keyboard,
+        inputFormatters: formatters,
         decoration: InputDecoration(
           labelText: label,
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),

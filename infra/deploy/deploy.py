@@ -19,6 +19,7 @@ EXCLUDE_DIRS = {
     "node_modules",
     ".next",
     "dist",
+    "dist-mobile",
     "build",
     ".dart_tool",
     ".idea",
@@ -37,6 +38,8 @@ EXCLUDE_NAMES = {
     "*.log",
     "*.tsbuildinfo",
     "pubspec.lock",
+    "_release.tgz",
+    "release.tgz",
 }
 
 
@@ -65,9 +68,9 @@ def should_exclude(path: Path) -> bool:
     if "camera-agent" in path.parts and path.suffix in {".exe", ".zip"}:
         return True
     name = path.name
-    if name in {".env", ".env.local"}:
+    if name in {".env", ".env.local", "_release.tgz", "release.tgz"}:
         return True
-    if name.endswith((".log", ".tsbuildinfo", ".iml")):
+    if name.endswith((".log", ".tsbuildinfo", ".iml", ".apk", ".aab")):
         return True
     return False
 
@@ -310,6 +313,8 @@ PY"""
             f"curl -sS -o /dev/null -w 'https=%{{http_code}} ' https://{DOMAIN}/ || true; "
             f"curl -sS -o /dev/null -w 'api=%{{http_code}}\\n' https://{DOMAIN}/api/docs || true",
         )
+        # Free disk after successful cutover
+        run(client, "rm -rf /opt/mcontrol.old /tmp/mcontrol-upload/* || true")
         log("DEPLOY_DONE")
         log(f"Admin: https://{DOMAIN}")
     finally:

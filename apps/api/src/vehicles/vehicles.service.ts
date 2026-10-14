@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { AddLicenseCategoryDto, CreateVehicleDto, CreateVehicleServiceRecordDto, UpdateVehicleDto, UpdateVehicleFuelRefillDto } from './vehicles.dto';
+import { AddLicenseCategoryDto, CreateVehicleDto, CreateVehicleServiceRecordDto, SetLicenseCategoryPriceDto, UpdateVehicleDto, UpdateVehicleFuelRefillDto } from './vehicles.dto';
 import { AppNotificationType, UserRole, VehicleStatus, Prisma } from '@prisma/client';
 import { DEFAULT_LICENSE_CATEGORIES, normalizeLicenseCategory } from '@avtomaktab/shared';
 import { BranchScopeService } from '../common/branch-scope.service';
@@ -19,6 +19,20 @@ function parseCategories(raw: unknown): string[] {
     return unique.length > 0 ? unique : [...DEFAULT_LICENSE_CATEGORIES];
 }
 
+function parseCategoryPrices(raw: unknown): Record<string, number> {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+        return {};
+    const out: Record<string, number> = {};
+    for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+        const cat = normalizeLicenseCategory(key);
+        const n = typeof value === 'number' ? value : Number(value);
+        if (!cat || !Number.isFinite(n) || n < 0)
+            continue;
+        out[cat] = Math.round(n);
+    }
+    return out;
+}
+
 @Injectable()
 export class VehiclesService {
     constructor(
@@ -30,14 +44,44 @@ export class VehiclesService {
     async getLicenseCategories(organizationId: string) {
         const org = await this.prisma.organization.findUnique({
             where: { id: organizationId },
-            select: { licenseCategories: true },
+            select: { licenseCategories: true, licenseCategoryPrices: true },
         });
         if (!org)
             throw new NotFoundException('Tashkilot topilmadi');
         return {
             defaults: [...DEFAULT_LICENSE_CATEGORIES],
             categories: parseCategories(org.licenseCategories),
+            prices: parseCategoryPrices(org.licenseCategoryPrices),
         };
+    }
+
+    async setLicenseCategoryPrice(organizationId: string, dto: SetLicenseCategoryPriceDto) {
+        const category = normalizeLicenseCategory(dto.category);
+        if (!category)
+            throw new BadRequestException('Kategoriya bo‘sh');
+        const org = await this.prisma.organization.findUnique({
+            where: { id: organizationId },
+            select: { licenseCategories: true, licenseCategoryPrices: true },
+        });
+        if (!org)
+            throw new NotFoundException('Tashkilot topilmadi');
+        const categories = parseCategories(org.licenseCategories);
+        if (!categories.includes(category)) {
+            throw new BadRequestException('Avval toifani qo‘shing');
+        }
+        const prices = parseCategoryPrices(org.licenseCategoryPrices);
+        const price = dto.price == null || Number(dto.price) <= 0 ? null : Math.round(Number(dto.price));
+        if (price == null) {
+            delete prices[category];
+        }
+        else {
+            prices[category] = price;
+        }
+        await this.prisma.organization.update({
+            where: { id: organizationId },
+            data: { licenseCategoryPrices: prices },
+        });
+        return { categories, prices, category, price };
     }
 
     async addLicenseCategory(organizationId: string, dto: AddLicenseCategoryDto) {
@@ -80,11 +124,17 @@ export class VehiclesService {
             throw new BadRequestException('Kamida bitta toifa qolishi kerak');
         }
         const next = current.filter((c) => c !== category);
+        const orgFull = await this.prisma.organization.findUnique({
+            where: { id: organizationId },
+            select: { licenseCategoryPrices: true },
+        });
+        const prices = parseCategoryPrices(orgFull?.licenseCategoryPrices);
+        delete prices[category];
         await this.prisma.organization.update({
             where: { id: organizationId },
-            data: { licenseCategories: next },
+            data: { licenseCategories: next, licenseCategoryPrices: prices },
         });
-        return { categories: next, removed: true, category };
+        return { categories: next, removed: true, category, prices };
     }
 
     private async ensureCategorySaved(organizationId: string, category: string) {

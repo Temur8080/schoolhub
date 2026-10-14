@@ -14,7 +14,7 @@ export function LicenseCategorySelect({
     onChange,
     id,
 }: {
-    value: string;
+    value: string | null | undefined;
     onChange: (value: string) => void;
     id?: string;
 }) {
@@ -31,6 +31,7 @@ export function LicenseCategorySelect({
     const [custom, setCustom] = useState('');
     const [adding, setAdding] = useState(false);
     const [error, setError] = useState('');
+    const safeValue = value ?? '';
 
     useEffect(() => {
         if (!orgId) return;
@@ -38,8 +39,8 @@ export function LicenseCategorySelect({
     }, [orgId]);
 
     useEffect(() => {
-        if (value) includeLicenseCategoryLocally(value);
-    }, [value]);
+        if (safeValue) includeLicenseCategoryLocally(safeValue);
+    }, [safeValue]);
 
     useEffect(() => {
         if (!open) return;
@@ -63,7 +64,7 @@ export function LicenseCategorySelect({
         };
     }, [open]);
 
-    const selected = categories.includes(value) ? value : (categories[0] ?? 'B');
+    const selected = categories.includes(safeValue) ? safeValue : (categories[0] ?? 'B');
 
     const pick = (category: string) => {
         onChange(category);

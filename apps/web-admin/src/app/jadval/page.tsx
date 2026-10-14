@@ -11,7 +11,10 @@ interface PracticalSession {
     status: string;
     occupancy: number;
     capacity: number;
+    departureCleared?: boolean;
+    departureClearedAt?: string | null;
     instructor: { id: string; firstName: string; lastName: string };
+    createdBy?: { id: string; firstName: string; lastName: string; role?: string } | null;
     vehicle?: {
         id: string;
         plateNumber: string;
@@ -35,9 +38,15 @@ interface PracticalSession {
     };
 }
 
+function personName(p?: { firstName?: string; lastName?: string } | null) {
+    if (!p) return '';
+    return `${p.lastName ?? ''} ${p.firstName ?? ''}`.trim();
+}
+
 type Phase = 'live' | 'next' | 'done' | 'cancelled';
 
-const REFRESH_MS = 10000;
+/** TV poll — 1 vCPU serverni bo‘g‘maslik uchun 30s */
+const REFRESH_MS = 30000;
 const PAGE_SIZE = 12;
 const FLEET_COLS = 4;
 const FLEET_ROWS = 3;
@@ -104,6 +113,7 @@ function phaseOf(s: PracticalSession, now: Date): Phase {
     if (t >= start && t < end) return 'live';
     return 'next';
 }
+
 function phaseLabel(p: Phase) {
     return p === 'live' ? 'Hozir' : p === 'next' ? 'Keyingi' : p === 'done' ? 'Yakunlangan' : 'Bekor';
 }
@@ -121,7 +131,7 @@ function SessionStudents({ students }: { students: PracticalSession['students'] 
             <ul className="jadval-students__list">
                 {students.map((st) => (
                     <li key={st.id} className="jadval-students__item">
-                        <span className="jadval-students__name">{st.firstName} {st.lastName}</span>
+                        <span className="jadval-students__name">{st.lastName} {st.firstName}</span>
                         {st.group?.name ? <span className="jadval-students__group">{st.group.name}</span> : null}
                     </li>
                 ))}
@@ -133,7 +143,7 @@ function SessionStudents({ students }: { students: PracticalSession['students'] 
 function SideRow({ session }: { session: PracticalSession }) {
     const v = plateOf(session.vehicle);
     const names = session.students
-        .map((st) => `${st.firstName} ${st.lastName}`.trim())
+        .map((st) => `${st.lastName ?? ''} ${st.firstName ?? ''}`.trim())
         .filter(Boolean);
     return (
         <article className="jadval-yrow">
@@ -147,13 +157,16 @@ function SideRow({ session }: { session: PracticalSession }) {
                     <span className="jadval-yrow__occ">{session.occupancy}/{session.capacity}</span>
                 </div>
                 <div className="jadval-yrow__who">
-                    {session.instructor.firstName} {session.instructor.lastName}
+                    {personName(session.instructor)}
                     {v.model ? <em>{v.model}</em> : null}
                 </div>
+                {personName(session.createdBy) ? (
+                    <div className="jadval-yrow__added">Qo‘shgan: {personName(session.createdBy)}</div>
+                ) : null}
                 {names.length ? (
                     <div className="jadval-yrow__students">
                         {names.map((name, i) => (
-                            <span key={`${name}-${i}`}>{name}</span>
+                            <span key={`${name}-${i}`}>{i + 1}. {name}</span>
                         ))}
                     </div>
                 ) : (
@@ -205,10 +218,15 @@ function LiveCarCard({ session, index }: { session: PracticalSession & { phase: 
 
             <div className="jadval-car__row">
                 <span className="jadval-car__k">Instruktor</span>
-                <span className="jadval-car__v">
-                    {session.instructor.firstName} {session.instructor.lastName}
-                </span>
+                <span className="jadval-car__v">{personName(session.instructor)}</span>
             </div>
+
+            {personName(session.createdBy) ? (
+                <div className="jadval-car__row">
+                    <span className="jadval-car__k">Qo‘shgan</span>
+                    <span className="jadval-car__v">{personName(session.createdBy)}</span>
+                </div>
+            ) : null}
 
             {tr && gpsOk && (
                 <div className="jadval-car__track">
@@ -244,6 +262,8 @@ export default function JadvalBoardPage() {
     const stageRef = useRef<HTMLDivElement>(null);
     const boardRef = useRef<HTMLDivElement>(null);
 
+    const dayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+
     const load = useCallback(async () => {
         if (!orgId) return;
         const today = startOfDay(new Date());
@@ -269,6 +289,14 @@ export default function JadvalBoardPage() {
             setLoading(false);
         }
     }, [orgId]);
+
+    // Yangi kalendar kuniga o‘tganda ro‘yxatni darhol tozalab qayta yuklash
+    useEffect(() => {
+        setSessions([]);
+        setPage(0);
+        setSidePage(0);
+        void load();
+    }, [dayKey, load]);
 
     useEffect(() => {
         if (!getToken()) {
@@ -398,9 +426,10 @@ export default function JadvalBoardPage() {
     const live = useMemo(() => todaySessions.filter((s) => s.phase === 'live'), [todaySessions]);
     const upcoming = useMemo(() => todaySessions.filter((s) => s.phase === 'next'), [todaySessions]);
     const done = useMemo(() => todaySessions.filter((s) => s.phase === 'done'), [todaySessions]);
+    /** Tugash vaqtidan keyin (masalan 12:00) yashirinadi; yo‘lga chiqqanlar ko‘rinib turadi */
     const ordered = useMemo(
-        () => [...live, ...upcoming, ...done],
-        [live, upcoming, done],
+        () => [...live, ...upcoming],
+        [live, upcoming],
     );
     const pageCount = Math.max(1, Math.ceil(ordered.length / PAGE_SIZE));
     const safePage = page % pageCount;

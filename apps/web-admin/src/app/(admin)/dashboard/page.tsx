@@ -552,7 +552,7 @@ export default function DashboardPage() {
             <table className="dash-table">
               <thead>
                 <tr>
-                  <th>#</th>
+                  <th className="col-no">№</th>
                   <th>Instruktor</th>
                   <th>Bugun</th>
                   <th>Hafta</th>
@@ -570,7 +570,7 @@ export default function DashboardPage() {
                         : { label: "Bo'sh", tone: 'info' };
                   return (
                     <tr key={`${i.firstName}-${i.lastName}-${idx}`}>
-                      <td>{idx + 1}</td>
+                      <td className="col-no">{idx + 1}</td>
                       <td>
                         <strong>
                           {i.firstName} {i.lastName}

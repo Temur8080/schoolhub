@@ -6,7 +6,9 @@ import '../../l10n/l10n.dart';
 import '../../services/admin_org.dart';
 import '../../services/app_refresh_bus.dart';
 import '../../theme/app_colors.dart';
+import '../../widgets/list_no.dart';
 import '../../widgets/premium_card.dart';
+import '../../widgets/typed_input_formatters.dart';
 import 'admin_widgets.dart';
 
 class AdminPaymentsScreen extends StatefulWidget {
@@ -23,10 +25,14 @@ class _AdminPaymentsScreenState extends State<AdminPaymentsScreen>
   List<Map<String, dynamic>> _debtors = [];
   bool _loading = true;
   String? _error;
+  late DateTime _month;
+  DateTime? _day;
 
   @override
   void initState() {
     super.initState();
+    final now = DateTime.now();
+    _month = DateTime(now.year, now.month);
     _tabs = TabController(length: 2, vsync: this);
     AppRefreshBus.instance.addListener(_onLiveRefresh);
     _load();
@@ -42,6 +48,55 @@ class _AdminPaymentsScreenState extends State<AdminPaymentsScreen>
   void _onLiveRefresh() {
     if (!mounted || _loading) return;
     unawaited(_load(silent: true));
+  }
+
+  String _fmtDate(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  (String, String) _dateRange() {
+    final day = _day;
+    if (day != null) {
+      final ymd = _fmtDate(day);
+      return (ymd, ymd);
+    }
+    final from = DateTime(_month.year, _month.month, 1);
+    final to = DateTime(_month.year, _month.month + 1, 0);
+    return (_fmtDate(from), _fmtDate(to));
+  }
+
+  String _periodLabel() {
+    final day = _day;
+    if (day != null) return _fmtDate(day);
+    return '${_month.year.toString().padLeft(4, '0')}-${_month.month.toString().padLeft(2, '0')}';
+  }
+
+  Future<void> _pickDay() async {
+    final now = DateTime.now();
+    final last = DateTime(_month.year, _month.month + 1, 0).day;
+    final fallbackDay =
+        (now.year == _month.year && now.month == _month.month ? now.day : 1).clamp(1, last);
+    final initial = _day ?? DateTime(_month.year, _month.month, fallbackDay);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now().add(const Duration(days: 366)),
+      helpText: context.l10n.adminFilterByDay,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _day = DateTime(picked.year, picked.month, picked.day);
+      _month = DateTime(picked.year, picked.month);
+    });
+    // Kun tanlanganda to‘lovlar tabiga o‘tish
+    _tabs.animateTo(1);
+    unawaited(_load());
+  }
+
+  void _clearDay() {
+    if (_day == null) return;
+    setState(() => _day = null);
+    unawaited(_load());
   }
 
   Future<void> _load({bool silent = false}) async {
@@ -60,9 +115,11 @@ class _AdminPaymentsScreenState extends State<AdminPaymentsScreen>
       });
       return;
     }
+    final (from, to) = _dateRange();
+    final branch = AdminOrg.branchQuery(leadingAmp: true);
     final results = await Future.wait([
-      AdminOrg.getJson('/organizations/$orgId/payments?limit=50'),
-      AdminOrg.getJson('/organizations/$orgId/payments/debtors'),
+      AdminOrg.getJson('/organizations/$orgId/payments?limit=50&from=$from&to=$to$branch'),
+      AdminOrg.getJson('/organizations/$orgId/payments/debtors${AdminOrg.branchQuery(leadingAmp: false)}'),
     ]);
     if (!mounted) return;
     setState(() {
@@ -94,6 +151,7 @@ class _AdminPaymentsScreenState extends State<AdminPaymentsScreen>
         content: TextField(
           controller: amount,
           keyboardType: TextInputType.number,
+          inputFormatters: [ThousandsSeparatorFormatter()],
           decoration: InputDecoration(labelText: l10n.adminAmountSom),
         ),
         actions: [
@@ -105,7 +163,7 @@ class _AdminPaymentsScreenState extends State<AdminPaymentsScreen>
     if (ok != true || studentId == null) return;
     final orgId = await AdminOrg.orgId();
     if (orgId == null) return;
-    final value = double.tryParse(amount.text.trim()) ?? 0;
+    final value = parseGroupedAmount(amount.text) ?? 0;
     final res = await AdminOrg.postJson('/organizations/$orgId/payments', {
       'studentId': studentId,
       'amount': value,
@@ -126,6 +184,62 @@ class _AdminPaymentsScreenState extends State<AdminPaymentsScreen>
       title: l10n.adminPaymentsTitle,
       body: Column(
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: PremiumCard(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+              child: Row(
+                children: [
+                  IconButton(
+                    onPressed: () {
+                      setState(() {
+                        _day = null;
+                        _month = DateTime(_month.year, _month.month - 1);
+                      });
+                      unawaited(_load());
+                    },
+                    icon: const Icon(Icons.chevron_left_rounded),
+                  ),
+                  Expanded(
+                    child: InkWell(
+                      onTap: _pickDay,
+                      borderRadius: BorderRadius.circular(10),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                        child: Text(
+                          _periodLabel(),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (_day != null)
+                    IconButton(
+                      tooltip: l10n.adminWholeMonth,
+                      onPressed: _clearDay,
+                      icon: const Icon(Icons.close_rounded),
+                    )
+                  else
+                    IconButton(
+                      tooltip: l10n.adminFilterByDay,
+                      onPressed: _pickDay,
+                      icon: const Icon(Icons.calendar_today_outlined),
+                    ),
+                  IconButton(
+                    onPressed: () {
+                      setState(() {
+                        _day = null;
+                        _month = DateTime(_month.year, _month.month + 1);
+                      });
+                      unawaited(_load());
+                    },
+                    icon: const Icon(Icons.chevron_right_rounded),
+                  ),
+                ],
+              ),
+            ),
+          ),
           TabBar(
             controller: _tabs,
             labelColor: AppColors.accent,
@@ -153,12 +267,13 @@ class _AdminPaymentsScreenState extends State<AdminPaymentsScreen>
                                 itemBuilder: (_, i) {
                                   final d = _debtors[i];
                                   final name = d['fullName']?.toString() ??
-                                      '${d['firstName'] ?? ''} ${d['lastName'] ?? ''}'.trim();
+                                      '${d['lastName'] ?? ''} ${d['firstName'] ?? ''}'.trim();
                                   return PremiumCard(
                                     onTap: () => _recordPayment(d),
                                     padding: const EdgeInsets.all(14),
                                     child: Row(
                                       children: [
+                                        ListNo(i + 1),
                                         Expanded(
                                           child: Column(
                                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -191,16 +306,24 @@ class _AdminPaymentsScreenState extends State<AdminPaymentsScreen>
                                   final student = p['student'] as Map?;
                                   final name = student == null
                                       ? l10n.adminPaymentDefault
-                                      : '${student['firstName'] ?? ''} ${student['lastName'] ?? ''}'.trim();
+                                      : '${student['lastName'] ?? ''} ${student['firstName'] ?? ''}'.trim();
                                   return PremiumCard(
                                     padding: const EdgeInsets.all(14),
-                                    child: Column(
+                                    child: Row(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        Text(name, style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.text)),
-                                        Text(
-                                          '${p['amount'] ?? ''} · ${p['provider'] ?? ''} · ${p['status'] ?? ''}',
-                                          style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+                                        ListNo(i + 1),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(name, style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.text)),
+                                              Text(
+                                                '${p['amount'] ?? ''} · ${p['provider'] ?? ''} · ${p['status'] ?? ''}',
+                                                style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+                                              ),
+                                            ],
+                                          ),
                                         ),
                                       ],
                                     ),

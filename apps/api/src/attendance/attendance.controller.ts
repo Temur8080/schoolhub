@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Param } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Query } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { AttendanceService } from './attendance.service';
@@ -41,5 +41,34 @@ export class AttendanceController {
     @Param('studentId')
     studentId: string) {
         return this.service.getStudentStats(studentId);
+    }
+    @Get('student/:studentId/history')
+    @Roles(
+        UserRole.DIRECTOR,
+        UserRole.MODERATOR,
+        UserRole.REGISTRAR,
+        UserRole.GROUP_LEADER,
+        UserRole.THEORY_TEACHER,
+        UserRole.INSTRUCTOR,
+        UserRole.ACCOUNTANT,
+    )
+    @ApiOperation({ summary: 'O‘quvchi dars davomati tarixi (nazariy / amaliy)' })
+    getStudentHistory(
+    @Param('studentId')
+    studentId: string,
+    @Query('from')
+    from: string | undefined,
+    @Query('to')
+    to: string | undefined,
+    @Query('lessonType')
+    lessonType: string | undefined,
+    @CurrentUser()
+    user: JwtPayload) {
+        return this.service.getStudentHistory(studentId, {
+            from,
+            to,
+            lessonType,
+            organizationId: user.organizationId,
+        });
     }
 }

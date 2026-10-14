@@ -3,7 +3,7 @@ import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { Permission } from '@avtomaktab/shared';
 import { VehiclesService } from './vehicles.service';
-import { AddLicenseCategoryDto, CreateVehicleDto, CreateVehicleServiceRecordDto, UpdateVehicleDto, UpdateVehicleFuelRefillDto } from './vehicles.dto';
+import { AddLicenseCategoryDto, CreateVehicleDto, CreateVehicleServiceRecordDto, SetLicenseCategoryPriceDto, UpdateVehicleDto, UpdateVehicleFuelRefillDto } from './vehicles.dto';
 import { Roles, RequirePermissions } from '../common/decorators';
 import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
 
@@ -40,6 +40,17 @@ export class LicenseCategoriesController {
     @Body()
     dto: AddLicenseCategoryDto) {
         return this.service.addLicenseCategory(organizationId, dto);
+    }
+
+    @Patch('prices')
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR)
+    @ApiOperation({ summary: 'Toifa kurs narxini belgilash' })
+    setPrice(
+    @Param('organizationId')
+    organizationId: string,
+    @Body()
+    dto: SetLicenseCategoryPriceDto) {
+        return this.service.setLicenseCategoryPrice(organizationId, dto);
     }
 
     @Delete(':category')

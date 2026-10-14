@@ -15,6 +15,8 @@ import 'admin_crm_screen.dart';
 import 'admin_fleet_admin_screen.dart';
 import 'admin_groups_screen.dart';
 import 'admin_payments_screen.dart';
+import 'admin_expenses_screen.dart';
+import 'admin_exams_screen.dart';
 import 'admin_reports_screen.dart';
 import 'admin_schedules_screen.dart';
 import 'admin_staff_attendance_screen.dart';
@@ -72,7 +74,9 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
   }
 
   void _open(Widget screen) {
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
+    Navigator.of(context, rootNavigator: true).push(
+      MaterialPageRoute(builder: (_) => screen),
+    );
   }
 
   void _openScaffolded({required String title, required Widget body}) {
@@ -97,7 +101,23 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
           color: AppColors.accent,
           onTap: () => _open(const AdminStudentsScreen()),
         ),
-      if (RoleAccess.canManageGroups(_user))
+      if (RoleAccess.canManageGroups(_user)) ...[
+        if (RoleAccess.canMutateGroups(_user)) ...[
+          _HubItem(
+            title: l10n.adminGroupIntake,
+            subtitle: l10n.adminGroupIntakeSubtitle,
+            icon: Icons.group_add_outlined,
+            color: AppColors.warning,
+            onTap: () => _open(const AdminGroupsScreen(intake: true)),
+          ),
+          _HubItem(
+            title: l10n.adminRetraining,
+            subtitle: l10n.adminRetrainingSubtitle,
+            icon: Icons.replay_outlined,
+            color: AppColors.accent,
+            onTap: () => _open(const AdminGroupsScreen(retraining: true)),
+          ),
+        ],
         _HubItem(
           title: l10n.groups,
           subtitle: l10n.adminGroupsSubtitle,
@@ -105,6 +125,7 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
           color: AppColors.sky,
           onTap: () => _open(const AdminGroupsScreen()),
         ),
+      ],
       if (RoleAccess.canViewSchedule(_user))
         _HubItem(
           title: l10n.adminScheduleTitle,
@@ -114,6 +135,14 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
           icon: Icons.calendar_month_outlined,
           color: AppColors.primary,
           onTap: () => _open(const AdminSchedulesScreen()),
+        ),
+      if (RoleAccess.canManageExams(_user))
+        _HubItem(
+          title: l10n.adminExamsTitle,
+          subtitle: l10n.adminExamsSubtitle,
+          icon: Icons.quiz_outlined,
+          color: const Color(0xFF0F766E),
+          onTap: () => _open(const AdminExamsScreen()),
         ),
       if (RoleAccess.canManageStaff(_user))
         _HubItem(
@@ -146,6 +175,14 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
           icon: Icons.payments_outlined,
           color: AppColors.success,
           onTap: () => _open(const AdminPaymentsScreen()),
+        ),
+      if (RoleAccess.canManageExpenses(_user))
+        _HubItem(
+          title: l10n.adminExpensesTitle,
+          subtitle: l10n.adminExpensesSubtitle,
+          icon: Icons.account_balance_wallet_outlined,
+          color: const Color(0xFFB45309),
+          onTap: () => _open(const AdminExpensesScreen()),
         ),
       if (RoleAccess.canViewReports(_user))
         _HubItem(

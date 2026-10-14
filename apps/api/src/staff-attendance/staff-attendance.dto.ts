@@ -25,11 +25,11 @@ export class CreateStaffWorkScheduleDto {
     @ApiProperty({ example: 61.0742 })
     @IsNumber()
     locationLng!: number;
-    @ApiPropertyOptional({ default: 10 })
+    @ApiPropertyOptional({ default: 50 })
     @IsOptional()
     @IsInt()
-    @Min(5)
-    @Max(100)
+    @Min(15)
+    @Max(300)
     radiusMeters?: number;
     @ApiPropertyOptional()
     @IsOptional()
@@ -66,8 +66,8 @@ export class UpdateStaffWorkScheduleDto {
     @ApiPropertyOptional()
     @IsOptional()
     @IsInt()
-    @Min(5)
-    @Max(100)
+    @Min(15)
+    @Max(300)
     radiusMeters?: number;
     @ApiPropertyOptional()
     @IsOptional()
@@ -84,11 +84,11 @@ export class ApplyOfficeLocationDto {
     @ApiProperty({ example: 61.0742 })
     @IsNumber()
     locationLng!: number;
-    @ApiPropertyOptional({ default: 10 })
+    @ApiPropertyOptional({ default: 50 })
     @IsOptional()
     @IsInt()
-    @Min(5)
-    @Max(100)
+    @Min(15)
+    @Max(300)
     radiusMeters?: number;
 }
 export class StaffCheckDto {

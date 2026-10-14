@@ -443,7 +443,7 @@ class _StaffMainTabState extends State<StaffMainTab> {
 
   void _openTab(String label) {
     if (label == 'departures') {
-      Navigator.of(context).push(
+      Navigator.of(context, rootNavigator: true).push(
         MaterialPageRoute(
           builder: (_) => AdminPageScaffold(
             title: context.l10n.mechanicTabDepartures,
@@ -455,13 +455,13 @@ class _StaffMainTabState extends State<StaffMainTab> {
     }
     if (_isDirectorLike) {
       if (label == 'attendance') {
-        Navigator.of(context).push(
+        Navigator.of(context, rootNavigator: true).push(
           MaterialPageRoute(builder: (_) => const AdminStaffAttendanceScreen()),
         );
         return;
       }
       if (label == 'cameras') {
-        Navigator.of(context).push(
+        Navigator.of(context, rootNavigator: true).push(
           MaterialPageRoute(
             builder: (_) => AdminPageScaffold(
               title: context.l10n.camerasTitle,
@@ -502,7 +502,7 @@ class _StaffMainTabState extends State<StaffMainTab> {
 
     final firstName = (_user?['firstName'] as String?)?.trim() ?? '';
     final lastName = (_user?['lastName'] as String?)?.trim() ?? '';
-    final fullName = '$firstName $lastName'.trim();
+    final fullName = '$lastName $firstName'.trim();
     final displayName = fullName.isEmpty ? l10n.staff : fullName;
 
     return RefreshIndicator(
@@ -1200,7 +1200,7 @@ class _StaffMainTabState extends State<StaffMainTab> {
         DashboardSectionHeader(title: l10n.instructorStudentsOnCar),
         ...students.map((raw) {
           final s = raw as Map<String, dynamic>;
-          final name = '${s['firstName'] ?? ''} ${s['lastName'] ?? ''}'.trim();
+          final name = '${s['lastName'] ?? ''} ${s['firstName'] ?? ''}'.trim();
           final boarded = s['boarded'] == true;
           final completed = s['completed'] == true;
           final start = s['startAt']?.toString() ?? '';
@@ -1541,8 +1541,8 @@ class _StaffMainTabState extends State<StaffMainTab> {
     students.sort((a, b) {
       final r = rank(a).compareTo(rank(b));
       if (r != 0) return r;
-      final na = '${a['firstName'] ?? ''} ${a['lastName'] ?? ''}';
-      final nb = '${b['firstName'] ?? ''} ${b['lastName'] ?? ''}';
+      final na = '${a['lastName'] ?? ''} ${a['firstName'] ?? ''}';
+      final nb = '${b['lastName'] ?? ''} ${b['firstName'] ?? ''}';
       return na.compareTo(nb);
     });
 
@@ -1745,7 +1745,7 @@ class _StaffMainTabState extends State<StaffMainTab> {
                   builder: (context) {
                     final id = s['id'] as String? ?? '';
                     final name =
-                        '${s['firstName'] ?? ''} ${s['lastName'] ?? ''}'.trim();
+                        '${s['lastName'] ?? ''} ${s['firstName'] ?? ''}'.trim();
                     final debt = (s['debt'] as num?)?.toDouble() ?? 0;
                     final group = s['groupName']?.toString() ?? '';
                     final displayName = name.isEmpty ? l10n.student : name;
@@ -1791,7 +1791,7 @@ class _StaffMainTabState extends State<StaffMainTab> {
                       builder: (context) {
                         final id = s['id'] as String? ?? '';
                         final name =
-                            '${s['firstName'] ?? ''} ${s['lastName'] ?? ''}'
+                            '${s['lastName'] ?? ''} ${s['firstName'] ?? ''}'
                                 .trim();
                         final att = s['attendanceStatus'] as String?;
                         final scheduleId = s['scheduleId'] as String?;
@@ -1822,7 +1822,7 @@ class _StaffMainTabState extends State<StaffMainTab> {
                           if (debt > 0) l10n.debtInline(l10n.formatMoney(debt)),
                           if (inLessonNow) ...[
                             '${fmtTime(lesson?['startAt'])}–${fmtTime(lesson?['endAt'])}',
-                            '${ins?['firstName'] ?? ''} ${ins?['lastName'] ?? ''}'
+                            '${ins?['lastName'] ?? ''} ${ins?['firstName'] ?? ''}'
                                 .trim(),
                             if (veh?['plateNumber'] != null)
                               veh!['plateNumber'].toString(),
@@ -1940,7 +1940,7 @@ class _StaffMainTabState extends State<StaffMainTab> {
                       builder: (context) {
                         final s = raw as Map<String, dynamic>;
                         final name =
-                            '${s['firstName'] ?? ''} ${s['lastName'] ?? ''}'
+                            '${s['lastName'] ?? ''} ${s['firstName'] ?? ''}'
                                 .trim();
                         final group = s['group'] is Map
                             ? (s['group']['name'] as String? ?? l10n.noGroup)
@@ -1977,7 +1977,7 @@ class _StaffMainTabState extends State<StaffMainTab> {
           final map = b as Map<String, dynamic>;
           final student = map['student'] as Map<String, dynamic>?;
           final name =
-              '${student?['firstName'] ?? ''} ${student?['lastName'] ?? ''}'
+              '${student?['lastName'] ?? ''} ${student?['firstName'] ?? ''}'
                   .trim();
           final startAt = map['startAt']?.toString() ?? '';
           final done = map['status'] == 'COMPLETED';

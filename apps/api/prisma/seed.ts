@@ -4,6 +4,78 @@ import * as bcrypt from 'bcrypt';
 
 const prisma = new PrismaClient();
 
+/** Demo lavozim stavkalari — oylik, so‘m. */
+const DEMO_POSITION_SALARY: Record<string, number> = {
+  Direktor: 8_000_000,
+  Moderator: 5_000_000,
+  Registrator: 4_000_000,
+  Buxgalter: 5_500_000,
+  "Nazariy o'qituvchi": 4_500_000,
+  'Guruh rahbari': 4_200_000,
+  Instruktor: 6_000_000,
+  Mexanik: 4_500_000,
+};
+
+function demoSalary(position: string | undefined) {
+  if (!position) return 0;
+  return DEMO_POSITION_SALARY[position] ?? 0;
+}
+
+/** Jadvali bor demo hodimlarga joriy oy ish kunlari uchun keldi/ketdi. */
+async function ensureDemoAttendance(organizationId: string) {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const today = now.getDate();
+  const staff = await prisma.user.findMany({
+    where: { organizationId, role: { notIn: [UserRole.STUDENT, UserRole.PARENT, UserRole.SUPER_ADMIN] } },
+    select: { id: true },
+  });
+  for (const person of staff) {
+    const schedules = await prisma.staffWorkSchedule.findMany({
+      where: { organizationId, userId: person.id, isActive: true },
+    });
+    if (!schedules.length) continue;
+    for (let day = 1; day <= today; day++) {
+      const date = new Date(year, month, day);
+      const schedule = schedules.find((s) => s.dayOfWeek === date.getDay());
+      if (!schedule) continue;
+      const dayStart = new Date(year, month, day, 0, 0, 0);
+      const dayEnd = new Date(year, month, day, 23, 59, 59);
+      const existing = await prisma.staffAttendanceRecord.findFirst({
+        where: {
+          userId: person.id,
+          scheduleId: schedule.id,
+          checkType: 'CHECK_IN',
+          isVerified: true,
+          checkedAt: { gte: dayStart, lte: dayEnd },
+        },
+      });
+      if (existing) continue;
+      const [inH, inM] = schedule.startTime.split(':').map(Number);
+      const [outH, outM] = schedule.endTime.split(':').map(Number);
+      const common = {
+        organizationId,
+        userId: person.id,
+        scheduleId: schedule.id,
+        verifyMethod: 'FACE_ID' as const,
+        gpsLat: schedule.locationLat,
+        gpsLng: schedule.locationLng,
+        distanceMeters: 0,
+        isVerified: true,
+        scheduleDeltaMinutes: 0,
+        summaryText: 'Demo davomat',
+      };
+      await prisma.staffAttendanceRecord.create({
+        data: { ...common, checkType: 'CHECK_IN', checkedAt: new Date(year, month, day, inH || 9, inM || 0) },
+      });
+      await prisma.staffAttendanceRecord.create({
+        data: { ...common, checkType: 'CHECK_OUT', checkedAt: new Date(year, month, day, outH || 18, outM || 0) },
+      });
+    }
+  }
+}
+
 const YHQ_QUESTIONS = [
   {
     topic: 'Umumiy qoidalar',
@@ -95,6 +167,11 @@ async function main() {
       regionId: region.id,
       districtId: district.id,
       lockedPermissions: [],
+      defaultBaseSalary: 4_000_000,
+      defaultSalaryPeriod: 'MONTH',
+      positionSalaryRates: Object.fromEntries(
+        Object.entries(DEMO_POSITION_SALARY).map(([position, amount]) => [position, { amount, period: 'MONTH' }]),
+      ),
     },
     create: {
       name: 'Avtomaktab',
@@ -108,6 +185,11 @@ async function main() {
       districtId: district.id,
       lockedPermissions: [],
       plan: 'PRO',
+      defaultBaseSalary: 4_000_000,
+      defaultSalaryPeriod: 'MONTH',
+      positionSalaryRates: Object.fromEntries(
+        Object.entries(DEMO_POSITION_SALARY).map(([position, amount]) => [position, { amount, period: 'MONTH' }]),
+      ),
       subscriptions: { create: { plan: 'PRO', startsAt: new Date() } },
       branches: {
         create: { name: 'Asosiy filial', address: 'Chilonzor-1', phone: '+998712345678' },
@@ -126,7 +208,7 @@ async function main() {
 
   const users = [
     { phone: '+998901000001', login: 'superadmin', passwordHash: superHash, firstName: 'Super', lastName: 'Admin', role: UserRole.SUPER_ADMIN, organizationId: null, position: 'Super Admin', permissions: [] },
-    { phone: '+998901000002', login: 'demo-director', passwordHash: directorHash, firstName: 'Ali', lastName: 'Valiyev', role: UserRole.DIRECTOR, organizationId: org.id, branchId: branch.id, position: 'Direktor', permissions: ORG_PERMISSIONS },
+    { phone: '+998901000002', login: 'demo-director', passwordHash: directorHash, firstName: 'Ali', lastName: 'Valiyev', role: UserRole.DIRECTOR, organizationId: org.id, branchId: branch.id, position: 'Direktor', baseSalary: demoSalary('Direktor'), salaryPeriod: 'MONTH' as const, permissions: ORG_PERMISSIONS },
     { phone: '+998901000017', login: 'demo-moderator', passwordHash: staffHash, firstName: 'Malika', lastName: 'Yusupova', role: UserRole.MODERATOR, organizationId: org.id, branchId: branch.id, position: 'Moderator', permissions: ['FLEET_MANAGE', 'VEHICLES_MANAGE', 'CRM_MANAGE', 'SCHEDULE_MANAGE', 'SCHEDULE_VIEW', 'REPORTS_VIEW', 'STUDENTS_MANAGE', 'GROUPS_MANAGE', 'CAMERAS_VIEW'] },
     { phone: '+998901000003', login: 'demo-registrar', passwordHash: staffHash, firstName: 'Dilnoza', lastName: 'Karimova', role: UserRole.REGISTRAR, organizationId: org.id, branchId: branch.id, position: 'Registrator', permissions: ['STUDENTS_MANAGE', 'GROUPS_MANAGE', 'CRM_MANAGE', 'SCHEDULE_MANAGE', 'SCHEDULE_VIEW'] },
     { phone: '+998901000004', login: 'demo-accountant', passwordHash: staffHash, firstName: 'Sardor', lastName: 'Rahimov', role: UserRole.ACCOUNTANT, organizationId: org.id, branchId: branch.id, position: 'Buxgalter', permissions: ['PAYMENTS_MANAGE', 'REPORTS_VIEW', 'SCHEDULE_VIEW'] },
@@ -135,6 +217,7 @@ async function main() {
     { phone: '+998901000006', login: 'demo-instructor', passwordHash: instructorHash, firstName: 'Jasur', lastName: 'Mirzayev', role: UserRole.INSTRUCTOR, organizationId: org.id, branchId: branch.id, position: 'Instruktor', permissions: ['SCHEDULE_VIEW', 'FLEET_MANAGE'] },
     { phone: '+998901000007', login: 'demo-instructor-2', passwordHash: instructorHash, firstName: 'Bobur', lastName: 'Saidov', role: UserRole.INSTRUCTOR, organizationId: org.id, branchId: branch.id, position: 'Instruktor', permissions: ['SCHEDULE_VIEW', 'FLEET_MANAGE'] },
     { phone: '+998901000016', login: 'demo-mechanic', passwordHash: instructorHash, firstName: 'Sardor', lastName: 'Umarov', role: UserRole.MECHANIC, organizationId: org.id, branchId: branch.id, position: 'Mexanik', permissions: ['VEHICLES_MANAGE', 'FLEET_MANAGE', 'REPORTS_VIEW', 'SCHEDULE_VIEW', 'SCHEDULE_MANAGE'] },
+    { phone: '+998901000019', login: 'demo-marketolog', passwordHash: staffHash, firstName: 'Nilufar', lastName: 'Ergasheva', role: UserRole.MARKETOLOG, organizationId: org.id, branchId: branch.id, position: 'Marketolog', permissions: ['CRM_MANAGE', 'NOTIFICATIONS_SEND', 'REPORTS_VIEW', 'STUDENTS_MANAGE', 'SCHEDULE_VIEW'] },
   ];
 
   for (const u of users) {
@@ -142,6 +225,9 @@ async function main() {
       where: { phone: u.phone },
       update: {
         position: u.position,
+        baseSalary: demoSalary(u.position),
+        salaryPeriod: 'MONTH',
+        hasCustomSalaryRate: false,
         permissions: u.permissions,
         organizationId: u.organizationId,
         branchId: u.branchId ?? undefined,
@@ -154,7 +240,7 @@ async function main() {
         authAllowFingerprint: false,
         faceIdEnrolled: true,
       },
-      create: u as never,
+      create: { ...u, baseSalary: demoSalary(u.position), salaryPeriod: 'MONTH' } as never,
     });
   }
 
@@ -471,6 +557,8 @@ async function main() {
       },
     });
   }
+
+  await ensureDemoAttendance(org.id);
 
   console.log('Seed completed!');
   console.log(`Organization: ${org.name} (${org.id})`);

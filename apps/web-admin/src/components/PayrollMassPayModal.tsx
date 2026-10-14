@@ -218,7 +218,7 @@ export function PayrollMassPayModal({
         {visibleRows.length === 0 ? (
           <p className="cell-muted" style={{ margin: 0 }}>Hodimlar topilmadi</p>
         ) : (
-          visibleRows.map((r) => {
+          visibleRows.map((r, i) => {
             const canPay = (r.remainingAmount ?? 0) > 0;
             const checked = selected.includes(r.staffId);
             return (
@@ -234,6 +234,7 @@ export function PayrollMassPayModal({
                 />
                 <div className="mass-pay-item__main">
                   <strong>
+                    <span className="list-no">{i + 1}</span>
                     {r.firstName} {r.lastName}
                   </strong>
                   <span>

@@ -17,6 +17,7 @@ enum UserRole {
   THEORY_TEACHER
   INSTRUCTOR
   MECHANIC
+  MARKETOLOG
   MODERATOR
   STUDENT
   PARENT
@@ -29,6 +30,27 @@ enum StudentStatus {
   GRADUATED
   DROPPED
   SUSPENDED
+}
+
+enum GroupKind {
+  STANDARD
+  RETRAINING
+}
+
+/// Rasmiy GAI imtihon turi (LMS mock emas)
+enum OfficialExamType {
+  THEORY
+  AREA
+  ROAD
+}
+
+/// Imtihon urinishi holati
+enum OfficialExamStatus {
+  PLANNED
+  ATTENDED
+  PASSED
+  FAILED
+  NO_SHOW
 }
 
 enum CrmLeadStatus {
@@ -96,6 +118,24 @@ enum StaffPayrollAdjustmentType {
 }
 
 enum StaffPayrollPayoutMethod {
+  CASH
+  CARD
+  TRANSFER
+  OTHER
+}
+
+enum ExpenseCategory {
+  RENT
+  UTILITIES
+  OFFICE
+  MARKETING
+  TAX
+  FUEL
+  MAINTENANCE
+  OTHER
+}
+
+enum ExpensePaymentMethod {
   CASH
   CARD
   TRANSFER
@@ -239,6 +279,9 @@ enum SmsTemplate {
   PAYMENT_DUE
   PAYMENT_RECEIVED
   BOOKING_CONFIRMED
+  GROUP_FULL
+  GROUP_ACCEPTED
+  EXAM_REMINDER
   GENERAL
 }
 
@@ -281,6 +324,8 @@ model Organization {
   primaryColor        String?          @default("#2563EB")
   lockedPermissions   Json             @default("[]")
   licenseCategories   Json             @default("[\"A1\",\"A\",\"B\",\"C\",\"D\",\"BE\",\"CE\",\"DE\"]")
+  /// Toifa → kurs narxi (so‘m), masalan {"B": 3500000, "C": 4000000}
+  licenseCategoryPrices Json           @default("{}")
   isActive            Boolean          @default(true)
   subscriptionEndDate DateTime?
   subscriptionNote    String?
@@ -372,6 +417,8 @@ model Organization {
   vehicleServiceRecords  VehicleServiceRecord[]
   contracts              Contract[]
   disciplineEvents       StudentDisciplineEvent[]
+  expenses               Expense[]
+  examResults            ExamResult[]
 }
 
 model Subscription {
@@ -405,6 +452,7 @@ model Branch {
   cameraAgents    CameraAgent[]
   securityCameras SecurityCamera[]
   cameraRooms     CameraRoom[]
+  expenses        Expense[]
 }
 
 model User {
@@ -461,6 +509,7 @@ model User {
   studentProfile         Student?
   taughtGroups           Group[]                  @relation("TheoryTeacher")
   ledGroups              Group[]                  @relation("GroupLeader")
+  confirmedGroups        Group[]                  @relation("GroupConfirmedBy")
   instructedGroups       GroupInstructor[]
   schedules              Schedule[]               @relation("InstructorSchedules")
   attendancesMarked      Attendance[]             @relation("MarkedBy")
@@ -485,11 +534,15 @@ model User {
   referredStudents       Student[]                @relation("StudentReferredBy")
   vehicleServiceRecords  VehicleServiceRecord[]   @relation("VehicleServiceCreatedBy")
   clearedDepartures      LessonBooking[]          @relation("BookingDepartureClearedBy")
+  createdLessonBookings  LessonBooking[]          @relation("LessonBookingCreatedBy")
   staffRatingsGiven      StaffRating[]            @relation("StaffRatingRater")
   staffRatingsReceived   StaffRating[]            @relation("StaffRatingSubject")
   sentContracts          Contract[]               @relation("ContractSender")
   disciplineIssued       StudentDisciplineEvent[] @relation("DisciplineIssuer")
   disciplineRevoked      StudentDisciplineEvent[] @relation("DisciplineRevoker")
+  expensesCreated        Expense[]                @relation("ExpenseCreatedBy")
+  examResultsRecorded    ExamResult[]             @relation("ExamResultRecordedBy")
+  responsibleCameraRooms CameraRoom[]             @relation("CameraRoomResponsible")
 
   @@index([organizationId, role])
   @@index([organizationId, branchId])
@@ -562,6 +615,7 @@ model Student {
 
   @@unique([organizationId, phone])
   @@index([organizationId, pinfl])
+  @@index([organizationId, status])
   @@index([referredByUserId])
   @@index([groupId])
 }
@@ -652,12 +706,15 @@ model Group {
   courseId        String?
   name            String
   category        String
+  kind            GroupKind       @default(STANDARD)
   theoryTeacherId String?
   leaderId        String?
   maxStudents     Int             @default(24)
   startDate       DateTime?
   endDate         DateTime?
   isActive        Boolean         @default(true)
+  confirmedAt     DateTime?
+  confirmedById   String?
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
@@ -666,6 +723,7 @@ model Group {
   course        Course?           @relation(fields: [courseId], references: [id])
   theoryTeacher User?             @relation("TheoryTeacher", fields: [theoryTeacherId], references: [id])
   leader        User?             @relation("GroupLeader", fields: [leaderId], references: [id], onDelete: SetNull)
+  confirmedBy   User?             @relation("GroupConfirmedBy", fields: [confirmedById], references: [id], onDelete: SetNull)
   students      Student[]
   instructors   GroupInstructor[]
   schedules     Schedule[]
@@ -674,6 +732,8 @@ model Group {
   contracts     Contract[]
 
   @@index([leaderId])
+  @@index([confirmedAt])
+  @@index([kind])
 }
 
 model GroupInstructor {
@@ -790,7 +850,7 @@ model StaffWorkSchedule {
   locationName   String
   locationLat    Float
   locationLng    Float
-  radiusMeters   Int      @default(10)
+  radiusMeters   Int      @default(50)
   isActive       Boolean  @default(true)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
@@ -848,6 +908,29 @@ model StaffPayrollAdjustment {
 
   @@index([organizationId, userId, periodYear, periodMonth])
   @@index([userId, periodYear, periodMonth])
+}
+
+model Expense {
+  id             String               @id @default(uuid())
+  organizationId String
+  branchId       String?
+  category       ExpenseCategory      @default(OTHER)
+  title          String
+  description    String?
+  amount         Decimal              @db.Decimal(14, 2)
+  paymentMethod  ExpensePaymentMethod @default(CASH)
+  spentAt        DateTime             @default(now())
+  createdById    String?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?      @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  createdBy    User?        @relation("ExpenseCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, spentAt])
+  @@index([organizationId, category, spentAt])
+  @@index([organizationId, branchId, spentAt])
 }
 
 model StaffPayrollPayout {
@@ -915,19 +998,32 @@ model TestAttempt {
 }
 
 model ExamResult {
-  id         String   @id @default(uuid())
-  studentId  String
-  groupId    String?
-  examType   String
-  score      Float?
-  passed     Boolean
-  protocolNo String?
-  examinedAt DateTime @default(now())
-  notes      String?
+  id             String             @id @default(uuid())
+  organizationId String
+  studentId      String
+  groupId        String?
+  examType       OfficialExamType
+  status         OfficialExamStatus @default(PLANNED)
+  score          Float?
+  /// status=PASSED bo‘lsa true (eski integratsiya uchun)
+  passed         Boolean            @default(false)
+  protocolNo     String?
+  examinedAt     DateTime           @default(now())
+  notes          String?
+  recordedById   String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
 
-  student     Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  group       Group?       @relation(fields: [groupId], references: [id])
-  certificate Certificate?
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  student      Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  group        Group?       @relation(fields: [groupId], references: [id])
+  recordedBy   User?        @relation("ExamResultRecordedBy", fields: [recordedById], references: [id], onDelete: SetNull)
+  certificate  Certificate?
+
+  @@index([organizationId, examinedAt])
+  @@index([organizationId, status])
+  @@index([organizationId, examType])
+  @@index([studentId, examType, examinedAt])
 }
 
 model Certificate {
@@ -1425,6 +1521,8 @@ model LessonBooking {
   /// Mexanik yo‘nalishga chiqishdan oldin tekshirib ruxsat bergan vaqt
   departureClearedAt   DateTime?
   departureClearedById String?
+  /// Amaliy mashg‘ulotni yaratgan / qo‘shgan xodim
+  createdById    String?
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
@@ -1436,11 +1534,13 @@ model LessonBooking {
   trainingRoute TrainingRoute? @relation(fields: [routeId], references: [id])
   practiceArea  PracticeArea?  @relation(fields: [practiceAreaId], references: [id], onDelete: SetNull)
   departureClearedBy User?     @relation("BookingDepartureClearedBy", fields: [departureClearedById], references: [id], onDelete: SetNull)
+  createdBy     User?          @relation("LessonBookingCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   review        LessonReview?
 
   @@index([instructorId, startAt])
   @@index([studentId, status])
   @@index([organizationId, startAt])
+  @@index([createdById])
 }
 
 model InstructorAvailability {
@@ -1627,21 +1727,27 @@ model SecurityCamera {
 }
 
 model CameraRoom {
-  id             String   @id @default(uuid())
-  organizationId String
-  branchId       String?
-  name           String
-  groupId        String?
-  cameraId       String?  @unique
-  sortOrder      Int      @default(0)
-  isActive       Boolean  @default(true)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id                 String   @id @default(uuid())
+  organizationId     String
+  branchId           String?
+  name               String
+  groupId            String?
+  cameraId           String?  @unique
+  /// Mas'ul hodim (User)
+  responsibleStaffId String?
+  /// { items: [{ name, qty }] } — eski: desks/tables/... + extras
+  equipment          Json?
+  sortOrder          Int      @default(0)
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
-  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  branch       Branch?         @relation(fields: [branchId], references: [id], onDelete: SetNull)
-  group        Group?          @relation(fields: [groupId], references: [id], onDelete: SetNull)
-  camera       SecurityCamera? @relation(fields: [cameraId], references: [id], onDelete: SetNull)
+  organization     Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch           Branch?         @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  group            Group?          @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  camera           SecurityCamera? @relation(fields: [cameraId], references: [id], onDelete: SetNull)
+  responsibleStaff User?           @relation("CameraRoomResponsible", fields: [responsibleStaffId], references: [id], onDelete: SetNull)
 
   @@index([organizationId, isActive])
+  @@index([responsibleStaffId])
 }

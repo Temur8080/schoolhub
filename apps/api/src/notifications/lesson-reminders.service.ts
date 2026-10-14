@@ -4,9 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from './notifications.service';
 import { InAppNotificationsService } from './in-app-notifications.service';
 
-/** Dars boshlanishidan shuncha daqiqa oldin eslatma. */
 const REMIND_BEFORE_MIN = 30;
-/** Poll oynasi — interval ichida darsni ushlab qolish uchun. */
 const WINDOW_MIN = 6;
 const POLL_MS = 2 * 60 * 1000;
 
@@ -23,7 +21,6 @@ export class LessonRemindersService implements OnModuleInit, OnModuleDestroy {
     ) {}
 
     onModuleInit() {
-        // Birinchi tekshiruv biroz kechiktiriladi — DB tayyor bo‘lsin.
         setTimeout(() => void this.tick(), 15_000);
         this.timer = setInterval(() => void this.tick(), POLL_MS);
         this.logger.log(
@@ -53,10 +50,6 @@ export class LessonRemindersService implements OnModuleInit, OnModuleDestroy {
         }
     }
 
-    /**
-     * Amaliy booking + guruh nazariy darslari uchun
-     * ~30 daqiqa oldin SMS + ilova ichidagi bildirishnoma.
-     */
     async sendUpcomingLessonReminders() {
         const now = Date.now();
         const windowStart = new Date(now + (REMIND_BEFORE_MIN - WINDOW_MIN / 2) * 60_000);
@@ -359,7 +352,6 @@ export class LessonRemindersService implements OnModuleInit, OnModuleDestroy {
             });
             if (existing) return false;
         } else if (params.phone) {
-            // User yo‘q — SMS faqat; so‘nggi 2 soat ichida shu telefon + vaqt bo‘yicha takrorlamaslik.
             const timeHint = this.formatTime(params.startAt);
             const recent = await this.prisma.smsLog.findFirst({
                 where: {
@@ -404,7 +396,8 @@ export class LessonRemindersService implements OnModuleInit, OnModuleDestroy {
             });
         }
 
-        if (params.phone) {
+        const sendSms = params.phase !== 'start';
+        if (params.phone && sendSms) {
             try {
                 await this.sms.sendSms(
                     params.organizationId,

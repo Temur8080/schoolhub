@@ -9,6 +9,7 @@ import '../../services/api_client.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/premium_card.dart';
 import '../../widgets/premium_scaffold.dart';
+import '../../widgets/typed_input_formatters.dart';
 
 
 class StaffStudentReferralScreen extends StatefulWidget {
@@ -331,7 +332,7 @@ class _ReferralFormSheet extends StatefulWidget {
 class _ReferralFormSheetState extends State<_ReferralFormSheet> {
   final _first = TextEditingController();
   final _last = TextEditingController();
-  final _phone = TextEditingController();
+  final _phone = TextEditingController(text: uzPhonePrefix);
   final _pinfl = TextEditingController();
   List<String> _categories = const ['B'];
   String _category = 'B';
@@ -422,7 +423,7 @@ class _ReferralFormSheetState extends State<_ReferralFormSheet> {
     final l10n = context.l10n;
     final first = _first.text.trim();
     final last = _last.text.trim();
-    final phone = _phone.text.trim();
+    final phone = phonePayload(_phone.text);
     if (first.isEmpty || last.isEmpty) {
       setState(() => _error = l10n.referralFormRequired);
       return;
@@ -542,6 +543,7 @@ class _ReferralFormSheetState extends State<_ReferralFormSheet> {
                 controller: _phone,
                 decoration: InputDecoration(labelText: '${l10n.phone} (${l10n.optional})'),
                 keyboardType: TextInputType.phone,
+                inputFormatters: [UzPhoneFormatter()],
               ),
               const SizedBox(height: 10),
               TextField(

@@ -120,6 +120,21 @@ export class AddLicenseCategoryDto {
     category!: string;
 }
 
+export class SetLicenseCategoryPriceDto {
+    @ApiProperty({ example: 'B' })
+    @IsString()
+    @MaxLength(16)
+    @Matches(CATEGORY_PATTERN, { message: 'Kategoriya noto‘g‘ri formatda (masalan: B, A1, BC)' })
+    category!: string;
+
+    @ApiProperty({ example: 3500000, description: 'Kurs narxi (so‘m). 0 yoki null — narxni olib tashlash' })
+    @IsOptional()
+    @Type(() => Number)
+    @IsNumber({ maxDecimalPlaces: 2 })
+    @Min(0)
+    price?: number | null;
+}
+
 export class CreateVehicleServiceRecordDto {
     @ApiProperty({ enum: VehicleServiceKind })
     @IsEnum(VehicleServiceKind)

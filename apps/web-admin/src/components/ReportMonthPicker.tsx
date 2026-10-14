@@ -311,6 +311,21 @@ export function ReportMonthPicker({
     setHoverDay(null);
   }
 
+  const monthLabel = formatMonthUz(parseYearMonth(value) ? value : localMonthValue());
+  const fullMonth = clampRangeToMonth(parseYearMonth(value) ? value : localMonthValue());
+  const committedFrom = normalizeYmd(rangeFrom);
+  const committedTo = normalizeYmd(rangeTo);
+  const partialRange =
+    !!(committedFrom &&
+      committedTo &&
+      (committedFrom !== fullMonth.from || committedTo !== fullMonth.to));
+  const triggerRangeLabel = (() => {
+    if (!partialRange || !committedFrom || !committedTo) return monthLabel;
+    const fmt = (ymd: string) => `${ymd.slice(8, 10)}.${ymd.slice(5, 7)}`;
+    if (committedFrom === committedTo) return `${fmt(committedFrom)} · ${monthLabel}`;
+    return `${fmt(committedFrom)}–${fmt(committedTo)} · ${monthLabel}`;
+  })();
+
   return (
     <div className={`report-month-picker${open ? ' report-month-picker--open' : ''}`} ref={wrapRef}>
       <button
@@ -323,7 +338,7 @@ export function ReportMonthPicker({
         onClick={() => setOpen((o) => !o)}
       >
         <span className="report-month-picker-trigger-label">
-          {formatMonthUz(parseYearMonth(value) ? value : localMonthValue())}
+          {triggerRangeLabel}
         </span>
         <span className="report-month-picker-trigger-chevron" aria-hidden />
       </button>

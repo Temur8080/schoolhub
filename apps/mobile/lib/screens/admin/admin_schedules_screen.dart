@@ -5,6 +5,7 @@ import '../../services/admin_org.dart';
 import '../../services/app_refresh_bus.dart';
 import '../../services/role_access.dart';
 import '../../theme/app_colors.dart';
+import '../../widgets/list_no.dart';
 import '../../widgets/premium_card.dart';
 import '../mechanic_practical_screen.dart';
 import 'admin_widgets.dart';
@@ -83,7 +84,10 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
       ),
       AdminOrg.getJson('/app/instructors'),
       AdminOrg.getJson('/app/vehicles'),
-      AdminOrg.getJson('/organizations/$orgId/groups$bq'),
+      AdminOrg.getJson(
+        // Oddiy + qayta tayyorlash guruhlari (nazariy/amaliy)
+        '/organizations/$orgId/groups${bq.isEmpty ? '?' : '$bq&'}status=active',
+      ),
       AdminOrg.getJson('/organizations/$orgId/students?limit=100$amp'),
     ]);
     if (!mounted) return;
@@ -216,7 +220,14 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
                   decoration: InputDecoration(labelText: l10n.groups),
                   items: [
                     for (final g in _groups)
-                      DropdownMenuItem(value: g['id']?.toString(), child: Text(g['name']?.toString() ?? '')),
+                      DropdownMenuItem(
+                        value: g['id']?.toString(),
+                        child: Text(
+                          g['kind']?.toString() == 'RETRAINING'
+                              ? '${g['name'] ?? ''} · Qayta tayyorlash'
+                              : (g['name']?.toString() ?? ''),
+                        ),
+                      ),
                   ],
                   onChanged: (v) => setLocal(() => groupId = v),
                 ),
@@ -227,7 +238,7 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
                     for (final i in _instructors)
                       DropdownMenuItem(
                         value: i['id']?.toString(),
-                        child: Text('${i['firstName'] ?? ''} ${i['lastName'] ?? ''}'),
+                        child: Text('${i['lastName'] ?? ''} ${i['firstName'] ?? ''}'),
                       ),
                   ],
                   onChanged: (v) => setLocal(() => instructorId = v),
@@ -273,7 +284,7 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
 
   String _person(Map? p) {
     if (p == null) return '—';
-    final name = '${p['firstName'] ?? ''} ${p['lastName'] ?? ''}'.trim();
+    final name = '${p['lastName'] ?? ''} ${p['firstName'] ?? ''}'.trim();
     return name.isEmpty ? '—' : name;
   }
 
@@ -442,23 +453,47 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
         .map((e) => e['id']?.toString())
         .whereType<String>()
         .toSet();
-    final groupId = (student['group'] as Map?)?['id']?.toString();
-    final isGroupLeader = (_user?['role'] as String?) == 'GROUP_LEADER';
-    final options = candidates.where((c) {
+    final allOptions = candidates.where((c) {
       final id = c['id']?.toString();
       if (id == null || sessionStudentIds.contains(id)) return false;
-      if (!isGroupLeader || groupId == null || groupId.isEmpty) return true;
-      final cg = (c['group'] as Map?)?['id']?.toString();
-      return cg == groupId;
+      return true;
     }).toList();
-    if (options.isEmpty) {
+    if (allOptions.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(l10n.groupLeaderNoSwapCandidates)),
       );
       return;
     }
 
-    String? selected = options.first['id']?.toString();
+    final groupChoices = <MapEntry<String, String>>[];
+    final seenGroups = <String>{};
+    for (final c in allOptions) {
+      final g = c['group'] as Map?;
+      final gid = g?['id']?.toString();
+      final gname = g?['name']?.toString();
+      if (gid == null || gid.isEmpty || !seenGroups.add(gid)) continue;
+      groupChoices.add(MapEntry(gid, (gname == null || gname.isEmpty) ? gid : gname));
+    }
+    groupChoices.sort((a, b) => a.value.compareTo(b.value));
+
+    final preferredGroup = (student['group'] as Map?)?['id']?.toString() ?? '';
+    String filterGroupId = preferredGroup;
+    if (filterGroupId.isEmpty ||
+        !groupChoices.any((g) => g.key == filterGroupId)) {
+      filterGroupId = groupChoices.isNotEmpty ? groupChoices.first.key : '';
+    }
+
+    List<Map<String, dynamic>> filtered() {
+      if (filterGroupId.isEmpty) return allOptions;
+      return allOptions.where((c) {
+        return (c['group'] as Map?)?['id']?.toString() == filterGroupId;
+      }).toList();
+    }
+
+    var options = filtered();
+    String? selected = options.isNotEmpty
+        ? options.first['id']?.toString()
+        : allOptions.first['id']?.toString();
     final ok = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -470,6 +505,7 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
         return StatefulBuilder(
           builder: (ctx, setLocal) {
             final bottom = MediaQuery.of(ctx).viewInsets.bottom;
+            options = filtered();
             return Padding(
               padding: EdgeInsets.fromLTRB(20, 16, 20, bottom + 20),
               child: Column(
@@ -489,29 +525,74 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
                     l10n.groupLeaderSwapSubtitle(_person(student)),
                     style: TextStyle(color: AppColors.textMuted, fontSize: 13),
                   ),
+                  if (groupChoices.length > 1) ...[
+                    const SizedBox(height: 14),
+                    Text(
+                      l10n.notifyStudentsGroup,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    DropdownButtonFormField<String>(
+                      value: filterGroupId.isEmpty ? null : filterGroupId,
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        border: OutlineInputBorder(),
+                      ),
+                      items: [
+                        for (final g in groupChoices)
+                          DropdownMenuItem(value: g.key, child: Text(g.value)),
+                      ],
+                      onChanged: (v) {
+                        setLocal(() {
+                          filterGroupId = v ?? '';
+                          options = filtered();
+                          selected = options.isNotEmpty
+                              ? options.first['id']?.toString()
+                              : null;
+                        });
+                      },
+                    ),
+                  ],
                   const SizedBox(height: 14),
                   ConstrainedBox(
                     constraints: BoxConstraints(
                       maxHeight: MediaQuery.of(ctx).size.height * 0.45,
                     ),
-                    child: ListView.separated(
-                      shrinkWrap: true,
-                      itemCount: options.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 6),
-                      itemBuilder: (_, i) {
-                        final c = options[i];
-                        final id = c['id']?.toString();
-                        final g = (c['group'] as Map?)?['name']?.toString();
-                        return RadioListTile<String>(
-                          value: id ?? '',
-                          groupValue: selected,
-                          onChanged: (v) => setLocal(() => selected = v),
-                          title: Text(_person(c)),
-                          subtitle: g == null || g.isEmpty ? null : Text(g),
-                          dense: true,
-                        );
-                      },
-                    ),
+                    child: options.isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            child: Text(
+                              l10n.groupLeaderNoSwapCandidates,
+                              style: TextStyle(color: AppColors.textMuted),
+                            ),
+                          )
+                        : ListView.separated(
+                            shrinkWrap: true,
+                            itemCount: options.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 6),
+                            itemBuilder: (_, i) {
+                              final c = options[i];
+                              final id = c['id']?.toString();
+                              final g =
+                                  (c['group'] as Map?)?['name']?.toString();
+                              return RadioListTile<String>(
+                                value: id ?? '',
+                                groupValue: selected,
+                                onChanged: (v) =>
+                                    setLocal(() => selected = v),
+                                title: Text(_person(c)),
+                                subtitle: g == null || g.isEmpty
+                                    ? null
+                                    : Text(g),
+                                dense: true,
+                              );
+                            },
+                          ),
                   ),
                   const SizedBox(height: 12),
                   FilledButton(
@@ -599,19 +680,22 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
                 : TabBarView(
                     controller: _tabs,
                     children: [
-                      _practical.isEmpty
-                          ? AdminEmpty(
-                              message: l10n.adminPracticalEmpty,
-                              onRetry: _load,
-                            )
-                          : RefreshIndicator(
-                              onRefresh: _load,
-                              child: ListView.separated(
-                                padding: const EdgeInsets.all(16),
-                                itemCount: _practical.length,
-                                separatorBuilder: (_, _) =>
-                                    const SizedBox(height: 8),
-                                itemBuilder: (_, i) {
+                      Column(
+                        children: [
+                          Expanded(
+                            child: _practical.isEmpty
+                                ? AdminEmpty(
+                                    message: l10n.adminPracticalEmpty,
+                                    onRetry: _load,
+                                  )
+                                : RefreshIndicator(
+                                    onRefresh: _load,
+                                    child: ListView.separated(
+                                      padding: const EdgeInsets.all(16),
+                                      itemCount: _practical.length,
+                                      separatorBuilder: (_, _) =>
+                                          const SizedBox(height: 8),
+                                      itemBuilder: (_, i) {
                                   final s = _practical[i];
                                   final instructor = s['instructor'] as Map?;
                                   final vehicle = s['vehicle'] as Map?;
@@ -626,6 +710,7 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
                                       children: [
                                         Row(
                                           children: [
+                                            ListNo(i + 1),
                                             Expanded(
                                               child: Text(
                                                 _fmt(s['startAt']?.toString()),
@@ -656,7 +741,7 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
                                         ),
                                         const SizedBox(height: 4),
                                         Text(
-                                          '${instructor?['firstName'] ?? ''} ${instructor?['lastName'] ?? ''} · ${vehicle?['plateNumber'] ?? '—'}',
+                                          '${instructor?['lastName'] ?? ''} ${instructor?['firstName'] ?? ''} · ${vehicle?['plateNumber'] ?? '—'}',
                                           style: TextStyle(
                                             fontSize: 12.5,
                                             color: AppColors.textMuted,
@@ -707,9 +792,12 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
                                       ],
                                     ),
                                   );
-                                },
-                              ),
-                            ),
+                                      },
+                                    ),
+                                  ),
+                          ),
+                        ],
+                      ),
                       ListView(
                         padding: const EdgeInsets.all(16),
                         children: [

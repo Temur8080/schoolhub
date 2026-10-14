@@ -1,6 +1,6 @@
 import { CameraStatus, CameraVendor } from '@prisma/client';
 import { Type } from 'class-transformer';
-import { IsArray, IsBoolean, IsEnum, IsInt, IsOptional, IsString, MinLength, ValidateNested, } from 'class-validator';
+import { IsArray, IsBoolean, IsEnum, IsInt, IsOptional, IsString, Min, MinLength, ValidateNested, } from 'class-validator';
 export class CreateCameraAgentDto {
     @IsString()
     @MinLength(2)
@@ -95,6 +95,63 @@ export class UpdateCameraCredentialsDto {
     @IsInt()
     port?: number;
 }
+export class RoomEquipmentItemDto {
+    @IsString()
+    @MinLength(1)
+    name!: string;
+    @Type(() => Number)
+    @IsInt()
+    @Min(0)
+    qty!: number;
+}
+export class RoomEquipmentDto {
+    @IsOptional()
+    @IsArray()
+    @ValidateNested({ each: true })
+    @Type(() => RoomEquipmentItemDto)
+    items?: RoomEquipmentItemDto[];
+    /** Eski format (moslik uchun) */
+    @IsOptional()
+    @IsArray()
+    @ValidateNested({ each: true })
+    @Type(() => RoomEquipmentItemDto)
+    extras?: RoomEquipmentItemDto[];
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    @Min(0)
+    desks?: number;
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    @Min(0)
+    tables?: number;
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    @Min(0)
+    chairs?: number;
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    @Min(0)
+    boards?: number;
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    @Min(0)
+    cabinets?: number;
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    @Min(0)
+    computers?: number;
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    @Min(0)
+    projectors?: number;
+}
 export class CreateCameraRoomDto {
     @IsString()
     @MinLength(2)
@@ -108,6 +165,13 @@ export class CreateCameraRoomDto {
     @IsOptional()
     @IsString()
     cameraId?: string;
+    @IsOptional()
+    @IsString()
+    responsibleStaffId?: string;
+    @IsOptional()
+    @ValidateNested()
+    @Type(() => RoomEquipmentDto)
+    equipment?: RoomEquipmentDto;
 }
 export class UpdateCameraRoomDto {
     @IsOptional()
@@ -124,8 +188,15 @@ export class UpdateCameraRoomDto {
     @IsString()
     cameraId?: string;
     @IsOptional()
+    @IsString()
+    responsibleStaffId?: string;
+    @IsOptional()
     @IsBoolean()
     isActive?: boolean;
+    @IsOptional()
+    @ValidateNested()
+    @Type(() => RoomEquipmentDto)
+    equipment?: RoomEquipmentDto;
 }
 export class AgentHeartbeatDto {
     @IsOptional()

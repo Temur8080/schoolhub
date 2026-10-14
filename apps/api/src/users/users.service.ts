@@ -305,7 +305,7 @@ export class UsersService {
                 ...this.staffListSelect(),
                 branch: { select: { id: true, name: true } },
             },
-            orderBy: { createdAt: 'desc' },
+            orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
         });
     }
     async findInstructorsForApp(organizationId: string, user: JwtPayload) {

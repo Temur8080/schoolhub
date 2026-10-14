@@ -357,6 +357,7 @@ export default function CamerasPage() {
               </div>}>
             <thead>
               <tr>
+                <th className="col-no">№</th>
                 <th>Nomi</th>
                 <th>IP manzil</th>
                 <th>Vendor</th>
@@ -365,7 +366,8 @@ export default function CamerasPage() {
               </tr>
             </thead>
             <tbody>
-              {cameras.map((c) => (<tr key={c.id}>
+              {cameras.map((c, i) => (<tr key={c.id}>
+                  <td className="col-no">{i + 1}</td>
                   <td>
                     <div className="cell-primary">{c.name}</div>
                     {c.isDiscovered && (<span className="camera-badge camera-badge--discovered" style={{ marginTop: 4 }}>
@@ -429,14 +431,14 @@ export default function CamerasPage() {
               </div>
             ) : (
               <div className="camera-agent-list">
-                {agents.map((a) => (
+                {agents.map((a, i) => (
                   <div
                     key={a.id}
                     className={`camera-agent-row${a.isOnline ? ' is-online' : ''}${a.isActive === false ? ' is-inactive' : ''}`}
                   >
                     <div className="camera-agent-row__main">
                       <div className="camera-agent-row__top">
-                        <div className="camera-agent-row__name">{a.name}</div>
+                        <div className="camera-agent-row__name"><span className="list-no">{i + 1}</span>{a.name}</div>
                         {a.isActive === false ? (
                           <span className="camera-badge camera-badge--offline">O‘chirilgan</span>
                         ) : (

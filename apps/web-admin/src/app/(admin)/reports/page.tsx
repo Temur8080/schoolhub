@@ -787,6 +787,7 @@ function ReportTable({
       <table className="rpt-table">
         <thead>
           <tr>
+            <th className="col-no">№</th>
             {headers.map((h) => (
               <th key={h}>{h}</th>
             ))}
@@ -795,6 +796,7 @@ function ReportTable({
         <tbody>
           {rows.map((row, i) => (
             <tr key={i}>
+              <td className="col-no">{i + 1}</td>
               {row.map((cell, j) => (
                 <td key={j}>{cell}</td>
               ))}

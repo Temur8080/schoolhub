@@ -229,9 +229,6 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
       for (final s in existingStudents)
         if ((s['id'] ?? '').toString().isNotEmpty) s['id'].toString(),
     };
-    if (selectedStudentIds.isEmpty && _students.isNotEmpty) {
-      selectedStudentIds.add(_students.first['id'].toString());
-    }
 
     DateTime start =
         AppDateTime.tryParseLocal(session?['startAt']?.toString()) ??
@@ -246,6 +243,37 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
     DateTime end =
         AppDateTime.tryParseLocal(session?['endAt']?.toString()) ??
         start.add(const Duration(hours: 1));
+
+    Set<String> bookedAt(DateTime slotStart, DateTime slotEnd) {
+      final sessionId = session?['id']?.toString();
+      final booked = <String>{};
+      for (final other in _sessions) {
+        if (sessionId != null && other['id']?.toString() == sessionId) continue;
+        if (other['status']?.toString() == 'CANCELLED') continue;
+        final oStart =
+            AppDateTime.tryParseLocal(other['startAt']?.toString());
+        final oEnd = AppDateTime.tryParseLocal(other['endAt']?.toString());
+        if (oStart == null || oEnd == null) continue;
+        if (!(oStart.isBefore(slotEnd) && oEnd.isAfter(slotStart))) continue;
+        for (final st in AdminOrg.asList(other['students'])) {
+          if (st is! Map) continue;
+          final id = st['id']?.toString();
+          if (id != null && id.isNotEmpty) booked.add(id);
+        }
+      }
+      return booked;
+    }
+
+    if (selectedStudentIds.isEmpty) {
+      final booked = bookedAt(start, end);
+      for (final s in _students) {
+        final id = s['id']?.toString();
+        if (id != null && !booked.contains(id)) {
+          selectedStudentIds.add(id);
+          break;
+        }
+      }
+    }
 
     Map<String, dynamic>? vehicleOf(String? id) {
       for (final v in _vehicles) {
@@ -514,29 +542,72 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxHeight: 220),
                       child: SingleChildScrollView(
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final s in _students)
-                              FilterChip(
-                                selected: selectedStudentIds.contains(
-                                  s['id']?.toString(),
-                                ),
-                                label: Text(_person(s)),
-                                onSelected: (on) {
-                                  final id = s['id']?.toString();
-                                  if (id == null) return;
-                                  setLocal(() {
-                                    if (on) {
-                                      selectedStudentIds.add(id);
-                                    } else if (selectedStudentIds.length > 1) {
-                                      selectedStudentIds.remove(id);
-                                    }
-                                  });
-                                },
-                              ),
-                          ],
+                        child: Builder(
+                          builder: (_) {
+                            final sessionId = session?['id']?.toString();
+                            final booked = <String>{};
+                            for (final other in _sessions) {
+                              if (sessionId != null &&
+                                  other['id']?.toString() == sessionId) {
+                                continue;
+                              }
+                              if (other['status']?.toString() == 'CANCELLED') {
+                                continue;
+                              }
+                              final oStart = AppDateTime.tryParseLocal(
+                                other['startAt']?.toString(),
+                              );
+                              final oEnd = AppDateTime.tryParseLocal(
+                                other['endAt']?.toString(),
+                              );
+                              if (oStart == null || oEnd == null) continue;
+                              if (!(oStart.isBefore(end) && oEnd.isAfter(start))) {
+                                continue;
+                              }
+                              for (final st in AdminOrg.asList(other['students'])) {
+                                if (st is! Map) continue;
+                                final id = st['id']?.toString();
+                                if (id != null && id.isNotEmpty) booked.add(id);
+                              }
+                            }
+                            final visible = _students.where((s) {
+                              final id = s['id']?.toString();
+                              if (id == null) return false;
+                              return selectedStudentIds.contains(id) ||
+                                  !booked.contains(id);
+                            }).toList();
+                            if (visible.isEmpty) {
+                              return Text(
+                                l10n.adminStudentsAllBooked,
+                                style: TextStyle(color: AppColors.textMuted),
+                              );
+                            }
+                            return Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                for (final s in visible)
+                                  FilterChip(
+                                    selected: selectedStudentIds.contains(
+                                      s['id']?.toString(),
+                                    ),
+                                    label: Text(_person(s)),
+                                    onSelected: (on) {
+                                      final id = s['id']?.toString();
+                                      if (id == null) return;
+                                      setLocal(() {
+                                        if (on) {
+                                          selectedStudentIds.add(id);
+                                        } else if (selectedStudentIds.length >
+                                            1) {
+                                          selectedStudentIds.remove(id);
+                                        }
+                                      });
+                                    },
+                                  ),
+                              ],
+                            );
+                          },
                         ),
                       ),
                     ),

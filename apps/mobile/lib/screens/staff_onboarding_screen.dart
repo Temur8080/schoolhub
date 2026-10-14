@@ -8,6 +8,7 @@ import '../widgets/face_id_verify_dialog.dart';
 import '../widgets/premium_scaffold.dart';
 import '../widgets/premium_card.dart';
 import '../widgets/staff_avatar.dart';
+import '../widgets/typed_input_formatters.dart';
 
 class StaffOnboardingScreen extends StatefulWidget {
   final VoidCallback onComplete;
@@ -52,9 +53,8 @@ class _StaffOnboardingScreenState extends State<StaffOnboardingScreen> {
             _firstName.text = rf['firstName']?.toString() ?? '';
             _lastName.text = rf['lastName']?.toString() ?? '';
             _middleName.text = rf['middleName']?.toString() ?? '';
-            if (rf['phone'] != null &&
-                !rf['phone'].toString().startsWith('+99890')) {
-              _phone.text = rf['phone'].toString();
+            if (rf['phone'] != null) {
+              _phone.text = formatUzPhone(rf['phone'].toString());
             }
             _passportSeries.text = rf['passportSeries']?.toString() ?? '';
             _passportNumber.text = rf['passportNumber']?.toString() ?? '';
@@ -126,7 +126,7 @@ class _StaffOnboardingScreenState extends State<StaffOnboardingScreen> {
         'firstName': _firstName.text.trim(),
         'lastName': _lastName.text.trim(),
         'middleName': _middleName.text.trim(),
-        'phone': _phone.text.trim(),
+        'phone': phonePayload(_phone.text),
         'passportSeries': _passportSeries.text.trim(),
         'passportNumber': _passportNumber.text.trim(),
         'profilePhotoBase64': _photoBase64,
@@ -255,6 +255,7 @@ class _StaffOnboardingScreenState extends State<StaffOnboardingScreen> {
               prefixIcon: const Icon(Icons.phone_iphone_rounded),
             ),
             keyboardType: TextInputType.phone,
+            inputFormatters: [UzPhoneFormatter()],
           ),
           const SizedBox(height: 24),
           SectionTitle(title: l10n.onboardingPassportInfo),

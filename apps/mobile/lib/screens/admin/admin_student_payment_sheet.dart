@@ -5,6 +5,7 @@ import '../../services/admin_org.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/app_datetime.dart';
 import '../../widgets/premium_card.dart';
+import '../../widgets/typed_input_formatters.dart';
 
 Future<void> showAdminStudentPaymentSheet(
   BuildContext context, {
@@ -294,6 +295,7 @@ class _StudentPaymentSheetState extends State<_StudentPaymentSheet> {
                         TextField(
                           controller: _amountCtrl,
                           keyboardType: TextInputType.number,
+                          inputFormatters: [ThousandsSeparatorFormatter()],
                           decoration: InputDecoration(
                             labelText: l10n.adminPaymentAmount,
                           ),

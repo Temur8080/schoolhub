@@ -6,12 +6,14 @@ import { api, apiBlob, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
 import { StatusBadge } from '@/components/ui/PageHeader';
 import { DataTable, PageBody, PageShell, PersonCell } from '@/components/ui/DataTable';
-import { formatLabel, formatPersonName } from '@/lib/format-text';
+import { comparePersonName, formatLabel, formatPersonDisplay } from '@/lib/format-text';
 import { RowActions } from '@/components/ui/RowActions';
 import { StudentPaymentModal } from '@/components/StudentPaymentModal';
+import { StudentAttendanceHistoryModal } from '@/components/StudentAttendanceHistoryModal';
 import { STUDENT_STATUS_LABELS, TRANSMISSION_LABELS, FUEL_TYPE_LABELS, DRIVER_GENDER_LABELS } from '@/lib/status-labels';
-import { Permission, hasPermission } from '@/lib/permissions';
+import { Permission, ROLE_LABELS, hasPermission } from '@/lib/permissions';
 import { FormRow, FormSection, Modal } from '@/components/ui/Modal';
+import { MoneyInput, PhoneInput, phonePayload } from '@/components/ui/FormattedInputs';
 import { LicenseCategorySelect } from '@/components/LicenseCategorySelect';
 import {
     StudentDrivingPrefs,
@@ -22,23 +24,24 @@ import {
 } from '@/components/StudentDrivingPrefs';
 import {
     getLicenseCategoriesSnapshot,
+    getLicenseCategoryPrice,
     subscribeLicenseCategories,
 } from '@/lib/license-categories';
 interface Student {
     id: string;
-    firstName: string;
-    lastName: string;
+    firstName?: string | null;
+    lastName?: string | null;
     middleName?: string | null;
-    phone: string;
+    phone?: string | null;
     birthDate?: string | null;
     address?: string | null;
-    category: string;
+    category?: string | null;
     preferredTransmission?: string | null;
     preferredFuelType?: string | null;
     preferredDriverGender?: string | null;
-    status: string;
-    totalFee: string;
-    paidAmount: string;
+    status?: string | null;
+    totalFee?: string | number | null;
+    paidAmount?: string | number | null;
     group?: {
         id: string;
         name: string;
@@ -61,6 +64,24 @@ interface Group {
     id: string;
     name: string;
 }
+interface StaffOption {
+    id: string;
+    firstName?: string | null;
+    lastName?: string | null;
+    role?: string | null;
+    isActive?: boolean;
+}
+const REFERRAL_STAFF_ROLES = new Set([
+    'DIRECTOR',
+    'MODERATOR',
+    'INSTRUCTOR',
+    'REGISTRAR',
+    'GROUP_LEADER',
+    'ACCOUNTANT',
+    'THEORY_TEACHER',
+    'MECHANIC',
+    'MARKETOLOG',
+]);
 interface StudentDocument {
     id: string;
     type: 'PASSPORT' | 'MEDICAL_083' | 'MEDICAL_086' | 'PHOTO' | 'EDUCATION' | 'CONTRACT' | 'OTHER';
@@ -173,8 +194,9 @@ export default function StudentsPage() {
     const canAccessStudents =
         hasPermission(perms, Permission.STUDENTS_MANAGE) ||
         hasPermission(perms, Permission.SCHEDULE_MANAGE) ||
-        ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'GROUP_LEADER', 'INSTRUCTOR', 'THEORY_TEACHER', 'MECHANIC', 'SUPER_ADMIN'].includes(role);
+        ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'GROUP_LEADER', 'INSTRUCTOR', 'THEORY_TEACHER', 'MECHANIC', 'MARKETOLOG', 'SUPER_ADMIN'].includes(role);
     const canMutateStudents = hasPermission(perms, Permission.STUDENTS_MANAGE);
+    const canAssignReferrer = ['DIRECTOR', 'MODERATOR', 'SUPER_ADMIN'].includes(role);
     const canSendContract = canMutateStudents;
     const canManagePayments =
         ['DIRECTOR', 'ACCOUNTANT', 'REGISTRAR', 'MODERATOR', 'SUPER_ADMIN'].includes(role) ||
@@ -192,6 +214,7 @@ export default function StudentsPage() {
     const [studentsPage, setStudentsPage] = useState(1);
     const [studentsTotalPages, setStudentsTotalPages] = useState(1);
     const [groups, setGroups] = useState<Group[]>([]);
+    const [staffOptions, setStaffOptions] = useState<StaffOption[]>([]);
     const [query, setQuery] = useState('');
     const [debouncedQuery, setDebouncedQuery] = useState('');
     const loadSeq = useRef(0);
@@ -203,6 +226,7 @@ export default function StudentsPage() {
     const [creating, setCreating] = useState(false);
     const [documentStudent, setDocumentStudent] = useState<Student | null>(null);
     const [paymentStudent, setPaymentStudent] = useState<Student | null>(null);
+    const [attendanceStudent, setAttendanceStudent] = useState<Student | null>(null);
     const [openingDocument, setOpeningDocument] = useState<string | null>(null);
     const [form, setForm] = useState({
         firstName: '',
@@ -215,6 +239,7 @@ export default function StudentsPage() {
         status: 'ACTIVE',
         totalFee: '',
         paidAmount: '',
+        referredByUserId: '',
         prefs: emptyDrivingPrefs(),
     });
     const [createForm, setCreateForm] = useState({
@@ -228,6 +253,7 @@ export default function StudentsPage() {
         groupId: '',
         totalFee: '',
         paidAmount: '',
+        referredByUserId: '',
         prefs: emptyDrivingPrefs(),
     });
     const [saving, setSaving] = useState(false);
@@ -253,7 +279,7 @@ export default function StudentsPage() {
         return () => window.clearTimeout(timer);
     }, [query]);
 
-    function load(page = studentsPage) {
+    function loadStudents(page = studentsPage) {
         if (!orgId || !canAccessStudents)
             return;
         const seq = ++loadSeq.current;
@@ -280,7 +306,7 @@ export default function StudentsPage() {
             .then((res) => {
                 if (seq !== loadSeq.current)
                     return;
-                const next = res.data.filter((s) => s.status !== 'DROPPED');
+                const next = res.data;
                 setStudents(next);
                 setStudentsTotal(res.total ?? next.length);
                 setStudentsPage(res.page ?? page);
@@ -296,16 +322,43 @@ export default function StudentsPage() {
                 if (seq === loadSeq.current)
                     setLoadingStudents(false);
             });
-        api<Group[]>(`/organizations/${orgId}/groups${branchQuery}`).then(setGroups).catch(console.error);
     }
-    useEffect(() => { load(1); }, [orgId, activeBranchId, branchQuery, groupFilter, statusFilter, debouncedQuery]);
+
+    function loadLookups() {
+        if (!orgId || !canAccessStudents)
+            return;
+        const gParams = new URLSearchParams();
+        if (branchQuery.startsWith('?')) {
+            new URLSearchParams(branchQuery.slice(1)).forEach((v, k) => gParams.set(k, v));
+        }
+        gParams.set('status', 'open');
+        gParams.set('kind', 'STANDARD');
+        gParams.set('fields', 'minimal');
+        api<Group[]>(`/organizations/${orgId}/groups?${gParams}`).then(setGroups).catch(console.error);
+        if (canAssignReferrer) {
+            api<StaffOption[]>(`/organizations/${orgId}/staff${branchQuery}`)
+                .then((list) => setStaffOptions(
+                    (list ?? []).filter((s) => s.isActive !== false && REFERRAL_STAFF_ROLES.has(s.role ?? '')),
+                ))
+                .catch(console.error);
+        }
+        else {
+            setStaffOptions([]);
+        }
+    }
+
+    useEffect(() => { loadStudents(1); }, [orgId, activeBranchId, groupFilter, statusFilter, debouncedQuery]);
+    useEffect(() => { loadLookups(); }, [orgId, branchQuery, canAssignReferrer]);
 
     async function refreshDocumentStudent(studentId: string) {
         if (!orgId)
             return;
         try {
-            const fresh = await api<Student>(`/organizations/${orgId}/students/${studentId}`);
-            const latest = latestContractOf(fresh);
+            const fresh = await api<{
+                documents: StudentDocument[];
+                contracts: Student['contracts'];
+            }>(`/organizations/${orgId}/students/${studentId}/documents`);
+            const latest = latestContractOf({ contracts: fresh.contracts });
             const contracts = latest ? [latest] : [];
             setDocumentStudent((prev) => {
                 if (!prev || prev.id !== studentId)
@@ -330,17 +383,21 @@ export default function StudentsPage() {
         void refreshDocumentStudent(studentId);
         const timer = window.setInterval(() => {
             void refreshDocumentStudent(studentId);
-        }, 8000);
+        }, 15000);
         return () => window.clearInterval(timer);
     }, [documentStudent?.id, orgId]);
 
     useEffect(() => {
         const groupId = searchParams.get('groupId');
         if (groupId) setGroupFilter(groupId);
+        const status = searchParams.get('status');
+        if (status) setStatusFilter(status);
     }, [searchParams]);
 
     const categoryOptions = useMemo(() => {
-        const fromStudents = students.map((s) => s.category).filter(Boolean);
+        const fromStudents = students
+            .map((s) => s.category)
+            .filter((c): c is string => typeof c === 'string' && c.length > 0);
         return [...new Set([...licenseCategories, ...fromStudents])].sort();
     }, [students, licenseCategories]);
 
@@ -350,14 +407,12 @@ export default function StudentsPage() {
 
     const filtered = useMemo(() => {
         return students.filter((s) => {
-            if (statusFilter && s.status !== statusFilter) return false;
             if (groupFilter === '__none__' && s.group?.id) return false;
-            if (groupFilter && groupFilter !== '__none__' && s.group?.id !== groupFilter) return false;
             if (categoryFilter && s.category !== categoryFilter) return false;
             if (paymentFilter && paymentBucket(s) !== paymentFilter) return false;
             return true;
-        });
-    }, [students, statusFilter, groupFilter, categoryFilter, paymentFilter]);
+        }).sort(comparePersonName);
+    }, [students, groupFilter, categoryFilter, paymentFilter]);
 
     function clearFilters() {
         setQuery('');
@@ -371,16 +426,17 @@ export default function StudentsPage() {
     function openEdit(s: Student) {
         setEditing(s);
         setForm({
-            firstName: s.firstName,
-            lastName: s.lastName,
+            firstName: s.firstName ?? '',
+            lastName: s.lastName ?? '',
             middleName: s.middleName ?? '',
-            phone: s.phone,
+            phone: s.phone ?? '',
             birthDate: s.birthDate ? s.birthDate.slice(0, 10) : '',
             address: s.address ?? '',
-            category: s.category,
-            status: s.status,
+            category: s.category || 'B',
+            status: s.status || 'ACTIVE',
             totalFee: String(Number(s.totalFee) || 0),
             paidAmount: String(Number(s.paidAmount) || 0),
+            referredByUserId: s.referredBy?.id ?? '',
             prefs: prefsFromStudent(s),
         });
         setError('');
@@ -397,7 +453,7 @@ export default function StudentsPage() {
                     firstName: form.firstName,
                     lastName: form.lastName,
                     middleName: form.middleName.trim() || null,
-                    phone: form.phone.trim(),
+                    phone: phonePayload(form.phone),
                     category: form.category,
                     status: form.status,
                     ...(form.birthDate ? { birthDate: form.birthDate } : { birthDate: null }),
@@ -405,10 +461,13 @@ export default function StudentsPage() {
                     totalFee: Number(form.totalFee) || 0,
                     paidAmount: Number(form.paidAmount) || 0,
                     ...prefsPayload(form.prefs, 'update'),
+                    ...(canAssignReferrer
+                        ? { referredByUserId: form.referredByUserId.trim() || null }
+                        : {}),
                 }),
             });
             setEditing(null);
-            load();
+            loadStudents();
         }
         catch (e) {
             setError(e instanceof Error ? e.message : 'Xatolik');
@@ -421,7 +480,7 @@ export default function StudentsPage() {
         if (!orgId)
             return;
         await api(`/organizations/${orgId}/students/${id}`, { method: 'DELETE' });
-        load();
+        loadStudents();
     }
     async function createStudent() {
         if (!orgId)
@@ -446,7 +505,7 @@ export default function StudentsPage() {
                     firstName: createForm.firstName,
                     lastName: createForm.lastName,
                     middleName: createForm.middleName,
-                    ...(createForm.phone.trim() ? { phone: createForm.phone.trim() } : {}),
+                    ...(phonePayload(createForm.phone) ? { phone: phonePayload(createForm.phone) } : {}),
                     category: createForm.category,
                     groupId: createForm.groupId,
                     ...(createForm.birthDate ? { birthDate: createForm.birthDate } : {}),
@@ -459,6 +518,9 @@ export default function StudentsPage() {
                         : {}),
                     ...prefsPayload(createForm.prefs, 'create'),
                     branchId: createBranchId || undefined,
+                    ...(canAssignReferrer && createForm.referredByUserId.trim()
+                        ? { referredByUserId: createForm.referredByUserId.trim() }
+                        : {}),
                 }),
             });
             const login = created.credentials?.login ?? created.user?.login ?? '';
@@ -475,16 +537,17 @@ export default function StudentsPage() {
                 groupId: '',
                 totalFee: '',
                 paidAmount: '',
+                referredByUserId: '',
                 prefs: emptyDrivingPrefs(),
             });
             if (login && password) {
                 setCreatedCreds({
-                    name: `${created.firstName} ${created.lastName}`,
+                    name: formatPersonDisplay(created),
                     login,
                     password,
                 });
             }
-            load();
+            loadStudents();
         }
         catch (e) {
             setError(e instanceof Error ? e.message : 'Xatolik');
@@ -521,7 +584,7 @@ export default function StudentsPage() {
                 setEditing((prev) => (prev ? { ...prev, user: nextUser } : prev));
             }
             else {
-                load();
+                loadStudents();
             }
         }
         catch (e) {
@@ -552,7 +615,7 @@ export default function StudentsPage() {
                     documents: [uploaded, ...(prev.documents ?? []).filter((item) => item.type !== type && item.id !== uploaded.id)],
                 };
             });
-            load();
+            loadStudents();
         }
         catch (e) {
             setError(e instanceof Error ? e.message : 'Hujjatni yuklab bo‘lmadi');
@@ -571,7 +634,7 @@ export default function StudentsPage() {
                 method: 'POST',
                 body: JSON.stringify({}),
             });
-            load();
+            loadStudents();
         } catch (e) {
             setError(e instanceof Error ? e.message : 'Xatolik');
         } finally {
@@ -682,7 +745,7 @@ export default function StudentsPage() {
         {loadError && (
           <div className="alert alert-error" style={{ marginBottom: 12 }}>
             {loadError}
-            <button type="button" className="btn btn-secondary btn-sm" style={{ marginLeft: 12 }} onClick={() => load()}>
+            <button type="button" className="btn btn-secondary btn-sm" style={{ marginLeft: 12 }} onClick={() => loadStudents()}>
               Qayta urinish
             </button>
           </div>
@@ -695,7 +758,7 @@ export default function StudentsPage() {
                     type="button"
                     className="btn btn-secondary btn-sm"
                     disabled={studentsPage <= 1 || loadingStudents}
-                    onClick={() => load(studentsPage - 1)}
+                    onClick={() => loadStudents(studentsPage - 1)}
                   >
                     ←
                   </button>
@@ -704,7 +767,7 @@ export default function StudentsPage() {
                     type="button"
                     className="btn btn-secondary btn-sm"
                     disabled={studentsPage >= studentsTotalPages || loadingStudents}
-                    onClick={() => load(studentsPage + 1)}
+                    onClick={() => loadStudents(studentsPage + 1)}
                   >
                     →
                   </button>
@@ -713,11 +776,12 @@ export default function StudentsPage() {
             </>)} footer={`${filtered.length} / ${students.length} o'quvchi (jami ${studentsTotal})`}>
           <thead>
             <tr>
+              <th className="col-no">№</th>
               <th>O'quvchi</th>
               <th>Toifa</th>
               <th>Guruh</th>
               <th>Holat</th>
-              <th>Kim olib kelgan</th>
+              {canAssignReferrer && <th>Kim olib kelgan</th>}
               <th>To'lov</th>
               <th>Hujjatlar</th>
               <th className="col-actions">Amallar</th>
@@ -726,7 +790,7 @@ export default function StudentsPage() {
           <tbody>
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={8} className="empty">
+                <td colSpan={canAssignReferrer ? 9 : 8} className="empty">
                   {loadingStudents
                     ? 'Yuklanmoqda...'
                     : loadError
@@ -736,9 +800,10 @@ export default function StudentsPage() {
                         : 'Filter bo‘yicha natija topilmadi'}
                 </td>
               </tr>
-            ) : filtered.map((s) => (<tr key={s.id}>
+            ) : filtered.map((s, i) => (<tr key={s.id}>
+                <td className="col-no">{i + 1}</td>
                 <td>
-                  <PersonCell name={`${s.firstName} ${s.lastName}`}/>
+                  <PersonCell name={formatPersonDisplay(s) || 'Ism kiritilmagan'}/>
                 </td>
                 <td>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -755,12 +820,14 @@ export default function StudentsPage() {
                   </div>
                 </td>
                 <td>{s.group?.name ? formatLabel(s.group.name) : '—'}</td>
-                <td><StatusBadge status={s.status}/></td>
-                <td>
-                  {s.referredBy ? (<span title={s.referredBy.role}>
-                      {formatPersonName(`${s.referredBy.firstName} ${s.referredBy.lastName}`)}
-                    </span>) : (<span className="cell-muted">—</span>)}
-                </td>
+                <td><StatusBadge status={s.status ?? 'ACTIVE'}/></td>
+                {canAssignReferrer && (
+                  <td>
+                    {s.referredBy ? (<span title={ROLE_LABELS[s.referredBy.role as keyof typeof ROLE_LABELS] ?? s.referredBy.role}>
+                        {formatPersonDisplay(s.referredBy)}
+                      </span>) : (<span className="cell-muted">—</span>)}
+                  </td>
+                )}
                 <td>
                   <span className="cell-primary">{Number(s.paidAmount).toLocaleString()}</span>
                   <span className="cell-muted"> / {Number(s.totalFee).toLocaleString()} so'm</span>
@@ -807,11 +874,22 @@ export default function StudentsPage() {
                         showDelete={canMutateStudents}
                         onEdit={canMutateStudents ? () => openEdit(s) : undefined}
                         onDelete={canMutateStudents ? () => deleteStudent(s.id) : undefined}
+                        showHistory
+                        onHistory={() => setAttendanceStudent(s)}
+                        historyTitle="Dars tarixi"
                         showPayment={canManagePayments}
                         onPayment={canManagePayments ? () => setPaymentStudent(s) : undefined}
                         paymentTitle="To‘lov"
                       />
-                    ) : null}
+                    ) : (
+                      <RowActions
+                        showEdit={false}
+                        showDelete={false}
+                        showHistory
+                        onHistory={() => setAttendanceStudent(s)}
+                        historyTitle="Dars tarixi"
+                      />
+                    )}
                   </div>
                 </td>
               </tr>))}
@@ -824,7 +902,7 @@ export default function StudentsPage() {
             <div className="modal-header">
               <div>
                 <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>
-                  {formatPersonName(`${documentStudent.firstName} ${documentStudent.lastName}`)}
+                  {formatPersonDisplay(documentStudent) || 'Ism kiritilmagan'}
                 </h2>
                 <div className="cell-muted" style={{ marginTop: 4 }}>
                   Pasport, tibbiy ma&apos;lumotnoma va shartnoma
@@ -1001,7 +1079,7 @@ export default function StudentsPage() {
               </div>
               <div>
                 <label className="field-label">Telefon <span className="cell-muted">(ixtiyoriy)</span></label>
-                <input className="input" placeholder="+998901234567" value={createForm.phone} onChange={(e) => setCreateForm((f) => ({ ...f, phone: e.target.value }))}/>
+                <PhoneInput value={createForm.phone} onChange={(phone) => setCreateForm((f) => ({ ...f, phone }))}/>
               </div>
             </FormRow>
             <FormRow>
@@ -1021,7 +1099,14 @@ export default function StudentsPage() {
                 <label className="field-label">Toifa</label>
                 <LicenseCategorySelect
                   value={createForm.category}
-                  onChange={(category) => setCreateForm((f) => ({ ...f, category }))}
+                  onChange={(category) => {
+                    setCreateForm((f) => {
+                      const next = { ...f, category };
+                      const price = getLicenseCategoryPrice(category);
+                      if (price != null) next.totalFee = String(price);
+                      return next;
+                    });
+                  }}
                 />
               </div>
               <div>
@@ -1032,8 +1117,8 @@ export default function StudentsPage() {
                 </select>
                 {groups.length === 0 && (<p className="form-modal__hint">
                     Guruh yo&apos;q.{' '}
-                    <Link href="/groups" className="camera-link-btn" onClick={() => setCreating(false)}>
-                      Guruhlar →
+                    <Link href="/group-intake" className="camera-link-btn" onClick={() => setCreating(false)}>
+                      Guruh yig‘ish →
                     </Link>
                   </p>)}
               </div>
@@ -1042,31 +1127,44 @@ export default function StudentsPage() {
               value={createForm.prefs}
               onChange={(prefs: StudentDrivingPrefsValue) => setCreateForm((f) => ({ ...f, prefs }))}
             />
+            {canAssignReferrer && (
+              <FormRow>
+                <div>
+                  <label className="field-label">Kim olib kelgan <span className="cell-muted">(ixtiyoriy)</span></label>
+                  <select
+                    className="select"
+                    value={createForm.referredByUserId}
+                    onChange={(e) => setCreateForm((f) => ({ ...f, referredByUserId: e.target.value }))}
+                  >
+                    <option value="">Tanlanmagan</option>
+                    {staffOptions.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {formatPersonDisplay(s)}
+                        {s.role ? ` · ${ROLE_LABELS[s.role as keyof typeof ROLE_LABELS] ?? s.role}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="form-modal__hint">Tanlangan hodimga oylikda referral bonus yoziladi.</p>
+                </div>
+              </FormRow>
+            )}
           </FormSection>
           <FormSection title="To‘lov">
             <FormRow>
               <div>
                 <label className="field-label">To‘lov summasi (so‘m)</label>
-                <input
-                  className="input"
-                  type="number"
-                  min={0}
-                  step={1000}
-                  placeholder="Masalan: 3500000"
+                <MoneyInput
+                  placeholder="Masalan: 3 500 000"
                   value={createForm.totalFee}
-                  onChange={(e) => setCreateForm((f) => ({ ...f, totalFee: e.target.value }))}
+                  onChange={(totalFee) => setCreateForm((f) => ({ ...f, totalFee }))}
                 />
               </div>
               <div>
                 <label className="field-label">To‘langan (so‘m)</label>
-                <input
-                  className="input"
-                  type="number"
-                  min={0}
-                  step={1000}
+                <MoneyInput
                   placeholder="0"
                   value={createForm.paidAmount}
-                  onChange={(e) => setCreateForm((f) => ({ ...f, paidAmount: e.target.value }))}
+                  onChange={(paidAmount) => setCreateForm((f) => ({ ...f, paidAmount }))}
                 />
               </div>
             </FormRow>
@@ -1077,10 +1175,10 @@ export default function StudentsPage() {
       {editing && (
         <Modal
           title="O‘quvchini tahrirlash"
-          subtitle={`${formatPersonName(`${editing.firstName} ${editing.lastName}`)}`}
+          subtitle={formatPersonDisplay(editing) || 'Ism kiritilmagan'}
           onClose={() => setEditing(null)}
           footer={(
-            <button type="button" className="btn btn-primary" onClick={saveEdit} disabled={saving || !form.firstName || !form.lastName}>
+            <button type="button" className="btn btn-primary" onClick={saveEdit} disabled={saving || !form.firstName.trim() || !form.lastName.trim()}>
               {saving ? 'Saqlanmoqda...' : 'Saqlash'}
             </button>
           )}
@@ -1104,7 +1202,7 @@ export default function StudentsPage() {
               </div>
               <div>
                 <label className="field-label">Telefon <span className="cell-muted">(ixtiyoriy)</span></label>
-                <input className="input" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}/>
+                <PhoneInput value={form.phone} onChange={(phone) => setForm((f) => ({ ...f, phone }))}/>
               </div>
             </FormRow>
             <FormRow>
@@ -1124,7 +1222,14 @@ export default function StudentsPage() {
                 <label className="field-label">Toifa</label>
                 <LicenseCategorySelect
                   value={form.category}
-                  onChange={(category) => setForm((f) => ({ ...f, category }))}
+                  onChange={(category) => {
+                    setForm((f) => {
+                      const next = { ...f, category };
+                      const price = getLicenseCategoryPrice(category);
+                      if (price != null) next.totalFee = String(price);
+                      return next;
+                    });
+                  }}
                 />
               </div>
               <div>
@@ -1138,29 +1243,44 @@ export default function StudentsPage() {
               value={form.prefs}
               onChange={(prefs: StudentDrivingPrefsValue) => setForm((f) => ({ ...f, prefs }))}
             />
+            {canAssignReferrer && (
+              <FormRow>
+                <div>
+                  <label className="field-label">Kim olib kelgan <span className="cell-muted">(ixtiyoriy)</span></label>
+                  <select
+                    className="select"
+                    value={form.referredByUserId}
+                    onChange={(e) => setForm((f) => ({ ...f, referredByUserId: e.target.value }))}
+                  >
+                    <option value="">Tanlanmagan</option>
+                    {staffOptions.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {formatPersonDisplay(s)}
+                        {s.role ? ` · ${ROLE_LABELS[s.role as keyof typeof ROLE_LABELS] ?? s.role}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  {!editing.referredBy?.id && form.referredByUserId ? (
+                    <p className="form-modal__hint">Birinchi marta belgilashda hodimga referral bonus yoziladi.</p>
+                  ) : null}
+                </div>
+              </FormRow>
+            )}
           </FormSection>
           <FormSection title="To‘lov">
             <FormRow>
               <div>
                 <label className="field-label">To‘lov summasi (so‘m)</label>
-                <input
-                  className="input"
-                  type="number"
-                  min={0}
-                  step={1000}
+                <MoneyInput
                   value={form.totalFee}
-                  onChange={(e) => setForm((f) => ({ ...f, totalFee: e.target.value }))}
+                  onChange={(totalFee) => setForm((f) => ({ ...f, totalFee }))}
                 />
               </div>
               <div>
                 <label className="field-label">To‘langan (so‘m)</label>
-                <input
-                  className="input"
-                  type="number"
-                  min={0}
-                  step={1000}
+                <MoneyInput
                   value={form.paidAmount}
-                  onChange={(e) => setForm((f) => ({ ...f, paidAmount: e.target.value }))}
+                  onChange={(paidAmount) => setForm((f) => ({ ...f, paidAmount }))}
                 />
               </div>
             </FormRow>
@@ -1215,11 +1335,19 @@ export default function StudentsPage() {
         <StudentPaymentModal
           orgId={orgId}
           studentId={paymentStudent.id}
-          studentName={formatPersonName(`${paymentStudent.firstName} ${paymentStudent.lastName}`)}
+          studentName={formatPersonDisplay(paymentStudent) || 'O‘quvchi'}
           onClose={() => setPaymentStudent(null)}
           onChanged={() => {
-            load();
+            loadStudents();
           }}
+        />
+      )}
+
+      {attendanceStudent && (
+        <StudentAttendanceHistoryModal
+          studentId={attendanceStudent.id}
+          studentName={formatPersonDisplay(attendanceStudent) || 'O‘quvchi'}
+          onClose={() => setAttendanceStudent(null)}
         />
       )}
     </PageShell>);

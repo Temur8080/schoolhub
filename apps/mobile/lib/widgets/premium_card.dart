@@ -24,31 +24,41 @@ class PremiumCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final card = Container(
-      decoration: BoxDecoration(
-        color: accentColor ?? AppColors.surface,
-        borderRadius: BorderRadius.circular(radius),
-        boxShadow: showShadow ? AppColors.cardShadow : null,
-        border:
-            border ??
-            Border.all(color: AppColors.border.withValues(alpha: 0.9)),
-      ),
-      padding: padding,
-      child: Material(
-        type: MaterialType.transparency,
-        child: child,
-      ),
-    );
+    final radiusGeom = BorderRadius.circular(radius);
+    final borderColor = AppColors.border.withValues(alpha: 0.9);
+    final bg = accentColor ?? AppColors.surface;
 
-    if (onTap == null) return card;
+    final body = Padding(padding: padding, child: child);
+
+    if (onTap == null) {
+      return Container(
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: radiusGeom,
+          boxShadow: showShadow ? AppColors.cardShadow : null,
+          border: border ?? Border.all(color: borderColor),
+        ),
+        child: body,
+      );
+    }
+
     return Material(
-      color: Colors.transparent,
+      color: bg,
+      borderRadius: radiusGeom,
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(radius),
+        borderRadius: radiusGeom,
         splashColor: AppColors.accent.withValues(alpha: 0.06),
         highlightColor: AppColors.accent.withValues(alpha: 0.03),
-        child: card,
+        child: Ink(
+          decoration: BoxDecoration(
+            borderRadius: radiusGeom,
+            border: border ?? Border.all(color: borderColor),
+            boxShadow: showShadow ? AppColors.cardShadow : null,
+          ),
+          child: body,
+        ),
       ),
     );
   }

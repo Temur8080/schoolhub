@@ -302,9 +302,7 @@ export class PaymentsService {
             ...dateFilter,
             ...(Object.keys(studentWhere).length ? { student: studentWhere } : {}),
         };
-        if (page === 1 && !opts?.status && !opts?.provider && !opts?.q && !opts?.studentId) {
-            await this.syncBalanceGaps(organizationId);
-        }
+        // syncBalanceGaps list yo‘lida chaqirilmaydi — sekinlashtirardi (N+1).
         const [data, total] = await Promise.all([
             this.prisma.payment.findMany({
                 where,
@@ -421,7 +419,7 @@ export class PaymentsService {
             : {};
         const baseWhere = { organizationId, ...dateFilter, ...studentFilter };
 
-        const [completedAgg, byStatus, byProvider, debtors, pendingCount] = await Promise.all([
+        const [completedAgg, byStatus, byProvider, debtStats, pendingCount] = await Promise.all([
             this.prisma.payment.aggregate({
                 where: { ...baseWhere, status: PaymentStatus.COMPLETED },
                 _sum: { amount: true },
@@ -439,13 +437,12 @@ export class PaymentsService {
                 _count: { _all: true },
                 _sum: { amount: true },
             }),
-            this.getDebtors(organizationId, branchId),
+            this.getDebtStats(organizationId, branchId),
             this.prisma.payment.count({
                 where: { organizationId, status: PaymentStatus.PENDING, ...studentFilter },
             }),
         ]);
 
-        const totalDebt = debtors.reduce((s, d) => s + d.debt, 0);
         return {
             period: {
                 from: fromStr ?? null,
@@ -454,8 +451,8 @@ export class PaymentsService {
             completedAmount: Number(completedAgg._sum.amount || 0),
             completedCount: completedAgg._count,
             pendingCount,
-            debtorsCount: debtors.length,
-            totalDebt,
+            debtorsCount: debtStats.debtorsCount,
+            totalDebt: debtStats.totalDebt,
             byStatus: byStatus.map((r) => ({
                 status: r.status,
                 count: r._count._all,
@@ -468,6 +465,28 @@ export class PaymentsService {
             })),
             generatedAt: new Date().toISOString(),
         };
+    }
+
+    /** Faqat summary uchun — ism/join yo‘q. */
+    private async getDebtStats(organizationId: string, branchId?: string) {
+        const rows = await this.prisma.student.findMany({
+            where: {
+                organizationId,
+                status: { in: ['ENROLLED', 'ACTIVE'] },
+                ...(branchId ? { branchId } : {}),
+            },
+            select: { totalFee: true, paidAmount: true },
+        });
+        let debtorsCount = 0;
+        let totalDebt = 0;
+        for (const s of rows) {
+            const debt = Number(s.totalFee) - Number(s.paidAmount);
+            if (debt > 0) {
+                debtorsCount += 1;
+                totalDebt += debt;
+            }
+        }
+        return { debtorsCount, totalDebt };
     }
 
     async getDebtors(organizationId: string, branchId?: string) {
@@ -497,6 +516,91 @@ export class PaymentsService {
         }))
             .filter((s) => s.debt > 0)
             .sort((a, b) => b.debt - a.debt));
+    }
+
+    async getGroupBalances(organizationId: string, branchId?: string) {
+        const branchWhere = branchId
+            ? { OR: [{ branchId }, { branchId: null }] }
+            : {};
+        const [groups, students] = await Promise.all([
+            this.prisma.group.findMany({
+                where: { organizationId, ...branchWhere },
+                select: { id: true, name: true, category: true, isActive: true },
+                orderBy: [{ isActive: 'desc' }, { name: 'asc' }],
+            }),
+            this.prisma.student.findMany({
+                where: {
+                    organizationId,
+                    status: { in: ['ENROLLED', 'ACTIVE', 'SUSPENDED', 'GRADUATED'] },
+                    ...branchWhere,
+                },
+                select: {
+                    id: true,
+                    firstName: true,
+                    lastName: true,
+                    phone: true,
+                    totalFee: true,
+                    paidAmount: true,
+                    groupId: true,
+                },
+                orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+            }),
+        ]);
+
+        const byGroup = new Map<string, typeof students>();
+        const ungrouped: typeof students = [];
+        for (const student of students) {
+            if (!student.groupId) {
+                ungrouped.push(student);
+                continue;
+            }
+            const list = byGroup.get(student.groupId) ?? [];
+            list.push(student);
+            byGroup.set(student.groupId, list);
+        }
+
+        const mapStudent = (s: (typeof students)[number]) => {
+            const totalFee = Number(s.totalFee);
+            const paidAmount = Number(s.paidAmount);
+            const debt = Math.max(0, totalFee - paidAmount);
+            const payStatus = debt <= 0 ? 'PAID' : paidAmount > 0 ? 'PARTIAL' : 'UNPAID';
+            return {
+                id: s.id,
+                firstName: s.firstName,
+                lastName: s.lastName,
+                phone: s.phone,
+                totalFee,
+                paidAmount,
+                debt,
+                payStatus,
+            };
+        };
+
+        const summarize = (id: string, name: string, category: string | null, isActive: boolean, rows: typeof students) => {
+            const list = rows.map(mapStudent);
+            const debtors = list.filter((s) => s.debt > 0).length;
+            const partial = list.filter((s) => s.payStatus === 'PARTIAL').length;
+            const paid = list.filter((s) => s.payStatus === 'PAID').length;
+            const totalDebt = list.reduce((sum, s) => sum + s.debt, 0);
+            return {
+                id,
+                name,
+                category,
+                isActive,
+                studentCount: list.length,
+                debtors,
+                partial,
+                paid,
+                totalDebt,
+                students: list.sort((a, b) => b.debt - a.debt || a.lastName.localeCompare(b.lastName, 'uz')),
+            };
+        };
+
+        const result = groups.map((g) => summarize(g.id, g.name, g.category, g.isActive, byGroup.get(g.id) ?? []));
+        if (ungrouped.length) {
+            result.push(summarize('__none__', 'Guruhsiz', null, true, ungrouped));
+        }
+        return { groups: result };
     }
 
     private parseDay(dateStr: string, endOfDay = false): Date {

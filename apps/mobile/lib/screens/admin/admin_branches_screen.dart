@@ -4,6 +4,7 @@ import '../../l10n/l10n.dart';
 import '../../services/active_branch_service.dart';
 import '../../services/admin_org.dart';
 import '../../theme/app_colors.dart';
+import '../../widgets/list_no.dart';
 import '../../widgets/premium_card.dart';
 import 'admin_widgets.dart';
 
@@ -106,6 +107,7 @@ class _AdminBranchesScreenState extends State<AdminBranchesScreen> {
                                   children: [
                                     Row(
                                       children: [
+                                        ListNo(i + 1),
                                         Expanded(
                                           child: Text(
                                             b['name']?.toString() ?? '',

@@ -2,7 +2,7 @@ name: avtomaktab_mobile
 description: "Avtomaktab — o'quvchi va instruktor mobil ilovasi"
 publish_to: 'none'
 
-version: 1.0.1+7
+version: 1.0.2+9
 
 environment:
   sdk: ^3.11.5

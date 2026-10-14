@@ -34,6 +34,7 @@ export class StudentsController {
         UserRole.THEORY_TEACHER,
         UserRole.INSTRUCTOR,
         UserRole.MECHANIC,
+        UserRole.MARKETOLOG,
         UserRole.SUPER_ADMIN,
     )
     @RequirePermissions(
@@ -77,6 +78,7 @@ export class StudentsController {
         UserRole.THEORY_TEACHER,
         UserRole.INSTRUCTOR,
         UserRole.MECHANIC,
+        UserRole.MARKETOLOG,
         UserRole.SUPER_ADMIN,
     )
     @RequirePermissions(
@@ -149,6 +151,22 @@ export class StudentsController {
     @CurrentUser()
     user: JwtPayload) {
         return this.service.regenerateCredentials(organizationId, id, user);
+    }
+    @Get(':id/documents')
+    @RequirePermissions(
+        Permission.STUDENTS_MANAGE,
+        Permission.SCHEDULE_MANAGE,
+        Permission.SCHEDULE_VIEW,
+    )
+    @ApiOperation({ summary: 'O‘quvchi hujjatlari va oxirgi shartnoma (yengil)' })
+    listDocuments(
+    @Param('id')
+    id: string,
+    @Param('organizationId')
+    organizationId: string,
+    @CurrentUser()
+    user: JwtPayload) {
+        return this.service.listDocumentsPanel(id, user, organizationId);
     }
     @Post(':id/documents')
     @RequirePermissions(Permission.STUDENTS_MANAGE)

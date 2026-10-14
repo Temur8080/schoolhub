@@ -36,9 +36,11 @@ class _TeacherNotifyStudentsScreenState
   _NotifyScope _scope = _NotifyScope.student;
   String? _studentId;
   String? _groupId;
+  final Set<String> _selectedIds = {};
   final _titleCtrl = TextEditingController();
   final _bodyCtrl = TextEditingController();
   String _query = '';
+  String _groupQuery = '';
 
   bool get _isSms => widget.channel == NotifyChannel.sms;
 
@@ -115,16 +117,57 @@ class _TeacherNotifyStudentsScreenState
         .length;
   }
 
-  int get _groupCount {
-    if (_groupId == null) return 0;
-    return _students.where((s) => s['group']?['id']?.toString() == _groupId).length;
+  List<Map<String, dynamic>> get _groupStudents {
+    if (_groupId == null) return const [];
+    return _students
+        .where((s) => s['group']?['id']?.toString() == _groupId)
+        .toList()
+      ..sort((a, b) {
+        final an = '${a['firstName'] ?? ''} ${a['lastName'] ?? ''}'.trim();
+        final bn = '${b['firstName'] ?? ''} ${b['lastName'] ?? ''}'.trim();
+        return an.compareTo(bn);
+      });
+  }
+
+  List<Map<String, dynamic>> get _filteredGroupStudents {
+    final q = _groupQuery.trim().toLowerCase();
+    if (q.isEmpty) return _groupStudents;
+    return _groupStudents.where((s) {
+      final name =
+          '${s['firstName'] ?? ''} ${s['lastName'] ?? ''} ${s['phone'] ?? ''}'
+              .toLowerCase();
+      return name.contains(q);
+    }).toList();
+  }
+
+  void _applyGroup(String? id) {
+    _groupId = id;
+    _groupQuery = '';
+    _selectedIds
+      ..clear()
+      ..addAll(
+        _students
+            .where((s) => s['group']?['id']?.toString() == id)
+            .map((s) => '${s['id']}'),
+      );
+  }
+
+  void _pickGroup(String? id) {
+    setState(() => _applyGroup(id));
   }
 
   Future<void> _send() async {
     final l10n = context.l10n;
     final title = _titleCtrl.text.trim();
     final body = _bodyCtrl.text.trim();
-    if (title.isEmpty || body.isEmpty) {
+    if (_isSms) {
+      if (body.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.notifyStudentsNeedText)),
+        );
+        return;
+      }
+    } else if (title.isEmpty || body.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(l10n.notifyStudentsNeedText)),
       );
@@ -136,20 +179,28 @@ class _TeacherNotifyStudentsScreenState
       );
       return;
     }
-    if (_scope == _NotifyScope.group && (_groupId == null || _groupId!.isEmpty)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.notifyStudentsNeedGroup)),
-      );
-      return;
+    if (_scope == _NotifyScope.group) {
+      if (_groupId == null || _groupId!.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.notifyStudentsNeedGroup)),
+        );
+        return;
+      }
+      if (_selectedIds.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.notifyStudentsNeedStudent)),
+        );
+        return;
+      }
     }
     setState(() => _sending = true);
     final res = await ApiClient.post('/app/teacher/notify-students', {
-      'title': title,
+      'title': _isSms ? (title.isEmpty ? 'SMS' : title) : title,
       'body': body,
       'sendInApp': !_isSms,
       'sendSms': _isSms,
       if (_scope == _NotifyScope.all) 'all': true,
-      if (_scope == _NotifyScope.group) 'groupId': _groupId,
+      if (_scope == _NotifyScope.group) 'studentIds': _selectedIds.toList(),
       if (_scope == _NotifyScope.student) 'studentIds': [_studentId],
     });
     if (!mounted) return;
@@ -158,7 +209,7 @@ class _TeacherNotifyStudentsScreenState
       var sent = _scope == _NotifyScope.student
           ? 1
           : _scope == _NotifyScope.group
-              ? _groupCount
+              ? _selectedIds.length
               : _students.length;
       var skipped = 0;
       try {
@@ -208,7 +259,16 @@ class _TeacherNotifyStudentsScreenState
             borderRadius: BorderRadius.circular(12),
           ),
         ),
-        onPressed: () => setState(() => _scope = scope),
+        onPressed: () {
+          setState(() {
+            _scope = scope;
+            if (scope == _NotifyScope.group && _groupId != null) {
+              _applyGroup(_groupId);
+            } else if (scope != _NotifyScope.group) {
+              _selectedIds.clear();
+            }
+          });
+        },
         child: Text(
           label,
           textAlign: TextAlign.center,
@@ -292,10 +352,10 @@ class _TeacherNotifyStudentsScreenState
                           icon: Icons.groups_outlined,
                           title: l10n.notifyStudentsEmpty,
                         )
-                      else
+                      else ...[
                         RadioGroup<String>(
                           groupValue: _groupId,
-                          onChanged: (v) => setState(() => _groupId = v),
+                          onChanged: _pickGroup,
                           child: Column(
                             children: [
                               for (final g in _groups)
@@ -330,6 +390,92 @@ class _TeacherNotifyStudentsScreenState
                             ],
                           ),
                         ),
+                        if (_groupId != null) ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${_selectedIds.length} / ${_groupStudents.length}',
+                                  style: TextStyle(
+                                    color: AppColors.textMuted,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: _groupStudents.isEmpty
+                                    ? null
+                                    : () => setState(() {
+                                          _selectedIds
+                                            ..clear()
+                                            ..addAll(
+                                              _groupStudents.map((s) => '${s['id']}'),
+                                            );
+                                        }),
+                                child: Text(l10n.notifyStudentsAll),
+                              ),
+                              TextButton(
+                                onPressed: _selectedIds.isEmpty
+                                    ? null
+                                    : () => setState(_selectedIds.clear),
+                                child: Text(l10n.cancel),
+                              ),
+                            ],
+                          ),
+                          TextField(
+                            onChanged: (v) => setState(() => _groupQuery = v),
+                            decoration: InputDecoration(
+                              prefixIcon: const Icon(Icons.search),
+                              hintText: l10n.notifyStudentsSearch,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          if (_filteredGroupStudents.isEmpty)
+                            EmptyState(
+                              icon: Icons.school_outlined,
+                              title: l10n.notifyStudentsEmpty,
+                            )
+                          else
+                            Column(
+                              children: [
+                                for (final s in _filteredGroupStudents)
+                                  CheckboxListTile(
+                                    value: _selectedIds.contains('${s['id']}'),
+                                    onChanged: (v) {
+                                      setState(() {
+                                        final id = '${s['id']}';
+                                        if (v == true) {
+                                          _selectedIds.add(id);
+                                        } else {
+                                          _selectedIds.remove(id);
+                                        }
+                                      });
+                                    },
+                                    title: Text(
+                                      '${s['firstName'] ?? ''} ${s['lastName'] ?? ''}'
+                                          .trim(),
+                                    ),
+                                    subtitle: Text(
+                                      [
+                                        if (s['phone'] != null &&
+                                            '${s['phone']}'.trim().isNotEmpty)
+                                          '${s['phone']}'
+                                        else if (_isSms)
+                                          l10n.notifyStudentsNoPhone,
+                                      ].join(' · '),
+                                      style: TextStyle(
+                                        color: AppColors.textMuted,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                    controlAffinity:
+                                        ListTileControlAffinity.leading,
+                                  ),
+                              ],
+                            ),
+                        ],
+                      ],
                     ] else ...[
                       TextField(
                         onChanged: (v) => setState(() => _query = v),

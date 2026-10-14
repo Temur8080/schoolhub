@@ -1,6 +1,7 @@
-import { IsString, IsOptional, IsInt, IsArray, IsDateString, IsBoolean, Max, Min, MaxLength } from 'class-validator';
+import { IsString, IsOptional, IsInt, IsArray, IsDateString, IsBoolean, IsEnum, Max, Min, MaxLength } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
+import { GroupKind, OfficialExamType } from '@prisma/client';
 import { MAX_GROUP_SIZE } from '@avtomaktab/shared';
 export class CreateGroupDto {
     @ApiProperty()
@@ -10,6 +11,10 @@ export class CreateGroupDto {
     @IsString()
     @MaxLength(16)
     category!: string;
+    @ApiPropertyOptional({ enum: GroupKind, default: GroupKind.STANDARD, description: 'STANDARD | RETRAINING (qayta tayyorlash)' })
+    @IsOptional()
+    @IsEnum(GroupKind)
+    kind?: GroupKind;
     @ApiPropertyOptional()
     @IsOptional()
     @IsString()
@@ -80,4 +85,29 @@ export class UpdateGroupDto {
     @IsOptional()
     @IsDateString()
     endDate?: string;
+}
+
+export class ExamReminderDto {
+    @ApiProperty({ enum: OfficialExamType, description: 'Nazariy / Amaliy' })
+    @IsEnum(OfficialExamType)
+    examType!: OfficialExamType;
+
+    @ApiPropertyOptional({ description: 'Imtihon sanasi (YYYY-MM-DD)' })
+    @IsOptional()
+    @IsDateString()
+    examinedAt?: string;
+
+    @ApiPropertyOptional({ description: 'Maxsus matn (bo‘sh bo‘lsa avtomatik)' })
+    @IsOptional()
+    @IsString()
+    @MaxLength(480)
+    message?: string;
+
+    @ApiPropertyOptional({
+        description: 'true = faqat shu turda hali o‘tmaganlar (default)',
+        default: true,
+    })
+    @IsOptional()
+    @IsBoolean()
+    onlyNotPassed?: boolean;
 }

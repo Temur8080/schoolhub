@@ -9,6 +9,7 @@ export enum Permission {
     SCHEDULE_MANAGE = 'SCHEDULE_MANAGE',
     SCHEDULE_VIEW = 'SCHEDULE_VIEW',
     PAYMENTS_MANAGE = 'PAYMENTS_MANAGE',
+    EXPENSES_MANAGE = 'EXPENSES_MANAGE',
     CRM_MANAGE = 'CRM_MANAGE',
     FLEET_MANAGE = 'FLEET_MANAGE',
     REPORTS_VIEW = 'REPORTS_VIEW',
@@ -46,6 +47,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, Permission[]> = {
         Permission.STUDENTS_MANAGE,
         Permission.GROUPS_MANAGE,
         Permission.PAYMENTS_MANAGE,
+        Permission.EXPENSES_MANAGE,
         Permission.CAMERAS_VIEW,
     ],
     [UserRole.REGISTRAR]: [
@@ -56,6 +58,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, Permission[]> = {
         Permission.SCHEDULE_VIEW,
         Permission.FLEET_MANAGE,
         Permission.PAYMENTS_MANAGE,
+        Permission.EXPENSES_MANAGE,
         Permission.REPORTS_VIEW,
     ],
     [UserRole.GROUP_LEADER]: [
@@ -73,6 +76,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, Permission[]> = {
     ],
     [UserRole.ACCOUNTANT]: [
         Permission.PAYMENTS_MANAGE,
+        Permission.EXPENSES_MANAGE,
         Permission.REPORTS_VIEW,
         Permission.SCHEDULE_VIEW,
     ],
@@ -84,9 +88,17 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, Permission[]> = {
     [UserRole.MECHANIC]: [
         Permission.VEHICLES_MANAGE,
         Permission.FLEET_MANAGE,
+        Permission.EXPENSES_MANAGE,
         Permission.REPORTS_VIEW,
         Permission.SCHEDULE_VIEW,
         Permission.SCHEDULE_MANAGE,
+    ],
+    [UserRole.MARKETOLOG]: [
+        Permission.CRM_MANAGE,
+        Permission.NOTIFICATIONS_SEND,
+        Permission.REPORTS_VIEW,
+        Permission.STUDENTS_MANAGE,
+        Permission.SCHEDULE_VIEW,
     ],
     [UserRole.STUDENT]: [],
     [UserRole.PARENT]: [],
@@ -101,6 +113,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
     [Permission.SCHEDULE_MANAGE]: 'Jadval (tashkil etish)',
     [Permission.SCHEDULE_VIEW]: 'Jadval (ko‘rish)',
     [Permission.PAYMENTS_MANAGE]: 'To\'lovlar',
+    [Permission.EXPENSES_MANAGE]: 'Xarajatlar',
     [Permission.CRM_MANAGE]: 'CRM / Arizalar',
     [Permission.FLEET_MANAGE]: 'GPS va marshrutlar',
     [Permission.REPORTS_VIEW]: 'Hisobotlar',
@@ -120,6 +133,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
     [UserRole.THEORY_TEACHER]: 'Nazariy o‘qituvchi',
     [UserRole.INSTRUCTOR]: 'Instruktor',
     [UserRole.MECHANIC]: 'Mexanik',
+    [UserRole.MARKETOLOG]: 'Marketolog',
     [UserRole.STUDENT]: 'O‘quvchi',
     [UserRole.PARENT]: 'Ota-ona',
 };
@@ -131,6 +145,7 @@ export const STAFF_ROLES: UserRole[] = [
     UserRole.THEORY_TEACHER,
     UserRole.INSTRUCTOR,
     UserRole.MECHANIC,
+    UserRole.MARKETOLOG,
 ];
 export function resolveEffectivePermissions(role: UserRole, customPermissions: string[] = [], lockedPermissions: string[] = []): Permission[] {
     let base: Permission[];

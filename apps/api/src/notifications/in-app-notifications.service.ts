@@ -29,6 +29,7 @@ export const NOTIFICATION_INBOX_ROLES: UserRole[] = [
     UserRole.ACCOUNTANT,
     UserRole.THEORY_TEACHER,
     UserRole.MECHANIC,
+    UserRole.MARKETOLOG,
     UserRole.STUDENT,
     UserRole.SUPER_ADMIN,
     UserRole.SUPPORT,

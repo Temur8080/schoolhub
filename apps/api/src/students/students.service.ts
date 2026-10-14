@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException, ForbiddenException, } from '@nestjs/common';
 import { Prisma, DocumentType, StaffPayrollAdjustmentType, StudentStatus, UserRole, AttendanceStatus, LessonType, ContractStatus, } from '@prisma/client';
-import { Permission, hasPermission, isPlatformRole, normalizePhone, MAX_GROUP_SIZE } from '@avtomaktab/shared';
+import { Permission, hasPermission, isPlatformRole, normalizePhone, MAX_GROUP_SIZE, ROLE_LABELS } from '@avtomaktab/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { IntegrationService } from '../integration/integration.service';
 import { CreateStudentDto, UpdateStudentDto, EnrollStudentDto, UploadDocumentDto, SetStudentCredentialsDto, StaffReferralStudentDto, } from './students.dto';
@@ -8,6 +8,7 @@ import { hashPassword, normalizeLogin } from '../common/password.util';
 import { BranchScopeService } from '../common/branch-scope.service';
 import { JwtPayload } from '../common/current-user.decorator';
 import { InAppNotificationsService } from '../notifications/in-app-notifications.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { ContractsService } from '../contracts/contracts.service';
 import { isGroupFinished } from '../common/student-access.service';
 import { v4 as uuidv4 } from 'uuid';
@@ -53,7 +54,16 @@ export const STAFF_REFERRAL_ROLES: UserRole[] = [
     UserRole.GROUP_LEADER,
     UserRole.ACCOUNTANT,
     UserRole.THEORY_TEACHER,
+    UserRole.MECHANIC,
+    UserRole.MARKETOLOG,
 ];
+
+const REFERRAL_ASSIGN_ROLES: UserRole[] = [
+    UserRole.DIRECTOR,
+    UserRole.MODERATOR,
+    UserRole.SUPER_ADMIN,
+];
+
 @Injectable()
 export class StudentsService {
     constructor(
@@ -61,8 +71,78 @@ export class StudentsService {
         private integration: IntegrationService,
         private branchScope: BranchScopeService,
         private inAppNotifications: InAppNotificationsService,
+        private notifications: NotificationsService,
         private contracts: ContractsService,
     ) { }
+    private canAssignReferrer(role?: string | null): boolean {
+        return !!role && REFERRAL_ASSIGN_ROLES.includes(role as UserRole);
+    }
+
+    private canSeeReferrer(role?: string | null): boolean {
+        return this.canAssignReferrer(role);
+    }
+
+    /** Olib kelgan hodimni tekshiradi (ixtiyoriy). */
+    private async resolveReferrerUserId(
+        organizationId: string,
+        referredByUserId: string | null | undefined,
+        actor: JwtPayload,
+    ): Promise<string | null | undefined> {
+        if (referredByUserId === undefined)
+            return undefined;
+        if (!this.canAssignReferrer(actor.role)) {
+            return undefined;
+        }
+        const id = referredByUserId?.trim() || null;
+        if (!id)
+            return null;
+        const staff = await this.prisma.user.findFirst({
+            where: {
+                id,
+                organizationId,
+                isActive: true,
+                role: { in: STAFF_REFERRAL_ROLES },
+            },
+            select: { id: true },
+        });
+        if (!staff)
+            throw new BadRequestException('Olib kelgan hodim topilmadi yoki ruxsat etilmagan rol');
+        return staff.id;
+    }
+
+    private async grantReferralBonus(params: {
+        organizationId: string;
+        referrerUserId: string;
+        student: { id: string; firstName: string; lastName: string; phone?: string | null };
+        actorId: string;
+        tx?: Prisma.TransactionClient;
+    }) {
+        const db = params.tx ?? this.prisma;
+        const org = await db.organization.findUnique({
+            where: { id: params.organizationId },
+            select: { referralBonusAmount: true },
+        });
+        const bonusAmount = Number(org?.referralBonusAmount ?? 100000);
+        if (!(bonusAmount > 0))
+            return null;
+        const now = new Date();
+        const phone = params.student.phone?.trim();
+        const reason = `O‘qishga olib kelgan: ${params.student.firstName} ${params.student.lastName}${phone ? ` (${phone})` : ''}`;
+        await db.staffPayrollAdjustment.create({
+            data: {
+                organizationId: params.organizationId,
+                userId: params.referrerUserId,
+                type: StaffPayrollAdjustmentType.BONUS,
+                amount: bonusAmount,
+                reason,
+                periodYear: now.getFullYear(),
+                periodMonth: now.getMonth() + 1,
+                createdById: params.actorId,
+            },
+        });
+        return { amount: bonusAmount, reason };
+    }
+
     private async nextGroupLogin(organizationId: string, groupName: string): Promise<string> {
         const slug = groupNameToSlug(groupName);
         const prefix = `${slug}-`;
@@ -194,6 +274,112 @@ export class StudentsService {
         return `__nophone_${uuidv4().replace(/-/g, '')}`;
     }
 
+    private formatPersonName(parts: {
+        firstName?: string | null;
+        lastName?: string | null;
+        middleName?: string | null;
+    }) {
+        return [parts.lastName, parts.firstName, parts.middleName]
+            .map((part) => part?.trim())
+            .filter(Boolean)
+            .join(' ') || 'Nomsiz';
+    }
+
+    private studentStatusLabel(status: StudentStatus) {
+        switch (status) {
+            case StudentStatus.LEAD:
+                return 'lead';
+            case StudentStatus.ENROLLED:
+            case StudentStatus.ACTIVE:
+                return 'o‘qimoqda';
+            case StudentStatus.GRADUATED:
+                return 'bitirgan';
+            case StudentStatus.DROPPED:
+                return 'o‘chirilgan';
+            case StudentStatus.SUSPENDED:
+                return 'to‘xtatilgan';
+            default:
+                return status;
+        }
+    }
+
+    private formatStudentConflictDetail(student: {
+        firstName?: string | null;
+        lastName?: string | null;
+        middleName?: string | null;
+        status: StudentStatus;
+        phone?: string | null;
+        group?: { name?: string | null } | null;
+    }) {
+        const name = this.formatPersonName(student);
+        const group = student.group?.name?.trim() || 'guruh biriktirilmagan';
+        const status = this.studentStatusLabel(student.status);
+        const phone = student.phone?.trim();
+        return phone
+            ? `${name} · guruh: ${group} · holat: ${status} · tel: ${phone}`
+            : `${name} · guruh: ${group} · holat: ${status}`;
+    }
+
+    private async conflictMessageForPhone(phone: string, opts?: {
+        excludeUserId?: string;
+        organizationId?: string;
+    }) {
+        const owner = await this.prisma.user.findFirst({
+            where: {
+                phone,
+                ...(opts?.excludeUserId ? { id: { not: opts.excludeUserId } } : {}),
+            },
+            select: {
+                id: true,
+                role: true,
+                firstName: true,
+                lastName: true,
+                middleName: true,
+            },
+        });
+        if (!owner) {
+            return 'Bu telefon boshqa hisobga biriktirilgan';
+        }
+        if (owner.role === UserRole.STUDENT) {
+            const studentWhere = {
+                OR: [{ userId: owner.id }, { phone }],
+                ...(opts?.organizationId ? { organizationId: opts.organizationId } : {}),
+            };
+            const student = await this.prisma.student.findFirst({
+                where: {
+                    ...studentWhere,
+                    status: { not: StudentStatus.DROPPED },
+                },
+                orderBy: { createdAt: 'desc' },
+                select: {
+                    firstName: true,
+                    lastName: true,
+                    middleName: true,
+                    status: true,
+                    phone: true,
+                    group: { select: { name: true } },
+                },
+            }) ?? await this.prisma.student.findFirst({
+                where: studentWhere,
+                orderBy: { createdAt: 'desc' },
+                select: {
+                    firstName: true,
+                    lastName: true,
+                    middleName: true,
+                    status: true,
+                    phone: true,
+                    group: { select: { name: true } },
+                },
+            });
+            if (student) {
+                return `Bu telefon allaqachon o‘quvchiga biriktirilgan: ${this.formatStudentConflictDetail(student)}`;
+            }
+            return `Bu telefon allaqachon o‘quvchiga biriktirilgan: ${this.formatPersonName(owner)}`;
+        }
+        const roleLabel = ROLE_LABELS[owner.role] ?? owner.role;
+        return `Bu telefon boshqa hisobga biriktirilgan: ${this.formatPersonName(owner)} · rol: ${roleLabel}`;
+    }
+
     private async assertOrgStudentUnique(organizationId: string, phone: string | null, opts?: {
         pinfl?: string | null;
         firstName?: string;
@@ -202,6 +388,14 @@ export class StudentsService {
         excludeStudentId?: string;
     }) {
         const excludeStudentId = opts?.excludeStudentId;
+        const studentConflictSelect = {
+            firstName: true,
+            lastName: true,
+            middleName: true,
+            status: true,
+            phone: true,
+            group: { select: { name: true } },
+        } as const;
         if (phone) {
             const phoneDup = await this.prisma.student.findFirst({
                 where: {
@@ -210,10 +404,12 @@ export class StudentsService {
                     ...(excludeStudentId ? { id: { not: excludeStudentId } } : {}),
                     status: { not: StudentStatus.DROPPED },
                 },
-                select: { id: true },
+                select: studentConflictSelect,
             });
             if (phoneDup) {
-                throw new ConflictException('Bu o‘quvchi ushbu tashkilotda allaqachon mavjud');
+                throw new ConflictException(
+                    `Bu telefon ushbu tashkilotda allaqachon band: ${this.formatStudentConflictDetail(phoneDup)}`,
+                );
             }
         }
         const firstName = opts?.firstName?.trim();
@@ -231,10 +427,12 @@ export class StudentsService {
                         ? { middleName: { equals: middleName, mode: 'insensitive' } }
                         : { OR: [{ middleName: null }, { middleName: '' }] }),
                 },
-                select: { id: true },
+                select: studentConflictSelect,
             });
             if (nameDup) {
-                throw new ConflictException('Bir xil ism, familiya va sharif bilan o‘quvchi allaqachon mavjud');
+                throw new ConflictException(
+                    `Bir xil ism, familiya va sharif bilan o‘quvchi allaqachon mavjud: ${this.formatStudentConflictDetail(nameDup)}`,
+                );
             }
         }
         const pinflNorm = opts?.pinfl?.trim();
@@ -246,24 +444,49 @@ export class StudentsService {
                     ...(excludeStudentId ? { id: { not: excludeStudentId } } : {}),
                     status: { not: StudentStatus.DROPPED },
                 },
-                select: { id: true },
+                select: studentConflictSelect,
             });
             if (pinflDup) {
-                throw new ConflictException('Bu JSHSHIR (PINFL) bilan o‘quvchi ushbu tashkilotda allaqachon mavjud');
+                throw new ConflictException(
+                    `Bu JSHSHIR (PINFL) bilan o‘quvchi allaqachon mavjud: ${this.formatStudentConflictDetail(pinflDup)}`,
+                );
             }
         }
     }
     async create(organizationId: string, dto: CreateStudentDto, user: JwtPayload) {
         const phone = this.parseOptionalPhone(dto.phone);
+        let reviveStudentId: string | null = null;
         if (phone) {
             const existingUser = await this.prisma.user.findUnique({
                 where: { phone },
-                select: { id: true, role: true },
+                select: { id: true, role: true, organizationId: true },
             });
             if (existingUser) {
-                throw new ConflictException(existingUser.role === UserRole.STUDENT
-                    ? 'Bu o‘quvchi allaqachon tizimda mavjud'
-                    : 'Bu telefon boshqa hisobga biriktirilgan');
+                if (existingUser.role === UserRole.STUDENT) {
+                    const rejoinable = await this.prisma.student.findFirst({
+                        where: {
+                            userId: existingUser.id,
+                            organizationId,
+                            status: {
+                                in: [
+                                    StudentStatus.DROPPED,
+                                    StudentStatus.GRADUATED,
+                                    StudentStatus.SUSPENDED,
+                                ],
+                            },
+                        },
+                        select: { id: true },
+                    });
+                    if (rejoinable) {
+                        reviveStudentId = rejoinable.id;
+                    }
+                    else {
+                        throw new ConflictException(await this.conflictMessageForPhone(phone, { organizationId }));
+                    }
+                }
+                else {
+                    throw new ConflictException(await this.conflictMessageForPhone(phone, { organizationId }));
+                }
             }
         }
         await this.assertOrgStudentUnique(organizationId, phone, {
@@ -271,6 +494,7 @@ export class StudentsService {
             firstName: dto.firstName,
             lastName: dto.lastName,
             middleName: dto.middleName,
+            ...(reviveStudentId ? { excludeStudentId: reviveStudentId } : {}),
         });
         const group = dto.groupId
             ? await this.prisma.group.findFirst({
@@ -295,11 +519,107 @@ export class StudentsService {
         if (group && isGroupFinished(group)) {
             throw new BadRequestException('Tugatilgan guruhga o‘quvchi qo‘shib bo‘lmaydi');
         }
+        const referrerId = await this.resolveReferrerUserId(
+            organizationId,
+            dto.referredByUserId,
+            user,
+        );
+        if (reviveStudentId) {
+            const prevRef = await this.prisma.student.findUnique({
+                where: { id: reviveStudentId },
+                select: { referredByUserId: true },
+            });
+            const revived = await this.prisma.$transaction(async (tx) => {
+                const student = await tx.student.update({
+                    where: { id: reviveStudentId! },
+                    data: {
+                        firstName: dto.firstName,
+                        lastName: dto.lastName,
+                        middleName: dto.middleName,
+                        phone,
+                        pinfl: dto.pinfl,
+                        category: dto.category ?? group?.category,
+                        preferredTransmission: dto.preferredTransmission,
+                        preferredFuelType: dto.preferredFuelType,
+                        preferredDriverGender: dto.preferredDriverGender,
+                        branchId: group?.branchId ?? dto.branchId,
+                        groupId: group?.id ?? null,
+                        address: dto.address,
+                        birthDate: dto.birthDate ? new Date(dto.birthDate) : undefined,
+                        status: group ? StudentStatus.ENROLLED : StudentStatus.LEAD,
+                        enrolledAt: group ? new Date() : null,
+                        graduatedAt: group ? null : undefined,
+                        ...(dto.totalFee != null ? { totalFee: dto.totalFee } : {}),
+                        ...(dto.paidAmount != null ? { paidAmount: dto.paidAmount } : {}),
+                        ...(referrerId !== undefined ? { referredByUserId: referrerId } : {}),
+                    },
+                    include: {
+                        user: { select: { id: true, login: true, appPasswordPlain: true } },
+                        group: true,
+                        referredBy: { select: { id: true, firstName: true, lastName: true, role: true } },
+                    },
+                });
+                if (student.userId) {
+                    await tx.user.update({
+                        where: { id: student.userId },
+                        data: {
+                            firstName: dto.firstName,
+                            lastName: dto.lastName,
+                            isActive: true,
+                            ...(group?.branchId || dto.branchId
+                                ? { branchId: group?.branchId ?? dto.branchId }
+                                : {}),
+                        },
+                    });
+                }
+                let bonus: { amount: number; reason: string } | null = null;
+                const newRef = referrerId !== undefined ? referrerId : prevRef?.referredByUserId;
+                if (newRef && !prevRef?.referredByUserId) {
+                    bonus = await this.grantReferralBonus({
+                        organizationId,
+                        referrerUserId: newRef,
+                        student,
+                        actorId: user.sub,
+                        tx,
+                    });
+                }
+                return { student, bonus };
+            });
+            if (group) {
+                await this.integration.syncStudentEnrolled(organizationId, revived.student);
+                await this.notifications
+                    .notifyAdminsIfGroupFull(organizationId, group.id)
+                    .catch(() => undefined);
+            }
+            if (revived.bonus) {
+                try {
+                    await this.inAppNotifications.notifyUsers({
+                        organizationId,
+                        userIds: [revived.student.referredByUserId!],
+                        title: 'O‘quvchi uchun bonus',
+                        body: `${revived.bonus.reason}. Bonus: ${revived.bonus.amount.toLocaleString('uz-UZ')} so‘m`,
+                        payload: { href: '/students', studentId: revived.student.id, type: 'REFERRAL_BONUS' },
+                    });
+                }
+                catch { /* ignore */ }
+            }
+            return {
+                ...revived.student,
+                user: revived.student.user
+                    ? { id: revived.student.user.id, login: revived.student.user.login }
+                    : null,
+                credentials: revived.student.user?.login && revived.student.user.appPasswordPlain
+                    ? { login: revived.student.user.login, password: revived.student.user.appPasswordPlain }
+                    : undefined,
+                revived: true,
+                bonus: revived.bonus,
+            };
+        }
         const { login, password } = await this.resolveStudentCredentials(organizationId, { login: dto.login, password: dto.password }, group?.name);
         const passwordHash = await hashPassword(password);
         const branchId = group?.branchId ?? dto.branchId;
         const userPhone = phone ?? this.placeholderUserPhone();
-        const student = await this.prisma.$transaction(async (tx) => {
+        const created = await this.prisma.$transaction(async (tx) => {
             const createdUser = await tx.user.create({
                 data: {
                     organizationId,
@@ -313,7 +633,7 @@ export class StudentsService {
                     role: UserRole.STUDENT,
                 },
             });
-            return tx.student.create({
+            const student = await tx.student.create({
                 data: {
                     firstName: dto.firstName,
                     lastName: dto.lastName,
@@ -334,21 +654,51 @@ export class StudentsService {
                     enrolledAt: group ? new Date() : undefined,
                     ...(dto.totalFee != null ? { totalFee: dto.totalFee } : {}),
                     ...(dto.paidAmount != null ? { paidAmount: dto.paidAmount } : {}),
+                    ...(referrerId ? { referredByUserId: referrerId } : {}),
                 },
                 include: {
                     user: { select: { id: true, login: true, appPasswordPlain: true } },
                     group: true,
+                    referredBy: { select: { id: true, firstName: true, lastName: true, role: true } },
                 },
             });
+            let bonus: { amount: number; reason: string } | null = null;
+            if (referrerId) {
+                bonus = await this.grantReferralBonus({
+                    organizationId,
+                    referrerUserId: referrerId,
+                    student,
+                    actorId: user.sub,
+                    tx,
+                });
+            }
+            return { student, bonus };
         });
-        if (group)
-            await this.integration.syncStudentEnrolled(organizationId, student);
+        if (group) {
+            await this.integration.syncStudentEnrolled(organizationId, created.student);
+            await this.notifications
+                .notifyAdminsIfGroupFull(organizationId, group.id)
+                .catch(() => undefined);
+        }
+        if (created.bonus && referrerId) {
+            try {
+                await this.inAppNotifications.notifyUsers({
+                    organizationId,
+                    userIds: [referrerId],
+                    title: 'O‘quvchi uchun bonus',
+                    body: `${created.bonus.reason}. Bonus: ${created.bonus.amount.toLocaleString('uz-UZ')} so‘m`,
+                    payload: { href: '/students', studentId: created.student.id, type: 'REFERRAL_BONUS' },
+                });
+            }
+            catch { /* ignore */ }
+        }
         return {
-            ...student,
-            user: student.user
-                ? { id: student.user.id, login: student.user.login }
+            ...created.student,
+            user: created.student.user
+                ? { id: created.student.user.id, login: created.student.user.login }
                 : null,
             credentials: { login, password },
+            bonus: created.bonus,
         };
     }
     async createStaffReferral(user: JwtPayload, dto: StaffReferralStudentDto) {
@@ -366,9 +716,7 @@ export class StudentsService {
                 select: { id: true, role: true },
             });
             if (existingUser) {
-                throw new ConflictException(existingUser.role === UserRole.STUDENT
-                    ? 'Bu o‘quvchi allaqachon tizimda mavjud'
-                    : 'Bu telefon boshqa hisobga biriktirilgan');
+                throw new ConflictException(await this.conflictMessageForPhone(phone, { organizationId }));
             }
         }
         await this.assertOrgStudentUnique(organizationId, phone, {
@@ -546,6 +894,8 @@ export class StudentsService {
         const andParts: Prisma.StudentWhereInput[] = [{ organizationId }];
         if (filters.status)
             andParts.push({ status: filters.status as StudentStatus });
+        else
+            andParts.push({ status: { not: StudentStatus.DROPPED } });
         if (filters.groupId)
             andParts.push({ groupId: filters.groupId });
         if (scopedBranchId)
@@ -560,13 +910,34 @@ export class StudentsService {
         const canSeeAppPassword =
             hasPermission((user.permissions ?? []) as Permission[], Permission.STUDENTS_MANAGE) ||
             user.role === UserRole.GROUP_LEADER;
+        const canSeeReferrer = this.canSeeReferrer(user.role);
         const [data, total] = await Promise.all([
             this.prisma.student.findMany({
                 where,
                 skip,
                 take: limit,
-                include: {
-                    group: true,
+                select: {
+                    id: true,
+                    firstName: true,
+                    lastName: true,
+                    middleName: true,
+                    phone: true,
+                    birthDate: true,
+                    address: true,
+                    category: true,
+                    preferredTransmission: true,
+                    preferredFuelType: true,
+                    preferredDriverGender: true,
+                    status: true,
+                    totalFee: true,
+                    paidAmount: true,
+                    groupId: true,
+                    organizationId: true,
+                    branchId: true,
+                    referredByUserId: true,
+                    createdAt: true,
+                    updatedAt: true,
+                    group: { select: { id: true, name: true } },
                     user: {
                         select: {
                             id: true,
@@ -574,38 +945,46 @@ export class StudentsService {
                             ...(canSeeAppPassword ? { appPasswordPlain: true } : {}),
                         },
                     },
-                    referredBy: {
-                        select: { id: true, firstName: true, lastName: true, role: true },
-                    },
+                    ...(canSeeReferrer
+                        ? {
+                            referredBy: {
+                                select: { id: true, firstName: true, lastName: true, role: true },
+                            },
+                        }
+                        : {}),
                     documents: {
                         select: {
                             id: true,
                             type: true,
                             fileName: true,
-                            mimeType: true,
-                            sizeBytes: true,
                             uploadedAt: true,
-                            updatedAt: true,
                         },
                     },
                     contracts: {
                         select: { id: true, status: true, createdAt: true, signedAt: true },
-                        orderBy: { createdAt: 'desc' },
+                        orderBy: { createdAt: 'desc' as const },
                         take: 1,
                     },
-                    _count: { select: { payments: true } },
                 },
-                orderBy: { createdAt: 'desc' },
+                orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
             }),
             this.prisma.student.count({ where }),
         ]);
         return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
     }
     async findOne(id: string, user?: JwtPayload) {
+        const canSeeReferrer = this.canSeeReferrer(user?.role);
         const student = await this.prisma.student.findUnique({
             where: { id },
             include: {
                 group: { include: { theoryTeacher: true, instructors: { include: { instructor: true } } } },
+                ...(canSeeReferrer
+                    ? {
+                        referredBy: {
+                            select: { id: true, firstName: true, lastName: true, role: true },
+                        },
+                    }
+                    : {}),
                 documents: {
                     select: {
                         id: true,
@@ -670,13 +1049,17 @@ export class StudentsService {
             }
             this.branchScope.assertBranchAccess(user, student.branchId);
         }
+        if (!canSeeReferrer) {
+            const { referredByUserId: _hide, ...rest } = student;
+            return rest;
+        }
         return student;
     }
     async update(id: string, dto: UpdateStudentDto, user: JwtPayload) {
         await this.assertManagedStudent(user, id);
         const existing = await this.prisma.student.findUnique({
             where: { id },
-            select: { userId: true, phone: true },
+            select: { userId: true, phone: true, referredByUserId: true },
         });
         if (!existing)
             throw new NotFoundException('O‘quvchi topilmadi');
@@ -703,9 +1086,10 @@ export class StudentsService {
                 select: { id: true, role: true },
             });
             if (taken) {
-                throw new ConflictException(taken.role === UserRole.STUDENT
-                    ? 'Bu o‘quvchi allaqachon tizimda mavjud'
-                    : 'Bu telefon boshqa hisobga biriktirilgan');
+                throw new ConflictException(await this.conflictMessageForPhone(phone, {
+                    excludeUserId: existing.userId ?? undefined,
+                    organizationId: current.organizationId,
+                }));
             }
         }
         if (phone !== undefined ||
@@ -721,7 +1105,12 @@ export class StudentsService {
                 excludeStudentId: id,
             });
         }
-        return this.prisma.$transaction(async (tx) => {
+        const referrerId = await this.resolveReferrerUserId(
+            current.organizationId,
+            dto.referredByUserId,
+            user,
+        );
+        const updated = await this.prisma.$transaction(async (tx) => {
             const student = await tx.student.update({
                 where: { id },
                 data: {
@@ -758,6 +1147,10 @@ export class StudentsService {
                     ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
                     ...(dto.totalFee !== undefined ? { totalFee: dto.totalFee } : {}),
                     ...(dto.paidAmount !== undefined ? { paidAmount: dto.paidAmount } : {}),
+                    ...(referrerId !== undefined ? { referredByUserId: referrerId } : {}),
+                },
+                include: {
+                    referredBy: { select: { id: true, firstName: true, lastName: true, role: true } },
                 },
             });
             if (existing.userId) {
@@ -773,15 +1166,55 @@ export class StudentsService {
                     },
                 });
             }
-            return student;
+            let bonus: { amount: number; reason: string } | null = null;
+            if (referrerId && !existing.referredByUserId) {
+                bonus = await this.grantReferralBonus({
+                    organizationId: current.organizationId,
+                    referrerUserId: referrerId,
+                    student,
+                    actorId: user.sub,
+                    tx,
+                });
+            }
+            return { student, bonus };
         });
+        if (updated.bonus && referrerId) {
+            try {
+                await this.inAppNotifications.notifyUsers({
+                    organizationId: current.organizationId,
+                    userIds: [referrerId],
+                    title: 'O‘quvchi uchun bonus',
+                    body: `${updated.bonus.reason}. Bonus: ${updated.bonus.amount.toLocaleString('uz-UZ')} so‘m`,
+                    payload: { href: '/students', studentId: updated.student.id, type: 'REFERRAL_BONUS' },
+                });
+            }
+            catch { /* ignore */ }
+        }
+        if (!this.canSeeReferrer(user.role)) {
+            const { referredBy: _r, referredByUserId: _id, ...rest } = updated.student as typeof updated.student & {
+                referredBy?: unknown;
+                referredByUserId?: unknown;
+            };
+            return rest;
+        }
+        return { ...updated.student, bonus: updated.bonus };
     }
     async remove(id: string, user: JwtPayload) {
         await this.assertManagedStudent(user, id);
-        return this.prisma.student.update({
+        const prev = await this.prisma.student.findUnique({
+            where: { id },
+            select: { organizationId: true, groupId: true },
+        });
+        const updated = await this.prisma.student.update({
             where: { id },
             data: { status: StudentStatus.DROPPED, groupId: null },
         });
+        if (prev?.groupId) {
+            await this.notifications
+                .clearGroupFullNotice(prev.organizationId, prev.groupId)
+                .catch(() => undefined);
+        }
+        return updated;
     }
     async enroll(id: string, dto: EnrollStudentDto, user: JwtPayload) {
         await this.assertManagedStudent(user, id);
@@ -802,17 +1235,27 @@ export class StudentsService {
         if (group._count.students >= group.maxStudents) {
             throw new BadRequestException(`Guruh to'liq (maksimum ${MAX_GROUP_SIZE} o'quvchi)`);
         }
+        const previousGroupId = student.groupId ?? student.group?.id ?? null;
         const updated = await this.prisma.student.update({
             where: { id },
             data: {
                 groupId: dto.groupId,
                 status: StudentStatus.ENROLLED,
                 enrolledAt: new Date(),
+                graduatedAt: null,
                 totalFee: dto.totalFee ?? student.totalFee,
                 branchId: group.branchId,
             },
         });
         await this.integration.syncStudentEnrolled(student.organizationId, updated);
+        if (previousGroupId && previousGroupId !== group.id) {
+            await this.notifications
+                .clearGroupFullNotice(student.organizationId, previousGroupId)
+                .catch(() => undefined);
+        }
+        await this.notifications
+            .notifyAdminsIfGroupFull(student.organizationId, group.id)
+            .catch(() => undefined);
         if (dto.createContract) {
             try {
                 await this.contracts.sendToStudent(student.organizationId, id, user, {});
@@ -1051,6 +1494,17 @@ export class StudentsService {
             },
             orderBy: { uploadedAt: 'desc' },
         });
+    }
+    /** Admin modal polling — findOne o‘rniga yengil payload */
+    async listDocumentsPanel(studentId: string, user: JwtPayload, organizationId?: string) {
+        const documents = await this.listDocuments(studentId, user, organizationId);
+        const contracts = await this.prisma.contract.findMany({
+            where: { studentId },
+            select: { id: true, status: true, createdAt: true, signedAt: true },
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+        });
+        return { documents, contracts };
     }
     async addDocument(studentId: string, dto: UploadDocumentDto, file: Express.Multer.File | undefined, user: JwtPayload, organizationId?: string, selfService = false) {
         const student = await this.assertDocumentStudent(studentId, user, organizationId);

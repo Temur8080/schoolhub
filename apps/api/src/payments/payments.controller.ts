@@ -55,6 +55,18 @@ export class PaymentsController {
     branchId?: string) {
         return this.service.getSummary(organizationId, from, to, branchId);
     }
+    @Get('groups')
+    @ApiBearerAuth()
+    @Roles(UserRole.ACCOUNTANT, UserRole.DIRECTOR, UserRole.REGISTRAR, UserRole.MODERATOR)
+    @RequirePermissions(Permission.PAYMENTS_MANAGE)
+    @ApiOperation({ summary: 'Guruhlar bo‘yicha o‘quvchi to‘lov holati' })
+    groupBalances(
+    @Param('organizationId')
+    organizationId: string,
+    @Query('branchId')
+    branchId?: string) {
+        return this.service.getGroupBalances(organizationId, branchId);
+    }
     @Get('debtors')
     @ApiBearerAuth()
     @Roles(UserRole.ACCOUNTANT, UserRole.DIRECTOR, UserRole.REGISTRAR, UserRole.MODERATOR)

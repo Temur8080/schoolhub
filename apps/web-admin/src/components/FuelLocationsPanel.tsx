@@ -244,7 +244,7 @@ export default function FuelLocationsPanel({ branchId = '' }: {
       {error && !showForm && (<div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>)}
 
       {!locations.length ? (<div className="card card-pad cell-muted">Hali yoqilg&apos;i quyish joylari belgilanmagan</div>) : (<div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {locations.map((loc) => {
+          {locations.map((loc, i) => {
             const count = loc.todayVisitCount ?? 0;
             return (
               <div
@@ -261,7 +261,7 @@ export default function FuelLocationsPanel({ branchId = '' }: {
               >
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <div style={{ fontWeight: 700 }}>{loc.name}</div>
+                    <div style={{ fontWeight: 700 }}><span className="list-no">{i + 1}</span>{loc.name}</div>
                     <span style={{
                       fontSize: 12,
                       fontWeight: 700,
@@ -329,7 +329,7 @@ export default function FuelLocationsPanel({ branchId = '' }: {
             <div className="card card-pad cell-muted">Bu kunda hali hech qaysi mashina kirmagan</div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {visits.vehicles.map((row) => {
+              {visits.vehicles.map((row, i) => {
                 const open = expandedVehicleId === row.vehicle.id;
                 return (
                   <div key={row.vehicle.id} className="card card-pad" style={{ padding: 12 }}>
@@ -350,7 +350,7 @@ export default function FuelLocationsPanel({ branchId = '' }: {
                       }}
                     >
                       <div>
-                        <div style={{ fontWeight: 700 }}>{vehicleLabel(row.vehicle)}</div>
+                        <div style={{ fontWeight: 700 }}><span className="list-no">{i + 1}</span>{vehicleLabel(row.vehicle)}</div>
                         <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
                           Oxirgi kirish: {formatTime(row.lastEnteredAt)}
                         </div>
@@ -369,7 +369,7 @@ export default function FuelLocationsPanel({ branchId = '' }: {
                     </button>
                     {open && (
                       <div style={{ marginTop: 10, borderTop: '1px solid #E2E8F0', paddingTop: 10 }}>
-                        {row.entries.map((entry) => {
+                        {row.entries.map((entry, ei) => {
                           const instructor = entry.instructor
                             ? `${entry.instructor.firstName} ${entry.instructor.lastName}`.trim()
                             : null;
@@ -385,7 +385,7 @@ export default function FuelLocationsPanel({ branchId = '' }: {
                                 borderBottom: '1px solid #F1F5F9',
                               }}
                             >
-                              <span style={{ fontWeight: 600 }}>{formatTime(entry.enteredAt)}</span>
+                              <span style={{ fontWeight: 600 }}><span className="list-no">{ei + 1}</span>{formatTime(entry.enteredAt)}</span>
                               <span style={{ color: '#64748b' }}>{instructor || 'Instructor nomaʼlum'}</span>
                             </div>
                           );

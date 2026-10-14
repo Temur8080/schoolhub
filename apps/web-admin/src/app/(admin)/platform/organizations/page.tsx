@@ -5,6 +5,7 @@ import { api } from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
 import { IconEdit, IconDelete } from '@/components/ui/ToolbarIcons';
+import { PhoneInput, phonePayload } from '@/components/ui/FormattedInputs';
 interface OrgRow {
     id: string;
     name: string;
@@ -99,6 +100,7 @@ export default function OrganizationsListPage() {
         <DataTable footer={`${orgs.length} ta tashkilot`}>
           <thead>
             <tr>
+              <th className="col-no">№</th>
               <th>Tashkilot</th>
               <th>Slug</th>
               <th>Obuna</th>
@@ -108,9 +110,10 @@ export default function OrganizationsListPage() {
             </tr>
           </thead>
           <tbody>
-            {orgs.map((o) => {
+            {orgs.map((o, i) => {
             const director = o.users[0];
             return (<tr key={o.id}>
+                  <td className="col-no">{i + 1}</td>
                   <td>
                     <strong>{o.name}</strong>
                     <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
@@ -163,7 +166,7 @@ export default function OrganizationsListPage() {
                   </td>
                 </tr>);
         })}
-            {!orgs.length && (<tr><td colSpan={7} className="empty">Tashkilotlar yo&apos;q</td></tr>)}
+            {!orgs.length && (<tr><td colSpan={8} className="empty">Tashkilotlar yo&apos;q</td></tr>)}
           </tbody>
         </DataTable>
       </PageBody>
@@ -228,6 +231,8 @@ function CreateOrgModal({ onClose, onDone }: {
                     ...rest,
                     regionId: form.regionId || undefined,
                     districtName: districtName.trim() || undefined,
+                    phone: phonePayload(form.phone) || undefined,
+                    directorPhone: phonePayload(form.directorPhone),
                     directorLogin: form.directorLogin.trim() || undefined,
                     branches: branchNames
                         .split('\n')
@@ -298,7 +303,7 @@ function CreateOrgModal({ onClose, onDone }: {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <div>
               <label className="field-label">Telefon</label>
-              <input className="input" placeholder="+998 ..." value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} disabled={loading}/>
+              <PhoneInput value={form.phone} onChange={(phone) => setForm({ ...form, phone })} disabled={loading}/>
             </div>
             <div>
               <label className="field-label">Manzil</label>
@@ -322,7 +327,7 @@ function CreateOrgModal({ onClose, onDone }: {
             </div>
             <div>
               <label className="field-label">Telefon *</label>
-              <input className="input" placeholder="+998 ..." value={form.directorPhone} onChange={(e) => setForm({ ...form, directorPhone: e.target.value })} required disabled={loading}/>
+              <PhoneInput value={form.directorPhone} onChange={(directorPhone) => setForm({ ...form, directorPhone })} required disabled={loading}/>
             </div>
           </div>
 
@@ -489,7 +494,7 @@ function EditOrgModal({ org, onClose, onDone }: {
                 body: JSON.stringify({
                     name: branchForm.name.trim(),
                     address: branchForm.address.trim() || undefined,
-                    phone: branchForm.phone.trim() || undefined,
+                    phone: phonePayload(branchForm.phone) || undefined,
                 }),
             });
             setBranches((list) => [...list, created]);
@@ -511,7 +516,7 @@ function EditOrgModal({ org, onClose, onDone }: {
                 method: 'PATCH',
                 body: JSON.stringify({
                     name: form.name,
-                    phone: form.phone || undefined,
+                    phone: phonePayload(form.phone) || undefined,
                     address: form.address || undefined,
                 }),
             });
@@ -552,7 +557,7 @@ function EditOrgModal({ org, onClose, onDone }: {
               </div>
               <div>
                 <label className="field-label">Telefon</label>
-                <input className="input" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })}/>
+                <PhoneInput value={form.phone} onChange={(phone) => setForm({ ...form, phone })}/>
               </div>
               <div>
                 <label className="field-label">Manzil</label>
@@ -602,7 +607,7 @@ function EditOrgModal({ org, onClose, onDone }: {
               </div>
               <div>
                 <label className="field-label">Telefon</label>
-                <input className="input" value={branchForm.phone} onChange={(e) => setBranchForm({ ...branchForm, phone: e.target.value })}/>
+                <PhoneInput value={branchForm.phone} onChange={(phone) => setBranchForm({ ...branchForm, phone })}/>
               </div>
             </div>
             <button type="button" className="btn btn-secondary" style={{ marginTop: 10, width: 44, height: 44, padding: 0, borderRadius: 12 }} disabled={addingBranch || !branchForm.name.trim()} title="Filial qo‘shish" aria-label="Filial qo‘shish" onClick={() => void handleAddBranch()}>

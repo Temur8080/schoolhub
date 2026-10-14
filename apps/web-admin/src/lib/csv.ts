@@ -44,16 +44,18 @@ export function monthRange(monthValue: string): { from: string; to: string } {
   return { from, to };
 }
 
+const UZ_MONTHS = [
+  'Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun',
+  'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr',
+];
+
 export function formatMonthUz(monthValue: string) {
   const m = /^(\d{4})-(\d{2})$/.exec(monthValue.trim());
   if (!m) return monthValue;
-  try {
-    return new Intl.DateTimeFormat('uz-UZ', { month: 'long', year: 'numeric' }).format(
-      new Date(Number(m[1]), Number(m[2]) - 1, 1),
-    );
-  } catch {
-    return monthValue;
-  }
+  const monthIndex = Number(m[2]) - 1;
+  const label = UZ_MONTHS[monthIndex];
+  if (!label) return monthValue;
+  return `${label} ${m[1]}`;
 }
 
 export function formatDateTime(iso: string | null | undefined) {

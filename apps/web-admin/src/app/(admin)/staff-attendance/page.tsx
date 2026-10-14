@@ -330,7 +330,7 @@ export default function StaffAttendancePage() {
     }
   };
 
-  const tableColSpan = showBranchColumn ? 8 : 7;
+  const tableColSpan = showBranchColumn ? 9 : 8;
 
   if (!orgId) {
     return (
@@ -402,6 +402,7 @@ export default function StaffAttendancePage() {
         >
           <thead>
             <tr>
+              <th className="col-no">№</th>
               <th>Hodim</th>
               <th>Lavozim</th>
               <th>Ish haqqi</th>
@@ -434,7 +435,7 @@ export default function StaffAttendancePage() {
                 </td>
               </tr>
             ) : (
-              filteredRows.map((row) => {
+              filteredRows.map((row, i) => {
                 const checkInBusy = acting === `${row.id}:CHECK_IN`;
                 const checkOutBusy = acting === `${row.id}:CHECK_OUT`;
                 const period = row.salaryPeriod ?? 'MONTH';
@@ -444,6 +445,7 @@ export default function StaffAttendancePage() {
                     className="attendance-row-clickable"
                     onClick={() => setHistoryStaff(row)}
                   >
+                    <td className="col-no">{i + 1}</td>
                     <td>
                       <PersonCell
                         name={`${row.firstName} ${row.lastName}`}

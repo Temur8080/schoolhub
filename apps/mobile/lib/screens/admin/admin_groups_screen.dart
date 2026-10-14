@@ -5,11 +5,22 @@ import '../../services/admin_org.dart';
 import '../../services/app_refresh_bus.dart';
 import '../../services/role_access.dart';
 import '../../theme/app_colors.dart';
+import '../../widgets/list_no.dart';
 import '../../widgets/premium_card.dart';
 import 'admin_widgets.dart';
 
 class AdminGroupsScreen extends StatefulWidget {
-  const AdminGroupsScreen({super.key});
+  /// `intake == true` — Guruh yig‘ish (yaratish + tasdiqlash).
+  /// `retraining == true` — Qayta tayyorlash (RETRAINING guruhlar).
+  /// aks holda — tasdiqlangan Guruhlar katalogi.
+  const AdminGroupsScreen({
+    super.key,
+    this.intake = false,
+    this.retraining = false,
+  });
+
+  final bool intake;
+  final bool retraining;
 
   @override
   State<AdminGroupsScreen> createState() => _AdminGroupsScreenState();
@@ -40,6 +51,8 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
   }
 
   bool get _canManage => RoleAccess.canMutateGroups(_user);
+  bool get _canSendContract => RoleAccess.canSendContract(_user);
+  bool get _isCatalog => !widget.intake && !widget.retraining;
 
   Future<void> _load({bool silent = false}) async {
     if (!silent) {
@@ -60,9 +73,18 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
       });
       return;
     }
-    final res = await AdminOrg.getJson(
-      '/organizations/$orgId/groups${AdminOrg.branchQuery()}',
-    );
+    final bq = AdminOrg.branchQuery();
+    final status = widget.retraining
+        ? 'open'
+        : (widget.intake ? 'forming' : 'confirmed');
+    final kind = widget.retraining
+        ? 'RETRAINING'
+        : 'STANDARD';
+    final sep = bq.isEmpty ? '?' : '&';
+    final path = bq.isEmpty
+        ? '/organizations/$orgId/groups?status=$status&kind=$kind'
+        : '/organizations/$orgId/groups$bq${sep}status=$status&kind=$kind';
+    final res = await AdminOrg.getJson(path);
     if (!mounted) return;
     if (!res.ok) {
       setState(() {
@@ -94,10 +116,12 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
       isScrollControlled: true,
       showDragHandle: true,
       useSafeArea: true,
-      builder: (_) => const _NewGroupSheet(),
+      builder: (_) => _NewGroupSheet(kind: widget.retraining ? 'RETRAINING' : 'STANDARD'),
     );
     if (created == true && mounted) await _load();
   }
+
+  bool get _isIntakeMode => widget.intake || widget.retraining;
 
   Future<void> _complete(Map<String, dynamic> group) async {
     final l10n = context.l10n;
@@ -134,13 +158,101 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
     await _load();
   }
 
+  Future<void> _sendContracts(Map<String, dynamic> group) async {
+    final l10n = context.l10n;
+    final orgId = await AdminOrg.orgId();
+    if (orgId == null || !mounted) return;
+    final name = group['name']?.toString() ?? '';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.adminSendContract),
+        content: Text(l10n.adminSendContractAsk(name)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(l10n.adminSendContract),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final res = await AdminOrg.postJson(
+      '/organizations/$orgId/groups/${group['id']}/contracts',
+      {},
+    );
+    if (!mounted) return;
+    if (!res.ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(res.error ?? l10n.adminGenericError)),
+      );
+      return;
+    }
+    final data = res.data is Map ? Map<String, dynamic>.from(res.data as Map) : null;
+    final sent = data?['sent']?.toString() ?? '0';
+    final skipped = data?['skipped']?.toString() ?? '0';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(l10n.adminContractSent(sent, skipped))),
+    );
+  }
+
+  Future<void> _confirm(Map<String, dynamic> group) async {
+    final l10n = context.l10n;
+    final orgId = await AdminOrg.orgId();
+    if (orgId == null || !mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.adminConfirmGroupTitle),
+        content: Text(l10n.adminConfirmGroupBodyIntake),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(l10n.adminConfirmGroup),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final res = await AdminOrg.postJson(
+      '/organizations/$orgId/groups/${group['id']}/confirm',
+      {},
+    );
+    if (!mounted) return;
+    if (!res.ok) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(res.error ?? l10n.adminGenericError)));
+      return;
+    }
+    final sent = (res.data is Map ? (res.data as Map)['smsSent'] : null)?.toString() ?? '0';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(l10n.adminGroupConfirmSmsSent(sent))),
+    );
+    await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return AdminPageScaffold(
-      title: l10n.groups,
-      subtitle: l10n.adminItemCount('${_items.length}'),
-      floatingActionButton: _canManage
+      title: widget.retraining
+          ? l10n.adminRetraining
+          : (widget.intake ? l10n.adminGroupIntake : l10n.groups),
+      subtitle: widget.retraining
+          ? l10n.adminRetrainingSubtitle
+          : (widget.intake
+              ? l10n.adminGroupIntakeSubtitle
+              : l10n.adminItemCount('${_items.length}')),
+      floatingActionButton: _isIntakeMode && _canManage
           ? FloatingActionButton(
               onPressed: _create,
               child: const Icon(Icons.add),
@@ -153,7 +265,14 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
                 if (_error != null) AdminErrorBanner(message: _error!),
                 Expanded(
                   child: _items.isEmpty
-                      ? AdminEmpty(message: l10n.adminGroupsEmpty, onRetry: _load)
+                      ? AdminEmpty(
+                          message: widget.retraining
+                              ? l10n.adminRetrainingEmpty
+                              : (widget.intake
+                                  ? l10n.adminGroupIntakeEmpty
+                                  : l10n.adminGroupsEmpty),
+                          onRetry: _load,
+                        )
                       : RefreshIndicator(
                           onRefresh: _load,
                           child: ListView.separated(
@@ -169,12 +288,19 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
                                   : '${leader['firstName'] ?? ''} ${leader['lastName'] ?? ''}'
                                         .trim();
                               final active = g['isActive'] != false;
-                              final count = g['studentCount'] ??
+                              final isForming = g['confirmedAt'] == null;
+                              final countRaw = g['studentCount'] ??
                                   g['_count']?['students'] ??
-                                  '—';
-                              final studentsLine = active
-                                  ? l10n.adminStudentsCount('$count')
-                                  : '${l10n.adminStudentsCount('$count')} · ${l10n.adminCompleted}';
+                                  0;
+                              final countNum = countRaw is num
+                                  ? countRaw.toInt()
+                                  : int.tryParse('$countRaw') ?? 0;
+                              final count = '$countNum';
+                              final studentsLine = _isIntakeMode
+                                  ? l10n.adminStudentsCount(count)
+                                  : (active
+                                      ? l10n.adminStudentsCount(count)
+                                      : '${l10n.adminStudentsCount(count)} · ${l10n.adminCompleted}');
                               return PremiumCard(
                                 padding: const EdgeInsets.all(14),
                                 child: Column(
@@ -182,6 +308,7 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
                                   children: [
                                     Row(
                                       children: [
+                                        ListNo(i + 1),
                                         Expanded(
                                           child: Text(
                                             g['name']?.toString() ?? '',
@@ -191,12 +318,45 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
                                             ),
                                           ),
                                         ),
-                                        if (_canManage && active)
+                                        if (_isIntakeMode &&
+                                            isForming &&
+                                            _canManage &&
+                                            countNum > 0)
+                                          IconButton(
+                                            tooltip: l10n.adminConfirmGroup,
+                                            onPressed: () => _confirm(g),
+                                            icon: const Icon(
+                                              Icons.verified_outlined,
+                                            ),
+                                          ),
+                                        if (_isCatalog &&
+                                            _canSendContract &&
+                                            active)
+                                          IconButton(
+                                            tooltip: l10n.adminSendContract,
+                                            onPressed: () => _sendContracts(g),
+                                            icon: const Icon(
+                                              Icons.description_outlined,
+                                            ),
+                                          ),
+                                        if (_isCatalog &&
+                                            _canManage &&
+                                            active)
                                           IconButton(
                                             tooltip: l10n.adminFinish,
                                             onPressed: () => _complete(g),
                                             icon: const Icon(
                                               Icons.flag_outlined,
+                                            ),
+                                          ),
+                                        if (_isIntakeMode &&
+                                            isForming &&
+                                            _canManage)
+                                          IconButton(
+                                            tooltip: l10n.adminFinish,
+                                            onPressed: () => _complete(g),
+                                            icon: const Icon(
+                                              Icons.close,
                                             ),
                                           ),
                                       ],
@@ -216,6 +376,30 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
                                         color: AppColors.textMuted,
                                       ),
                                     ),
+                                    if (_isIntakeMode && isForming)
+                                      Text(
+                                        countNum > 0
+                                            ? l10n.adminGroupConfirmWaiting
+                                            : (widget.retraining
+                                                ? l10n.adminRetrainingEmptyHint
+                                                : l10n.adminGroupIntakeEmptyHint),
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          color: countNum > 0
+                                              ? AppColors.warning
+                                              : AppColors.textMuted,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    if (widget.retraining && !isForming)
+                                      Text(
+                                        l10n.adminRetrainingActive,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          color: AppColors.success,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
                                   ],
                                 ),
                               );
@@ -230,7 +414,9 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
 }
 
 class _NewGroupSheet extends StatefulWidget {
-  const _NewGroupSheet();
+  const _NewGroupSheet({this.kind = 'STANDARD'});
+
+  final String kind;
 
   @override
   State<_NewGroupSheet> createState() => _NewGroupSheetState();
@@ -339,6 +525,7 @@ class _NewGroupSheetState extends State<_NewGroupSheet> {
       'maxStudents': int.tryParse(_maxStudents.text.trim()) ?? 24,
       'startDate': _start.text,
       'endDate': _end.text,
+      'kind': widget.kind,
       if (_leaderId.isNotEmpty) 'leaderId': _leaderId,
       if (_theoryTeacherId.isNotEmpty) 'theoryTeacherId': _theoryTeacherId,
       if (_instructorIds.isNotEmpty) 'instructorIds': _instructorIds.toList(),

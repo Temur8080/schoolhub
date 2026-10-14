@@ -5,17 +5,14 @@ import { api, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
 import { DataTable, PageBody, PageShell, PersonCell } from '@/components/ui/DataTable';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { Modal } from '@/components/ui/Modal';
 import { StaffPayrollDetailModal } from '@/components/StaffPayrollDetailModal';
 import { ROLE_LABELS } from '@/lib/permissions';
 import { formatLabel } from '@/lib/format-text';
 import { downloadCsv, formatMonthUz, localMonthValue, monthRange } from '@/lib/csv';
 import { ReportMonthPicker, defaultMonthRange } from '@/components/ReportMonthPicker';
-import { PayrollMassPayModal } from '@/components/PayrollMassPayModal';
-import { IconWallet, ToolbarDownloadButton } from '@/components/ui/ToolbarIcons';
+import { ToolbarDownloadButton } from '@/components/ui/ToolbarIcons';
 
 type SalaryPeriod = 'HOUR' | 'DAY' | 'WEEK' | 'MONTH';
-type PayoutMethod = 'CASH' | 'CARD' | 'TRANSFER' | 'OTHER';
 type ReportSegment = 'all' | 'with_pay' | 'HOUR' | 'DAY' | 'WEEK' | 'MONTH' | 'finished';
 
 interface PayrollRow {
@@ -76,13 +73,6 @@ const PERIOD_LABEL: Record<SalaryPeriod, string> = {
   WEEK: 'hafta',
   MONTH: 'oy',
 };
-
-const PAYOUT_METHODS: Array<{ value: PayoutMethod; label: string }> = [
-  { value: 'CASH', label: 'Naqd' },
-  { value: 'CARD', label: 'Karta' },
-  { value: 'TRANSFER', label: 'O‘tkazma' },
-  { value: 'OTHER', label: 'Boshqa' },
-];
 
 const SEGMENTS: Array<{
   id: ReportSegment;
@@ -156,14 +146,7 @@ export default function PayrollPage() {
   const [data, setData] = useState<PayrollSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [ok, setOk] = useState('');
   const [detailTarget, setDetailTarget] = useState<PayrollRow | null>(null);
-  const [payTarget, setPayTarget] = useState<PayrollRow | null>(null);
-  const [payAmount, setPayAmount] = useState('');
-  const [payMethod, setPayMethod] = useState<PayoutMethod>('CASH');
-  const [paying, setPaying] = useState(false);
-  const [bulkModalOpen, setBulkModalOpen] = useState(false);
-  const [bulkPaying, setBulkPaying] = useState(false);
 
   const { year, monthNum } = useMemo(() => {
     const [y, m] = month.split('-').map(Number);
@@ -190,12 +173,6 @@ export default function PayrollPage() {
   useEffect(() => {
     load();
   }, [load]);
-
-  useEffect(() => {
-    if (!ok) return;
-    const t = window.setTimeout(() => setOk(''), 3500);
-    return () => window.clearTimeout(t);
-  }, [ok]);
 
   const searchedRows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -245,56 +222,6 @@ export default function PayrollPage() {
     setSegment((prev) => (next === 'all' ? 'all' : prev === next ? 'all' : next));
   }
 
-  function openPay(row: PayrollRow) {
-    const remaining = row.remainingAmount ?? 0;
-    if (remaining <= 0) return;
-    setPayTarget(row);
-    setPayAmount(String(remaining));
-    setPayMethod('CASH');
-    setError('');
-  }
-
-  function closePay() {
-    setPayTarget(null);
-    setPayAmount('');
-    setPaying(false);
-  }
-
-  async function submitPay(e: React.FormEvent) {
-    e.preventDefault();
-    if (!orgId || !payTarget) return;
-    const remaining = payTarget.remainingAmount ?? 0;
-    const amount = Math.round(Number(payAmount) || remaining);
-    if (amount <= 0) {
-      setError('Summa 0 dan katta bo‘lishi kerak');
-      return;
-    }
-    if (amount > remaining + 1) {
-      setError(`Maksimum: ${money(remaining)}`);
-      return;
-    }
-    setPaying(true);
-    setError('');
-    try {
-      await api(`/organizations/${orgId}/staff/${payTarget.staffId}/payroll/payouts`, {
-        method: 'POST',
-        body: JSON.stringify({
-          amount,
-          method: payMethod,
-          periodYear: year,
-          periodMonth: monthNum,
-        }),
-      });
-      setOk(`${payTarget.firstName} ${payTarget.lastName} — ${money(amount)} berildi`);
-      closePay();
-      load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Berish amalga oshmadi');
-    } finally {
-      setPaying(false);
-    }
-  }
-
   function exportCsv() {
     if (!data) return;
     downloadCsv(
@@ -336,40 +263,6 @@ export default function PayrollPage() {
         r.payoutStatus,
       ]),
     );
-  }
-
-  async function submitBulkPay(payload: {
-    staffIds: string[];
-    method: PayoutMethod;
-    note?: string;
-  }) {
-    if (!orgId) return;
-    if (!payload.staffIds.length) {
-      setError('Kamida bitta hodimni tanlang');
-      return;
-    }
-    setBulkPaying(true);
-    setError('');
-    try {
-      await api(`/organizations/${orgId}/payroll/payouts/bulk`, {
-        method: 'POST',
-        body: JSON.stringify({
-          periodYear: year,
-          periodMonth: monthNum,
-          method: payload.method,
-          note: payload.note,
-          staffIds: payload.staffIds,
-          ...(activeBranchId ? { branchId: activeBranchId } : {}),
-        }),
-      });
-      setOk(`${payload.staffIds.length} ta hodimga to‘lov qayd etildi`);
-      setBulkModalOpen(false);
-      load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Ommaviy to‘lov xatosi');
-    } finally {
-      setBulkPaying(false);
-    }
   }
 
   if (!orgId) {
@@ -421,23 +314,6 @@ export default function PayrollPage() {
                 setRangeTo(full.to);
               }}
             />
-            <button
-              type="button"
-              className="btn btn-primary btn-sm payroll-bulk-pay-btn"
-              onClick={() => setBulkModalOpen(true)}
-              disabled={bulkPaying || !(breakdown.with_pay.n > 0)}
-              title={
-                breakdown.with_pay.n > 0
-                  ? `${breakdown.with_pay.n} ta hodim · ${money(breakdown.with_pay.sum)}`
-                  : 'Beriladigan qoldiq yo‘q'
-              }
-            >
-              <IconWallet size={16} />
-              <span>Qoldiqlarni berish</span>
-              {breakdown.with_pay.n > 0 ? (
-                <span className="payroll-bulk-pay-btn__badge">{breakdown.with_pay.n}</span>
-              ) : null}
-            </button>
             <ToolbarDownloadButton
               label="CSV yuklab olish"
               onClick={exportCsv}
@@ -448,7 +324,6 @@ export default function PayrollPage() {
       />
 
       {error && <div className="alert alert-error" style={{ marginBottom: 16 }}>{error}</div>}
-      {ok && <div className="alert alert-success" style={{ marginBottom: 16 }}>{ok}</div>}
 
       <div className="payroll-segment-cards">
         {SEGMENTS.map((s) => {
@@ -488,25 +363,24 @@ export default function PayrollPage() {
         >
           <thead>
             <tr>
+              <th className="col-no">№</th>
               <th>Hodim</th>
               <th>Lavozim</th>
               <th>Stavka</th>
               <th>Ishlagan soat</th>
               <th>Hisoblangan maosh</th>
               <th>To‘lovli kunlar</th>
-              <th className="payroll-actions-col">Amallar</th>
               {showBranchColumn && <th>Filial</th>}
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => {
-              const canPay = (r.remainingAmount ?? 0) > 0;
-              return (
+            {rows.map((r, i) => (
                 <tr
                   key={r.staffId}
                   className="payroll-row--clickable"
                   onClick={() => setDetailTarget(r)}
                 >
+                  <td className="col-no">{i + 1}</td>
                   <td>
                     <PersonCell
                       name={`${r.firstName} ${r.lastName}`}
@@ -535,23 +409,9 @@ export default function PayrollPage() {
                     ) : null}
                   </td>
                   <td>{displayDays(r, segment)}</td>
-                  <td className="payroll-actions-col" onClick={(e) => e.stopPropagation()}>
-                    {canPay ? (
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        onClick={() => openPay(r)}
-                      >
-                        Berish
-                      </button>
-                    ) : (
-                      <span className="cell-muted">—</span>
-                    )}
-                  </td>
                   {showBranchColumn && <td>{r.branchName || '—'}</td>}
                 </tr>
-              );
-            })}
+            ))}
             {!loading && !rows.length && (
               <tr>
                 <td colSpan={showBranchColumn ? 8 : 7} className="empty">
@@ -575,74 +435,6 @@ export default function PayrollPage() {
         />
       )}
 
-      {payTarget && (
-        <Modal
-          title="Ish haqini berish"
-          subtitle={`${payTarget.firstName} ${payTarget.lastName} · ${formatMonthUz(month)}`}
-          onClose={closePay}
-          size="sm"
-          closeDisabled={paying}
-          footer={
-            <>
-              <button type="button" className="btn btn-secondary" onClick={closePay} disabled={paying}>
-                Bekor
-              </button>
-              <button type="submit" form="payroll-pay-form" className="btn btn-primary" disabled={paying}>
-                {paying ? '...' : 'Berish'}
-              </button>
-            </>
-          }
-        >
-          <form id="payroll-pay-form" onSubmit={(e) => void submitPay(e)} className="settings-form-grid" style={{ maxWidth: '100%' }}>
-            <div className="settings-form-grid__full" style={{ display: 'grid', gap: 8 }}>
-              <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-                Netto: <strong>{money(payTarget.netPay)}</strong>
-                {' · '}
-                Berilgan: <strong>{money(payTarget.paidAmount ?? 0)}</strong>
-                {' · '}
-                Qoldiq: <strong>{money(payTarget.remainingAmount ?? 0)}</strong>
-              </div>
-            </div>
-            <div className="settings-form-grid__full">
-              <label className="field-label" htmlFor="pay-amount">Summa (so‘m)</label>
-              <input
-                id="pay-amount"
-                className="input"
-                type="number"
-                min={1}
-                max={payTarget.remainingAmount}
-                required
-                value={payAmount}
-                onChange={(e) => setPayAmount(e.target.value)}
-              />
-            </div>
-            <div className="settings-form-grid__full">
-              <label className="field-label" htmlFor="pay-method">Usul</label>
-              <select
-                id="pay-method"
-                className="select"
-                value={payMethod}
-                onChange={(e) => setPayMethod(e.target.value as PayoutMethod)}
-              >
-                {PAYOUT_METHODS.map((m) => (
-                  <option key={m.value} value={m.value}>{m.label}</option>
-                ))}
-              </select>
-            </div>
-          </form>
-        </Modal>
-      )}
-
-      <PayrollMassPayModal
-        open={bulkModalOpen}
-        rows={searchedRows}
-        periodLabel={formatMonthUz(month)}
-        busy={bulkPaying}
-        onClose={() => {
-          if (!bulkPaying) setBulkModalOpen(false);
-        }}
-        onSubmit={submitBulkPay}
-      />
     </PageShell>
   );
 }

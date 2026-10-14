@@ -33,6 +33,29 @@ export function formatPersonName(value: string | null | undefined): string {
     .join(' ');
 }
 
+/** Familiya Ism (Sharif): ko‘rsatish tartibi. */
+export function personDisplayName(
+  p?: {
+    firstName?: string | null;
+    lastName?: string | null;
+    middleName?: string | null;
+  } | null,
+): string {
+  if (!p) return '';
+  return [p.lastName, p.firstName, p.middleName].filter((x) => !!x && String(x).trim()).join(' ');
+}
+
+/** Familiya Ism + Title Case. */
+export function formatPersonDisplay(
+  p?: {
+    firstName?: string | null;
+    lastName?: string | null;
+    middleName?: string | null;
+  } | null,
+): string {
+  return formatPersonName(personDisplayName(p));
+}
+
 /**
  * Roles, positions, group titles:
  * "INSTRUKTOR" → "Instruktor"
@@ -46,4 +69,14 @@ export function formatLabel(value: string | null | undefined): string {
     .filter(Boolean)
     .map((w) => formatToken(w))
     .join(' ');
+}
+
+/** Familiya, so‘ng ism. */
+export function comparePersonName(
+  a: { firstName?: string | null; lastName?: string | null },
+  b: { firstName?: string | null; lastName?: string | null },
+): number {
+  const last = (a.lastName ?? '').localeCompare(b.lastName ?? '', 'uz', { sensitivity: 'base' });
+  if (last !== 0) return last;
+  return (a.firstName ?? '').localeCompare(b.firstName ?? '', 'uz', { sensitivity: 'base' });
 }

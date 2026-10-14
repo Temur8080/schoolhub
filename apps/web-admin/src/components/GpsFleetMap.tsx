@@ -976,7 +976,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
               Poligonlar ({practiceAreas.length})
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 16 }}>
-              {practiceAreas.map((area) => {
+              {practiceAreas.map((area, i) => {
                   const ring = area.polygon ?? [];
                   if (ring.length < 3)
                       return null;
@@ -992,7 +992,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
                           mapRef.current?.fitBounds(bounds.pad(0.25), { maxZoom: 16, animate: true });
                       }}
                     >
-                      <div style={{ fontWeight: 600, fontSize: 13 }}>{area.name}</div>
+                      <div style={{ fontWeight: 600, fontSize: 13 }}><span className="list-no">{i + 1}</span>{area.name}</div>
                       <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                         {lat.toFixed(5)}, {lng.toFixed(5)}
                       </div>
@@ -1012,12 +1012,12 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
             <span className="fleet-map-section-title__meta">· {onlineCount} GPS</span>
           </button>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 16 }}>
-            {vehicles.map((v) => {
+            {vehicles.map((v, i) => {
                 const kmh = speedToKmh(v.speed);
                 const active = selected?.kind === 'vehicle' && (selected.id === GROUP_ALL || selected.id === v.vehicleId);
                 return (<button key={v.vehicleId} type="button" className={`fleet-map-list-item${active ? ' is-selected' : ''}`} onClick={() => focusSelectionRef.current('vehicle', v.vehicleId, v.lat, v.lng)}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <strong style={{ fontSize: 13 }}>{v.plateNumber}</strong>
+                  <strong style={{ fontSize: 13 }}><span className="list-no">{i + 1}</span>{v.plateNumber}</strong>
                   <span style={{
                         fontSize: 9,
                         fontWeight: 700,
@@ -1057,10 +1057,10 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
                 Yoqilg&apos;i ({fuelLocations.length})
               </button>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 16 }}>
-                {fuelLocations.map((f) => {
+                {fuelLocations.map((f, i) => {
                     const active = selected?.kind === 'fuel' && (selected.id === GROUP_ALL || selected.id === f.id);
                     return (<button key={f.id} type="button" className={`fleet-map-list-item fleet-map-list-item--fuel${active ? ' is-selected' : ''}`} onClick={() => focusSelectionRef.current('fuel', f.id, f.lat, f.lng)}>
-                    <div style={{ fontWeight: 600, fontSize: 13 }}>⛽ {f.name}</div>
+                    <div style={{ fontWeight: 600, fontSize: 13 }}><span className="list-no">{i + 1}</span>⛽ {f.name}</div>
                     {f.address && <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{f.address}</div>}
                   </button>);
                 })}
@@ -1079,7 +1079,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
             </span>
           </button>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 16 }}>
-            {staff.map((s) => {
+            {staff.map((s, i) => {
                     const liveLabel = s.source === 'mobile' && s.hasLiveGps
                         ? 'Mobil GPS · jonli'
                         : s.source === 'vehicle' && s.hasLiveGps
@@ -1091,7 +1091,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
                     const active = selected?.kind === 'staff' && (selected.id === GROUP_ALL || selected.id === s.staffId);
                     return (<button key={s.staffId} type="button" className={`fleet-map-list-item fleet-map-list-item--muted${active ? ' is-selected' : ''}`} onClick={() => focusSelectionRef.current('staff', s.staffId, s.lat, s.lng)}>
                   <div style={{ fontWeight: 600, fontSize: 13 }}>
-                    {s.firstName} {s.lastName}
+                    <span className="list-no">{i + 1}</span>{s.firstName} {s.lastName}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
                     <span style={{ fontSize: 11, color: '#7C3AED' }}>{s.roleLabel}</span>
@@ -1115,7 +1115,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
           </button>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {students.length === 0 && (<div style={{ fontSize: 12, color: 'var(--text-muted)' }}>O‘quvchilar topilmadi</div>)}
-            {students.map((s) => {
+            {students.map((s, i) => {
                     const liveLabel = s.hasLiveGps && !s.isApproximate
                         ? (s.inLesson ? 'Darsda · GPS jonli' : 'Mobil GPS · jonli')
                         : 'GPS yo‘q';
@@ -1125,7 +1125,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
                     const active = selected?.kind === 'student' && (selected.id === GROUP_ALL || selected.id === s.studentId);
                     return (<button key={s.studentId} type="button" className={`fleet-map-list-item${s.inLesson ? ' fleet-map-list-item--lesson' : ' fleet-map-list-item--muted'}${active ? ' is-selected' : ''}`} onClick={() => focusSelectionRef.current('student', s.studentId, s.lat, s.lng)}>
                   <div style={{ fontWeight: 600, fontSize: 13 }}>
-                    {s.firstName} {s.lastName}
+                    <span className="list-no">{i + 1}</span>{s.firstName} {s.lastName}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
                     <span style={{ fontSize: 11, color: '#0E7490' }}>

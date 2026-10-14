@@ -89,7 +89,7 @@ class _GroupLeaderSwapScreenState extends State<GroupLeaderSwapScreen> {
 
   String _person(Map? p) {
     if (p == null) return '—';
-    final name = '${p['firstName'] ?? ''} ${p['lastName'] ?? ''}'.trim();
+    final name = '${p['lastName'] ?? ''} ${p['firstName'] ?? ''}'.trim();
     return name.isEmpty ? '—' : name;
   }
 

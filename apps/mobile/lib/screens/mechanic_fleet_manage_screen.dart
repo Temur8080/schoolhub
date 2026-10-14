@@ -7,6 +7,7 @@ import '../services/admin_org.dart';
 import '../theme/app_colors.dart';
 import '../widgets/loading_view.dart';
 import '../widgets/premium_card.dart';
+import '../widgets/typed_input_formatters.dart';
 import '../widgets/soft_action_icons.dart';
 import 'admin/admin_widgets.dart';
 
@@ -177,7 +178,7 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
 
   String _personName(Map? p) {
     if (p == null) return '—';
-    final name = '${p['firstName'] ?? ''} ${p['lastName'] ?? ''}'.trim();
+    final name = '${p['lastName'] ?? ''} ${p['firstName'] ?? ''}'.trim();
     return name.isEmpty ? '—' : name;
   }
 
@@ -722,28 +723,13 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
                           child: TextField(
                             controller: cost,
                             keyboardType: TextInputType.number,
+                            inputFormatters: [ThousandsSeparatorFormatter()],
                             decoration: InputDecoration(
                               labelText: l10n.mechanicCost,
                             ),
                           ),
                         ),
                         const SizedBox(width: 10),
-                        Expanded(
-                          child: TextField(
-                            controller: liters,
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
-                            decoration: InputDecoration(
-                              labelText: l10n.mechanicLiters,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
                         Expanded(
                           child: TextField(
                             controller: odometer,
@@ -756,21 +742,40 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
                             ),
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: TextField(
-                            controller: fuelLevel,
-                            keyboardType: TextInputType.number,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.digitsOnly,
-                            ],
-                            decoration: InputDecoration(
-                              labelText: l10n.mechanicFuelLevel,
-                            ),
-                          ),
-                        ),
                       ],
                     ),
+                    if (kind == 'FUEL') ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: liters,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                decimal: true,
+                              ),
+                              decoration: InputDecoration(
+                                labelText: l10n.mechanicLiters,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextField(
+                              controller: fuelLevel,
+                              keyboardType: TextInputType.number,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                              ],
+                              decoration: InputDecoration(
+                                labelText: l10n.mechanicFuelLevel,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                     const SizedBox(height: 18),
                     FilledButton(
                       onPressed: saving
@@ -794,8 +799,8 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
                                 'title': t,
                                 if (description.text.trim().isNotEmpty)
                                   'description': description.text.trim(),
-                                if (double.tryParse(cost.text.trim()) != null)
-                                  'cost': double.parse(cost.text.trim()),
+                                if (parseGroupedAmount(cost.text) != null)
+                                  'cost': parseGroupedAmount(cost.text),
                                 if (double.tryParse(liters.text.trim()) != null)
                                   'liters': double.parse(liters.text.trim()),
                                 if (int.tryParse(odometer.text.trim()) != null)

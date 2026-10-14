@@ -3,6 +3,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import { Modal } from '@/components/ui/Modal';
+import { MoneyInput } from '@/components/ui/FormattedInputs';
 
 type AdjType = 'BONUS' | 'FINE' | 'ADVANCE';
 
@@ -464,7 +465,7 @@ export function StaffPayrollDetailModal({
                 <p className="payroll-detail-empty">Yozuv yo‘q</p>
               ) : (
                 <div className="payroll-detail-list">
-                  {[...ledger.salaryItems].reverse().map((item) => {
+                  {[...ledger.salaryItems].reverse().map((item, idx) => {
                     const mainAmount = item.remaining > 0 ? item.remaining : item.due;
                     const showSub =
                       item.bonus > 0 ||
@@ -473,7 +474,7 @@ export function StaffPayrollDetailModal({
                     return (
                       <div key={`sal-${item.date}`} className="payroll-detail-row">
                         <div>
-                          <strong>{formatDay(item.date)}</strong>
+                          <strong><span className="list-no">{idx + 1}</span>{formatDay(item.date)}</strong>
                           <small>{item.remaining > 0 ? 'Qoldi' : 'To‘langan'}</small>
                         </div>
                         <div className="payroll-detail-row__right payroll-detail-row__right--col">
@@ -513,7 +514,7 @@ export function StaffPayrollDetailModal({
                   {[...ledger.bonusItems].reverse().map((item, idx) => (
                     <div key={`bonus-${item.id || `${item.date}-${idx}`}`} className="payroll-detail-row">
                       <div>
-                        <strong>{formatDay(item.date)}</strong>
+                        <strong><span className="list-no">{idx + 1}</span>{formatDay(item.date)}</strong>
                         <small>
                           {item.auto
                             ? `Avto bonus${item.extraMin ? `: +${item.extraMin} daq` : ''}`
@@ -571,7 +572,7 @@ export function StaffPayrollDetailModal({
                       className="payroll-detail-row is-danger"
                     >
                       <div>
-                        <strong>{formatDay(item.date)}</strong>
+                        <strong><span className="list-no">{idx + 1}</span>{formatDay(item.date)}</strong>
                         <small>
                           {item.auto
                             ? [
@@ -633,7 +634,7 @@ export function StaffPayrollDetailModal({
                   {[...ledger.advanceItems].reverse().map((item, idx) => (
                     <div key={`adv-${item.id || idx}`} className="payroll-detail-row">
                       <div>
-                        <strong>{formatDay(item.date)}</strong>
+                        <strong><span className="list-no">{idx + 1}</span>{formatDay(item.date)}</strong>
                         <small>{item.note || 'Avans'}</small>
                       </div>
                       <div className="payroll-detail-row__right">
@@ -736,13 +737,10 @@ export function StaffPayrollDetailModal({
             <h4>{editingId ? `${ADJ_LABEL[formType]}ni tahrirlash` : `${ADJ_LABEL[formType]} qo‘shish`}</h4>
             <label className="field-label">
               Summa
-              <input
-                className="input"
-                type="number"
-                min={1}
+              <MoneyInput
                 required
                 value={formAmount}
-                onChange={(e) => setFormAmount(e.target.value)}
+                onChange={setFormAmount}
                 autoFocus
               />
             </label>

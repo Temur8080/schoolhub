@@ -11,6 +11,7 @@ import {
 } from '@/lib/permissions';
 import { ROLE_DEFAULT_PERMISSIONS } from '@avtomaktab/shared';
 import type { UserRole } from '@avtomaktab/shared';
+import { PhoneInput } from '@/components/ui/FormattedInputs';
 
 export type StaffFormMode = 'create' | 'edit';
 
@@ -194,29 +195,23 @@ export function StaffFormModal({
               </div>
               <div>
                 <label className="field-label" htmlFor={`${formId}-phone`}>Telefon *</label>
-                <input
+                <PhoneInput
                   id={`${formId}-phone`}
-                  className="input"
                   value={form.phone}
-                  onChange={(e) => onChange({ ...form, phone: e.target.value })}
+                  onChange={(phone) => onChange({ ...form, phone })}
                   required
                   disabled={loading}
-                  inputMode="tel"
-                  placeholder="+998…"
                 />
               </div>
             </FormRow>
           ) : (
             <div>
               <label className="field-label" htmlFor={`${formId}-phone`}>Telefon</label>
-              <input
+              <PhoneInput
                 id={`${formId}-phone`}
-                className="input"
                 value={form.phone}
-                onChange={(e) => onChange({ ...form, phone: e.target.value })}
+                onChange={(phone) => onChange({ ...form, phone })}
                 disabled={loading}
-                inputMode="tel"
-                placeholder="+998…"
               />
             </div>
           )}

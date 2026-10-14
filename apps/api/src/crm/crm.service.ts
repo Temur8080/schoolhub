@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { CrmLeadStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { CreateLeadDto, ConvertLeadDto, UpdateLeadDto } from './crm.dto';
 import { normalizePhone } from '@avtomaktab/shared';
 
@@ -23,7 +24,10 @@ function resolveCrmStatus(raw?: string | null): CrmLeadStatus | undefined {
 
 @Injectable()
 export class CrmService {
-    constructor(private prisma: PrismaService) { }
+    constructor(
+        private prisma: PrismaService,
+        private notifications: NotificationsService,
+    ) { }
     async createLead(organizationId: string, dto: CreateLeadDto) {
         return this.prisma.crmLead.create({
             data: {
@@ -147,6 +151,11 @@ export class CrmService {
             where: { id: leadId },
             data: { status: CrmLeadStatus.ENROLLED, convertedStudentId: student.id },
         });
+        if (dto.groupId) {
+            await this.notifications
+                .notifyAdminsIfGroupFull(lead.organizationId, dto.groupId)
+                .catch(() => undefined);
+        }
         return student;
     }
     async getPipelineStats(organizationId: string) {

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { FormRow, FormSection, Modal } from '@/components/ui/Modal';
+import { MoneyInput } from '@/components/ui/FormattedInputs';
 import { formatPersonName } from '@/lib/format-text';
 import { localToday } from '@/lib/csv';
 
@@ -122,7 +123,7 @@ export function StudentPaymentModal({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    const value = Number(String(amount).replace(/\s/g, ''));
+    const value = Number(amount);
     if (!Number.isFinite(value) || value <= 0) {
       setError('Summani kiriting');
       return;
@@ -208,13 +209,11 @@ export function StudentPaymentModal({
               <FormRow>
                 <div>
                   <label className="field-label" htmlFor="pay-amount">Summa (so‘m)</label>
-                  <input
+                  <MoneyInput
                     id="pay-amount"
-                    className="input"
-                    inputMode="numeric"
                     value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                    placeholder="Masalan: 500000"
+                    onChange={setAmount}
+                    placeholder="Masalan: 500 000"
                     required
                     disabled={saving}
                     autoFocus
