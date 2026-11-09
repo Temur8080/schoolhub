@@ -154,6 +154,8 @@ user_pref("browser.sessionstore.resume_from_crash", false);
 user_pref("browser.startup.page", 0);
 user_pref("full-screen-api.ignore-widgets", true);
 user_pref("media.autoplay.default", 0);
+user_pref("signon.rememberSignons", false);
+user_pref("signon.autofillForms", false);
 EOF
 
 MARKER='# mcontrol-kiosk-startx'
@@ -171,5 +173,28 @@ chown -R "$KUSER:$KUSER" "$KHOME/.config" "$KHOME/.profile"
 systemctl set-default graphical.target
 systemctl daemon-reload
 
-echo "OK: kiosk → $KIOSK_URL (reboot qiling; TV da bir marta login)"
-echo "  systemctl reboot"
+GUARD_SRC="$(cd "$(dirname "$0")" && pwd)/kiosk-guard.sh"
+if [[ -f "$GUARD_SRC" ]]; then
+  install -m 755 "$GUARD_SRC" /usr/local/sbin/mcontrol-kiosk-guard.sh
+  cat > /etc/systemd/system/mcontrol-kiosk-guard.service <<EOF
+[Unit]
+Description=MControl TV kiosk login guard
+After=graphical.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/mcontrol-kiosk-guard.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=graphical.target
+EOF
+  systemctl daemon-reload
+  if [[ -f /etc/mcontrol/kiosk-login ]]; then
+    systemctl enable --now mcontrol-kiosk-guard.service
+  fi
+fi
+
+echo "OK: kiosk → $KIOSK_URL"
+echo "  Hisob: /etc/mcontrol/kiosk-login (login= / password=), keyin systemctl reboot"

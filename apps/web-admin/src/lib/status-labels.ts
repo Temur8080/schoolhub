@@ -58,6 +58,13 @@ const REQUEST_STATUS_LABELS: Record<string, string> = {
     RESOLVED: 'Yechilgan',
     REJECTED: 'Rad etilgan',
 };
+const ATTENDANCE_STATUS_LABELS: Record<string, string> = {
+    PRESENT: 'Qatnashgan',
+    LATE: 'Kechikkan',
+    ABSENT: 'Yo‘q',
+    EXCUSED: 'Sababli',
+    UNMARKED: 'Belgilanmagan',
+};
 const ALL_STATUS_LABELS: Record<string, string> = {
     ...STUDENT_STATUS_LABELS,
     ...PAYMENT_STATUS_LABELS,
@@ -66,6 +73,7 @@ const ALL_STATUS_LABELS: Record<string, string> = {
     ...VEHICLE_STATUS_LABELS,
     ...GPS_ALERT_LABELS,
     ...REQUEST_STATUS_LABELS,
+    ...ATTENDANCE_STATUS_LABELS,
     CASH: 'Naqd',
     CLICK: 'Click',
     PAYME: 'Payme',

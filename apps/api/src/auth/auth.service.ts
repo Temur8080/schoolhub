@@ -1,10 +1,10 @@
-import { randomInt } from 'crypto';
-import { BadRequestException, Injectable, UnauthorizedException, } from '@nestjs/common';
+import { createHmac, randomInt, timingSafeEqual } from 'crypto';
+import { BadRequestException, HttpException, HttpStatus, Injectable, UnauthorizedException, } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { PermissionsService } from '../common/permissions.service';
-import { verifyPassword, normalizeLogin } from '../common/password.util';
+import { verifyPassword, normalizeLogin, passwordFingerprint } from '../common/password.util';
 import { normalizePhone, UserRole } from '@avtomaktab/shared';
 import { User, UserRole as PrismaUserRole, StaffOnboardingStatus, SmsTemplate } from '@prisma/client';
 import { STAFF_ROLES } from '@avtomaktab/shared';
@@ -22,6 +22,8 @@ const PANEL_ROLES: PrismaUserRole[] = [
     PrismaUserRole.THEORY_TEACHER,
     PrismaUserRole.INSTRUCTOR,
     PrismaUserRole.MECHANIC,
+    PrismaUserRole.MARKETOLOG,
+    PrismaUserRole.PRACTICE_DESK,
 ];
 const APP_ROLES: PrismaUserRole[] = [
     PrismaUserRole.STUDENT,
@@ -35,8 +37,14 @@ const APP_ROLES: PrismaUserRole[] = [
     PrismaUserRole.DIRECTOR,
     PrismaUserRole.SUPER_ADMIN,
     PrismaUserRole.SUPPORT,
+    PrismaUserRole.PRACTICE_DESK,
 ];
 type LoginClient = 'panel' | 'app';
+const OTP_TTL_MS = 5 * 60 * 1000;
+const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
+const OTP_MAX_PER_HOUR = 5;
+const OTP_MAX_ATTEMPTS = 5;
+
 @Injectable()
 export class AuthService {
     constructor(private prisma: PrismaService, private jwt: JwtService, private config: ConfigService, private permissionsService: PermissionsService, private notifications: NotificationsService, private settings: PlatformSettingsService, private studentAccess: StudentAccessService) { }
@@ -46,61 +54,92 @@ export class AuthService {
             return true;
         return raw === 'true' || raw === '1' || raw === 'yes';
     }
+    private hashOtp(phone: string, code: string) {
+        const secret = this.config.get<string>('JWT_SECRET') || 'dev-only-otp-secret';
+        return createHmac('sha256', secret).update(`${phone}:${code}`).digest('hex');
+    }
     async requestOtp(phone: string) {
         const normalized = normalizePhone(phone);
-        let user = await this.prisma.user.findUnique({ where: { phone: normalized } });
-        if (!user) {
-            user = await this.prisma.user.create({
-                data: {
-                    phone: normalized,
-                    firstName: 'Foydalanuvchi',
-                    lastName: normalized.slice(-4),
-                    role: 'STUDENT',
-                },
-            });
+        const genericResponse = {
+            message: 'Agar raqam ro‘yxatdan o‘tgan bo‘lsa, OTP yuborildi',
+            phone: normalized,
+            expiresIn: OTP_TTL_MS / 1000,
+        };
+        // Hisob faqat qabul / CRM orqali yaratiladi. Raqam mavjudligini oshkor qilmaymiz.
+        const user = await this.prisma.user.findUnique({ where: { phone: normalized } });
+        if (!user || !user.isActive || user.isAccessLocked) {
+            return genericResponse;
+        }
+        const now = Date.now();
+        const recent = await this.prisma.otpCode.findMany({
+            where: { phone: normalized, createdAt: { gt: new Date(now - 60 * 60 * 1000) } },
+            select: { createdAt: true },
+            orderBy: { createdAt: 'desc' },
+        });
+        if (recent[0] && now - recent[0].createdAt.getTime() < OTP_RESEND_COOLDOWN_MS) {
+            throw new HttpException('OTP qayta so‘rashdan oldin 1 daqiqa kuting', HttpStatus.TOO_MANY_REQUESTS);
+        }
+        if (recent.length >= OTP_MAX_PER_HOUR) {
+            throw new HttpException('OTP so‘rovlari limiti tugadi. 1 soatdan keyin urinib ko‘ring', HttpStatus.TOO_MANY_REQUESTS);
         }
         const smsMock = await this.isSmsMock(user.organizationId);
+        if (smsMock && this.config.get('NODE_ENV') === 'production') {
+            // Productionda mock kod (123456) bilan kirishga yo‘l qo‘ymaymiz.
+            throw new BadRequestException('SMS xizmati sozlanmagan — OTP orqali kirish o‘chirilgan');
+        }
         const code = smsMock
             ? (await this.settings.get('OTP_MOCK_CODE')) || '123456'
-            : String(randomInt(100000, 999999));
-        const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+            : String(randomInt(100000, 1000000));
+        // Oldingi ishlatilmagan kodlarni yaroqsiz qilamiz — faqat oxirgisi amal qiladi.
+        await this.prisma.otpCode.updateMany({
+            where: { phone: normalized, used: false },
+            data: { used: true },
+        });
         await this.prisma.otpCode.create({
             data: {
                 userId: user.id,
                 phone: normalized,
-                code,
-                expiresAt,
+                code: this.hashOtp(normalized, code),
+                expiresAt: new Date(now + OTP_TTL_MS),
             },
         });
         if (!smsMock) {
             await this.notifications.sendSms(user.organizationId, normalized, SmsTemplate.GENERAL, `Avtomaktab kodingiz: ${code}. 5 daqiqa amal qiladi.`);
         }
-        return {
-            message: smsMock
-                ? `OTP yuborildi (mock: ${code})`
-                : 'OTP telefon raqamingizga yuborildi',
-            phone: normalized,
-            expiresIn: 300,
-        };
+        return smsMock ? { ...genericResponse, message: `OTP yuborildi (mock: ${code})` } : genericResponse;
     }
     async verifyOtp(phone: string, code: string) {
         const normalized = normalizePhone(phone);
         const otp = await this.prisma.otpCode.findFirst({
             where: {
                 phone: normalized,
-                code,
                 used: false,
                 expiresAt: { gt: new Date() },
             },
             orderBy: { createdAt: 'desc' },
         });
-        if (!otp) {
+        if (!otp || otp.attempts >= OTP_MAX_ATTEMPTS) {
             throw new UnauthorizedException("Noto'g'ri yoki muddati o'tgan OTP");
         }
-        await this.prisma.otpCode.update({
-            where: { id: otp.id },
+        const expected = Buffer.from(otp.code, 'hex');
+        const actual = Buffer.from(this.hashOtp(normalized, String(code ?? '').trim()), 'hex');
+        const ok = expected.length === actual.length && timingSafeEqual(expected, actual);
+        if (!ok) {
+            const attempts = otp.attempts + 1;
+            await this.prisma.otpCode.update({
+                where: { id: otp.id },
+                data: { attempts, used: attempts >= OTP_MAX_ATTEMPTS },
+            });
+            throw new UnauthorizedException("Noto'g'ri yoki muddati o'tgan OTP");
+        }
+        // Atomik: parallel so‘rovda bitta kod ikki marta ishlatilmasin.
+        const consumed = await this.prisma.otpCode.updateMany({
+            where: { id: otp.id, used: false },
             data: { used: true },
         });
+        if (consumed.count !== 1) {
+            throw new UnauthorizedException("Noto'g'ri yoki muddati o'tgan OTP");
+        }
         const user = await this.prisma.user.findUnique({
             where: { phone: normalized },
             include: {
@@ -256,6 +295,7 @@ export class AuthService {
             permissions,
             position: user.position,
             login: user.login,
+            pv: passwordFingerprint(user.passwordHash),
         };
         let subscriptionWarning: {
             daysLeft: number;

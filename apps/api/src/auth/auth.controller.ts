@@ -1,4 +1,5 @@
 import { Controller, Post, Body, Get, UseGuards } from '@nestjs/common';
+import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
 import { RequestOtpDto, VerifyOtpDto, OneIdCallbackDto, LoginDto } from './auth.dto';
@@ -6,10 +7,12 @@ import { Public } from '../common/decorators';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
 @ApiTags('auth')
+@UseGuards(ThrottlerGuard)
 @Controller('auth')
 export class AuthController {
     constructor(private authService: AuthService) { }
     @Public()
+    @Throttle({ default: { limit: 10, ttl: 60_000 } })
     @Post('login')
     @ApiOperation({ summary: 'Login va parol bilan kirish' })
     login(
@@ -18,6 +21,7 @@ export class AuthController {
         return this.authService.loginWithPassword(dto.login, dto.password, dto.client ?? 'panel');
     }
     @Public()
+    @Throttle({ default: { limit: 5, ttl: 60_000 } })
     @Post('otp/request')
     @ApiOperation({ summary: 'OTP so\'rash' })
     requestOtp(
@@ -26,6 +30,7 @@ export class AuthController {
         return this.authService.requestOtp(dto.phone);
     }
     @Public()
+    @Throttle({ default: { limit: 10, ttl: 60_000 } })
     @Post('otp/verify')
     @ApiOperation({ summary: 'OTP tasdiqlash' })
     verifyOtp(
@@ -45,6 +50,7 @@ export class AuthController {
             pinfl: dto.pinfl,
         }, dto.mockSecret);
     }
+    @SkipThrottle()
     @UseGuards(JwtAuthGuard)
     @Get('me')
     @ApiBearerAuth()

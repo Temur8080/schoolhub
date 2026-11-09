@@ -26,8 +26,16 @@ interface ServiceRecord {
     liters?: number | null;
     odometerKm?: number | null;
     fuelLevel?: number | null;
+    fuelPrepaidLotId?: string | null;
     performedAt: string;
     vehicle?: VehicleRow;
+}
+
+interface FuelPrepaidBalance {
+    purchasedM3: number;
+    usedM3: number;
+    remainingM3: number;
+    unitPrice: number;
 }
 
 const KIND_LABELS: Record<ServiceKind, string> = {
@@ -50,6 +58,7 @@ const emptyForm = {
     odometerKm: '',
     fuelLevel: '',
     performedAt: '',
+    usePrepaid: true,
 };
 
 function money(n: number) {
@@ -86,6 +95,7 @@ export default function VehicleServicePanel({
     const [ok, setOk] = useState('');
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [metanBalance, setMetanBalance] = useState<FuelPrepaidBalance | null>(null);
 
     useEffect(() => {
         if (initialVehicleId) setVehicleId(initialVehicleId);
@@ -95,6 +105,24 @@ export default function VehicleServicePanel({
         () => vehicles.find((v) => v.id === vehicleId) ?? null,
         [vehicles, vehicleId],
     );
+
+    const estimatedPrepaidCost = useMemo(() => {
+        if (!form.usePrepaid || form.kind !== 'FUEL' || !metanBalance) return null;
+        const m3 = Number(form.liters);
+        if (!Number.isFinite(m3) || m3 <= 0) return 0;
+        return Math.round(m3 * (metanBalance.unitPrice || 0));
+    }, [form.usePrepaid, form.kind, form.liters, metanBalance]);
+
+    const loadMetanBalance = useCallback(async () => {
+        if (!orgId) return;
+        const q = branchId ? `?branchId=${encodeURIComponent(branchId)}` : '';
+        try {
+            const bal = await api<FuelPrepaidBalance>(`/organizations/${orgId}/fuel-prepaid/balance${q}`);
+            setMetanBalance(bal);
+        } catch {
+            setMetanBalance(null);
+        }
+    }, [orgId, branchId]);
     const loadVehicles = useCallback(async () => {
         if (!orgId) return;
         const q = branchId ? `?branchId=${encodeURIComponent(branchId)}` : '';
@@ -137,12 +165,18 @@ export default function VehicleServicePanel({
         loadRecords().catch(() => undefined);
     }, [loadRecords]);
 
+    useEffect(() => {
+        loadMetanBalance().catch(() => undefined);
+    }, [loadMetanBalance]);
+
     function openForm() {
         const id = vehicleId || vehicles[0]?.id || '';
         const car = vehicles.find((v) => v.id === id) ?? null;
+        const hasPrepaid = (metanBalance?.remainingM3 ?? 0) > 0;
         setForm({
             ...emptyForm,
             vehicleId: id,
+            usePrepaid: hasPrepaid,
             odometerKm: car?.mileage != null ? String(car.mileage) : '',
             fuelLevel: car?.fuelLevel != null ? String(car.fuelLevel) : '',
             performedAt: nowLocal(),
@@ -170,23 +204,26 @@ export default function VehicleServicePanel({
         setError('');
         setOk('');
         try {
+            const usePrepaid = form.kind === 'FUEL' && form.usePrepaid;
             await api(`/organizations/${orgId}/vehicles/${targetId}/service-records`, {
                 method: 'POST',
                 body: JSON.stringify({
                     kind: form.kind,
-                    title: KIND_LABELS[form.kind],
+                    title: usePrepaid ? 'Metan (oldindan)' : KIND_LABELS[form.kind],
                     description: form.description.trim() || undefined,
-                    cost: form.cost ? Number(form.cost) : undefined,
+                    cost: usePrepaid ? undefined : (form.cost ? Number(form.cost) : undefined),
                     liters: form.kind === 'FUEL' && form.liters ? Number(form.liters) : undefined,
                     odometerKm: form.odometerKm ? Number(form.odometerKm) : undefined,
                     fuelLevel: form.kind === 'FUEL' && form.fuelLevel !== '' ? Number(form.fuelLevel) : undefined,
                     performedAt: form.performedAt || undefined,
+                    usePrepaid: usePrepaid || undefined,
                 }),
             });
             setOpen(false);
             setOk('Yozuv saqlandi');
             await loadVehicles();
             await loadRecords();
+            await loadMetanBalance();
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Saqlashda xatolik');
         } finally {
@@ -199,6 +236,7 @@ export default function VehicleServicePanel({
         try {
             await api(`/organizations/${orgId}/vehicles/service-records/${id}`, { method: 'DELETE' });
             await loadRecords();
+            await loadMetanBalance();
         } catch (err) {
             setError(err instanceof Error ? err.message : 'O‘chirishda xatolik');
         }
@@ -233,6 +271,19 @@ export default function VehicleServicePanel({
                     <span>Jami xarajat</span>
                     <strong>{money(totalCost)}</strong>
                     <small>{loading ? '…' : `${totalCount} ta yozuv`}</small>
+                </div>
+                <div className="pay-kpi">
+                    <span>Metan qoldiq</span>
+                    <strong>
+                        {metanBalance
+                            ? `${Number(metanBalance.remainingM3).toLocaleString('uz-UZ', { maximumFractionDigits: 1 })} m³`
+                            : '—'}
+                    </strong>
+                    <small>
+                        {metanBalance
+                            ? `${Number(metanBalance.usedM3).toLocaleString('uz-UZ', { maximumFractionDigits: 1 })} / ${Number(metanBalance.purchasedM3).toLocaleString('uz-UZ', { maximumFractionDigits: 1 })} m³`
+                            : 'Oldindan to‘lov yo‘q'}
+                    </small>
                 </div>
                 {selected ? (
                     <>
@@ -287,9 +338,12 @@ export default function VehicleServicePanel({
                                     <span className="exp-pill">{KIND_LABELS[r.kind] ?? r.kind}</span>
                                     {r.kind === 'FUEL' && (r.liters != null || r.fuelLevel != null) && (
                                         <div className="svc-sub">
-                                            {r.liters != null ? `${r.liters} L` : ''}
+                                            {r.liters != null
+                                                ? (r.fuelPrepaidLotId ? `${r.liters} m³` : `${r.liters} L`)
+                                                : ''}
                                             {r.liters != null && r.fuelLevel != null ? ' · ' : ''}
                                             {r.fuelLevel != null ? `bak ${r.fuelLevel}%` : ''}
+                                            {r.fuelPrepaidLotId ? ' · oldindan' : ''}
                                         </div>
                                     )}
                                 </td>
@@ -352,10 +406,33 @@ export default function VehicleServicePanel({
                                 </select>
                             </div>
                         )}
+                        {form.kind === 'FUEL' && (
+                            <label className="svc-prepaid-toggle" style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+                                <input
+                                    type="checkbox"
+                                    checked={form.usePrepaid}
+                                    onChange={(e) => setForm({ ...form, usePrepaid: e.target.checked, cost: e.target.checked ? '' : form.cost })}
+                                    disabled={(metanBalance?.remainingM3 ?? 0) <= 0 && !form.usePrepaid}
+                                />
+                                <span>
+                                    Oldindan to‘langan metandan
+                                    {metanBalance ? ` (qoldiq ${Number(metanBalance.remainingM3).toLocaleString('uz-UZ', { maximumFractionDigits: 1 })} m³)` : ''}
+                                </span>
+                            </label>
+                        )}
                         <FormRow cols={2}>
                             <div>
                                 <label className="field-label">Summa (so‘m)</label>
-                                <MoneyInput value={form.cost} onChange={(cost) => setForm({ ...form, cost })} />
+                                {form.kind === 'FUEL' && form.usePrepaid ? (
+                                    <input
+                                        className="input"
+                                        value={estimatedPrepaidCost != null ? money(estimatedPrepaidCost) : '—'}
+                                        readOnly
+                                        disabled
+                                    />
+                                ) : (
+                                    <MoneyInput value={form.cost} onChange={(cost) => setForm({ ...form, cost })} />
+                                )}
                             </div>
                             <div>
                                 <label className="field-label">Odometr (km)</label>
@@ -365,8 +442,8 @@ export default function VehicleServicePanel({
                         {form.kind === 'FUEL' && (
                             <FormRow cols={2}>
                                 <div>
-                                    <label className="field-label">Litr</label>
-                                    <input className="input" type="number" min={0} step="0.1" value={form.liters} onChange={(e) => setForm({ ...form, liters: e.target.value })} />
+                                    <label className="field-label">{form.usePrepaid ? 'Metan (m³)' : 'Litr'}</label>
+                                    <input className="input" type="number" min={0} step="0.1" value={form.liters} onChange={(e) => setForm({ ...form, liters: e.target.value })} required={form.usePrepaid} />
                                 </div>
                                 <div>
                                     <label className="field-label">Bak %</label>

@@ -11,7 +11,7 @@ module.exports = {
         PORT: '3001',
         HOST: '127.0.0.1',
       },
-      max_memory_restart: '350M',
+      max_memory_restart: '600M',
       time: true,
     },
     {
@@ -25,7 +25,7 @@ module.exports = {
         NODE_ENV: 'production',
         PORT: '3000',
       },
-      max_memory_restart: '350M',
+      max_memory_restart: '600M',
       time: true,
     },
   ],

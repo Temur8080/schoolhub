@@ -3,6 +3,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { JwtStrategy } from './jwt.strategy';
@@ -25,6 +26,8 @@ function requireJwtSecret(config: ConfigService): string {
 @Module({
     imports: [
         PassportModule.register({ defaultStrategy: 'jwt' }),
+        // Faqat AuthController'da (ThrottlerGuard) ishlatiladi — GPS/kiosk endpointlariga ta'sir qilmaydi.
+        ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 20 }]),
         JwtModule.registerAsync({
             inject: [ConfigService],
             useFactory: (config: ConfigService) => ({

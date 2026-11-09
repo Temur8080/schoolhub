@@ -98,6 +98,7 @@ export class AttendanceService {
                 lastName: true,
                 middleName: true,
                 organizationId: true,
+                groupId: true,
             },
         });
         if (!student)
@@ -114,42 +115,184 @@ export class AttendanceService {
             if (!Number.isNaN(d.getTime()))
                 startAt.lte = d;
         }
+        const hasRange = Object.keys(startAt).length > 0;
 
         const lessonType =
             opts.lessonType === 'THEORY' || opts.lessonType === 'PRACTICAL'
                 ? opts.lessonType
                 : undefined;
 
-        const rows = await this.prisma.attendance.findMany({
-            where: {
-                studentId,
-                schedule: {
-                    ...(lessonType ? { lessonType } : {}),
-                    ...(Object.keys(startAt).length ? { startAt } : {}),
-                },
-            },
-            include: {
-                schedule: {
-                    select: {
-                        id: true,
-                        lessonType: true,
-                        title: true,
-                        startAt: true,
-                        endAt: true,
-                        location: true,
-                        group: { select: { id: true, name: true } },
-                        instructor: { select: { id: true, firstName: true, lastName: true } },
+        type HistoryItem = {
+            id: string;
+            status: string;
+            markedAt: Date | null;
+            notes: string | null;
+            scheduleId: string | null;
+            bookingId?: string | null;
+            lessonType: 'THEORY' | 'PRACTICAL';
+            title: string | null;
+            startAt: Date;
+            endAt: Date;
+            location: string | null;
+            group: { id: string; name: string } | null;
+            instructor: { id: string; firstName: string; lastName: string } | null;
+            markedBy: { id: string; firstName: string; lastName: string } | null;
+        };
+
+        const byKey = new Map<string, HistoryItem>();
+        const put = (key: string, item: HistoryItem) => {
+            const prev = byKey.get(key);
+            if (!prev) {
+                byKey.set(key, item);
+                return;
+            }
+            // Davomat qaydi bandlovdan ustun: holatni yangilaymiz, meta saqlanadi
+            byKey.set(key, {
+                ...prev,
+                ...item,
+                title: item.title ?? prev.title,
+                location: item.location ?? prev.location,
+                group: item.group ?? prev.group,
+                instructor: item.instructor ?? prev.instructor,
+                bookingId: item.bookingId ?? prev.bookingId,
+            });
+        };
+
+        const [attendanceRows, practicalBookings, theorySchedules] = await Promise.all([
+            this.prisma.attendance.findMany({
+                where: {
+                    studentId,
+                    schedule: {
+                        ...(lessonType ? { lessonType } : {}),
+                        ...(hasRange ? { startAt } : {}),
                     },
                 },
-                markedBy: { select: { id: true, firstName: true, lastName: true } },
-            },
-            orderBy: { schedule: { startAt: 'desc' } },
-            take: 500,
-        });
+                include: {
+                    schedule: {
+                        select: {
+                            id: true,
+                            lessonType: true,
+                            title: true,
+                            startAt: true,
+                            endAt: true,
+                            location: true,
+                            group: { select: { id: true, name: true } },
+                            instructor: { select: { id: true, firstName: true, lastName: true } },
+                        },
+                    },
+                    markedBy: { select: { id: true, firstName: true, lastName: true } },
+                },
+                take: 500,
+            }),
+            lessonType === 'THEORY'
+                ? Promise.resolve([])
+                : this.prisma.lessonBooking.findMany({
+                    where: {
+                        studentId,
+                        status: { not: 'CANCELLED' },
+                        ...(opts.organizationId ? { organizationId: opts.organizationId } : {}),
+                        ...(hasRange ? { startAt } : {}),
+                    },
+                    include: {
+                        instructor: { select: { id: true, firstName: true, lastName: true } },
+                        schedule: {
+                            select: {
+                                id: true,
+                                title: true,
+                                location: true,
+                                group: { select: { id: true, name: true } },
+                            },
+                        },
+                    },
+                    take: 500,
+                }),
+            lessonType === 'PRACTICAL' || !student.groupId
+                ? Promise.resolve([])
+                : this.prisma.schedule.findMany({
+                    where: {
+                        groupId: student.groupId,
+                        lessonType: 'THEORY',
+                        OR: [
+                            { bookingStatus: null },
+                            { bookingStatus: { not: 'CANCELLED' } },
+                        ],
+                        ...(hasRange ? { startAt } : {}),
+                    },
+                    include: {
+                        instructor: { select: { id: true, firstName: true, lastName: true } },
+                        group: { select: { id: true, name: true } },
+                    },
+                    take: 500,
+                }),
+        ]);
 
-        const theory = rows.filter((r) => r.schedule.lessonType === 'THEORY');
-        const practical = rows.filter((r) => r.schedule.lessonType === 'PRACTICAL');
-        const presentCount = (list: typeof rows) =>
+        for (const booking of practicalBookings) {
+            const key = booking.scheduleId
+                ? `schedule:${booking.scheduleId}`
+                : `booking:${booking.id}`;
+            put(key, {
+                id: booking.scheduleId ? `booking-${booking.id}` : booking.id,
+                status: 'UNMARKED',
+                markedAt: null,
+                notes: booking.notes,
+                scheduleId: booking.scheduleId,
+                bookingId: booking.id,
+                lessonType: 'PRACTICAL',
+                title: booking.schedule?.title ?? 'Amaliy dars',
+                startAt: booking.startAt,
+                endAt: booking.endAt,
+                location: booking.schedule?.location ?? null,
+                group: booking.schedule?.group ?? null,
+                instructor: booking.instructor,
+                markedBy: null,
+            });
+        }
+
+        for (const schedule of theorySchedules) {
+            put(`schedule:${schedule.id}`, {
+                id: `theory-${schedule.id}`,
+                status: 'UNMARKED',
+                markedAt: null,
+                notes: null,
+                scheduleId: schedule.id,
+                bookingId: null,
+                lessonType: 'THEORY',
+                title: schedule.title ?? 'Nazariy dars',
+                startAt: schedule.startAt,
+                endAt: schedule.endAt,
+                location: schedule.location,
+                group: schedule.group,
+                instructor: schedule.instructor,
+                markedBy: null,
+            });
+        }
+
+        for (const row of attendanceRows) {
+            put(`schedule:${row.schedule.id}`, {
+                id: row.id,
+                status: row.status,
+                markedAt: row.markedAt,
+                notes: row.notes,
+                scheduleId: row.schedule.id,
+                bookingId: null,
+                lessonType: row.schedule.lessonType,
+                title: row.schedule.title,
+                startAt: row.schedule.startAt,
+                endAt: row.schedule.endAt,
+                location: row.schedule.location,
+                group: row.schedule.group,
+                instructor: row.schedule.instructor,
+                markedBy: row.markedBy,
+            });
+        }
+
+        const items = Array.from(byKey.values())
+            .sort((a, b) => b.startAt.getTime() - a.startAt.getTime())
+            .slice(0, 500);
+
+        const theory = items.filter((r) => r.lessonType === 'THEORY');
+        const practical = items.filter((r) => r.lessonType === 'PRACTICAL');
+        const presentCount = (list: typeof items) =>
             list.filter((r) => r.status === 'PRESENT' || r.status === 'LATE').length;
 
         return {
@@ -160,29 +303,15 @@ export class AttendanceService {
                 middleName: student.middleName,
             },
             summary: {
-                total: rows.length,
-                present: presentCount(rows),
-                absent: rows.filter((r) => r.status === 'ABSENT').length,
+                total: items.length,
+                present: presentCount(items),
+                absent: items.filter((r) => r.status === 'ABSENT').length,
                 theoryTotal: theory.length,
                 theoryPresent: presentCount(theory),
                 practicalTotal: practical.length,
                 practicalPresent: presentCount(practical),
             },
-            items: rows.map((r) => ({
-                id: r.id,
-                status: r.status,
-                markedAt: r.markedAt,
-                notes: r.notes,
-                scheduleId: r.schedule.id,
-                lessonType: r.schedule.lessonType,
-                title: r.schedule.title,
-                startAt: r.schedule.startAt,
-                endAt: r.schedule.endAt,
-                location: r.schedule.location,
-                group: r.schedule.group,
-                instructor: r.schedule.instructor,
-                markedBy: r.markedBy,
-            })),
+            items,
         };
     }
 }

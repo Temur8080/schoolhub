@@ -35,3 +35,9 @@ apps/camera-agent/**/config.json
 apps/camera-agent/python/dist/
 apps/camera-agent/python/build/
 apps/camera-agent/python/release/*.exe
+
+# Firebase service account (push) — hech qachon commit qilinmasin
+*firebase*service-account*.json
+*-firebase-adminsdk-*.json
+apps/mobile/firebase-defines.json
+apps/mobile/release/

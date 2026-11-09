@@ -313,7 +313,10 @@ export class UzumNasiyaService {
             return { ok: false, error: 'Not found' };
         return this.markCompleted(txn.id, txn.paymentId, txn.payment.studentId);
     }
-    private async markCompleted(txnId: number, paymentId: string, studentId: string, externalId?: string) {
+    private async markCompleted(txnId: number, paymentId: string, studentId: string | null, externalId?: string) {
+        if (!studentId) {
+            return { ok: false, error: 'Student required' };
+        }
         await this.prisma.$transaction(async (tx) => {
             await tx.paymentNasiyaTxn.update({
                 where: { id: txnId },

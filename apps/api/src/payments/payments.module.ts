@@ -15,7 +15,7 @@ import { UzumNasiyaService } from './providers/uzum-nasiya.service';
         UzumCheckoutService,
         UzumNasiyaService,
     ],
-    exports: [PaymentsService],
+    exports: [PaymentsService, ClickPaymentService],
 })
 export class PaymentsModule {
 }

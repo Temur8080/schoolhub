@@ -34,7 +34,10 @@ export default function LoginPage() {
                 setLoading(false);
                 return;
             }
-            router.push(nextPath);
+            const dest = result.user.role === 'PRACTICE_DESK' && nextPath === '/dashboard'
+                ? '/schedules'
+                : nextPath;
+            router.push(dest);
         }
         catch (err) {
             setError(err instanceof Error ? err.message : 'Xatolik');

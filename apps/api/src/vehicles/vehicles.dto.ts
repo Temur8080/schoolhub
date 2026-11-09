@@ -1,7 +1,7 @@
-import { IsString, IsOptional, IsEnum, IsInt, IsNumber, Max, Min, MaxLength, Matches, IsDateString } from 'class-validator';
+import { IsString, IsOptional, IsEnum, IsInt, IsNumber, IsBoolean, Max, Min, MaxLength, Matches, IsDateString } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { VehicleServiceKind, VehicleStatus } from '@prisma/client';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 
 const CATEGORY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9+/\-]{0,15}$/;
 
@@ -154,7 +154,7 @@ export class CreateVehicleServiceRecordDto {
     @IsNumber({ maxDecimalPlaces: 2 })
     @Min(0)
     cost?: number;
-    @ApiPropertyOptional({ description: 'Yoqilg‘i litr' })
+    @ApiPropertyOptional({ description: 'Yoqilg‘i litr yoki prepaid metan m³' })
     @IsOptional()
     @Type(() => Number)
     @IsNumber()
@@ -177,4 +177,9 @@ export class CreateVehicleServiceRecordDto {
     @IsOptional()
     @IsDateString()
     performedAt?: string;
+    @ApiPropertyOptional({ description: 'Oldindan to‘langan metandan ayirish' })
+    @IsOptional()
+    @Transform(({ value }) => value === true || value === 'true' || value === 1 || value === '1')
+    @IsBoolean()
+    usePrepaid?: boolean;
 }

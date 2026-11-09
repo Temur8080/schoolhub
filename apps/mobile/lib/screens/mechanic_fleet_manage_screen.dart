@@ -36,6 +36,7 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
   List<Map<String, dynamic>> _routes = [];
   List<Map<String, dynamic>> _records = [];
   List<String> _categories = ['B'];
+  Map<String, dynamic>? _metanBalance;
   bool _loading = true;
   String? _error;
   String _query = '';
@@ -77,16 +78,21 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
       return;
     }
     final bq = AdminOrg.branchQuery();
+    final balanceQ = AdminOrg.branchQuery(leadingAmp: false);
     final results = await Future.wait([
       AdminOrg.getJson('/organizations/$orgId/telematics/assignments$bq'),
       AdminOrg.getJson('/organizations/$orgId/vehicles/service-records'),
       AdminOrg.getJson('/organizations/$orgId/license-categories'),
+      AdminOrg.getJson(
+        '/organizations/$orgId/fuel-prepaid/balance${balanceQ.isEmpty ? '' : '?$balanceQ'}',
+      ),
     ]);
     if (!mounted) return;
 
     final assign = results[0];
     final records = results[1];
     final cats = results[2];
+    final metan = results[3];
 
     String? err;
     if (!assign.ok) err = assign.error;
@@ -136,6 +142,9 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
             return s + (double.tryParse('$c') ?? 0);
           });
       if (parsedCats.isNotEmpty) _categories = parsedCats;
+      _metanBalance = metan.ok && metan.data is Map
+          ? Map<String, dynamic>.from(metan.data as Map)
+          : null;
       _error = err;
       _loading = false;
       if (_serviceVehicleId != null &&
@@ -143,6 +152,18 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
         _serviceVehicleId = null;
       }
     });
+  }
+
+  double get _metanRemaining {
+    final v = _metanBalance?['remainingM3'];
+    if (v is num) return v.toDouble();
+    return double.tryParse('$v') ?? 0;
+  }
+
+  double get _metanUnitPrice {
+    final v = _metanBalance?['unitPrice'];
+    if (v is num) return v.toDouble();
+    return double.tryParse('$v') ?? 0;
   }
 
   List<Map<String, dynamic>> get _filteredVehicles {
@@ -621,6 +642,7 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
         _serviceVehicleId ??
         _vehicles.first['id']?.toString();
     var kind = 'FUEL';
+    var usePrepaid = _metanRemaining > 0;
     final title = TextEditingController();
     final description = TextEditingController();
     final cost = TextEditingController();
@@ -642,6 +664,10 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
         return StatefulBuilder(
           builder: (ctx, setLocal) {
             final bottom = MediaQuery.of(ctx).viewInsets.bottom;
+            final m3 = double.tryParse(liters.text.trim().replaceAll(',', '.'));
+            final estimated = (usePrepaid && kind == 'FUEL' && m3 != null)
+                ? (m3 * _metanUnitPrice).round()
+                : null;
             return Padding(
               padding: EdgeInsets.fromLTRB(20, 16, 20, bottom + 20),
               child: SingleChildScrollView(
@@ -657,6 +683,16 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
                         color: AppColors.text,
                       ),
                     ),
+                    if (_metanBalance != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        'Metan qoldiq: ${_metanRemaining.toStringAsFixed(_metanRemaining == _metanRemaining.roundToDouble() ? 0 : 1)} m³',
+                        style: TextStyle(
+                          color: AppColors.textMuted,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 14),
                     DropdownButtonFormField<String>(
                       initialValue: vehicleId,
@@ -698,9 +734,26 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
                           if (title.text.isEmpty) {
                             title.text = _kindLabel(l10n, kind);
                           }
+                          if (kind != 'FUEL') usePrepaid = false;
                         });
                       },
                     ),
+                    if (kind == 'FUEL') ...[
+                      const SizedBox(height: 4),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Oldindan to‘langan metandan'),
+                        subtitle: Text(
+                          _metanRemaining > 0
+                              ? 'Qoldiqdan ayiriladi, summa avtomatik'
+                              : 'Metan qoldig‘i yo‘q — avval xarajatda to‘lov kiriting',
+                        ),
+                        value: usePrepaid,
+                        onChanged: _metanRemaining > 0
+                            ? (v) => setLocal(() => usePrepaid = v)
+                            : null,
+                      ),
+                    ],
                     const SizedBox(height: 10),
                     TextField(
                       controller: title,
@@ -722,10 +775,15 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
                         Expanded(
                           child: TextField(
                             controller: cost,
+                            enabled: !(kind == 'FUEL' && usePrepaid),
                             keyboardType: TextInputType.number,
                             inputFormatters: [ThousandsSeparatorFormatter()],
                             decoration: InputDecoration(
-                              labelText: l10n.mechanicCost,
+                              labelText: kind == 'FUEL' && usePrepaid
+                                  ? (estimated == null
+                                      ? 'Summa (avto)'
+                                      : 'Summa ≈ $estimated')
+                                  : l10n.mechanicCost,
                             ),
                           ),
                         ),
@@ -755,8 +813,11 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
                                   const TextInputType.numberWithOptions(
                                 decimal: true,
                               ),
+                              onChanged: (_) => setLocal(() {}),
                               decoration: InputDecoration(
-                                labelText: l10n.mechanicLiters,
+                                labelText: usePrepaid
+                                    ? 'Metan (m³)'
+                                    : l10n.mechanicLiters,
                               ),
                             ),
                           ),
@@ -781,11 +842,23 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
                       onPressed: saving
                           ? null
                           : () async {
+                              final prepaid = kind == 'FUEL' && usePrepaid;
                               final t = title.text.trim().isEmpty
-                                  ? _kindLabel(l10n, kind)
+                                  ? (prepaid
+                                      ? 'Metan (oldindan)'
+                                      : _kindLabel(l10n, kind))
                                   : title.text.trim();
                               if (vehicleId == null || vehicleId!.isEmpty) {
                                 _snack(l10n.mechanicNoVehicles, error: true);
+                                return;
+                              }
+                              if (prepaid &&
+                                  (double.tryParse(
+                                        liters.text.trim().replaceAll(',', '.'),
+                                      ) ??
+                                      0) <=
+                                      0) {
+                                _snack('Metan hajmini (m³) kiriting', error: true);
                                 return;
                               }
                               setLocal(() => saving = true);
@@ -799,14 +872,21 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
                                 'title': t,
                                 if (description.text.trim().isNotEmpty)
                                   'description': description.text.trim(),
-                                if (parseGroupedAmount(cost.text) != null)
+                                if (!prepaid &&
+                                    parseGroupedAmount(cost.text) != null)
                                   'cost': parseGroupedAmount(cost.text),
-                                if (double.tryParse(liters.text.trim()) != null)
-                                  'liters': double.parse(liters.text.trim()),
+                                if (double.tryParse(
+                                      liters.text.trim().replaceAll(',', '.'),
+                                    ) !=
+                                    null)
+                                  'liters': double.parse(
+                                    liters.text.trim().replaceAll(',', '.'),
+                                  ),
                                 if (int.tryParse(odometer.text.trim()) != null)
                                   'odometerKm': int.parse(odometer.text.trim()),
                                 if (int.tryParse(fuelLevel.text.trim()) != null)
                                   'fuelLevel': int.parse(fuelLevel.text.trim()),
+                                if (prepaid) 'usePrepaid': true,
                               };
                               final res = await AdminOrg.postJson(
                                 '/organizations/$orgId/vehicles/$vehicleId/service-records',
@@ -1233,6 +1313,19 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
                   fontSize: 13,
                 ),
               ),
+              if (_metanBalance != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Metan qoldiq: ${_metanRemaining.toStringAsFixed(_metanRemaining == _metanRemaining.roundToDouble() ? 0 : 1)} m³',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: _metanRemaining <= 0
+                        ? AppColors.danger
+                        : AppColors.textMuted,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -1304,7 +1397,10 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
                           [
                             vehicle?['plateNumber'] ?? '—',
                             ?costText,
-                            if (r['liters'] != null) '${r['liters']} L',
+                            if (r['liters'] != null)
+                              r['fuelPrepaidLotId'] != null
+                                  ? '${r['liters']} m³'
+                                  : '${r['liters']} L',
                             if (r['odometerKm'] != null)
                               '${r['odometerKm']} km',
                           ].join(' · '),

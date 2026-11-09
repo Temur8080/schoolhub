@@ -27,6 +27,9 @@ type StudentFinance = {
     totalFee: number;
     paidAmount: number;
     debt: number;
+    payToken?: string;
+    payUrl?: string;
+    qrDataUrl?: string;
   };
   payments: PaymentRow[];
 };
@@ -203,6 +206,42 @@ export function StudentPaymentModal({
               </div>
             </div>
           </div>
+
+          {data.student.payUrl && data.student.qrDataUrl ? (
+            <FormSection title="Click QR (o‘quvchi)">
+              <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+                <img
+                  src={data.student.qrDataUrl}
+                  alt="To‘lov QR"
+                  width={140}
+                  height={140}
+                  style={{ imageRendering: 'pixelated', borderRadius: 8, border: '1px solid #e2e8f0' }}
+                />
+                <div style={{ flex: 1, minWidth: 180 }}>
+                  <p className="cell-muted" style={{ margin: '0 0 8px', fontSize: 13 }}>
+                    Kamerada skanerlanganda ism, qarz va Click to‘lov ochiladi.
+                  </p>
+                  <code style={{ fontSize: 11, wordBreak: 'break-all', display: 'block', marginBottom: 8 }}>
+                    {data.student.payUrl}
+                  </code>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(data.student.payUrl!);
+                        setOk('Havola nusxalandi');
+                      } catch {
+                        setError('Nusxalanmadi');
+                      }
+                    }}
+                  >
+                    Havolani nusxalash
+                  </button>
+                </div>
+              </div>
+            </FormSection>
+          ) : null}
 
           <FormSection title="Yangi to‘lov qo‘shish">
             <form onSubmit={submit}>

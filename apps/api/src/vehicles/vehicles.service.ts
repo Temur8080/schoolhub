@@ -6,6 +6,7 @@ import { DEFAULT_LICENSE_CATEGORIES, normalizeLicenseCategory } from '@avtomakta
 import { BranchScopeService } from '../common/branch-scope.service';
 import { JwtPayload } from '../common/current-user.decorator';
 import { InAppNotificationsService } from '../notifications/in-app-notifications.service';
+import { FuelPrepaidService } from '../fuel-prepaid/fuel-prepaid.service';
 
 function parseCategories(raw: unknown): string[] {
     if (!Array.isArray(raw))
@@ -39,6 +40,7 @@ export class VehiclesService {
         private prisma: PrismaService,
         private branchScope: BranchScopeService,
         private notifications: InAppNotificationsService,
+        private fuelPrepaid: FuelPrepaidService,
     ) { }
 
     async getLicenseCategories(organizationId: string) {
@@ -518,20 +520,43 @@ export class VehiclesService {
         if (Number.isNaN(performedAt.getTime()))
             throw new BadRequestException('Sana noto‘g‘ri');
 
+        const usePrepaid = Boolean(dto.usePrepaid);
+        if (usePrepaid && dto.kind !== 'FUEL') {
+            throw new BadRequestException('Metan taqsimoti faqat Yoqilg‘i yozuvi uchun');
+        }
+
         const vehiclePatch: Prisma.VehicleUpdateInput = {};
         if (dto.odometerKm != null)
             vehiclePatch.mileage = dto.odometerKm;
         if (dto.fuelLevel != null)
             vehiclePatch.fuelLevel = dto.fuelLevel;
-        if (dto.kind === 'REPAIR' || dto.kind === 'MAINTENANCE') {
-            // leave status as-is unless already maintenance — mechanic can set via vehicle update
-        }
 
         const prevMileage = vehicle.mileage ?? 0;
+        let emptiedBranchId: string | null | undefined;
         const record = await this.prisma.$transaction(async (tx) => {
             if (Object.keys(vehiclePatch).length > 0) {
                 await tx.vehicle.update({ where: { id: vehicleId }, data: vehiclePatch });
             }
+
+            let cost: number | null = dto.cost != null ? dto.cost : null;
+            let liters: number | null = dto.liters != null ? dto.liters : null;
+            let fuelPrepaidLotId: string | null = null;
+            let prepaidAllocations: Prisma.InputJsonValue | undefined;
+
+            if (usePrepaid) {
+                const deducted = await this.fuelPrepaid.deductFifo({
+                    organizationId,
+                    branchId: vehicle.branchId,
+                    volumeM3: dto.liters ?? 0,
+                    tx,
+                });
+                cost = deducted.totalCost;
+                liters = dto.liters ?? 0;
+                fuelPrepaidLotId = deducted.primaryLotId;
+                prepaidAllocations = deducted.allocations as unknown as Prisma.InputJsonValue;
+                emptiedBranchId = vehicle.branchId;
+            }
+
             return tx.vehicleServiceRecord.create({
                 data: {
                     organizationId,
@@ -539,10 +564,12 @@ export class VehiclesService {
                     kind: dto.kind,
                     title,
                     description: dto.description?.trim() || null,
-                    cost: dto.cost != null ? dto.cost : null,
-                    liters: dto.liters != null ? dto.liters : null,
+                    cost,
+                    liters,
                     odometerKm: dto.odometerKm ?? null,
                     fuelLevel: dto.fuelLevel ?? null,
+                    fuelPrepaidLotId,
+                    prepaidAllocations,
                     performedAt,
                     createdById: createdById ?? null,
                 },
@@ -561,12 +588,20 @@ export class VehiclesService {
                             fuelRefillDrivenM: true,
                             fuelRefillNotifiedAt: true,
                             assignedInstructorId: true,
+                            branchId: true,
                         },
                     },
                     createdBy: { select: { id: true, firstName: true, lastName: true } },
+                    fuelPrepaidLot: {
+                        select: { id: true, purchasedM3: true, usedM3: true },
+                    },
                 },
             });
         });
+
+        if (usePrepaid) {
+            await this.fuelPrepaid.notifyIfEmpty(organizationId, emptiedBranchId);
+        }
 
         if (dto.kind === 'FUEL') {
             await this.resetFuelRefillCycle(vehicleId, dto.odometerKm ?? record.vehicle.mileage);
@@ -589,10 +624,30 @@ export class VehiclesService {
     async deleteServiceRecord(organizationId: string, recordId: string) {
         const record = await this.prisma.vehicleServiceRecord.findFirst({
             where: { id: recordId, organizationId },
+            include: { vehicle: { select: { branchId: true } } },
         });
         if (!record)
             throw new NotFoundException('Yozuv topilmadi');
-        await this.prisma.vehicleServiceRecord.delete({ where: { id: recordId } });
+
+        await this.prisma.$transaction(async (tx) => {
+            if (record.fuelPrepaidLotId) {
+                const allocations = this.fuelPrepaid.parseAllocations(record.prepaidAllocations);
+                if (allocations.length) {
+                    await this.fuelPrepaid.restoreAllocations({ allocations, tx });
+                }
+                else if (record.liters != null && record.liters > 0) {
+                    await this.fuelPrepaid.restoreAllocations({
+                        allocations: [{
+                            lotId: record.fuelPrepaidLotId,
+                            volumeM3: record.liters,
+                            cost: record.cost != null ? Number(record.cost) : 0,
+                        }],
+                        tx,
+                    });
+                }
+            }
+            await tx.vehicleServiceRecord.delete({ where: { id: recordId } });
+        });
         return { ok: true };
     }
 }

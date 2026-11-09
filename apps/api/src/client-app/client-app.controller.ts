@@ -90,7 +90,7 @@ export class ClientAppController {
         return this.students.addDocument(studentId, dto, file, user, user.organizationId ?? undefined);
     }
     @Get('instructors')
-    @Roles(UserRole.STUDENT, UserRole.INSTRUCTOR, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.THEORY_TEACHER, UserRole.MECHANIC)
+    @Roles(UserRole.STUDENT, UserRole.INSTRUCTOR, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.THEORY_TEACHER, UserRole.MECHANIC, UserRole.PRACTICE_DESK)
     @ApiOperation({ summary: 'Tashkilot instruktorlari (mobil bandlov)' })
     instructors(
     @CurrentUser()
@@ -112,7 +112,7 @@ export class ClientAppController {
         return this.users.findTheoryTeachersForApp(user.organizationId, user);
     }
     @Get('vehicles')
-    @Roles(UserRole.STUDENT, UserRole.INSTRUCTOR, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.MECHANIC)
+    @Roles(UserRole.STUDENT, UserRole.INSTRUCTOR, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.MECHANIC, UserRole.PRACTICE_DESK)
     @ApiOperation({ summary: 'Tashkilot avtomobillari (mobil bandlov)' })
     listVehicles(
     @CurrentUser()

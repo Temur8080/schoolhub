@@ -7,6 +7,7 @@ import { PermissionsService } from '../common/permissions.service';
 import { UserRole, STAFF_ROLES } from '@avtomaktab/shared';
 import { StaffOnboardingStatus } from '@prisma/client';
 import { StudentAccessService } from '../common/student-access.service';
+import { passwordFingerprint } from '../common/password.util';
 export interface AuthUserPayload {
     sub: string;
     phone: string;
@@ -33,7 +34,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
                     return typeof token === 'string' ? token : null;
                 },
             ]),
-            ignoreExpiration: false,
+            ignoreExpiration: true,
+            passReqToCallback: true,
             secretOrKey: (() => {
                 const secret = config.get<string>('JWT_SECRET');
                 if (!secret || secret === 'secret' || secret.length < 16) {
@@ -46,9 +48,20 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
             })(),
         });
     }
-    async validate(payload: AuthUserPayload): Promise<AuthUserPayload> {
+    async validate(req: { method?: string; originalUrl?: string; url?: string }, payload: AuthUserPayload & { exp?: number; pv?: string }): Promise<AuthUserPayload> {
+        const expMs = typeof payload.exp === 'number' ? payload.exp * 1000 : 0;
+        if (expMs && expMs < Date.now()) {
+            const path = String(req?.originalUrl || req?.url || '').split('?')[0];
+            const kioskBoard = req?.method === 'GET' && /\/bookings\/practical$/.test(path);
+            const graceMs = 180 * 24 * 60 * 60 * 1000;
+            if (!kioskBoard || Date.now() - expMs > graceMs) {
+                throw new UnauthorizedException('Autentifikatsiya talab qilinadi');
+            }
+        }
         const user = await this.prisma.user.findUnique({
             where: { id: payload.sub },
+            // Har bir so'rovda chaqiriladi — og'ir ustunlarni (rasm, yuz deskriptori) olmaymiz
+            omit: { profilePhotoBase64: true, faceDescriptor: true },
             include: {
                 organization: { select: { lockedPermissions: true, isActive: true } },
                 studentProfile: { select: { id: true } },
@@ -65,6 +78,14 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         }
         if (user.isAccessLocked) {
             throw new UnauthorizedException('Hisob bloklangan');
+        }
+        // Parol o‘zgartirilgan bo‘lsa — undan oldin berilgan tokenlar bekor.
+        // `pv` yo‘q eski tokenlar muddati tugaguncha ishlaydi (hammani birdan chiqarib yubormaslik uchun).
+        if (payload.pv && payload.pv !== passwordFingerprint(user.passwordHash)) {
+            throw new UnauthorizedException('Sessiya bekor qilingan — qayta kiring');
+        }
+        if (user.organizationId && user.organization && !user.organization.isActive) {
+            throw new UnauthorizedException('Tashkilot faol emas');
         }
         if (user.role === UserRole.STUDENT) {
             await this.studentAccess.assertCanAccessByUserId(user.id);

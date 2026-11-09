@@ -31,7 +31,7 @@ extension StaffGpsReadyStatusX on StaffGpsReadyStatus {
         StaffGpsReadyStatus.permissionDenied =>
           'Joylashuv ruxsati kerak. “Ruxsat berish”ni bosing.',
         StaffGpsReadyStatus.permissionForever =>
-          'Joylashuv ruxsati bloklangan. Ilova sozlamalaridan “Har doim” ruxsatini yoqing.',
+          'Joylashuv ruxsati bloklangan. Ilova sozlamalaridan joylashuvni yoqing.',
         StaffGpsReadyStatus.notificationDenied =>
           'Fon xizmati uchun bildirishnoma ruxsati kerak.',
         StaffGpsReadyStatus.mockLocation =>
@@ -199,17 +199,7 @@ class StaffLocationService {
       return StaffGpsReadyStatus.permissionDenied;
     }
 
-    var permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-    }
-    if (permission == LocationPermission.whileInUse) {
-      final upgraded = await Geolocator.requestPermission();
-      if (upgraded == LocationPermission.always ||
-          upgraded == LocationPermission.whileInUse) {
-        permission = upgraded;
-      }
-    }
+    final permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       return StaffGpsReadyStatus.permissionDenied;
     }
@@ -446,13 +436,7 @@ class StaffLocationService {
       throw Exception('GPS o‘chiq. Telefon sozlamalaridan joylashuvni yoqing.');
     }
     await LocationService.ensurePermission(requireFine: true);
-    var permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-    }
-    if (permission == LocationPermission.whileInUse) {
-      permission = await Geolocator.requestPermission();
-    }
+    final permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied ||
         permission == LocationPermission.deniedForever) {
       throw Exception(

@@ -22,22 +22,46 @@ class OfflineSyncService {
     await prefs.remove(_pendingKey);
   }
 
+  /// Navbatdagi yozuvlarni tartib bilan yuboradi.
+  ///
+  /// [syncFn] natijasi:
+  /// - `true`  — server qabul qildi (yoki yozuv yaroqsiz, qayta yuborish foydasiz) → navbatdan o'chadi;
+  /// - `false` / xato — vaqtinchalik muammo (tarmoq, 5xx) → to'xtaymiz, qolganlari navbatda qoladi.
+  ///
+  /// Sinxron paytida yangi qo'shilgan yozuvlar yo'qolmaydi: faqat qayta ishlangan
+  /// boshlang'ich qism olib tashlanadi.
   static Future<int> syncPending(
-    Future<void> Function(Map<String, dynamic>) syncFn,
+    Future<bool> Function(Map<String, dynamic>) syncFn,
   ) async {
     final pending = await getPending();
-    var synced = 0;
+    var processed = 0;
     for (final record in pending) {
+      bool ok;
       try {
-        await syncFn(record);
-        synced++;
+        ok = await syncFn(record);
       } catch (_) {
-        break;
+        ok = false;
+      }
+      if (!ok) break;
+      processed++;
+    }
+    if (processed > 0) {
+      final prefs = await SharedPreferences.getInstance();
+      final current = prefs.getStringList(_pendingKey) ?? [];
+      final rest = current.length > processed
+          ? current.sublist(processed)
+          : <String>[];
+      if (rest.isEmpty) {
+        await prefs.remove(_pendingKey);
+      } else {
+        await prefs.setStringList(_pendingKey, rest);
       }
     }
-    if (synced == pending.length) {
-      await clearPending();
-    }
-    return synced;
+    return processed;
+  }
+
+  static Future<int> pendingCount() async {
+    final prefs = await SharedPreferences.getInstance();
+    return (prefs.getStringList(_pendingKey) ?? const []).length;
   }
 }

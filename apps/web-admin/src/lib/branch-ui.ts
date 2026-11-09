@@ -3,7 +3,10 @@ export type BranchLike = {
     name: string;
 };
 export function isOrgWideRole(role?: string | null): boolean {
-    return role === 'DIRECTOR' || role === 'SUPER_ADMIN' || role === 'SUPPORT';
+    return role === 'DIRECTOR'
+        || role === 'MODERATOR'
+        || role === 'SUPER_ADMIN'
+        || role === 'SUPPORT';
 }
 export function hasMultipleBranches(branches: readonly unknown[]): boolean {
     return branches.length > 1;

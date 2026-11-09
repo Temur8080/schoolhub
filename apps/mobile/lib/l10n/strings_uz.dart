@@ -193,6 +193,14 @@ const stringsUz = <String, String>{
   'minLate': 'daq kech',
 
   'gpsEnable': 'Joylashuvni yoqish',
+  'locDisclosureTitle': 'Joylashuv ma’lumotlari yig‘iladi',
+  'locDisclosureBody':
+      'MControl joylashuv ma’lumotlarini yig‘adi va ulardan foydalanadi. Aniq joylashuv davomatni tasdiqlash, sizni avtomaktab xaritasida ko‘rsatish va dars yoki ish joyini tekshirish uchun kerak. Bu ma’lumotlar avtomaktab serveriga (mcontrol.uz) yuboriladi. Joylashuv faqat shu funksiyalardan foydalanganda yig‘iladi.',
+  'locDisclosureBgTitle': 'Fondagi joylashuv',
+  'locDisclosureBgBody':
+      'MControl dars yoki ish vaqtida ilova yopiq yoki ishlatilmayotgan bo‘lsa ham joylashuv ma’lumotini yig‘ishda davom etadi va uni avtomaktab serveriga yuboradi. Bu davomat va jonli kuzatuv aniq bo‘lishi uchun kerak.',
+  'locDisclosureAgree': 'Roziman',
+  'locDisclosureDecline': 'Rad etaman',
   'gpsOpenSettings': 'Sozlamalar',
 
   'pendingTitle': 'Tasdiq kutilmoqda',
@@ -275,6 +283,7 @@ const stringsUz = <String, String>{
   'syncedAttendance': '{n} ta davomat sinxronlandi',
   'lessonDataIncomplete': 'Dars ma\'lumotlari to\'liq emas',
   'attendanceMarked': 'Davomat belgilandi',
+  'sessionExpiredRelogin': 'Sessiya tugadi yoki bekor qilindi. Iltimos, qayta kiring.',
   'savedOffline': 'Offline saqlandi',
   'heroInstructorHasLessons':
       'Bugungi darslar pastda. GPS yoki QR bilan davomat belgilang.',
@@ -398,7 +407,7 @@ const stringsUz = <String, String>{
   'gpsStatusPermissionDenied':
       'Joylashuv ruxsati kerak. “Ruxsat berish”ni bosing.',
   'gpsStatusPermissionForever':
-      'Joylashuv ruxsati bloklangan. Ilova sozlamalaridan “Har doim” ruxsatini yoqing.',
+      'Joylashuv ruxsati bloklangan. Ilova sozlamalaridan joylashuvni yoqing.',
   'gpsStatusNotificationDenied':
       'Fon xizmati uchun bildirishnoma ruxsati kerak.',
   'gpsStatusMock': 'Soxta GPS aniqlandi. Fake GPS ilovasini o‘chiring.',

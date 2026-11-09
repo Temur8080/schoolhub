@@ -31,6 +31,7 @@ export const SCHEDULE_ORGANIZER_ROLES: UserRole[] = [
     UserRole.REGISTRAR,
     UserRole.GROUP_LEADER,
     UserRole.MECHANIC,
+    UserRole.PRACTICE_DESK,
 ];
 export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, Permission[]> = {
     [UserRole.SUPER_ADMIN]: ALL_PERMISSIONS,
@@ -100,6 +101,10 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, Permission[]> = {
         Permission.STUDENTS_MANAGE,
         Permission.SCHEDULE_VIEW,
     ],
+    [UserRole.PRACTICE_DESK]: [
+        Permission.SCHEDULE_VIEW,
+        Permission.SCHEDULE_MANAGE,
+    ],
     [UserRole.STUDENT]: [],
     [UserRole.PARENT]: [],
 };
@@ -134,6 +139,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
     [UserRole.INSTRUCTOR]: 'Instruktor',
     [UserRole.MECHANIC]: 'Mexanik',
     [UserRole.MARKETOLOG]: 'Marketolog',
+    [UserRole.PRACTICE_DESK]: 'Poligon operatori',
     [UserRole.STUDENT]: 'O‘quvchi',
     [UserRole.PARENT]: 'Ota-ona',
 };
@@ -146,6 +152,7 @@ export const STAFF_ROLES: UserRole[] = [
     UserRole.INSTRUCTOR,
     UserRole.MECHANIC,
     UserRole.MARKETOLOG,
+    UserRole.PRACTICE_DESK,
 ];
 export function resolveEffectivePermissions(role: UserRole, customPermissions: string[] = [], lockedPermissions: string[] = []): Permission[] {
     let base: Permission[];
@@ -189,6 +196,7 @@ export function canOrganizePracticalSchedule(
     if (role === UserRole.MECHANIC ||
         role === UserRole.DIRECTOR ||
         role === UserRole.MODERATOR ||
+        role === UserRole.PRACTICE_DESK ||
         role === UserRole.SUPER_ADMIN) {
         return true;
     }

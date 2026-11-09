@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/commo
 import { AppNotificationType, GpsAlertType, Prisma, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { JwtPayload } from '../common/current-user.decorator';
+import { PushService } from './push.service';
 const GPS_ALERT_TITLES: Record<GpsAlertType, string> = {
     OFF_ROUTE: 'Yo‘ldan chiqish',
     SPEEDING: 'Tezlik oshishi',
@@ -36,7 +37,20 @@ export const NOTIFICATION_INBOX_ROLES: UserRole[] = [
 ];
 @Injectable()
 export class InAppNotificationsService {
-    constructor(private prisma: PrismaService) { }
+    constructor(private prisma: PrismaService, private push: PushService) { }
+    /** Yangi yaratilgan in-app yozuvlar uchun push (fon rejimida — chaqiruvchini kutdirmaydi). */
+    private pushCreated(rows: Array<{ id: string; userId: string; type: AppNotificationType; title: string; body: string; payload?: unknown }>) {
+        for (const row of rows) {
+            const href = row.payload && typeof row.payload === 'object' && 'href' in row.payload
+                ? String((row.payload as { href?: unknown }).href ?? '')
+                : '';
+            void this.push.sendToUsers([row.userId], {
+                title: row.title,
+                body: row.body,
+                data: { notificationId: row.id, type: row.type, ...(href ? { href } : {}) },
+            });
+        }
+    }
     private isManagerRole(role: string) {
         return (role === UserRole.DIRECTOR ||
             role === UserRole.MODERATOR ||
@@ -44,9 +58,23 @@ export class InAppNotificationsService {
             role === UserRole.SUPER_ADMIN ||
             role === UserRole.SUPPORT);
     }
+    /** userId -> oxirgi sinxronlash vaqti (ms). Har 45s dagi unread-count so'rovlari bazani bosmasin. */
+    private readonly gpsSyncAt = new Map<string, number>();
+    private static readonly GPS_SYNC_INTERVAL_MS = 60_000;
     async syncOpenGpsAlertsToInbox(user: JwtPayload) {
         if (!user.organizationId)
             return;
+        const nowMs = Date.now();
+        const last = this.gpsSyncAt.get(user.sub) ?? 0;
+        if (nowMs - last < InAppNotificationsService.GPS_SYNC_INTERVAL_MS)
+            return;
+        this.gpsSyncAt.set(user.sub, nowMs);
+        if (this.gpsSyncAt.size > 5000) {
+            for (const [k, t] of this.gpsSyncAt) {
+                if (nowMs - t > InAppNotificationsService.GPS_SYNC_INTERVAL_MS)
+                    this.gpsSyncAt.delete(k);
+            }
+        }
         const orgId = user.organizationId;
         const isManager = this.isManagerRole(user.role);
         const alerts = await this.prisma.gpsAlert.findMany({
@@ -90,9 +118,20 @@ export class InAppNotificationsService {
             orderBy: { createdAt: 'desc' },
             take: 80,
         });
+        if (!alerts.length)
+            return;
         const isSelfTarget = (alert: (typeof alerts)[0]) => alert.userId === user.sub ||
             alert.device.vehicle?.assignedInstructorId === user.sub;
-        await Promise.all(alerts.map(async (alert) => {
+        // Faqat hali inboxda yo'q ogohlantirishlarni yozamiz (oldin har so'rovda 80 ta INSERT dublikat xato berardi)
+        const existing = await this.prisma.appNotification.findMany({
+            where: { userId: user.sub, gpsAlertId: { in: alerts.map((a) => a.id) } },
+            select: { gpsAlertId: true },
+        });
+        const have = new Set(existing.map((e) => e.gpsAlertId));
+        const missing = alerts.filter((a) => !have.has(a.id));
+        if (!missing.length)
+            return;
+        const rows: Prisma.AppNotificationCreateManyInput[] = missing.map((alert) => {
             const plate = alert.device.vehicle?.plateNumber
                 ? `${alert.device.vehicle.plateNumber}: `
                 : '';
@@ -102,29 +141,28 @@ export class InAppNotificationsService {
             const body = !isManager && isSelfTarget(alert) && selfPrefix
                 ? `${selfPrefix}. ${baseMsg}`
                 : baseMsg;
-            try {
-                await this.prisma.appNotification.create({
-                    data: {
-                        organizationId: orgId,
-                        userId: user.sub,
-                        type: AppNotificationType.GPS_ALERT,
-                        title,
-                        body,
-                        gpsAlertId: alert.id,
-                        payload: {
-                            gpsAlertId: alert.id,
-                            alertType: alert.alertType,
-                            vehicleId: alert.vehicleId,
-                            lat: alert.lat,
-                            lng: alert.lng,
-                            href: '/notifications',
-                        },
-                    },
-                });
-            }
-            catch {
-            }
-        }));
+            return {
+                organizationId: orgId,
+                userId: user.sub,
+                type: AppNotificationType.GPS_ALERT,
+                title,
+                body,
+                gpsAlertId: alert.id,
+                payload: {
+                    gpsAlertId: alert.id,
+                    alertType: alert.alertType,
+                    vehicleId: alert.vehicleId,
+                    lat: alert.lat,
+                    lng: alert.lng,
+                    href: '/notifications',
+                },
+            };
+        });
+        try {
+            await this.prisma.appNotification.createMany({ data: rows, skipDuplicates: true });
+        }
+        catch {
+        }
     }
     async notifyGpsAlert(params: {
         organizationId: string;
@@ -180,33 +218,37 @@ export class InAppNotificationsService {
             href: '/notifications',
         };
         const targetSet = new Set(targets.map((t) => t.id));
-        await Promise.all([...byId.values()].map(async (u) => {
+        const rows: Prisma.AppNotificationCreateManyInput[] = [];
+        for (const u of byId.values()) {
             if ((u.role === UserRole.MODERATOR || u.role === UserRole.MECHANIC) &&
                 u.branchId &&
                 params.branchId &&
                 u.branchId !== params.branchId) {
-                return;
+                continue;
             }
             const isSelf = targetSet.has(u.id);
             const body = isSelf && selfPrefix
                 ? `${selfPrefix}. ${params.message}`
                 : params.message;
-            try {
-                await this.prisma.appNotification.create({
-                    data: {
-                        organizationId: params.organizationId,
-                        userId: u.id,
-                        type: AppNotificationType.GPS_ALERT,
-                        title,
-                        body,
-                        gpsAlertId: params.gpsAlertId,
-                        payload,
-                    },
-                });
-            }
-            catch {
-            }
-        }));
+            rows.push({
+                organizationId: params.organizationId,
+                userId: u.id,
+                type: AppNotificationType.GPS_ALERT,
+                title,
+                body,
+                gpsAlertId: params.gpsAlertId,
+                payload,
+            });
+        }
+        if (!rows.length)
+            return;
+        try {
+            // skipDuplicates: shu alert uchun allaqachon yozuvi borlarga push qayta ketmaydi.
+            const created = await this.prisma.appNotification.createManyAndReturn({ data: rows, skipDuplicates: true });
+            this.pushCreated(created);
+        }
+        catch {
+        }
     }
     async notifyUsers(params: {
         organizationId: string;
@@ -223,7 +265,7 @@ export class InAppNotificationsService {
         let created = 0;
         await Promise.all(ids.map(async (userId) => {
             try {
-                await this.prisma.appNotification.create({
+                const row = await this.prisma.appNotification.create({
                     data: {
                         organizationId: params.organizationId,
                         userId,
@@ -234,6 +276,7 @@ export class InAppNotificationsService {
                     },
                 });
                 created += 1;
+                this.pushCreated([row]);
             }
             catch {
             }

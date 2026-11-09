@@ -22,6 +22,7 @@ class AdminExpensesScreen extends StatefulWidget {
 class _AdminExpensesScreenState extends State<AdminExpensesScreen> {
   List<Map<String, dynamic>> _items = [];
   Map<String, dynamic>? _summary;
+  Map<String, dynamic>? _metanBalance;
   bool _loading = true;
   String? _error;
   String _category = '';
@@ -147,9 +148,13 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> {
     if (_category.isNotEmpty) filter.write('&category=${Uri.encodeComponent(_category)}');
     if (_source.isNotEmpty) filter.write('&source=${Uri.encodeComponent(_source)}');
     if (q.isNotEmpty) filter.write('&q=${Uri.encodeComponent(q)}');
+    final balanceQ = AdminOrg.branchQuery(leadingAmp: false);
     final results = await Future.wait([
       AdminOrg.getJson('/organizations/$orgId/expenses?$filter'),
       AdminOrg.getJson('/organizations/$orgId/expenses/summary?from=$from&to=$to$branch'),
+      AdminOrg.getJson(
+        '/organizations/$orgId/fuel-prepaid/balance${balanceQ.isEmpty ? '' : '?$balanceQ'}',
+      ),
     ]);
     if (!mounted) return;
     setState(() {
@@ -171,6 +176,9 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> {
       _summary = results[1].ok && results[1].data is Map
           ? Map<String, dynamic>.from(results[1].data as Map)
           : null;
+      _metanBalance = results[2].ok && results[2].data is Map
+          ? Map<String, dynamic>.from(results[2].data as Map)
+          : null;
       _loading = false;
     });
   }
@@ -190,6 +198,9 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> {
       text: existing == null ? '' : _rawAmount(existing['amount']),
     );
     final noteCtrl = TextEditingController(text: existing?['description']?.toString() ?? '');
+    final quantityCtrl = TextEditingController(
+      text: existing?['quantityM3'] == null ? '' : _rawAmount(existing!['quantityM3']),
+    );
     var category = existing?['category']?.toString() ?? 'OTHER';
     if (category == 'SALARY') category = 'OTHER';
     var method = existing?['paymentMethod']?.toString() ?? 'CASH';
@@ -238,6 +249,17 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> {
                   inputFormatters: [ThousandsSeparatorFormatter()],
                   decoration: InputDecoration(labelText: l10n.adminAmountSom),
                 ),
+                if (category == 'FUEL') ...[
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: quantityCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(
+                      labelText: 'Metan hajmi (m³)',
+                      helperText: 'Oldindan to‘lov — keyin mashinalarga taqsimlanadi',
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 8),
                 TextField(
                   controller: noteCtrl,
@@ -273,15 +295,18 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> {
       titleCtrl.dispose();
       amountCtrl.dispose();
       noteCtrl.dispose();
+      quantityCtrl.dispose();
       return;
     }
     final orgId = await AdminOrg.orgId();
     final title = titleCtrl.text.trim();
     final amount = parseGroupedAmount(amountCtrl.text) ?? 0;
     final note = noteCtrl.text.trim();
+    final quantityM3 = double.tryParse(quantityCtrl.text.trim().replaceAll(',', '.'));
     titleCtrl.dispose();
     amountCtrl.dispose();
     noteCtrl.dispose();
+    quantityCtrl.dispose();
     if (!mounted) return;
     if (orgId == null || title.isEmpty || amount <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.adminGenericError)));
@@ -295,6 +320,11 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> {
       'spentAt': _fmtDate(spentAt),
       if (note.isNotEmpty) 'description': note,
     };
+    if (category == 'FUEL') {
+      body['quantityM3'] = quantityM3;
+    } else if (editing && existing?['quantityM3'] != null) {
+      body['quantityM3'] = null;
+    }
     final branchId = ActiveBranchService.instance.activeBranchId;
     if (!editing && branchId != null && branchId.isNotEmpty) {
       body['branchId'] = branchId;
@@ -351,6 +381,12 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> {
     return n.toString();
   }
 
+  String _fmtM3(dynamic v) {
+    final n = (v is num) ? v.toDouble() : double.tryParse('$v') ?? 0;
+    if (n == n.roundToDouble()) return n.toStringAsFixed(0);
+    return n.toStringAsFixed(1);
+  }
+
   String _money(dynamic v) {
     final n = (v is num) ? v.toDouble() : double.tryParse('$v') ?? 0;
     return n.toStringAsFixed(0).replaceAllMapped(
@@ -380,6 +416,34 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> {
       body: Column(
         children: [
           if (_error != null) AdminErrorBanner(message: _error!),
+          if (_metanBalance != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: PremiumCard(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                child: Row(
+                  children: [
+                    Icon(Icons.local_gas_station_rounded, color: AppColors.primary),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Metan qoldiq: ${_fmtM3(_metanBalance!['remainingM3'])} m³',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          Text(
+                            'Ishlatilgan ${_fmtM3(_metanBalance!['usedM3'])} / ${_fmtM3(_metanBalance!['purchasedM3'])} m³',
+                            style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: PremiumCard(

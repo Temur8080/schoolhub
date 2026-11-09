@@ -1,0 +1,12 @@
+-- CreateEnum
+DO $$ BEGIN
+  CREATE TYPE "WalkInBillingMode" AS ENUM ('HOURLY', 'LAP');
+EXCEPTION
+  WHEN duplicate_object THEN null;
+END $$;
+
+ALTER TABLE "Organization" ADD COLUMN IF NOT EXISTS "walkInPracticalLapPrices" JSONB NOT NULL DEFAULT '{}';
+
+ALTER TABLE "PracticalWalkIn" ADD COLUMN IF NOT EXISTS "billingMode" "WalkInBillingMode" NOT NULL DEFAULT 'HOURLY';
+ALTER TABLE "PracticalWalkIn" ADD COLUMN IF NOT EXISTS "laps" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "PracticalWalkIn" ADD COLUMN IF NOT EXISTS "lapRate" DECIMAL(12,2) NOT NULL DEFAULT 0;

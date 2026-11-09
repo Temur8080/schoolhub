@@ -19,8 +19,29 @@ enum UserRole {
   MECHANIC
   MARKETOLOG
   MODERATOR
+  /// Poligon maydoni — tashqi amaliy / chek
+  PRACTICE_DESK
   STUDENT
   PARENT
+}
+
+enum PracticalWalkInStatus {
+  PENDING_PAYMENT
+  PAID
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum WalkInPaymentMethod {
+  CASH
+  CLICK
+}
+
+/// Tashqi amaliy hisoblash: soat yoki poligon krugi
+enum WalkInBillingMode {
+  HOURLY
+  LAP
 }
 
 enum StudentStatus {
@@ -309,45 +330,51 @@ model District {
 }
 
 model Organization {
-  id                  String           @id @default(uuid())
-  name                String
-  slug                String           @unique
-  licenseNo           String?
-  inn                 String?
-  phone               String?
-  email               String?
-  address             String?
-  regionId            String?
-  districtId          String?
-  plan                SubscriptionPlan @default(BASIC)
-  logoUrl             String?
-  primaryColor        String?          @default("#2563EB")
-  lockedPermissions   Json             @default("[]")
-  licenseCategories   Json             @default("[\"A1\",\"A\",\"B\",\"C\",\"D\",\"BE\",\"CE\",\"DE\"]")
+  id                          String           @id @default(uuid())
+  name                        String
+  slug                        String           @unique
+  licenseNo                   String?
+  inn                         String?
+  phone                       String?
+  email                       String?
+  address                     String?
+  regionId                    String?
+  districtId                  String?
+  plan                        SubscriptionPlan @default(BASIC)
+  logoUrl                     String?
+  primaryColor                String?          @default("#2563EB")
+  /// Public passport page: { enabled, tagline, about, telegram, contacts[{role,name,phone}], highlights? }
+  publicPassport              Json?
+  lockedPermissions           Json             @default("[]")
+  licenseCategories           Json             @default("[\"A1\",\"A\",\"B\",\"C\",\"D\",\"BE\",\"CE\",\"DE\"]")
   /// Toifa → kurs narxi (so‘m), masalan {"B": 3500000, "C": 4000000}
-  licenseCategoryPrices Json           @default("{}")
-  isActive            Boolean          @default(true)
-  subscriptionEndDate DateTime?
-  subscriptionNote    String?
-  paymentMerchantId   String?
-  paymentUserId       String?
-  paymentTerminalId   String?
-  paymentSecretKey    String?
-  paymentProvider     String?
-  clickMerchantId     String?
-  clickServiceId      String?
-  clickMerchantUserId String?
-  clickSecretKey      String?
-  paymeMerchantId     String?
-  paymeUsername       String?
-  paymePassword       String?
-  uzumTerminalId      String?
-  uzumApiKey          String?
-  uzumBaseUrl         String?
-  nasiyaToken         String?
-  nasiyaBaseUrl       String?
+  licenseCategoryPrices       Json             @default("{}")
+  /// Toifa → tashqi amaliy soatlik narx (so‘m), masalan {"B": 300000}
+  walkInPracticalHourlyPrices Json             @default("{}")
+  /// Toifa → 1 krug (maydonni bir marta aylanib kelish) narxi, masalan {"B": 50000}
+  walkInPracticalLapPrices    Json             @default("{}")
+  isActive                    Boolean          @default(true)
+  subscriptionEndDate         DateTime?
+  subscriptionNote            String?
+  paymentMerchantId           String?
+  paymentUserId               String?
+  paymentTerminalId           String?
+  paymentSecretKey            String?
+  paymentProvider             String?
+  clickMerchantId             String?
+  clickServiceId              String?
+  clickMerchantUserId         String?
+  clickSecretKey              String?
+  paymeMerchantId             String?
+  paymeUsername               String?
+  paymePassword               String?
+  uzumTerminalId              String?
+  uzumApiKey                  String?
+  uzumBaseUrl                 String?
+  nasiyaToken                 String?
+  nasiyaBaseUrl               String?
 
-  referralBonusAmount Decimal          @default(100000) @db.Decimal(12, 2)
+  referralBonusAmount Decimal @default(100000) @db.Decimal(12, 2)
 
   defaultBaseSalary             Decimal           @default(0) @db.Decimal(12, 2)
   defaultSalaryPeriod           StaffSalaryPeriod @default(MONTH)
@@ -376,49 +403,51 @@ model Organization {
   metaVerifyToken     String?
   metaPageAccessToken String?
   metaAppSecret       String?
-  createdAt           DateTime         @default(now())
-  updatedAt           DateTime         @updatedAt
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 
-  region                 Region?                 @relation(fields: [regionId], references: [id], onDelete: SetNull)
-  district               District?               @relation(fields: [districtId], references: [id], onDelete: SetNull)
-  branches               Branch[]
-  users                  User[]
-  courses                Course[]
-  groups                 Group[]
-  students               Student[]
-  vehicles               Vehicle[]
-  payments               Payment[]
-  auditLogs              AuditLog[]
-  integrationSyncs       IntegrationSync[]
-  subscriptions          Subscription[]
-  gpsDevices             GpsDevice[]
-  lessonBookings         LessonBooking[]
-  crmLeads               CrmLead[]
-  smsLogs                SmsLog[]
-  trainingRoutes         TrainingRoute[]
-  staffWorkSchedules     StaffWorkSchedule[]
-  staffAttendanceRecords StaffAttendanceRecord[]
-  fuelLocations          FuelLocation[]
-  practiceAreas          PracticeArea[]
-  vehicleEvents          VehicleEvent[]
-  cameraAgents           CameraAgent[]
-  securityCameras        SecurityCamera[]
-  cameraRooms            CameraRoom[]
-  lessonReviews          LessonReview[]
-  staffRatings           StaffRating[]
-  studentLiveLocations   StudentLiveLocation[]
+  region                  Region?                   @relation(fields: [regionId], references: [id], onDelete: SetNull)
+  district                District?                 @relation(fields: [districtId], references: [id], onDelete: SetNull)
+  branches                Branch[]
+  users                   User[]
+  courses                 Course[]
+  groups                  Group[]
+  students                Student[]
+  vehicles                Vehicle[]
+  payments                Payment[]
+  auditLogs               AuditLog[]
+  integrationSyncs        IntegrationSync[]
+  subscriptions           Subscription[]
+  gpsDevices              GpsDevice[]
+  lessonBookings          LessonBooking[]
+  crmLeads                CrmLead[]
+  smsLogs                 SmsLog[]
+  trainingRoutes          TrainingRoute[]
+  staffWorkSchedules      StaffWorkSchedule[]
+  staffAttendanceRecords  StaffAttendanceRecord[]
+  fuelLocations           FuelLocation[]
+  practiceAreas           PracticeArea[]
+  vehicleEvents           VehicleEvent[]
+  cameraAgents            CameraAgent[]
+  securityCameras         SecurityCamera[]
+  cameraRooms             CameraRoom[]
+  lessonReviews           LessonReview[]
+  staffRatings            StaffRating[]
+  studentLiveLocations    StudentLiveLocation[]
   staffMonitoringSettings StaffMonitoringSettings[]
-  staffDailyActivities   StaffDailyActivity[]
+  staffDailyActivities    StaffDailyActivity[]
   staffPayrollAdjustments StaffPayrollAdjustment[]
-  staffPayrollPayouts    StaffPayrollPayout[]
-  appNotifications       AppNotification[]
-  practicalVisits        PracticalVisit[]
-  practicalLessonMetrics PracticalLessonMetric[]
-  vehicleServiceRecords  VehicleServiceRecord[]
-  contracts              Contract[]
-  disciplineEvents       StudentDisciplineEvent[]
-  expenses               Expense[]
-  examResults            ExamResult[]
+  staffPayrollPayouts     StaffPayrollPayout[]
+  appNotifications        AppNotification[]
+  practicalVisits         PracticalVisit[]
+  practicalLessonMetrics  PracticalLessonMetric[]
+  vehicleServiceRecords   VehicleServiceRecord[]
+  contracts               Contract[]
+  disciplineEvents        StudentDisciplineEvent[]
+  expenses                Expense[]
+  fuelPrepaidLots         FuelPrepaidLot[]
+  examResults             ExamResult[]
+  practicalWalkIns        PracticalWalkIn[]
 }
 
 model Subscription {
@@ -443,26 +472,28 @@ model Branch {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  users           User[]
-  groups          Group[]
-  students        Student[]
-  vehicles        Vehicle[]
-  schedules       Schedule[]
-  cameraAgents    CameraAgent[]
-  securityCameras SecurityCamera[]
-  cameraRooms     CameraRoom[]
-  expenses        Expense[]
+  organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  users            User[]
+  groups           Group[]
+  students         Student[]
+  vehicles         Vehicle[]
+  schedules        Schedule[]
+  cameraAgents     CameraAgent[]
+  securityCameras  SecurityCamera[]
+  cameraRooms      CameraRoom[]
+  expenses         Expense[]
+  fuelPrepaidLots  FuelPrepaidLot[]
+  practicalWalkIns PracticalWalkIn[]
 }
 
 model User {
-  id                   String                @id @default(uuid())
-  organizationId       String?
-  branchId             String?
-  phone                String                @unique
-  login                String?               @unique
-  email                String?
-  passwordHash         String?
+  id             String  @id @default(uuid())
+  organizationId String?
+  branchId       String?
+  phone          String  @unique
+  login          String? @unique
+  email          String?
+  passwordHash   String?
 
   appPasswordPlain     String?
   firstName            String
@@ -484,65 +515,68 @@ model User {
   fingerprintEnrolled  Boolean               @default(false)
   profilePhotoBase64   String?               @db.Text
 
-  faceDescriptor       Json?
+  faceDescriptor Json?
 
-  baseSalary           Decimal               @default(0) @db.Decimal(12, 2)
-  salaryPeriod         StaffSalaryPeriod     @default(MONTH)
+  baseSalary             Decimal           @default(0) @db.Decimal(12, 2)
+  salaryPeriod           StaffSalaryPeriod @default(MONTH)
   /// true = hodimga maxsus stavka; false = lavozim (yoki org default) bo‘yicha
-  hasCustomSalaryRate  Boolean               @default(false)
-  latePenaltyPerMinute Decimal               @default(0) @db.Decimal(12, 2)
-  lateGraceMinutes     Int                   @default(0)
-  maxLatePenalty       Decimal               @default(0) @db.Decimal(12, 2)
-  overtimeBonusPerMinute Decimal             @default(0) @db.Decimal(12, 2)
-  overtimeGraceMinutes   Int                   @default(0)
-  overtimeBonusEnabled   Boolean               @default(false)
+  hasCustomSalaryRate    Boolean           @default(false)
+  latePenaltyPerMinute   Decimal           @default(0) @db.Decimal(12, 2)
+  lateGraceMinutes       Int               @default(0)
+  maxLatePenalty         Decimal           @default(0) @db.Decimal(12, 2)
+  overtimeBonusPerMinute Decimal           @default(0) @db.Decimal(12, 2)
+  overtimeGraceMinutes   Int               @default(0)
+  overtimeBonusEnabled   Boolean           @default(false)
   profileCompletedAt     DateTime?
-  approvedAt           DateTime?
-  approvedById         String?
-  oneIdSub             String?
-  lastLoginAt          DateTime?
-  createdAt            DateTime              @default(now())
-  updatedAt            DateTime              @updatedAt
+  approvedAt             DateTime?
+  approvedById           String?
+  oneIdSub               String?
+  lastLoginAt            DateTime?
+  createdAt              DateTime          @default(now())
+  updatedAt              DateTime          @updatedAt
 
-  organization           Organization?            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  branch                 Branch?                  @relation(fields: [branchId], references: [id])
-  studentProfile         Student?
-  taughtGroups           Group[]                  @relation("TheoryTeacher")
-  ledGroups              Group[]                  @relation("GroupLeader")
-  confirmedGroups        Group[]                  @relation("GroupConfirmedBy")
-  instructedGroups       GroupInstructor[]
-  schedules              Schedule[]               @relation("InstructorSchedules")
-  attendancesMarked      Attendance[]             @relation("MarkedBy")
-  auditLogs              AuditLog[]
-  otpCodes               OtpCode[]
-  instructorBookings     LessonBooking[]          @relation("InstructorBookings")
-  availability           InstructorAvailability[] @relation("InstructorAvailability")
-  assignedVehicles       Vehicle[]                @relation("VehicleInstructor")
-  assignedLeads          CrmLead[]                @relation("LeadAssignee")
-  staffWorkSchedules     StaffWorkSchedule[]
-  staffAttendanceRecords StaffAttendanceRecord[]
-  instructorLiveLocation InstructorLiveLocation?
-  vehicleEvents          VehicleEvent[]
-  receivedLessonReviews  LessonReview[]           @relation("InstructorLessonReviews")
-  monitoringSettings     StaffMonitoringSettings?
-  dailyActivities        StaffDailyActivity[]
-  payrollAdjustments     StaffPayrollAdjustment[] @relation("StaffPayrollSubject")
+  organization              Organization?            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch                    Branch?                  @relation(fields: [branchId], references: [id])
+  studentProfile            Student?
+  taughtGroups              Group[]                  @relation("TheoryTeacher")
+  ledGroups                 Group[]                  @relation("GroupLeader")
+  confirmedGroups           Group[]                  @relation("GroupConfirmedBy")
+  instructedGroups          GroupInstructor[]
+  schedules                 Schedule[]               @relation("InstructorSchedules")
+  attendancesMarked         Attendance[]             @relation("MarkedBy")
+  auditLogs                 AuditLog[]
+  otpCodes                  OtpCode[]
+  instructorBookings        LessonBooking[]          @relation("InstructorBookings")
+  availability              InstructorAvailability[] @relation("InstructorAvailability")
+  assignedVehicles          Vehicle[]                @relation("VehicleInstructor")
+  assignedLeads             CrmLead[]                @relation("LeadAssignee")
+  staffWorkSchedules        StaffWorkSchedule[]
+  staffAttendanceRecords    StaffAttendanceRecord[]
+  instructorLiveLocation    InstructorLiveLocation?
+  vehicleEvents             VehicleEvent[]
+  receivedLessonReviews     LessonReview[]           @relation("InstructorLessonReviews")
+  monitoringSettings        StaffMonitoringSettings?
+  dailyActivities           StaffDailyActivity[]
+  payrollAdjustments        StaffPayrollAdjustment[] @relation("StaffPayrollSubject")
   payrollCreatedAdjustments StaffPayrollAdjustment[] @relation("StaffPayrollCreator")
-  payrollPayouts         StaffPayrollPayout[]     @relation("StaffPayrollPayoutSubject")
-  payrollCreatedPayouts  StaffPayrollPayout[]     @relation("StaffPayrollPayoutCreator")
-  appNotifications       AppNotification[]
-  referredStudents       Student[]                @relation("StudentReferredBy")
-  vehicleServiceRecords  VehicleServiceRecord[]   @relation("VehicleServiceCreatedBy")
-  clearedDepartures      LessonBooking[]          @relation("BookingDepartureClearedBy")
-  createdLessonBookings  LessonBooking[]          @relation("LessonBookingCreatedBy")
-  staffRatingsGiven      StaffRating[]            @relation("StaffRatingRater")
-  staffRatingsReceived   StaffRating[]            @relation("StaffRatingSubject")
-  sentContracts          Contract[]               @relation("ContractSender")
-  disciplineIssued       StudentDisciplineEvent[] @relation("DisciplineIssuer")
-  disciplineRevoked      StudentDisciplineEvent[] @relation("DisciplineRevoker")
-  expensesCreated        Expense[]                @relation("ExpenseCreatedBy")
-  examResultsRecorded    ExamResult[]             @relation("ExamResultRecordedBy")
-  responsibleCameraRooms CameraRoom[]             @relation("CameraRoomResponsible")
+  payrollPayouts            StaffPayrollPayout[]     @relation("StaffPayrollPayoutSubject")
+  payrollCreatedPayouts     StaffPayrollPayout[]     @relation("StaffPayrollPayoutCreator")
+  appNotifications          AppNotification[]
+  pushDevices               PushDevice[]
+  referredStudents          Student[]                @relation("StudentReferredBy")
+  vehicleServiceRecords     VehicleServiceRecord[]   @relation("VehicleServiceCreatedBy")
+  clearedDepartures         LessonBooking[]          @relation("BookingDepartureClearedBy")
+  createdLessonBookings     LessonBooking[]          @relation("LessonBookingCreatedBy")
+  staffRatingsGiven         StaffRating[]            @relation("StaffRatingRater")
+  staffRatingsReceived      StaffRating[]            @relation("StaffRatingSubject")
+  sentContracts             Contract[]               @relation("ContractSender")
+  disciplineIssued          StudentDisciplineEvent[] @relation("DisciplineIssuer")
+  disciplineRevoked         StudentDisciplineEvent[] @relation("DisciplineRevoker")
+  expensesCreated           Expense[]                @relation("ExpenseCreatedBy")
+  examResultsRecorded       ExamResult[]             @relation("ExamResultRecordedBy")
+  responsibleCameraRooms    CameraRoom[]             @relation("CameraRoomResponsible")
+  walkInLessonsInstructed   PracticalWalkIn[]        @relation("WalkInInstructor")
+  walkInsCreated            PracticalWalkIn[]        @relation("WalkInCreatedBy")
 
   @@index([organizationId, role])
   @@index([organizationId, branchId])
@@ -553,64 +587,70 @@ model OtpCode {
   id        String   @id @default(uuid())
   userId    String?
   phone     String
+  /// HMAC-SHA256 (ochiq kod saqlanmaydi)
   code      String
   expiresAt DateTime
   used      Boolean  @default(false)
+  /// Noto'g'ri kiritishlar soni — limitdan oshsa kod yaroqsiz
+  attempts  Int      @default(0)
   createdAt DateTime @default(now())
 
   user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([phone, code])
+  @@index([phone, createdAt])
 }
 
 model Student {
-  id               String          @id @default(uuid())
-  organizationId   String
-  branchId         String?
-  userId           String?         @unique
-  groupId          String?
+  id             String  @id @default(uuid())
+  organizationId String
+  branchId       String?
+  userId         String? @unique
+  groupId        String?
 
-  referredByUserId String?
-  firstName        String
-  lastName         String
-  middleName       String?
-  phone            String?
-  pinfl            String?
-  birthDate        DateTime?
-  category         String          @default("B")
+  referredByUserId      String?
+  firstName             String
+  lastName              String
+  middleName            String?
+  phone                 String?
+  pinfl                 String?
+  birthDate             DateTime?
+  category              String                  @default("B")
   preferredTransmission TransmissionType?
   preferredFuelType     FuelType?
   preferredDriverGender DriverGenderPreference?
-  status           StudentStatus   @default(LEAD)
-  address          String?
-  enrolledAt       DateTime?
-  graduatedAt      DateTime?
-  totalFee         Decimal         @default(0) @db.Decimal(12, 2)
-  paidAmount       Decimal         @default(0) @db.Decimal(12, 2)
-  notes            String?
-  disciplineScore  Int             @default(0)
-  expelledAt       DateTime?
-  expelReason      String?
-  createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @updatedAt
+  status                StudentStatus           @default(LEAD)
+  address               String?
+  enrolledAt            DateTime?
+  graduatedAt           DateTime?
+  totalFee              Decimal                 @default(0) @db.Decimal(12, 2)
+  paidAmount            Decimal                 @default(0) @db.Decimal(12, 2)
+  /// Public Click/to‘lov QR token (URL: /pay/s/{payToken})
+  payToken              String                  @unique @default(uuid())
+  notes                 String?
+  disciplineScore       Int                     @default(0)
+  expelledAt            DateTime?
+  expelReason           String?
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
 
-  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  branch         Branch?          @relation(fields: [branchId], references: [id])
-  user           User?            @relation(fields: [userId], references: [id])
-  referredBy     User?            @relation("StudentReferredBy", fields: [referredByUserId], references: [id], onDelete: SetNull)
-  group          Group?           @relation(fields: [groupId], references: [id])
-  documents      Document[]
-  contracts      Contract[]
-  payments       Payment[]
-  attendances    Attendance[]
-  examResults    ExamResult[]
-  testAttempts   TestAttempt[]
-  lessonProgress LessonProgress[]
-  certificates   Certificate[]
-  lessonBookings LessonBooking[]
-  schedules      Schedule[]
-  lessonReviews  LessonReview[]
-  liveLocation   StudentLiveLocation?
+  organization     Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch           Branch?                  @relation(fields: [branchId], references: [id])
+  user             User?                    @relation(fields: [userId], references: [id])
+  referredBy       User?                    @relation("StudentReferredBy", fields: [referredByUserId], references: [id], onDelete: SetNull)
+  group            Group?                   @relation(fields: [groupId], references: [id])
+  documents        Document[]
+  contracts        Contract[]
+  payments         Payment[]
+  attendances      Attendance[]
+  examResults      ExamResult[]
+  testAttempts     TestAttempt[]
+  lessonProgress   LessonProgress[]
+  certificates     Certificate[]
+  lessonBookings   LessonBooking[]
+  schedules        Schedule[]
+  lessonReviews    LessonReview[]
+  liveLocation     StudentLiveLocation?
   disciplineEvents StudentDisciplineEvent[]
 
   @@unique([organizationId, phone])
@@ -664,16 +704,16 @@ model Contract {
 }
 
 model Course {
-  id             String          @id @default(uuid())
+  id             String   @id @default(uuid())
   organizationId String
   category       String
   name           String
-  theoryHours    Int             @default(40)
-  practicalHours Int             @default(20)
-  price          Decimal         @db.Decimal(12, 2)
-  isActive       Boolean         @default(true)
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
+  theoryHours    Int      @default(40)
+  practicalHours Int      @default(20)
+  price          Decimal  @db.Decimal(12, 2)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   groups       Group[]
@@ -700,23 +740,23 @@ model CourseModule {
 }
 
 model Group {
-  id              String          @id @default(uuid())
+  id              String    @id @default(uuid())
   organizationId  String
   branchId        String?
   courseId        String?
   name            String
   category        String
-  kind            GroupKind       @default(STANDARD)
+  kind            GroupKind @default(STANDARD)
   theoryTeacherId String?
   leaderId        String?
-  maxStudents     Int             @default(24)
+  maxStudents     Int       @default(24)
   startDate       DateTime?
   endDate         DateTime?
-  isActive        Boolean         @default(true)
+  isActive        Boolean   @default(true)
   confirmedAt     DateTime?
   confirmedById   String?
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   organization  Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   branch        Branch?           @relation(fields: [branchId], references: [id])
@@ -748,7 +788,7 @@ model GroupInstructor {
 }
 
 model Vehicle {
-  id                   String          @id @default(uuid())
+  id                   String        @id @default(uuid())
   organizationId       String
   branchId             String?
   plateNumber          String
@@ -756,7 +796,7 @@ model Vehicle {
   brand                String?
   model                String?
   year                 Int?
-  status               VehicleStatus   @default(ACTIVE)
+  status               VehicleStatus @default(ACTIVE)
   fuelLevel            Int?
   mileage              Int?
   /// Har necha km dan keyin yoqilg‘i quyish kerak (null = o‘chiq)
@@ -764,24 +804,25 @@ model Vehicle {
   /// Oxirgi yoqilg‘i / sozlama paytidagi odometr
   fuelRefillBaselineKm Int?
   /// So‘nggi yoqilg‘idan keyin GPS bo‘yicha yurgan metr
-  fuelRefillDrivenM    Int             @default(0)
+  fuelRefillDrivenM    Int           @default(0)
   /// Shu tsiklda instruktorga xabar yuborilgan vaqt
   fuelRefillNotifiedAt DateTime?
   defaultRouteId       String?
   assignedInstructorId String?
-  studentCapacity      Int             @default(3)
-  createdAt            DateTime        @default(now())
-  updatedAt            DateTime        @updatedAt
+  studentCapacity      Int           @default(3)
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
 
-  organization       Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  branch             Branch?         @relation(fields: [branchId], references: [id])
-  defaultRoute       TrainingRoute?  @relation(fields: [defaultRouteId], references: [id], onDelete: SetNull)
-  assignedInstructor User?           @relation("VehicleInstructor", fields: [assignedInstructorId], references: [id], onDelete: SetNull)
+  organization       Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch             Branch?                @relation(fields: [branchId], references: [id])
+  defaultRoute       TrainingRoute?         @relation(fields: [defaultRouteId], references: [id], onDelete: SetNull)
+  assignedInstructor User?                  @relation("VehicleInstructor", fields: [assignedInstructorId], references: [id], onDelete: SetNull)
   schedules          Schedule[]
   gpsDevice          GpsDevice?
   lessonBookings     LessonBooking[]
   vehicleEvents      VehicleEvent[]
   serviceRecords     VehicleServiceRecord[]
+  practicalWalkIns   PracticalWalkIn[]
 }
 
 model Schedule {
@@ -803,20 +844,21 @@ model Schedule {
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
 
-  branch        Branch?        @relation(fields: [branchId], references: [id])
-  group         Group?         @relation(fields: [groupId], references: [id])
-  student       Student?       @relation(fields: [studentId], references: [id])
-  instructor    User?          @relation("InstructorSchedules", fields: [instructorId], references: [id])
-  vehicle       Vehicle?       @relation(fields: [vehicleId], references: [id])
-  trainingRoute TrainingRoute? @relation(fields: [routeId], references: [id])
-  practiceAreaId String?
-  practiceArea   PracticeArea? @relation(fields: [practiceAreaId], references: [id], onDelete: SetNull)
-  attendances            Attendance[]
-  lessonBooking          LessonBooking?
-  gpsAlerts              GpsAlert[]
-  practicalVisits        PracticalVisit[]
-  practicalLessonMetric  PracticalLessonMetric?
-  lessonReviews          LessonReview[]
+  branch                Branch?                @relation(fields: [branchId], references: [id])
+  group                 Group?                 @relation(fields: [groupId], references: [id])
+  student               Student?               @relation(fields: [studentId], references: [id])
+  instructor            User?                  @relation("InstructorSchedules", fields: [instructorId], references: [id])
+  vehicle               Vehicle?               @relation(fields: [vehicleId], references: [id])
+  trainingRoute         TrainingRoute?         @relation(fields: [routeId], references: [id])
+  practiceAreaId        String?
+  practiceArea          PracticeArea?          @relation(fields: [practiceAreaId], references: [id], onDelete: SetNull)
+  attendances           Attendance[]
+  lessonBooking         LessonBooking?
+  gpsAlerts             GpsAlert[]
+  practicalVisits       PracticalVisit[]
+  practicalLessonMetric PracticalLessonMetric?
+  lessonReviews         LessonReview[]
+  practicalWalkIn       PracticalWalkIn?
 }
 
 model Attendance {
@@ -924,27 +966,53 @@ model Expense {
   createdAt      DateTime             @default(now())
   updatedAt      DateTime             @updatedAt
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  branch       Branch?      @relation(fields: [branchId], references: [id], onDelete: SetNull)
-  createdBy    User?        @relation("ExpenseCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch         Branch?         @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  createdBy      User?           @relation("ExpenseCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  fuelPrepaidLot FuelPrepaidLot?
 
   @@index([organizationId, spentAt])
   @@index([organizationId, category, spentAt])
   @@index([organizationId, branchId, spentAt])
 }
 
+/// Oldindan to‘langan metan partiyasi (Expense FUEL + m³).
+model FuelPrepaidLot {
+  id              String    @id @default(uuid())
+  organizationId  String
+  branchId        String?
+  expenseId       String    @unique
+  fuelLocationId  String?
+  purchasedM3     Float
+  usedM3          Float     @default(0)
+  amount          Decimal   @db.Decimal(14, 2)
+  notifiedEmptyAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  organization   Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch         Branch?                @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  expense        Expense                @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  fuelLocation   FuelLocation?          @relation(fields: [fuelLocationId], references: [id], onDelete: SetNull)
+  serviceRecords VehicleServiceRecord[]
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, branchId, createdAt])
+  @@index([organizationId, usedM3, purchasedM3])
+}
+
 model StaffPayrollPayout {
-  id             String                    @id @default(uuid())
+  id             String                   @id @default(uuid())
   organizationId String
   userId         String
-  amount         Decimal                   @db.Decimal(12, 2)
-  method         StaffPayrollPayoutMethod  @default(CASH)
+  amount         Decimal                  @db.Decimal(12, 2)
+  method         StaffPayrollPayoutMethod @default(CASH)
   note           String?
   periodYear     Int
   periodMonth    Int
-  paidAt         DateTime                  @default(now())
+  paidAt         DateTime                 @default(now())
   createdById    String?
-  createdAt      DateTime                  @default(now())
+  createdAt      DateTime                 @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user         User         @relation("StaffPayrollPayoutSubject", fields: [userId], references: [id], onDelete: Cascade)
@@ -970,7 +1038,7 @@ model LessonProgress {
 }
 
 model TestQuestion {
-  id            String          @id @default(uuid())
+  id            String   @id @default(uuid())
   category      String   @default("B")
   topic         String
   textUz        String
@@ -980,8 +1048,8 @@ model TestQuestion {
   options       Json
   correctIndex  Int
   explanationUz String?
-  isActive      Boolean         @default(true)
-  createdAt     DateTime        @default(now())
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
 }
 
 model TestAttempt {
@@ -1044,7 +1112,10 @@ model Certificate {
 model Payment {
   id             String          @id @default(uuid())
   organizationId String
-  studentId      String
+  /// Kurs to‘lovi (o‘quvchi); walk-in Click da null
+  studentId      String?
+  /// Tashqi amaliy Click to‘lovi
+  walkInId       String?         @unique
   amount         Decimal         @db.Decimal(12, 2)
   provider       PaymentProvider @default(CASH)
   status         PaymentStatus   @default(PENDING)
@@ -1054,12 +1125,16 @@ model Payment {
   createdAt      DateTime        @default(now())
 
   organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  student      Student              @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  student      Student?             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  walkIn       PracticalWalkIn?     @relation(fields: [walkInId], references: [id], onDelete: Cascade)
   installments PaymentInstallment[]
   clickTxns    PaymentClickTxn[]
   paymeTxns    PaymentPaymeTxn[]
   uzumTxns     PaymentUzumTxn[]
   nasiyaTxns   PaymentNasiyaTxn[]
+
+  @@index([organizationId, createdAt])
+  @@index([studentId, status])
 }
 
 model PaymentClickTxn {
@@ -1213,14 +1288,14 @@ model InstructorLiveLocation {
 }
 
 model StudentLiveLocation {
-  studentId       String   @id
-  organizationId  String
-  sharingEnabled  Boolean  @default(false)
-  lat             Float?
-  lng             Float?
-  accuracyMeters  Float?
-  recordedAt      DateTime?
-  updatedAt       DateTime @updatedAt
+  studentId      String    @id
+  organizationId String
+  sharingEnabled Boolean   @default(false)
+  lat            Float?
+  lng            Float?
+  accuracyMeters Float?
+  recordedAt     DateTime?
+  updatedAt      DateTime  @updatedAt
 
   student      Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -1229,20 +1304,20 @@ model StudentLiveLocation {
 }
 
 model StaffMonitoringSettings {
-  userId                     String   @id
-  organizationId             String
-  enabled                    Boolean  @default(true)
+  userId         String  @id
+  organizationId String
+  enabled        Boolean @default(true)
 
-  inVehicleSpeedKmh          Float    @default(10)
+  inVehicleSpeedKmh Float @default(10)
 
-  speedLimitKmh              Float    @default(80)
+  speedLimitKmh Float @default(80)
 
-  trackDuringWorkHoursOnly   Boolean  @default(false)
-  notifyOnSpeeding           Boolean  @default(true)
-  notifyOnFuelVisit          Boolean  @default(true)
-  notifyOnOffRoute           Boolean  @default(true)
-  createdAt                  DateTime @default(now())
-  updatedAt                  DateTime @updatedAt
+  trackDuringWorkHoursOnly Boolean  @default(false)
+  notifyOnSpeeding         Boolean  @default(true)
+  notifyOnFuelVisit        Boolean  @default(true)
+  notifyOnOffRoute         Boolean  @default(true)
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
 
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -1251,28 +1326,28 @@ model StaffMonitoringSettings {
 }
 
 model StaffDailyActivity {
-  id                  String   @id @default(uuid())
-  organizationId      String
-  userId              String
-  date                DateTime @db.Date
-  distanceM           Int      @default(0)
-  inVehicleDistanceM  Int      @default(0)
-  inVehicleSeconds    Int      @default(0)
-  maxSpeedKmh         Float    @default(0)
-  avgSpeedKmh         Float?
-  pointCount          Int      @default(0)
-  fuelVisitCount      Int      @default(0)
-  speedingCount       Int      @default(0)
-  offRouteCount       Int      @default(0)
-  routeIds            Json     @default("[]")
-  routeNames          Json     @default("[]")
-  lastLat             Float?
-  lastLng             Float?
-  lastVehicleId       String?
-  lastSpeedKmh        Float?
-  inVehicleNow        Boolean  @default(false)
-  updatedAt           DateTime @updatedAt
-  createdAt           DateTime @default(now())
+  id                 String   @id @default(uuid())
+  organizationId     String
+  userId             String
+  date               DateTime @db.Date
+  distanceM          Int      @default(0)
+  inVehicleDistanceM Int      @default(0)
+  inVehicleSeconds   Int      @default(0)
+  maxSpeedKmh        Float    @default(0)
+  avgSpeedKmh        Float?
+  pointCount         Int      @default(0)
+  fuelVisitCount     Int      @default(0)
+  speedingCount      Int      @default(0)
+  offRouteCount      Int      @default(0)
+  routeIds           Json     @default("[]")
+  routeNames         Json     @default("[]")
+  lastLat            Float?
+  lastLng            Float?
+  lastVehicleId      String?
+  lastSpeedKmh       Float?
+  inVehicleNow       Boolean  @default(false)
+  updatedAt          DateTime @updatedAt
+  createdAt          DateTime @default(now())
 
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -1283,20 +1358,20 @@ model StaffDailyActivity {
 }
 
 model GpsDevice {
-  id                         String    @id @default(uuid())
-  organizationId             String
-  vehicleId                  String    @unique
-  imei                       String    @unique
-  provider                   String?
-  isActive                   Boolean   @default(true)
-  lastLat                    Float?
-  lastLng                    Float?
-  lastSpeed                  Float?
-  lastSeenAt                 DateTime?
-  lastInsideFuelLocationId   String?
-  lastInsidePracticeAreaId   String?
-  createdAt                  DateTime  @default(now())
-  updatedAt                  DateTime  @updatedAt
+  id                       String    @id @default(uuid())
+  organizationId           String
+  vehicleId                String    @unique
+  imei                     String    @unique
+  provider                 String?
+  isActive                 Boolean   @default(true)
+  lastLat                  Float?
+  lastLng                  Float?
+  lastSpeed                Float?
+  lastSeenAt               DateTime?
+  lastInsideFuelLocationId String?
+  lastInsidePracticeAreaId String?
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
 
   organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   vehicle      Vehicle         @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
@@ -1339,6 +1414,24 @@ model GpsAlert {
   @@index([userId, createdAt])
 }
 
+/// FCM qurilma tokeni (push bildirishnoma). Bitta foydalanuvchida bir nechta qurilma bo'lishi mumkin.
+model PushDevice {
+  id         String   @id @default(uuid())
+  userId     String
+  /// FCM registration token — qurilmaga xos; boshqa hisobga kirilsa userId yangilanadi
+  token      String   @unique
+  /// android | ios
+  platform   String
+  appVersion String?
+  locale     String?
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
 model AppNotification {
   id             String              @id @default(uuid())
   organizationId String
@@ -1347,10 +1440,10 @@ model AppNotification {
   title          String
   body           String
 
-  payload        Json?
-  gpsAlertId     String?
-  readAt         DateTime?
-  createdAt      DateTime            @default(now())
+  payload    Json?
+  gpsAlertId String?
+  readAt     DateTime?
+  createdAt  DateTime  @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1373,8 +1466,9 @@ model FuelLocation {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  organization  Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  vehicleEvents VehicleEvent[]
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  vehicleEvents   VehicleEvent[]
+  fuelPrepaidLots FuelPrepaidLot[]
 
   @@index([organizationId, isActive])
 }
@@ -1389,9 +1483,9 @@ model PracticeArea {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  visits       PracticalVisit[]
-  schedules    Schedule[]
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  visits         PracticalVisit[]
+  schedules      Schedule[]
   lessonBookings LessonBooking[]
   trainingRoutes TrainingRoute[]
 
@@ -1415,18 +1509,18 @@ model PracticalLessonMetric {
 }
 
 model PracticalVisit {
-  id               String    @id @default(uuid())
-  organizationId   String
-  scheduleId       String
-  practiceAreaId   String
-  vehicleId        String
-  instructorId     String?
-  enteredAt        DateTime?
-  exitedAt         DateTime?
-  dwellSeconds     Int       @default(0)
-  inAreaDistanceM  Float     @default(0)
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  id              String    @id @default(uuid())
+  organizationId  String
+  scheduleId      String
+  practiceAreaId  String
+  vehicleId       String
+  instructorId    String?
+  enteredAt       DateTime?
+  exitedAt        DateTime?
+  dwellSeconds    Int       @default(0)
+  inAreaDistanceM Float     @default(0)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   schedule     Schedule     @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
@@ -1462,27 +1556,33 @@ model VehicleEvent {
 }
 
 model VehicleServiceRecord {
-  id             String             @id @default(uuid())
-  organizationId String
-  vehicleId      String
-  kind           VehicleServiceKind
-  title          String
-  description    String?
-  cost           Decimal?           @db.Decimal(14, 2)
-  liters         Float?
-  odometerKm     Int?
-  fuelLevel      Int?
-  performedAt    DateTime           @default(now())
-  createdById    String?
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
+  id                 String             @id @default(uuid())
+  organizationId     String
+  vehicleId          String
+  kind               VehicleServiceKind
+  title              String
+  description        String?
+  cost               Decimal?           @db.Decimal(14, 2)
+  liters             Float?
+  odometerKm         Int?
+  fuelLevel          Int?
+  /// Oldindan to‘langan metandan olinganda asosiy (birinchi) lot
+  fuelPrepaidLotId   String?
+  /// FIFO taqsimot: [{ lotId, volumeM3, cost }]
+  prepaidAllocations Json?
+  performedAt        DateTime           @default(now())
+  createdById        String?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  vehicle      Vehicle      @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
-  createdBy    User?        @relation("VehicleServiceCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  vehicle        Vehicle         @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  createdBy      User?           @relation("VehicleServiceCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  fuelPrepaidLot FuelPrepaidLot? @relation(fields: [fuelPrepaidLotId], references: [id], onDelete: SetNull)
 
   @@index([organizationId, vehicleId, performedAt])
   @@index([organizationId, kind, performedAt])
+  @@index([fuelPrepaidLotId])
 }
 
 model TrainingRoute {
@@ -1506,36 +1606,36 @@ model TrainingRoute {
 }
 
 model LessonBooking {
-  id             String        @id @default(uuid())
-  organizationId String
-  studentId      String
-  instructorId   String
-  vehicleId      String?
-  scheduleId     String?       @unique
-  routeId        String?
-  practiceAreaId String?
-  startAt        DateTime
-  endAt          DateTime
-  status         BookingStatus @default(PENDING)
-  notes          String?
+  id                   String        @id @default(uuid())
+  organizationId       String
+  studentId            String
+  instructorId         String
+  vehicleId            String?
+  scheduleId           String?       @unique
+  routeId              String?
+  practiceAreaId       String?
+  startAt              DateTime
+  endAt                DateTime
+  status               BookingStatus @default(PENDING)
+  notes                String?
   /// Mexanik yo‘nalishga chiqishdan oldin tekshirib ruxsat bergan vaqt
   departureClearedAt   DateTime?
   departureClearedById String?
   /// Amaliy mashg‘ulotni yaratgan / qo‘shgan xodim
-  createdById    String?
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
+  createdById          String?
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
 
-  organization  Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  student       Student        @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  instructor    User           @relation("InstructorBookings", fields: [instructorId], references: [id])
-  vehicle       Vehicle?       @relation(fields: [vehicleId], references: [id])
-  schedule      Schedule?      @relation(fields: [scheduleId], references: [id])
-  trainingRoute TrainingRoute? @relation(fields: [routeId], references: [id])
-  practiceArea  PracticeArea?  @relation(fields: [practiceAreaId], references: [id], onDelete: SetNull)
-  departureClearedBy User?     @relation("BookingDepartureClearedBy", fields: [departureClearedById], references: [id], onDelete: SetNull)
-  createdBy     User?          @relation("LessonBookingCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  review        LessonReview?
+  organization       Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  student            Student        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  instructor         User           @relation("InstructorBookings", fields: [instructorId], references: [id])
+  vehicle            Vehicle?       @relation(fields: [vehicleId], references: [id])
+  schedule           Schedule?      @relation(fields: [scheduleId], references: [id])
+  trainingRoute      TrainingRoute? @relation(fields: [routeId], references: [id])
+  practiceArea       PracticeArea?  @relation(fields: [practiceAreaId], references: [id], onDelete: SetNull)
+  departureClearedBy User?          @relation("BookingDepartureClearedBy", fields: [departureClearedById], references: [id], onDelete: SetNull)
+  createdBy          User?          @relation("LessonBookingCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  review             LessonReview?
 
   @@index([instructorId, startAt])
   @@index([studentId, status])
@@ -1557,11 +1657,11 @@ model InstructorAvailability {
 }
 
 model StudentDisciplineEvent {
-  id             String               @id @default(uuid())
+  id             String              @id @default(uuid())
   organizationId String
   studentId      String
   type           DisciplineEventType
-  points         Int                  @default(0)
+  points         Int                 @default(0)
   reason         String
   sourceKey      String
   scheduleId     String?
@@ -1570,7 +1670,7 @@ model StudentDisciplineEvent {
   revokedAt      DateTime?
   revokedById    String?
   revokeReason   String?
-  createdAt      DateTime             @default(now())
+  createdAt      DateTime            @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   student      Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
@@ -1594,11 +1694,11 @@ model LessonReview {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   booking      LessonBooking? @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  schedule     Schedule?     @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
-  student      Student       @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  instructor   User          @relation("InstructorLessonReviews", fields: [instructorId], references: [id], onDelete: Cascade)
+  schedule     Schedule?      @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  student      Student        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  instructor   User           @relation("InstructorLessonReviews", fields: [instructorId], references: [id], onDelete: Cascade)
 
   @@unique([studentId, scheduleId])
   @@index([instructorId, createdAt])
@@ -1626,21 +1726,21 @@ model StaffRating {
 }
 
 model CrmLead {
-  id                 String           @id @default(uuid())
-  organizationId     String
-  firstName          String
-  lastName           String
-  phone              String
-  source             String?
+  id             String  @id @default(uuid())
+  organizationId String
+  firstName      String
+  lastName       String
+  phone          String
+  source         String?
 
   externalId         String?
   category           String?
-  status             CrmLeadStatus    @default(LEAD)
+  status             CrmLeadStatus @default(LEAD)
   notes              String?
   assignedToId       String?
   convertedStudentId String?
-  createdAt          DateTime         @default(now())
-  updatedAt          DateTime         @updatedAt
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   assignedTo   User?        @relation("LeadAssignee", fields: [assignedToId], references: [id])
@@ -1750,4 +1850,48 @@ model CameraRoom {
 
   @@index([organizationId, isActive])
   @@index([responsibleStaffId])
+}
+
+/// Maktabda o‘qimaydigan odam — tashqi amaliy mashg‘ulot (naqd/Click + chek)
+model PracticalWalkIn {
+  id              String                @id @default(uuid())
+  organizationId  String
+  branchId        String?
+  customerName    String
+  customerPhone   String?
+  category        String
+  billingMode     WalkInBillingMode     @default(HOURLY)
+  durationMinutes Int
+  /// Krug bo‘yicha to‘lovda maydonni necha marta aylanib kelgani
+  laps            Int                   @default(0)
+  hourlyRate      Decimal               @db.Decimal(12, 2)
+  /// 1 krug narxi (soatlik rejimda 0)
+  lapRate         Decimal               @default(0) @db.Decimal(12, 2)
+  amount          Decimal               @db.Decimal(12, 2)
+  instructorId    String
+  vehicleId       String?
+  scheduleId      String?               @unique
+  receiptNumber   String
+  /// Public Click QR token (URL: /pay/w/{payToken})
+  payToken        String                @unique @default(uuid())
+  paymentMethod   WalkInPaymentMethod   @default(CASH)
+  paidAt          DateTime?
+  status          PracticalWalkInStatus @default(PAID)
+  notes           String?
+  createdById     String?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?      @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  instructor   User         @relation("WalkInInstructor", fields: [instructorId], references: [id])
+  vehicle      Vehicle?     @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  schedule     Schedule?    @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  createdBy    User?        @relation("WalkInCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  payment      Payment?
+
+  @@unique([organizationId, receiptNumber])
+  @@index([organizationId, paidAt])
+  @@index([organizationId, status])
+  @@index([instructorId, paidAt])
 }

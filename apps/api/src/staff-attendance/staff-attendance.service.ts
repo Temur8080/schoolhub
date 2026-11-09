@@ -173,6 +173,7 @@ export class StaffAttendanceService {
                     }
                     : {}),
             },
+            omit: { photoBase64: true },
             include: {
                 user: { select: { id: true, firstName: true, lastName: true, role: true } },
                 schedule: { select: { locationName: true, startTime: true, endTime: true } },
@@ -315,7 +316,6 @@ export class StaffAttendanceService {
                 verifyMethod: true,
                 summaryText: true,
                 scheduleDeltaMinutes: true,
-                photoBase64: true,
                 checkedAt: true,
                 user: { select: { id: true, firstName: true, lastName: true, role: true } },
                 schedule: { select: { startTime: true, endTime: true, locationName: true } },
@@ -546,6 +546,7 @@ export class StaffAttendanceService {
                 scheduleId: schedule.id,
                 checkedAt: { gte: startOfDay, lte: endOfDay },
             },
+            select: { checkType: true, isVerified: true },
         });
         const hasCheckIn = todayForSchedule.some((r) => r.checkType === StaffCheckType.CHECK_IN && r.isVerified);
         const hasCheckOut = todayForSchedule.some((r) => r.checkType === StaffCheckType.CHECK_OUT && r.isVerified);
@@ -716,6 +717,7 @@ export class StaffAttendanceService {
                 scheduleId: schedule.id,
                 checkedAt: { gte: startOfDay, lte: endOfDay },
             },
+            select: { checkType: true, isVerified: true },
         });
         const hasCheckIn = todayForSchedule.some((r: {
             checkType: StaffCheckType;

@@ -2,6 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { json, urlencoded } from 'express';
+import helmet from 'helmet';
 import { AppModule } from './app.module';
 function isAllowedCorsOrigin(origin: string | undefined): boolean {
     if (!origin)
@@ -49,6 +50,12 @@ async function bootstrap() {
     const app = await NestFactory.create(AppModule, { bodyParser: false });
     // nginx → Node: X-Forwarded-Proto/Host ishonchli bo‘lsin (HLS https URL).
     app.getHttpAdapter().getInstance().set('trust proxy', 1);
+    app.use(helmet({
+        // API JSON/HLS beradi; CSP Swagger UI'ni buzadi, CORP esa web-admin'dan HLS/rasm yuklashni to‘sadi.
+        contentSecurityPolicy: false,
+        crossOriginEmbedderPolicy: false,
+        crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }));
     app.use(json({ limit: '15mb' }));
     app.use(urlencoded({ extended: true, limit: '15mb' }));
     app.enableCors({
@@ -78,18 +85,22 @@ async function bootstrap() {
         forbidNonWhitelisted: true,
     }));
     app.setGlobalPrefix('api/v1');
-    const config = new DocumentBuilder()
-        .setTitle('Avtomaktab API')
-        .setDescription('Driving school SaaS platform API')
-        .setVersion('0.1.0')
-        .addBearerAuth()
-        .build();
-    const document = SwaggerModule.createDocument(app, config);
-    SwaggerModule.setup('api/docs', app, document);
+    const swaggerEnabled = !isProd || process.env.SWAGGER_ENABLED === 'true';
+    if (swaggerEnabled) {
+        const config = new DocumentBuilder()
+            .setTitle('Avtomaktab API')
+            .setDescription('Driving school SaaS platform API')
+            .setVersion('0.1.0')
+            .addBearerAuth()
+            .build();
+        const document = SwaggerModule.createDocument(app, config);
+        SwaggerModule.setup('api/docs', app, document);
+    }
     const port = process.env.PORT || 3001;
     const host = process.env.HOST || '0.0.0.0';
     await app.listen(port, host);
     console.log(`API running on http://${host}:${port}`);
-    console.log(`Swagger: http://localhost:${port}/api/docs`);
+    if (swaggerEnabled)
+        console.log(`Swagger: http://localhost:${port}/api/docs`);
 }
 bootstrap();

@@ -1,3 +1,4 @@
+import { ServiceUnavailableException } from '@nestjs/common';
 import { distanceMeters } from './geo.util';
 
 export interface MapPoint {
@@ -69,7 +70,7 @@ export async function fetchDrivingRouteAlternatives(
         `?overview=full&geometries=geojson&steps=false&alternatives=${Math.max(0, maxAlternatives - 1)}`;
     const res = await osrmFetch(url);
     if (!res?.ok)
-        throw new Error('Marshrut serveri javob bermadi');
+        throw new ServiceUnavailableException('Marshrut serveri hozir javob bermayapti, birozdan keyin qayta urinib ko‘ring');
     const data = (await res.json()) as {
         code?: string;
         routes?: Array<{

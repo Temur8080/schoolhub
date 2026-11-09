@@ -74,7 +74,7 @@ const NAV_GROUPS: Array<{
             { href: '/retraining', label: 'Qayta tayyorlash', permission: Permission.GROUPS_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR'], orgOnly: true },
             { href: '/groups', label: 'Guruhlar', permission: Permission.GROUPS_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'GROUP_LEADER', 'INSTRUCTOR'], orgOnly: true },
             { href: '/students', label: "O'quvchilar", permission: Permission.STUDENTS_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'GROUP_LEADER', 'THEORY_TEACHER', 'INSTRUCTOR', 'MECHANIC', 'MARKETOLOG'], orgOnly: true },
-            { href: '/schedules', label: 'Jadval', permission: [Permission.SCHEDULE_MANAGE, Permission.SCHEDULE_VIEW], roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'INSTRUCTOR', 'THEORY_TEACHER', 'GROUP_LEADER', 'MECHANIC', 'ACCOUNTANT', 'MARKETOLOG'], orgOnly: true },
+            { href: '/schedules', label: 'Jadval', permission: [Permission.SCHEDULE_MANAGE, Permission.SCHEDULE_VIEW], roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'INSTRUCTOR', 'THEORY_TEACHER', 'GROUP_LEADER', 'MECHANIC', 'ACCOUNTANT', 'MARKETOLOG', 'PRACTICE_DESK'], orgOnly: true },
             { href: '/exams', label: 'Imtihonlar', permission: Permission.STUDENTS_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'GROUP_LEADER'], orgOnly: true },
         ],
     },
@@ -154,16 +154,6 @@ function visibleItem(item: NavItem, user: AuthUser) {
 }
 function navHrefPath(href: string) {
     return href.split('?')[0] || href;
-}
-function navigateTo(href: string, router: ReturnType<typeof useRouter>) {
-    if (typeof window === 'undefined')
-        return;
-    const next = new URL(href, window.location.origin);
-    const cur = window.location.pathname + window.location.search;
-    const target = next.pathname + next.search;
-    if (cur === target)
-        return;
-    router.push(target);
 }
 function isNavHrefActive(href: string, pathname: string, search: string) {
     const [path, query = ''] = href.split('?');
@@ -297,11 +287,9 @@ function AdminShell({ user, children }: {
                         <a
                           href={firstHref}
                           className="nav-link__label"
-                          onClick={(e) => {
-                            e.preventDefault();
+                          onClick={() => {
                             setOpenMenus((m) => ({ ...m, [item.href]: true }));
                             setSidebarOpen(false);
-                            navigateTo(firstHref, router);
                           }}
                         >
                           {item.label}
@@ -325,11 +313,7 @@ function AdminShell({ user, children }: {
                               key={child.href}
                               href={child.href}
                               className={`nav-link nav-link--child${isNavHrefActive(child.href, pathname, search) || pathname === navHrefPath(child.href) || pathname.startsWith(navHrefPath(child.href) + '/') ? ' active' : ''}`}
-                              onClick={(e) => {
-                                e.preventDefault();
-                                setSidebarOpen(false);
-                                navigateTo(child.href, router);
-                              }}
+                              onClick={() => setSidebarOpen(false)}
                             >
                               <span className="nav-link__label">{child.label}</span>
                             </a>))}
@@ -340,11 +324,7 @@ function AdminShell({ user, children }: {
                     key={item.href}
                     href={item.href}
                     className={`nav-link${pathname === item.href || pathname.startsWith(item.href + '/') ? ' active' : ''}`}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      setSidebarOpen(false);
-                      navigateTo(item.href, router);
-                    }}
+                    onClick={() => setSidebarOpen(false)}
                   >
                     <span className="nav-link__label">{item.label}</span>
                   </a>);

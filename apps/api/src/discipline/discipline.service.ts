@@ -15,6 +15,7 @@ import {
     UserRole,
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { ADVISORY_LOCK_KEYS, runWithAdvisoryLock } from '../common/advisory-lock.util';
 import { JwtPayload } from '../common/current-user.decorator';
 import { InAppNotificationsService } from '../notifications/in-app-notifications.service';
 import { IssueDisciplineDto } from './discipline.dto';
@@ -87,7 +88,7 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
         if (this.running) return;
         this.running = true;
         try {
-            await this.syncRecentStudents();
+            await runWithAdvisoryLock(this.prisma, ADVISORY_LOCK_KEYS.DISCIPLINE_SYNC, POLL_MS, () => this.syncRecentStudents());
         }
         catch (e) {
             this.logger.warn(`Intizom sync xato: ${e instanceof Error ? e.message : e}`);

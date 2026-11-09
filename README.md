@@ -42,6 +42,11 @@ npm run db:push
 npm run db:seed
 ```
 
+**Migratsiyalar:** `prisma/migrations/` da bitta `00000000000000_baseline` (butun sxema) va undan keyingilar.
+Eski migratsiyalar faqat tarix uchun `prisma/migrations_archive/` da. Eski yoki `db push` bilan yaratilgan
+bazani o‘tkazish (idempotent, deploy shuni ishlatadi): `npm run db:upgrade --workspace=@avtomaktab/api`.
+Yangi o‘zgarish: `npx prisma migrate dev --name <nom>` (`db push` emas).
+
 `apps/api/.env` avtomatik `127.0.0.1:5433` ga moslashtiriladi. To‘xtatish: `npm run db:down`.
 
 ### 3. Ishga tushirish
@@ -58,6 +63,20 @@ cd apps/mobile
 flutter pub get
 flutter run
 ```
+
+### Push bildirishnomalar (FCM)
+
+Sozlanmasa push o‘chiq qoladi, qolgan hammasi ishlaydi.
+
+1. [Firebase Console](https://console.firebase.google.com) → loyiha → Android (`uz.mcontrol.mobile`) va iOS ilova qo‘shing.
+2. **Server:** Project settings → Service accounts → *Generate new private key* →
+   `apps/api/.env` ga `FCM_SERVICE_ACCOUNT_FILE=/abs/path/key.json` (fayl git'ga tushmaydi).
+3. **Mobil:** `apps/mobile/firebase-defines.example.json` → `firebase-defines.json` nusxa olib, qiymatlarni to‘ldiring:
+   ```bash
+   flutter build apk --release --dart-define-from-file=firebase-defines.json
+   ```
+4. **iOS (bir marta):** Xcode → Runner → *Signing & Capabilities* → **+ Push Notifications**;
+   Firebase'ga APNs Auth Key (.p8) yuklang.
 
 ## Demo hisoblar (seed)
 

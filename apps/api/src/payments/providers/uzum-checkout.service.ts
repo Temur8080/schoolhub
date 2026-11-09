@@ -226,14 +226,17 @@ export class UzumCheckoutService {
                     paidAt: new Date(),
                 },
             });
-            const sum = await tx.payment.aggregate({
-                where: { studentId: txn.payment.studentId, status: PaymentStatus.COMPLETED },
-                _sum: { amount: true },
-            });
-            await tx.student.update({
-                where: { id: txn.payment.studentId },
-                data: { paidAmount: sum._sum.amount || 0 },
-            });
+            const studentId = txn.payment.studentId;
+            if (studentId) {
+                const sum = await tx.payment.aggregate({
+                    where: { studentId, status: PaymentStatus.COMPLETED },
+                    _sum: { amount: true },
+                });
+                await tx.student.update({
+                    where: { id: studentId },
+                    data: { paidAmount: sum._sum.amount || 0 },
+                });
+            }
         });
         return { ok: true, completed: true };
     }

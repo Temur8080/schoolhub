@@ -370,6 +370,7 @@ class AppLocalizations {
   String syncedAttendance(int n) => tr('syncedAttendance', {'n': '$n'});
   String get lessonDataIncomplete => t('lessonDataIncomplete');
   String get attendanceMarked => t('attendanceMarked');
+  String get sessionExpiredRelogin => t('sessionExpiredRelogin');
   String get savedOffline => t('savedOffline');
   String get heroInstructorHasLessons => t('heroInstructorHasLessons');
   String get heroInstructorNoBookingsEvening =>

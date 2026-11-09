@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform, SocketException;
 import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -39,8 +40,10 @@ class ApiClient {
         case 'wifi':
           return [lan];
         default:
+          // Release: faqat HTTPS. Shifrlanmagan LAN zaxira manzili token'ni
+          // begona Wi-Fi tarmog'iga ochiq yuborishi mumkin edi.
           if (kReleaseMode) {
-            return [prod, lan];
+            return [prod];
           }
           return [
             'http://127.0.0.1:3001/api/v1',
@@ -52,7 +55,7 @@ class ApiClient {
     }
     // Windows/desktop and iOS: try loopback first, then LAN IP, then prod.
     if (kReleaseMode) {
-      return [prod, 'http://127.0.0.1:3001/api/v1', lan];
+      return [prod];
     }
     return [
       'http://127.0.0.1:3001/api/v1',
@@ -77,14 +80,38 @@ class ApiClient {
         'USB local: adb reverse tcp:3001 tcp:3001';
   }
 
+  /// Ilova ishlab turganda sessiya bekor bo'lsa (parol almashtirildi, hisob bloklandi,
+  /// o'qish tugadi) chaqiriladi. Argument — foydalanuvchiga ko'rsatiladigan server xabari.
+  static void Function(String? serverMessage)? onSessionExpired;
+  static bool _sessionExpiredFired = false;
+
+  static void _checkSessionExpired(
+    http.Response response,
+    String? path,
+    String? token,
+  ) {
+    if (response.statusCode != 401 || token == null || path == null) return;
+    // Login/OTP so'rovlari o'zining 401 xatosini o'zi ko'rsatadi.
+    if (path.startsWith('/auth/')) return;
+    // Javob kelguncha boshqa hisobga kirilgan bo'lsa — eski so'rov natijasini e'tiborsiz qoldiramiz.
+    if (token != _cachedToken) return;
+    if (_sessionExpiredFired) return;
+    _sessionExpiredFired = true;
+    final message = messageFromBody(response.body);
+    scheduleMicrotask(() => onSessionExpired?.call(message));
+  }
+
   static Future<http.Response> _send(
-    Future<http.Response> Function(String baseUrl) request,
-  ) async {
+    Future<http.Response> Function(String baseUrl) request, {
+    String? path,
+    String? token,
+  }) async {
     Object? lastNetworkError;
     for (final candidate in _orderedBaseUrls) {
       try {
         final response = await request(candidate);
         _resolvedBaseUrl = candidate;
+        _checkSessionExpired(response, path, token);
         return response;
       } on SocketException catch (error) {
         lastNetworkError = error;
@@ -125,19 +152,61 @@ class ApiClient {
     return copy;
   }
 
+  /// Token Keychain / Android Keystore'da saqlanadi (oddiy SharedPreferences'da emas).
+  /// `first_unlock` — ekran qulflangan paytda ham fon GPS xizmati tokenni o'qiy oladi.
+  static const _secure = FlutterSecureStorage(
+    iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock),
+  );
+  static const _secureTokenKey = 'auth_token';
+  static const _legacyTokenKey = 'token';
+  /// SharedPreferences'dagi belgi: o'chirib qayta o'rnatilganda prefs tozalanadi,
+  /// iOS Keychain esa saqlanib qoladi — belgi bo'lmasa eski tokenni ishlatmaymiz.
+  static const _secureMarkerKey = 'auth_token_secure';
+
+  static Future<String?> _readSecureToken() async {
+    try {
+      return await _secure.read(key: _secureTokenKey);
+    } catch (_) {
+      // Keystore buzilgan (masalan zaxiradan tiklangan) — qayta login talab qilinadi.
+      return null;
+    }
+  }
+
   static Future<String?> getToken() async {
     if (_cachedToken != null) return _cachedToken;
     final prefs = await _prefsInstance();
-    _cachedToken = prefs.getString('token');
+    final legacy = prefs.getString(_legacyTokenKey);
+    if (legacy != null) {
+      // Eski versiyadan migratsiya: foydalanuvchi tizimdan chiqib ketmaydi.
+      try {
+        await _secure.write(key: _secureTokenKey, value: legacy);
+        await prefs.setBool(_secureMarkerKey, true);
+        await prefs.remove(_legacyTokenKey);
+      } catch (_) {}
+      _cachedToken = legacy;
+      return legacy;
+    }
+    if (prefs.getBool(_secureMarkerKey) != true) {
+      try {
+        await _secure.delete(key: _secureTokenKey);
+      } catch (_) {}
+      return null;
+    }
+    _cachedToken = await _readSecureToken();
     return _cachedToken;
   }
 
   static Future<void> setToken(String token, Map<String, dynamic> user) async {
+    if (token != _cachedToken) _sessionExpiredFired = false;
     final clean = _sanitizeUser(user);
+    final prefs = await _prefsInstance();
+    if (token != _cachedToken || prefs.getBool(_secureMarkerKey) != true) {
+      await _secure.write(key: _secureTokenKey, value: token);
+      await prefs.setBool(_secureMarkerKey, true);
+      await prefs.remove(_legacyTokenKey);
+    }
     _cachedToken = token;
     _cachedUser = clean;
-    final prefs = await _prefsInstance();
-    await prefs.setString('token', token);
     await prefs.setString('user', jsonEncode(clean));
   }
 
@@ -145,7 +214,11 @@ class ApiClient {
     _cachedToken = null;
     _cachedUser = null;
     final prefs = await _prefsInstance();
-    await prefs.remove('token');
+    try {
+      await _secure.delete(key: _secureTokenKey);
+    } catch (_) {}
+    await prefs.remove(_secureMarkerKey);
+    await prefs.remove(_legacyTokenKey);
     await prefs.remove('user');
   }
 
@@ -223,6 +296,8 @@ class ApiClient {
             },
           )
           .timeout(timeout ?? _defaultTimeout),
+      path: path,
+      token: token,
     );
   }
 
@@ -244,6 +319,8 @@ class ApiClient {
             body: jsonEncode(body),
           )
           .timeout(timeout ?? _defaultTimeout),
+      path: path,
+      token: token,
     );
   }
 
@@ -263,6 +340,8 @@ class ApiClient {
             body: jsonEncode(body),
           )
           .timeout(_defaultTimeout),
+      path: path,
+      token: token,
     );
   }
 
@@ -282,6 +361,8 @@ class ApiClient {
             body: body == null ? null : jsonEncode(body),
           )
           .timeout(_defaultTimeout),
+      path: path,
+      token: token,
     );
   }
 
@@ -305,7 +386,7 @@ class ApiClient {
         const Duration(seconds: 45),
       );
       return http.Response.fromStream(streamed);
-    });
+    }, path: path, token: token);
   }
 
   static String _errorMessage(http.Response res, Map<String, dynamic>? body) {

@@ -193,6 +193,14 @@ const stringsEn = <String, String>{
   'minLate': 'min late',
 
   'gpsEnable': 'Enable location',
+  'locDisclosureTitle': 'Location data is collected',
+  'locDisclosureBody':
+      'MControl collects location data and uses it. Precise location is collected to confirm attendance, show you on the driving-school map, and check the lesson or workplace. This data is sent to the driving-school server (mcontrol.uz). Location is collected only when you use these features.',
+  'locDisclosureBgTitle': 'Background location',
+  'locDisclosureBgBody':
+      'MControl also collects location data in the background during a lesson or work hours, even when the app is closed or not in use, and sends it to the driving-school server. This keeps attendance and live tracking accurate.',
+  'locDisclosureAgree': 'Agree',
+  'locDisclosureDecline': 'Decline',
   'gpsOpenSettings': 'Settings',
 
   'pendingTitle': 'Awaiting approval',
@@ -276,6 +284,7 @@ const stringsEn = <String, String>{
   'syncedAttendance': '{n} attendance records synced',
   'lessonDataIncomplete': 'Lesson details are incomplete',
   'attendanceMarked': 'Attendance marked',
+  'sessionExpiredRelogin': 'Your session has expired or was revoked. Please sign in again.',
   'savedOffline': 'Saved offline',
   'heroInstructorHasLessons':
       'Today\'s lessons are below. Mark attendance with GPS or QR.',
@@ -397,7 +406,7 @@ const stringsEn = <String, String>{
   'gpsStatusLocationDisabled': 'Phone GPS is off. Enable location in settings.',
   'gpsStatusPermissionDenied': 'Location permission required. Tap Allow.',
   'gpsStatusPermissionForever':
-      'Location permission blocked. Enable Always in app settings.',
+      'Location permission blocked. Enable location in app settings.',
   'gpsStatusNotificationDenied':
       'Notification permission required for background service.',
   'gpsStatusMock': 'Mock GPS detected. Disable Fake GPS apps.',

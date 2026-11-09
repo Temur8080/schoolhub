@@ -96,13 +96,11 @@ class StudentLocationSharingService extends ChangeNotifier {
       throw Exception('GPS o‘chiq. Telefon sozlamalaridan GPS’ni yoqing.');
     }
     await LocationService.ensurePermission(requireFine: true);
-    var permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.whileInUse) {
-      permission = await Geolocator.requestPermission();
-    }
-    if (permission != LocationPermission.always) {
+    final permission = await Geolocator.checkPermission();
+    if (permission != LocationPermission.always &&
+        permission != LocationPermission.whileInUse) {
       throw Exception(
-        'Doimiy kuzatuv uchun Joylashuv ruxsatini “Har doim” qilib belgilang.',
+        'Joylashuv ruxsati kerak. Davomat uchun joylashuvni yoqing.',
       );
     }
   }
@@ -131,9 +129,9 @@ class StudentLocationSharingService extends ChangeNotifier {
         await _ensureLessonPermission();
       } else {
         final permission = await Geolocator.checkPermission();
-        if (permission != LocationPermission.always) {
-          error =
-              'Joylashuv ulashish yoqilgan, ammo “Har doim” ruxsati berilmagan.';
+        if (permission != LocationPermission.always &&
+            permission != LocationPermission.whileInUse) {
+          error = 'Joylashuv ulashish yoqilgan, ammo joylashuv ruxsati berilmagan.';
           _notifyUi(force: true);
           return;
         }

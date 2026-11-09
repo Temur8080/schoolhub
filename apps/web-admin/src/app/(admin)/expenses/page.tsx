@@ -31,6 +31,23 @@ interface ExpenseItem {
   refLabel?: string | null;
   createdBy?: { id: string; firstName: string; lastName: string } | null;
   canEdit: boolean;
+  quantityM3?: number | null;
+  fuelLocationId?: string | null;
+  fuelLocationName?: string | null;
+  prepaidUsedM3?: number | null;
+}
+
+interface FuelPrepaidBalance {
+  purchasedM3: number;
+  usedM3: number;
+  remainingM3: number;
+  amount: number;
+  unitPrice: number;
+}
+
+interface FuelLocOption {
+  id: string;
+  name: string;
 }
 
 interface Summary {
@@ -87,6 +104,8 @@ const EMPTY_FORM = {
   paymentMethod: 'CASH',
   spentAt: '',
   branchId: '',
+  quantityM3: '',
+  fuelLocationId: '',
 };
 
 function exactSom(value: number) {
@@ -142,6 +161,8 @@ export default function ExpensesPage() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [modalError, setModalError] = useState('');
+  const [metanBalance, setMetanBalance] = useState<FuelPrepaidBalance | null>(null);
+  const [fuelLocations, setFuelLocations] = useState<FuelLocOption[]>([]);
 
   const filtersOn = Boolean(category || source || method || debouncedSearch);
 
@@ -149,6 +170,16 @@ export default function ExpensesPage() {
     const t = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
     return () => window.clearTimeout(t);
   }, [search]);
+
+  const loadMetanBalance = useCallback(() => {
+    if (!orgId) return;
+    const params = new URLSearchParams();
+    if (activeBranchId) params.set('branchId', activeBranchId);
+    const q = params.toString() ? `?${params}` : '';
+    api<FuelPrepaidBalance>(`/organizations/${orgId}/fuel-prepaid/balance${q}`)
+      .then(setMetanBalance)
+      .catch(() => setMetanBalance(null));
+  }, [orgId, activeBranchId]);
 
   const loadSummary = useCallback(() => {
     if (!orgId) return;
@@ -167,7 +198,18 @@ export default function ExpensesPage() {
         console.error(e);
         setError(e instanceof Error ? e.message : 'Maʼlumot yuklanmadi');
       });
-  }, [orgId, from, to, activeBranchId, canSeeIncome]);
+    loadMetanBalance();
+  }, [orgId, from, to, activeBranchId, canSeeIncome, loadMetanBalance]);
+
+  useEffect(() => {
+    if (!orgId) return;
+    const params = new URLSearchParams();
+    if (activeBranchId) params.set('branchId', activeBranchId);
+    const q = params.toString() ? `?${params}` : '';
+    api<FuelLocOption[]>(`/organizations/${orgId}/telematics/fuel-locations${q}`)
+      .then((rows) => setFuelLocations((rows ?? []).map((r) => ({ id: r.id, name: r.name }))))
+      .catch(() => setFuelLocations([]));
+  }, [orgId, activeBranchId]);
 
   const listParams = useCallback(
     (pageNo: number, limit: number) => {
@@ -247,6 +289,8 @@ export default function ExpensesPage() {
       paymentMethod: item.paymentMethod || 'CASH',
       spentAt: item.spentAt.slice(0, 10),
       branchId: item.branchId ?? '',
+      quantityM3: item.quantityM3 != null ? String(item.quantityM3) : '',
+      fuelLocationId: item.fuelLocationId ?? '',
     });
     setModalError('');
     setModalOpen(true);
@@ -263,6 +307,11 @@ export default function ExpensesPage() {
       setModalError('Summani kiriting');
       return;
     }
+    const quantityM3 = form.quantityM3.trim() ? Number(form.quantityM3) : null;
+    if (form.category === 'FUEL' && form.quantityM3.trim() && (!quantityM3 || quantityM3 <= 0)) {
+      setModalError('Metan hajmini to‘g‘ri kiriting (m³)');
+      return;
+    }
     setSaving(true);
     setModalError('');
     try {
@@ -274,6 +323,13 @@ export default function ExpensesPage() {
         paymentMethod: form.paymentMethod,
         spentAt: form.spentAt || undefined,
       };
+      if (form.category === 'FUEL') {
+        body.quantityM3 = quantityM3;
+        body.fuelLocationId = form.fuelLocationId || null;
+      } else if (editing?.quantityM3 != null) {
+        body.quantityM3 = null;
+        body.fuelLocationId = null;
+      }
       if (editing) {
         body.branchId = form.branchId || null;
         await api(`/organizations/${orgId}/expenses/${editing.sourceId}`, {
@@ -417,6 +473,19 @@ export default function ExpensesPage() {
               <span>Davr</span>
             </div>
           )}
+          <div className="page-head__stat">
+            <strong>
+              {metanBalance
+                ? `${Number(metanBalance.remainingM3).toLocaleString('uz-UZ', { maximumFractionDigits: 1 })} m³`
+                : '—'}
+            </strong>
+            <span>
+              Metan qoldiq
+              {metanBalance
+                ? ` · ${Number(metanBalance.usedM3).toLocaleString('uz-UZ', { maximumFractionDigits: 1 })}/${Number(metanBalance.purchasedM3).toLocaleString('uz-UZ', { maximumFractionDigits: 1 })}`
+                : ''}
+            </span>
+          </div>
         </div>
       </PageHeader>
 
@@ -690,6 +759,36 @@ export default function ExpensesPage() {
                 <MoneyInput value={form.amount} onChange={(amount) => setForm((f) => ({ ...f, amount }))} />
               </div>
             </FormRow>
+            {form.category === 'FUEL' && (
+              <FormRow>
+                <div>
+                  <label className="field-label">Metan hajmi (m³)</label>
+                  <input
+                    className="input"
+                    type="number"
+                    min={0}
+                    step="0.1"
+                    value={form.quantityM3}
+                    onChange={(e) => setForm((f) => ({ ...f, quantityM3: e.target.value }))}
+                    placeholder="Masalan: 100"
+                  />
+                  <small className="field-hint">Oldindan to‘langan metan — keyin servisda mashinalarga taqsimlanadi</small>
+                </div>
+                <div>
+                  <label className="field-label">Quyish shaxobchasi</label>
+                  <select
+                    className="select"
+                    value={form.fuelLocationId}
+                    onChange={(e) => setForm((f) => ({ ...f, fuelLocationId: e.target.value }))}
+                  >
+                    <option value="">Tanlanmagan</option>
+                    {fuelLocations.map((loc) => (
+                      <option key={loc.id} value={loc.id}>{loc.name}</option>
+                    ))}
+                  </select>
+                </div>
+              </FormRow>
+            )}
             <FormRow>
               <div>
                 <label className="field-label">Sana</label>

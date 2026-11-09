@@ -12,7 +12,9 @@ import 'services/api_client.dart';
 import 'services/app_preferences.dart';
 import 'services/auth_actions.dart';
 import 'services/pin_service.dart';
+import 'services/push_notification_service.dart';
 import 'services/role_access.dart';
+import 'services/location_disclosure.dart';
 import 'services/staff_location_service.dart';
 import 'services/student_lesson_reminder_service.dart';
 import 'screens/login_screen.dart';
@@ -60,6 +62,8 @@ class _AvtomaktabAppState extends State<AvtomaktabApp> {
   void initState() {
     super.initState();
     AuthActions.onLogout = _logout;
+    AuthActions.onSessionExpired = _onSessionExpired;
+    ApiClient.onSessionExpired = (msg) => unawaited(AuthActions.sessionExpired(msg));
     _boot();
   }
 
@@ -160,10 +164,20 @@ class _AvtomaktabAppState extends State<AvtomaktabApp> {
       _hasPin = true;
       _pinUnlocked = true;
     });
+    _onAppUnlocked();
   }
 
   void _onPinUnlocked() {
     setState(() => _pinUnlocked = true);
+    _onAppUnlocked();
+  }
+
+  /// PIN'dan o'tildi: push tokenini ro'yxatdan o'tkazamiz va kutilayotgan
+  /// bildirishnoma bosilishini ochamiz (PIN'ni chetlab o'tmaslik uchun faqat shu yerda).
+  void _onAppUnlocked() {
+    final push = PushNotificationService.instance;
+    push.setUnlocked(true);
+    unawaited(push.registerForCurrentUser());
   }
 
   /// Background GPS is optional — never block app entry (App Store 5.1.5).
@@ -178,7 +192,21 @@ class _AvtomaktabAppState extends State<AvtomaktabApp> {
     }
   }
 
+  void _onSessionExpired(String? serverMessage) {
+    if (!mounted || !_loggedIn) return;
+    // Ustida ochilgan barcha sahifalarni yopamiz — login ildiz ekranda ko'rinadi.
+    AppNavigator.key.currentState?.popUntil((route) => route.isFirst);
+    final studyEnded = serverMessage != null && serverMessage.startsWith('STUDY_ENDED');
+    setState(() {
+      _loginNotice = studyEnded
+          ? ApiClient.displayAuthError(serverMessage)
+          : context.l10n.sessionExpiredRelogin;
+    });
+  }
+
   Future<void> _logout() async {
+    PushNotificationService.instance.setUnlocked(false);
+    if (!mounted) return;
     setState(() {
       _loggedIn = false;
       _pinUnlocked = false;
@@ -266,6 +294,7 @@ class _AvtomaktabAppState extends State<AvtomaktabApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: AppNavigator.key,
       title: AppBrand.name,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),

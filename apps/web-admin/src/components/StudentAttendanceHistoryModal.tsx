@@ -12,8 +12,10 @@ type LessonTypeFilter = '' | 'THEORY' | 'PRACTICAL';
 interface HistoryItem {
   id: string;
   status: string;
-  markedAt: string;
+  markedAt: string | null;
   notes?: string | null;
+  scheduleId?: string | null;
+  bookingId?: string | null;
   lessonType: string;
   title?: string | null;
   startAt: string;
@@ -102,7 +104,7 @@ export function StudentAttendanceHistoryModal({ studentId, studentName, onClose 
 
   return (
     <Modal
-      title="Dars davomati tarixi"
+      title="Dars tarixi"
       subtitle={studentName}
       onClose={onClose}
       size="xl"
@@ -161,7 +163,7 @@ export function StudentAttendanceHistoryModal({ studentId, studentName, onClose 
             <tbody>
               {data.items.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="empty">Bu davrda davomat yo‘q</td>
+                  <td colSpan={6} className="empty">Bu davrda dars yo‘q</td>
                 </tr>
               ) : (
                 data.items.map((row, i) => (

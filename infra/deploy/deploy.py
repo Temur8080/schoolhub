@@ -269,11 +269,12 @@ PY"""
             f"npm run build --workspace=@avtomaktab/web-admin",
             timeout=1800,
         )
-        # Prefer migrate; fall back to db push for drifted DBs
+        # Mavjud bazani baseline'ga o'tkazish (idempotent), keyin oddiy migrate deploy.
+        # Jim `|| db push` fallback olib tashlandi: xato bo'lsa deploy to'xtashi kerak.
         run(
             client,
             f"cd {APP_DIR}/apps/api && "
-            f"(npx prisma migrate deploy || npx prisma db push --accept-data-loss=false)",
+            f"node prisma/upgrade-existing-db.mjs && npx prisma migrate deploy",
             timeout=600,
         )
         if do_seed:

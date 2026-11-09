@@ -218,6 +218,7 @@ async function main() {
     { phone: '+998901000007', login: 'demo-instructor-2', passwordHash: instructorHash, firstName: 'Bobur', lastName: 'Saidov', role: UserRole.INSTRUCTOR, organizationId: org.id, branchId: branch.id, position: 'Instruktor', permissions: ['SCHEDULE_VIEW', 'FLEET_MANAGE'] },
     { phone: '+998901000016', login: 'demo-mechanic', passwordHash: instructorHash, firstName: 'Sardor', lastName: 'Umarov', role: UserRole.MECHANIC, organizationId: org.id, branchId: branch.id, position: 'Mexanik', permissions: ['VEHICLES_MANAGE', 'FLEET_MANAGE', 'REPORTS_VIEW', 'SCHEDULE_VIEW', 'SCHEDULE_MANAGE'] },
     { phone: '+998901000019', login: 'demo-marketolog', passwordHash: staffHash, firstName: 'Nilufar', lastName: 'Ergasheva', role: UserRole.MARKETOLOG, organizationId: org.id, branchId: branch.id, position: 'Marketolog', permissions: ['CRM_MANAGE', 'NOTIFICATIONS_SEND', 'REPORTS_VIEW', 'STUDENTS_MANAGE', 'SCHEDULE_VIEW'] },
+    { phone: '+998901000020', login: 'demo-practice-desk', passwordHash: staffHash, firstName: 'Dilshod', lastName: 'Qodirov', role: UserRole.PRACTICE_DESK, organizationId: org.id, branchId: branch.id, position: 'Poligon operatori', permissions: ['SCHEDULE_VIEW', 'SCHEDULE_MANAGE'] },
   ];
 
   for (const u of users) {

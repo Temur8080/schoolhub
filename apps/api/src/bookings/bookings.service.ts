@@ -40,6 +40,46 @@ export class BookingsService {
         );
     }
 
+    /** Tashqi amaliyot instruktor va mashinani butun oralig‘iga band qiladi. */
+    private async assertNoWalkInOverlap(
+        db: Prisma.TransactionClient | PrismaService,
+        organizationId: string,
+        startAt: Date,
+        endAt: Date,
+        instructorId: string,
+        vehicleId?: string | null,
+    ) {
+        const conflicts = await db.practicalWalkIn.findMany({
+            where: {
+                organizationId,
+                status: { not: 'CANCELLED' },
+                schedule: {
+                    is: {
+                        startAt: { lt: endAt },
+                        endAt: { gt: startAt },
+                    },
+                },
+                OR: [
+                    { instructorId },
+                    ...(vehicleId ? [{ vehicleId }] : []),
+                ],
+            },
+            select: { instructorId: true, vehicleId: true },
+            take: 8,
+        });
+        if (!conflicts.length)
+            return;
+        const instructorBusy = conflicts.some((item) => item.instructorId === instructorId);
+        const vehicleBusy = Boolean(vehicleId) && conflicts.some((item) => item.vehicleId === vehicleId);
+        if (instructorBusy && vehicleBusy) {
+            throw new BadRequestException('Bu vaqtda instruktor va mashina tashqi amaliyotga band');
+        }
+        if (vehicleBusy) {
+            throw new BadRequestException('Bu mashina shu vaqtda tashqi amaliyotga band');
+        }
+        throw new BadRequestException('Bu vaqtda instruktor tashqi amaliyotga band');
+    }
+
     /** Jadval/jadval-monitor: bir mashina + bir vaqt = bitta sessiya */
     private practicalSessionKey(booking: {
         vehicleId?: string | null;
@@ -358,20 +398,41 @@ export class BookingsService {
         if (!availability?.isActive) {
             return { instructorId, date, slots: [] };
         }
-        const booked = await this.prisma.lessonBooking.findMany({
-            where: {
-                organizationId,
-                status: { in: ['PENDING', 'CONFIRMED'] },
-                startAt: { gte: dayStart, lte: dayEnd },
-                OR: [
-                    { instructorId },
-                    ...(vehicleId ? [{ vehicleId }] : []),
-                ],
-            },
-            include: {
-                student: { select: { id: true, firstName: true, lastName: true } },
-            },
-        });
+        const [booked, walkInBlocks] = await Promise.all([
+            this.prisma.lessonBooking.findMany({
+                where: {
+                    organizationId,
+                    status: { in: ['PENDING', 'CONFIRMED'] },
+                    startAt: { gte: dayStart, lte: dayEnd },
+                    OR: [
+                        { instructorId },
+                        ...(vehicleId ? [{ vehicleId }] : []),
+                    ],
+                },
+                include: {
+                    student: { select: { id: true, firstName: true, lastName: true } },
+                },
+            }),
+            this.prisma.practicalWalkIn.findMany({
+                where: {
+                    organizationId,
+                    status: { not: 'CANCELLED' },
+                    schedule: {
+                        is: {
+                            startAt: { lt: dayEnd },
+                            endAt: { gt: dayStart },
+                        },
+                    },
+                    OR: [
+                        { instructorId },
+                        ...(vehicleId ? [{ vehicleId }] : []),
+                    ],
+                },
+                select: {
+                    schedule: { select: { startAt: true, endAt: true } },
+                },
+            }),
+        ]);
         const slots: Array<{
             startAt: string;
             endAt: string;
@@ -406,19 +467,28 @@ export class BookingsService {
                     booking.instructorId !== instructorId)
                 : overlaps.some((booking) => booking.instructorId === instructorId);
             const capacity = vehicle?.studentCapacity ?? 1;
-            const occupancy = new Set(exactSession.map((b) => b.studentId)).size;
-            const students = exactSession.map((b) => ({
-                id: b.student.id,
-                firstName: b.student.firstName,
-                lastName: b.student.lastName,
-            }));
+            const walkInOverlap = walkInBlocks.some((row) => {
+                const start = row.schedule?.startAt;
+                const end = row.schedule?.endAt;
+                return !!start && !!end && start < slotEnd && end > slotStart;
+            });
+            const occupancy = walkInOverlap
+                ? capacity
+                : new Set(exactSession.map((b) => b.studentId)).size;
+            const students = walkInOverlap
+                ? []
+                : exactSession.map((b) => ({
+                    id: b.student.id,
+                    firstName: b.student.firstName,
+                    lastName: b.student.lastName,
+                }));
             slots.push({
                 startAt: slotStart.toISOString(),
                 endAt: slotEnd.toISOString(),
-                available: !incompatible && occupancy < capacity && slotStart > new Date(),
+                available: !walkInOverlap && !incompatible && occupancy < capacity && slotStart > new Date(),
                 occupancy,
                 capacity,
-                freeSeats: Math.max(0, capacity - occupancy),
+                freeSeats: walkInOverlap ? 0 : Math.max(0, capacity - occupancy),
                 students,
             });
         }
@@ -446,7 +516,8 @@ export class BookingsService {
         });
         if (!vehicle)
             throw new NotFoundException('Faol avtomobil topilmadi');
-        const bookings = await this.prisma.lessonBooking.findMany({
+        const [bookings, walkIns] = await Promise.all([
+            this.prisma.lessonBooking.findMany({
             where: {
                 organizationId,
                 vehicleId,
@@ -458,7 +529,26 @@ export class BookingsService {
                 instructor: { select: { id: true, firstName: true, lastName: true } },
             },
             orderBy: { startAt: 'asc' },
-        });
+            }),
+            this.prisma.practicalWalkIn.findMany({
+                where: {
+                    organizationId,
+                    vehicleId,
+                    status: { not: 'CANCELLED' },
+                    schedule: {
+                        is: {
+                            startAt: { lt: dayEnd },
+                            endAt: { gt: dayStart },
+                        },
+                    },
+                },
+                select: {
+                    customerName: true,
+                    instructor: { select: { id: true, firstName: true, lastName: true } },
+                    schedule: { select: { startAt: true, endAt: true } },
+                },
+            }),
+        ]);
         const sessionsMap = new Map<string, {
             startAt: string;
             endAt: string;
@@ -499,6 +589,21 @@ export class BookingsService {
             freeSeats: Math.max(0, capacity - s.students.length),
             studentsLabel: s.students.map((st) => `${st.firstName} ${st.lastName}`.trim()).join(', '),
         }));
+        for (const walkIn of walkIns) {
+            if (!walkIn.schedule)
+                continue;
+            sessions.push({
+                startAt: this.floorToMinute(walkIn.schedule.startAt).toISOString(),
+                endAt: this.floorToMinute(walkIn.schedule.endAt).toISOString(),
+                instructor: walkIn.instructor,
+                students: [],
+                occupancy: capacity,
+                capacity,
+                freeSeats: 0,
+                studentsLabel: `Tashqi amaliy · ${walkIn.customerName}`,
+            });
+        }
+        sessions.sort((a, b) => a.startAt.localeCompare(b.startAt));
         return {
             vehicle: {
                 id: vehicle.id,
@@ -766,6 +871,14 @@ export class BookingsService {
         }
         const qrCode = uuidv4().slice(0, 8).toUpperCase();
         const booking = await this.prisma.$transaction(async (tx) => {
+            await this.assertNoWalkInOverlap(
+                tx,
+                organizationId,
+                startAt,
+                endAt,
+                dto.instructorId,
+                dto.vehicleId,
+            );
             const overlaps = await tx.lessonBooking.findMany({
                 where: {
                     organizationId,
@@ -1070,6 +1183,14 @@ export class BookingsService {
                 `Bu mashinaga maksimal ${vehicle.studentCapacity} o‘quvchi. Boshqa akkauntdan ham o‘quvchilar qo‘shilgan`,
             );
         }
+        await this.assertNoWalkInOverlap(
+            this.prisma,
+            organizationId,
+            startAt,
+            endAt,
+            dto.instructorId,
+            dto.vehicleId,
+        );
         let routeId = dto.routeId;
         if (!routeId) {
             const linked = await this.prisma.trainingRoute.findFirst({

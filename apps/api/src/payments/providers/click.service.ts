@@ -1,6 +1,6 @@
 import { createHash } from 'crypto';
 import { Injectable } from '@nestjs/common';
-import { PaymentProvider, PaymentStatus, Prisma } from '@prisma/client';
+import { PaymentProvider, PaymentStatus, PracticalWalkInStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PlatformSettingsService } from '../../platform/platform-settings.service';
 export type OrgClickCreds = {
@@ -283,14 +283,27 @@ export class ClickPaymentService {
                     paidAt: new Date(),
                 },
             });
-            const sum = await tx.payment.aggregate({
-                where: { studentId: clickTxn.payment.studentId, status: PaymentStatus.COMPLETED },
-                _sum: { amount: true },
-            });
-            await tx.student.update({
-                where: { id: clickTxn.payment.studentId },
-                data: { paidAmount: sum._sum.amount || 0 },
-            });
+            const studentId = clickTxn.payment.studentId;
+            if (studentId) {
+                const sum = await tx.payment.aggregate({
+                    where: { studentId, status: PaymentStatus.COMPLETED },
+                    _sum: { amount: true },
+                });
+                await tx.student.update({
+                    where: { id: studentId },
+                    data: { paidAmount: sum._sum.amount || 0 },
+                });
+            }
+            const walkInId = clickTxn.payment.walkInId;
+            if (walkInId) {
+                await tx.practicalWalkIn.update({
+                    where: { id: walkInId },
+                    data: {
+                        status: PracticalWalkInStatus.PAID,
+                        paidAt: new Date(),
+                    },
+                });
+            }
             return {
                 click_trans_id: params.clickTransId || clickTxn.clickTransId,
                 merchant_trans_id: clickTxn.paymentId,

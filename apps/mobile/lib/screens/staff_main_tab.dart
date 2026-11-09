@@ -382,10 +382,19 @@ class _StaffMainTabState extends State<StaffMainTab> {
   Future<void> _syncPending() async {
     if (!widget.isInstructor) return;
     final synced = await OfflineSyncService.syncPending((record) async {
-      await ApiClient.post('/attendance', record);
+      final res = await ApiClient.post('/attendance', record);
+      final code = res.statusCode;
+      if (code >= 200 && code < 300) return true;
+      // 4xx — yozuv yaroqsiz (dars o'chirilgan, ruxsat yo'q va h.k.): qayta yuborish foydasiz.
+      // 401/408/429 va 5xx — vaqtinchalik, navbatda qoladi.
+      if (code >= 400 && code < 500 && code != 401 && code != 408 && code != 429) {
+        return true;
+      }
+      return false;
     });
+    final remaining = await OfflineSyncService.pendingCount();
+    if (mounted) setState(() => _pendingSync = remaining);
     if (synced > 0 && mounted) {
-      setState(() => _pendingSync = 0);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(context.l10n.syncedAttendance(synced))),
       );

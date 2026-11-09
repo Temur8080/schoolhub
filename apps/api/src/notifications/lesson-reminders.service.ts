@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { AppNotificationType, SmsTemplate, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { ADVISORY_LOCK_KEYS, runWithAdvisoryLock } from '../common/advisory-lock.util';
 import { NotificationsService } from './notifications.service';
 import { InAppNotificationsService } from './in-app-notifications.service';
 
@@ -37,7 +38,8 @@ export class LessonRemindersService implements OnModuleInit, OnModuleDestroy {
         if (this.running) return;
         this.running = true;
         try {
-            const result = await this.sendUpcomingLessonReminders();
+            const result = await runWithAdvisoryLock(this.prisma, ADVISORY_LOCK_KEYS.LESSON_REMINDERS, POLL_MS, () => this.sendUpcomingLessonReminders());
+            if (!result) return; // boshqa API nusxasi bajaryapti
             if (result.sent > 0) {
                 this.logger.log(`Dars eslatmalari yuborildi: ${result.sent}`);
             }

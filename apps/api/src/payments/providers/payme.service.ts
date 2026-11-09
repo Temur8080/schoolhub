@@ -266,14 +266,17 @@ export class PaymePaymentService {
                         paidAt: new Date(),
                     },
                 });
-                const sum = await tx.payment.aggregate({
-                    where: { studentId: txn.payment.studentId, status: PaymentStatus.COMPLETED },
-                    _sum: { amount: true },
-                });
-                await tx.student.update({
-                    where: { id: txn.payment.studentId },
-                    data: { paidAmount: sum._sum.amount || 0 },
-                });
+                const studentId = txn.payment.studentId;
+                if (studentId) {
+                    const sum = await tx.payment.aggregate({
+                        where: { studentId, status: PaymentStatus.COMPLETED },
+                        _sum: { amount: true },
+                    });
+                    await tx.student.update({
+                        where: { id: studentId },
+                        data: { paidAmount: sum._sum.amount || 0 },
+                    });
+                }
             });
             const updated = await this.prisma.paymentPaymeTxn.findUniqueOrThrow({ where: { id: txn.id } });
             return {
@@ -301,7 +304,7 @@ export class PaymePaymentService {
         if (!txn)
             this.fail(-31003, 'Transaction not found');
         if (txn.state > 0) {
-            await this.cancelTxn(txn.id, reason, txn.payment.studentId, txn.state === 2);
+            await this.cancelTxn(txn.id, reason, txn.payment.studentId ?? undefined, txn.state === 2);
         }
         const updated = await this.prisma.paymentPaymeTxn.findUniqueOrThrow({ where: { id: txn.id } });
         return {
@@ -330,15 +333,19 @@ export class PaymePaymentService {
                     paidAt: wasPerformed || txn.state === 2 ? null : undefined,
                 },
             });
-            const sid = studentId ?? (await tx.payment.findUniqueOrThrow({ where: { id: txn.paymentId } })).studentId;
-            const sum = await tx.payment.aggregate({
-                where: { studentId: sid, status: PaymentStatus.COMPLETED },
-                _sum: { amount: true },
-            });
-            await tx.student.update({
-                where: { id: sid },
-                data: { paidAmount: sum._sum.amount || 0 },
-            });
+            const sid =
+                studentId ??
+                (await tx.payment.findUniqueOrThrow({ where: { id: txn.paymentId } })).studentId;
+            if (sid) {
+                const sum = await tx.payment.aggregate({
+                    where: { studentId: sid, status: PaymentStatus.COMPLETED },
+                    _sum: { amount: true },
+                });
+                await tx.student.update({
+                    where: { id: sid },
+                    data: { paidAmount: sum._sum.amount || 0 },
+                });
+            }
         });
     }
     private async checkTransaction(params: Record<string, unknown>) {

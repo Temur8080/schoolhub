@@ -109,37 +109,44 @@ export function BranchProvider({ children }: {
     }, [orgId, refreshBranches]);
 
     const setActiveBranchId = useCallback((id: string) => {
-        setStoredBranchId(id);
-        writeStoredBranchId(id);
+        setStoredBranchId((prev) => {
+            if (prev === id)
+                return prev;
+            writeStoredBranchId(id);
+            return id;
+        });
     }, []);
 
     const isMultiBranch = hasMultipleBranches(branches);
+    const userBranchId = user?.branchId ?? '';
 
+    // Bitta effekt — bir-birini bekor qiladigan setState siklidan qochish
+    // (eski: force branchId + single-branch clear → Maximum update depth).
     useEffect(() => {
-        if (!hydrated || !user)
+        if (!hydrated)
             return;
-        if (!orgWide && user.branchId) {
-            if (storedBranchId !== user.branchId) {
-                setActiveBranchId(user.branchId);
-            }
+        let next = storedBranchId;
+        if (!isMultiBranch) {
+            next = '';
         }
-    }, [hydrated, user, orgWide, storedBranchId, setActiveBranchId]);
-
-    useEffect(() => {
-        if (!hydrated || !branches.length || !storedBranchId)
-            return;
-        if (!branches.some((b) => b.id === storedBranchId)) {
-            setActiveBranchId('');
+        else if (!orgWide && userBranchId) {
+            next = userBranchId;
         }
-    }, [hydrated, branches, storedBranchId, setActiveBranchId]);
-
-    useEffect(() => {
-        if (!hydrated || isMultiBranch)
-            return;
-        if (storedBranchId) {
-            setActiveBranchId('');
+        else if (storedBranchId && branches.length > 0 && !branches.some((b) => b.id === storedBranchId)) {
+            next = '';
         }
-    }, [hydrated, isMultiBranch, storedBranchId, setActiveBranchId]);
+        if (next !== storedBranchId) {
+            setActiveBranchId(next);
+        }
+    }, [
+        hydrated,
+        isMultiBranch,
+        orgWide,
+        userBranchId,
+        branches,
+        storedBranchId,
+        setActiveBranchId,
+    ]);
 
     const activeBranchId = isMultiBranch ? storedBranchId : '';
     const branchQuery = activeBranchId

@@ -652,8 +652,10 @@ export class ReportsService {
                     status: p.status,
                     paidAt: p.paidAt?.toISOString() ?? null,
                     description: p.description,
-                    studentName: `${p.student.firstName} ${p.student.lastName}`.trim(),
-                    studentPhone: p.student.phone,
+                    studentName: p.student
+                        ? `${p.student.firstName} ${p.student.lastName}`.trim()
+                        : 'Tashqi amaliy',
+                    studentPhone: p.student?.phone ?? null,
                 })),
             },
             lessons: {

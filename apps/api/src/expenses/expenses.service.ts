@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { ExpenseCategory, ExpensePaymentMethod, Prisma, VehicleServiceKind } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { FuelPrepaidService } from '../fuel-prepaid/fuel-prepaid.service';
 import { CreateExpenseDto, UpdateExpenseDto } from './expenses.dto';
 import { JwtPayload } from '../common/current-user.decorator';
 
@@ -21,11 +22,19 @@ export type ExpenseFeedItem = {
     refLabel: string | null;
     createdBy: { id: string; firstName: string; lastName: string } | null;
     canEdit: boolean;
+    quantityM3?: number | null;
+    fuelLocationId?: string | null;
+    fuelLocationName?: string | null;
+    prepaidUsedM3?: number | null;
 };
 
 function num(v: Prisma.Decimal | number | string | null | undefined): number {
     if (v == null) return 0;
     return Number(v);
+}
+
+function round3(n: number) {
+    return Math.round(n * 1000) / 1000;
 }
 
 function ymd(d: Date) {
@@ -105,7 +114,10 @@ function vehicleKindLabel(kind: VehicleServiceKind): string {
 
 @Injectable()
 export class ExpensesService {
-    constructor(private prisma: PrismaService) {}
+    constructor(
+        private prisma: PrismaService,
+        private fuelPrepaid: FuelPrepaidService,
+    ) {}
 
     private parseRange(from?: string, to?: string) {
         const fromDate = from ? new Date(from) : null;
@@ -172,11 +184,20 @@ export class ExpensesService {
                 include: {
                     branch: { select: { id: true, name: true } },
                     createdBy: { select: { id: true, firstName: true, lastName: true } },
+                    fuelPrepaidLot: {
+                        select: {
+                            purchasedM3: true,
+                            usedM3: true,
+                            fuelLocationId: true,
+                            fuelLocation: { select: { id: true, name: true } },
+                        },
+                    },
                 },
                 orderBy: { spentAt: 'desc' },
                 take: 2000,
             });
             for (const row of manuals) {
+                const lot = row.fuelPrepaidLot;
                 items.push({
                     id: `manual:${row.id}`,
                     source: 'MANUAL',
@@ -189,9 +210,15 @@ export class ExpensesService {
                     spentAt: row.spentAt.toISOString(),
                     branchId: row.branchId,
                     branchName: row.branch?.name ?? null,
-                    refLabel: null,
+                    refLabel: lot
+                        ? `Metan ${lot.purchasedM3} m³ · qoldiq ${Math.max(0, round3(lot.purchasedM3 - lot.usedM3))} m³`
+                        : null,
                     createdBy: row.createdBy,
                     canEdit: true,
+                    quantityM3: lot?.purchasedM3 ?? null,
+                    fuelLocationId: lot?.fuelLocationId ?? null,
+                    fuelLocationName: lot?.fuelLocation?.name ?? null,
+                    prepaidUsedM3: lot?.usedM3 ?? null,
                 });
             }
         }
@@ -201,6 +228,8 @@ export class ExpensesService {
                 where: {
                     organizationId,
                     cost: { not: null, gt: 0 },
+                    // Prepaid metan taqsimoti — pul allaqachon Expense da hisoblangan
+                    fuelPrepaidLotId: null,
                     ...(opts.branchId ? { vehicle: { branchId: opts.branchId } } : {}),
                     ...(fromDate || toDate
                         ? {
@@ -423,32 +452,94 @@ export class ExpensesService {
         };
     }
 
+    private expenseInclude() {
+        return {
+            branch: { select: { id: true, name: true } },
+            createdBy: { select: { id: true, firstName: true, lastName: true } },
+            fuelPrepaidLot: {
+                select: {
+                    id: true,
+                    purchasedM3: true,
+                    usedM3: true,
+                    fuelLocationId: true,
+                    fuelLocation: { select: { id: true, name: true } },
+                },
+            },
+        } as const;
+    }
+
+    private mapExpense(row: {
+        id: string;
+        category: ExpenseCategory;
+        title: string;
+        description: string | null;
+        amount: Prisma.Decimal | number;
+        paymentMethod: ExpensePaymentMethod;
+        spentAt: Date;
+        branchId: string | null;
+        branch?: { id: string; name: string } | null;
+        createdBy?: { id: string; firstName: string; lastName: string } | null;
+        fuelPrepaidLot?: {
+            id: string;
+            purchasedM3: number;
+            usedM3: number;
+            fuelLocationId: string | null;
+            fuelLocation?: { id: string; name: string } | null;
+        } | null;
+    }) {
+        const lot = row.fuelPrepaidLot;
+        return {
+            ...row,
+            amount: num(row.amount),
+            quantityM3: lot?.purchasedM3 ?? null,
+            prepaidUsedM3: lot?.usedM3 ?? null,
+            fuelLocationId: lot?.fuelLocationId ?? null,
+            fuelLocationName: lot?.fuelLocation?.name ?? null,
+            fuelPrepaidLotId: lot?.id ?? null,
+        };
+    }
+
     async create(organizationId: string, dto: CreateExpenseDto, user: JwtPayload) {
         await this.assertOrgBranch(organizationId, dto.branchId);
         const spentAt = dto.spentAt ? new Date(dto.spentAt) : new Date();
         if (Number.isNaN(spentAt.getTime())) throw new BadRequestException('spentAt noto‘g‘ri');
-        return this.prisma.expense.create({
-            data: {
+
+        const row = await this.prisma.$transaction(async (tx) => {
+            const created = await tx.expense.create({
+                data: {
+                    organizationId,
+                    branchId: dto.branchId,
+                    category: dto.category,
+                    title: dto.title.trim(),
+                    description: dto.description?.trim() || null,
+                    amount: dto.amount,
+                    paymentMethod: dto.paymentMethod ?? ExpensePaymentMethod.CASH,
+                    spentAt,
+                    createdById: user.sub,
+                },
+            });
+            await this.fuelPrepaid.syncLotFromExpense({
                 organizationId,
-                branchId: dto.branchId,
-                category: dto.category,
-                title: dto.title.trim(),
-                description: dto.description?.trim() || null,
-                amount: dto.amount,
-                paymentMethod: dto.paymentMethod ?? ExpensePaymentMethod.CASH,
-                spentAt,
-                createdById: user.sub,
-            },
-            include: {
-                branch: { select: { id: true, name: true } },
-                createdBy: { select: { id: true, firstName: true, lastName: true } },
-            },
+                expenseId: created.id,
+                branchId: created.branchId,
+                category: created.category,
+                amount: num(created.amount),
+                quantityM3: dto.quantityM3,
+                fuelLocationId: dto.fuelLocationId,
+                tx,
+            });
+            return tx.expense.findUniqueOrThrow({
+                where: { id: created.id },
+                include: this.expenseInclude(),
+            });
         });
+        return this.mapExpense(row);
     }
 
     async update(organizationId: string, id: string, dto: UpdateExpenseDto) {
         const existing = await this.prisma.expense.findFirst({
             where: { id, organizationId },
+            include: { fuelPrepaidLot: true },
         });
         if (!existing) throw new NotFoundException('Xarajat topilmadi');
         if (dto.branchId !== undefined) {
@@ -458,22 +549,47 @@ export class ExpensesService {
         if (spentAt && Number.isNaN(spentAt.getTime())) {
             throw new BadRequestException('spentAt noto‘g‘ri');
         }
-        return this.prisma.expense.update({
-            where: { id },
-            data: {
-                ...(dto.category !== undefined ? { category: dto.category } : {}),
-                ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
-                ...(dto.description !== undefined ? { description: dto.description?.trim() || null } : {}),
-                ...(dto.amount !== undefined ? { amount: dto.amount } : {}),
-                ...(dto.paymentMethod !== undefined ? { paymentMethod: dto.paymentMethod } : {}),
-                ...(spentAt ? { spentAt } : {}),
-                ...(dto.branchId !== undefined ? { branchId: dto.branchId } : {}),
-            },
-            include: {
-                branch: { select: { id: true, name: true } },
-                createdBy: { select: { id: true, firstName: true, lastName: true } },
-            },
+
+        const row = await this.prisma.$transaction(async (tx) => {
+            const updated = await tx.expense.update({
+                where: { id },
+                data: {
+                    ...(dto.category !== undefined ? { category: dto.category } : {}),
+                    ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
+                    ...(dto.description !== undefined ? { description: dto.description?.trim() || null } : {}),
+                    ...(dto.amount !== undefined ? { amount: dto.amount } : {}),
+                    ...(dto.paymentMethod !== undefined ? { paymentMethod: dto.paymentMethod } : {}),
+                    ...(spentAt ? { spentAt } : {}),
+                    ...(dto.branchId !== undefined ? { branchId: dto.branchId } : {}),
+                },
+            });
+
+            const quantityM3 =
+                dto.quantityM3 !== undefined
+                    ? dto.quantityM3
+                    : existing.fuelPrepaidLot?.purchasedM3 ?? null;
+            const fuelLocationId =
+                dto.fuelLocationId !== undefined
+                    ? dto.fuelLocationId
+                    : existing.fuelPrepaidLot?.fuelLocationId ?? null;
+
+            await this.fuelPrepaid.syncLotFromExpense({
+                organizationId,
+                expenseId: updated.id,
+                branchId: updated.branchId,
+                category: updated.category,
+                amount: num(updated.amount),
+                quantityM3,
+                fuelLocationId,
+                tx,
+            });
+
+            return tx.expense.findUniqueOrThrow({
+                where: { id },
+                include: this.expenseInclude(),
+            });
         });
+        return this.mapExpense(row);
     }
 
     async remove(organizationId: string, id: string) {
@@ -482,6 +598,7 @@ export class ExpensesService {
             select: { id: true },
         });
         if (!existing) throw new NotFoundException('Xarajat topilmadi');
+        await this.fuelPrepaid.assertCanDeleteExpense(id);
         await this.prisma.expense.delete({ where: { id } });
         return { ok: true };
     }

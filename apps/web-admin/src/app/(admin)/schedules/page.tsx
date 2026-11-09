@@ -1,12 +1,47 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { api, getUser } from '@/lib/api';
+import { api, getApiUrl, getToken, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
 import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
 import { RowActions } from '@/components/ui/RowActions';
+import { IconDelete } from '@/components/ui/ToolbarIcons';
 import { statusLabel } from '@/lib/status-labels';
 import { canManageSchedule, canOrganizePracticalSchedule } from '@/lib/permissions';
 import { formatPersonDisplay } from '@/lib/format-text';
+
+function IconReceipt() {
+    return (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+            <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1Z"/>
+            <path d="M8 7h8M8 11h8M8 15h5"/>
+        </svg>
+    );
+}
+function IconComplete() {
+    return (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+            <polyline points="22 4 12 14.01 9 11.01"/>
+        </svg>
+    );
+}
+function IconEdit() {
+    return (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+        </svg>
+    );
+}
+function IconCancel() {
+    return (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="15" y1="9" x2="9" y2="15"/>
+            <line x1="9" y1="9" x2="15" y2="15"/>
+        </svg>
+    );
+}
 const LESSON_TYPE_LABELS: Record<string, string> = {
     THEORY: 'Nazariy',
     PRACTICAL: 'Amaliy',
@@ -151,6 +186,89 @@ interface PracticalSession {
         areaName: string | null;
     };
 }
+interface WalkInItem {
+    id: string;
+    customerName: string;
+    customerPhone: string | null;
+    category: string;
+    billingMode?: 'HOURLY' | 'LAP';
+    durationMinutes: number;
+    laps?: number;
+    hourlyRate: number;
+    lapRate?: number;
+    amount: number;
+    receiptNumber: string;
+    paidAt: string | null;
+    paymentMethod?: 'CASH' | 'CLICK';
+    payUrl?: string;
+    status: string;
+    instructor?: { id: string; firstName: string; lastName: string };
+    vehicle?: { id: string; plateNumber: string; brand?: string | null; model?: string | null } | null;
+    schedule?: { id: string; startAt: string; endAt: string; title: string | null; location: string | null; practiceAreaId?: string | null } | null;
+    createdBy?: { id: string; firstName: string; lastName: string } | null;
+}
+interface WalkInPricing {
+    categories: string[];
+    hourlyPrices: Record<string, number>;
+    lapPrices: Record<string, number>;
+    organizationName?: string;
+}
+const WALK_IN_STATUS_LABELS: Record<string, string> = {
+    PENDING_PAYMENT: 'Click kutilmoqda',
+    PAID: 'To‘langan',
+    IN_PROGRESS: 'Jarayonda',
+    COMPLETED: 'Yakunlangan',
+    CANCELLED: 'Bekor',
+};
+const emptyWalkIn = {
+    customerName: '',
+    customerPhone: '',
+    category: 'B',
+    billingMode: 'HOURLY' as 'HOURLY' | 'LAP',
+    durationMinutes: 60,
+    laps: 1,
+    instructorId: '',
+    vehicleId: '',
+    practiceAreaId: '',
+    startAt: '',
+    paymentMethod: 'CASH' as 'CASH' | 'CLICK',
+};
+/** Safari async dan keyin window.open ni bloklaydi — iframe orqali chop etish (user gesture). */
+function printReceiptHtml(html: string) {
+    const iframe = document.createElement('iframe');
+    iframe.setAttribute('aria-hidden', 'true');
+    iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none';
+    document.body.appendChild(iframe);
+    const doc = iframe.contentDocument || iframe.contentWindow?.document;
+    if (!doc) {
+        iframe.remove();
+        return;
+    }
+    // Avto-print skriptini olib tashlash — tugmadan chaqiramiz
+    const clean = html.replace(/<script[\s\S]*?<\/script>/gi, '');
+    doc.open();
+    doc.write(clean);
+    doc.close();
+    const win = iframe.contentWindow;
+    const run = () => {
+        try {
+            win?.focus();
+            win?.print();
+        }
+        finally {
+            setTimeout(() => iframe.remove(), 1500);
+        }
+    };
+    if (iframe.contentDocument?.readyState === 'complete') {
+        setTimeout(run, 50);
+    }
+    else {
+        iframe.onload = () => setTimeout(run, 50);
+    }
+}
+function moneyUz(n: number) {
+    return n.toLocaleString('uz-UZ');
+}
 const emptyTheory = {
     title: '',
     startAt: '',
@@ -195,13 +313,16 @@ function instructorAssignedVehicleId(vehicles: VehicleOption[], instructorId: st
 function solePracticeAreaId(areas: PracticeAreaOption[]) {
     return areas.length === 1 ? areas[0].id : '';
 }
-function formatDateShort(iso: string) {
-    return new Date(iso).toLocaleDateString('uz-UZ', { day: '2-digit', month: 'short' });
+function formatDateShort(iso?: string | null) {
+    if (!iso) return '—';
+    return new Date(iso).toLocaleDateString('uz-UZ', { timeZone: 'Asia/Tashkent', day: '2-digit', month: 'short' });
 }
-function formatTimeShort(iso: string) {
-    return new Date(iso).toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' });
+function formatTimeShort(iso?: string | null) {
+    if (!iso) return '—';
+    return new Date(iso).toLocaleTimeString('uz-UZ', { timeZone: 'Asia/Tashkent', hour: '2-digit', minute: '2-digit' });
 }
-function toLocalInput(iso: string) {
+function toLocalInput(iso?: string | null) {
+    if (!iso) return '';
     const d = new Date(iso);
     if (Number.isNaN(d.getTime()))
         return '';
@@ -212,10 +333,15 @@ export default function SchedulesPage() {
     const user = getUser();
     const orgId = user?.organizationId;
     const canManage = canOrganizePracticalSchedule(user?.role, user?.permissions) || canManageSchedule(user?.permissions);
+    const canSetWalkInPrice = user?.role === 'DIRECTOR' || user?.role === 'MODERATOR' || user?.role === 'SUPER_ADMIN';
+    const canDeleteWalkIn = canSetWalkInPrice;
+    const isPracticeDesk = user?.role === 'PRACTICE_DESK';
     const { activeBranchId, branchQuery, createBranchId, } = useBranchContext();
     const [groups, setGroups] = useState<Group[]>([]);
     const [schedules, setSchedules] = useState<Schedule[]>([]);
     const [practical, setPractical] = useState<PracticalSession[]>([]);
+    const [walkIns, setWalkIns] = useState<WalkInItem[]>([]);
+    const [walkInPricing, setWalkInPricing] = useState<WalkInPricing>({ categories: ['B'], hourlyPrices: {}, lapPrices: {} });
     const [instructors, setInstructors] = useState<StaffOption[]>([]);
     const [teachers, setTeachers] = useState<StaffOption[]>([]);
     const [vehicles, setVehicles] = useState<VehicleOption[]>([]);
@@ -223,7 +349,7 @@ export default function SchedulesPage() {
     const [approaches, setApproaches] = useState<ApproachOption[]>([]);
     const [approachesLoading, setApproachesLoading] = useState(false);
     const [students, setStudents] = useState<StudentOption[]>([]);
-    const [tab, setTab] = useState<'theory' | 'practical'>('practical');
+    const [tab, setTab] = useState<'theory' | 'practical' | 'walkin'>(isPracticeDesk ? 'walkin' : 'practical');
     const [selectedGroup, setSelectedGroup] = useState('');
     const [filterYear, setFilterYear] = useState(() => new Date().getFullYear());
     const [filterMonth, setFilterMonth] = useState(() => new Date().getMonth() + 1);
@@ -233,6 +359,13 @@ export default function SchedulesPage() {
     const [creatingTheory, setCreatingTheory] = useState(false);
     const [creatingPractical, setCreatingPractical] = useState(false);
     const [creatingMonthly, setCreatingMonthly] = useState(false);
+    const [creatingWalkIn, setCreatingWalkIn] = useState(false);
+    const [editingWalkIn, setEditingWalkIn] = useState<WalkInItem | null>(null);
+    const [walkInForm, setWalkInForm] = useState(emptyWalkIn);
+    const [walkInPriceEdit, setWalkInPriceEdit] = useState('');
+    const [walkInLapPriceEdit, setWalkInLapPriceEdit] = useState('');
+    const [walkInPriceCategory, setWalkInPriceCategory] = useState('B');
+    const [receiptHtml, setReceiptHtml] = useState('');
     const [editingPractical, setEditingPractical] = useState<PracticalSession | null>(null);
     const [swapTarget, setSwapTarget] = useState<{
         session: PracticalSession;
@@ -279,6 +412,40 @@ export default function SchedulesPage() {
         if (activeBranchId)
             params.set('branchId', activeBranchId);
         api<PracticalSession[]>(`/organizations/${orgId}/bookings/practical?${params.toString()}`).then(setPractical).catch((e) => setError(e.message));
+    }
+    function loadWalkIns() {
+        if (!orgId) return;
+        const { from, to } = filterRange(filterYear, filterMonth, filterDay);
+        const params = new URLSearchParams({ from, to });
+        if (activeBranchId) params.set('branchId', activeBranchId);
+        api<WalkInItem[]>(`/organizations/${orgId}/walk-ins?${params.toString()}`)
+            .then(setWalkIns)
+            .catch((e) => setError(e instanceof Error ? e.message : 'Tashqi amaliy yuklanmadi'));
+    }
+    function loadWalkInPricing() {
+        if (!orgId) return;
+        api<WalkInPricing>(`/organizations/${orgId}/walk-ins/pricing`)
+            .then((p) => {
+                const next: WalkInPricing = {
+                    categories: p.categories?.length ? p.categories : ['B'],
+                    hourlyPrices: p.hourlyPrices ?? {},
+                    lapPrices: p.lapPrices ?? {},
+                    organizationName: p.organizationName,
+                };
+                setWalkInPricing(next);
+                const cats = next.categories;
+                setWalkInPriceCategory((prev) => {
+                    const cat = cats.includes(prev) ? prev : cats[0];
+                    setWalkInPriceEdit(next.hourlyPrices[cat] != null ? String(next.hourlyPrices[cat]) : '');
+                    setWalkInLapPriceEdit(next.lapPrices[cat] != null ? String(next.lapPrices[cat]) : '');
+                    return cat;
+                });
+                setWalkInForm((f) => ({
+                    ...f,
+                    category: cats.includes(f.category) ? f.category : cats[0],
+                }));
+            })
+            .catch(console.error);
     }
     function loadOptions() {
         if (!orgId)
@@ -419,11 +586,14 @@ export default function SchedulesPage() {
         if (!orgId) {
             setSchedules([]);
             setPractical([]);
+            setWalkIns([]);
             setStudents([]);
             return;
         }
         loadSchedules(selectedGroup || undefined);
         loadPractical(selectedGroup || undefined);
+        loadWalkIns();
+        loadWalkInPricing();
         if (selectedGroup)
             loadStudents(selectedGroup);
         else
@@ -484,6 +654,190 @@ export default function SchedulesPage() {
         setCreateGroupIds(unique);
         setCreateGroupId(unique[0] ?? '');
         loadStudentsForGroups(unique, unique);
+    }
+    function openCreateWalkIn() {
+        setError('');
+        setEditingWalkIn(null);
+        setCreatingWalkIn(true);
+        loadWalkInPricing();
+        const now = new Date();
+        const pad = (n: number) => String(n).padStart(2, '0');
+        const startAt = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+        const firstInstructor = instructors[0]?.id ?? '';
+        setWalkInForm({
+            ...emptyWalkIn,
+            category: walkInPricing.categories[0] || 'B',
+            instructorId: firstInstructor,
+            vehicleId: instructorAssignedVehicleId(vehicles, firstInstructor),
+            practiceAreaId: solePracticeAreaId(practiceAreas),
+            startAt,
+        });
+    }
+    function openEditWalkIn(w: WalkInItem) {
+        setError('');
+        setEditingWalkIn(w);
+        setCreatingWalkIn(true);
+        setWalkInForm({
+            ...emptyWalkIn,
+            customerName: w.customerName,
+            customerPhone: w.customerPhone || '',
+            category: w.category,
+            billingMode: w.billingMode || 'HOURLY',
+            durationMinutes: w.durationMinutes,
+            laps: w.laps || 1,
+            instructorId: w.instructor?.id || '',
+            vehicleId: w.vehicle?.id || '',
+            practiceAreaId: w.schedule?.practiceAreaId || '',
+            startAt: toLocalInput(w.schedule?.startAt || w.paidAt || undefined),
+            paymentMethod: w.paymentMethod || 'CASH',
+        });
+    }
+    async function saveWalkInPrice(unit: 'hourly' | 'lap') {
+        if (!orgId || !canSetWalkInPrice) return;
+        setSaving(true);
+        setError('');
+        try {
+            const priceRaw = (unit === 'lap' ? walkInLapPriceEdit : walkInPriceEdit).trim();
+            const price = priceRaw === '' ? null : Number(priceRaw.replace(/\s/g, ''));
+            if (price != null && (!Number.isFinite(price) || price < 0)) {
+                throw new Error('Narx noto‘g‘ri');
+            }
+            const res = await api<WalkInPricing & { hourlyPrices: Record<string, number>; lapPrices?: Record<string, number> }>(
+                `/organizations/${orgId}/walk-ins/pricing`,
+                {
+                    method: 'POST',
+                    body: JSON.stringify({ category: walkInPriceCategory, price, unit }),
+                },
+            );
+            const next: WalkInPricing = {
+                categories: res.categories ?? walkInPricing.categories,
+                hourlyPrices: res.hourlyPrices ?? {},
+                lapPrices: res.lapPrices ?? {},
+            };
+            setWalkInPricing(next);
+            setWalkInPriceEdit(next.hourlyPrices[walkInPriceCategory] != null ? String(next.hourlyPrices[walkInPriceCategory]) : '');
+            setWalkInLapPriceEdit(next.lapPrices[walkInPriceCategory] != null ? String(next.lapPrices[walkInPriceCategory]) : '');
+        }
+        catch (e) {
+            setError(e instanceof Error ? e.message : 'Narx saqlanmadi');
+        }
+        finally {
+            setSaving(false);
+        }
+    }
+    async function submitWalkIn() {
+        if (!orgId) return;
+        setSaving(true);
+        setError('');
+        try {
+            if (!walkInForm.customerName.trim()) throw new Error('Mijoz ismini kiriting');
+            if (!walkInForm.instructorId) throw new Error('Instruktor tanlang');
+            if (!walkInForm.category) throw new Error('Toifa tanlang');
+            if (editingWalkIn) {
+                await api(`/organizations/${orgId}/walk-ins/${editingWalkIn.id}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify({
+                        customerName: walkInForm.customerName.trim(),
+                        customerPhone: walkInForm.customerPhone.trim() || null,
+                        instructorId: walkInForm.instructorId,
+                        vehicleId: walkInForm.vehicleId || null,
+                        practiceAreaId: walkInForm.practiceAreaId || null,
+                        durationMinutes: Number(walkInForm.durationMinutes),
+                        startAt: walkInForm.startAt
+                            ? new Date(walkInForm.startAt).toISOString()
+                            : undefined,
+                    }),
+                });
+                setCreatingWalkIn(false);
+                setEditingWalkIn(null);
+                setWalkInForm(emptyWalkIn);
+                loadWalkIns();
+                loadPractical();
+                return;
+            }
+            const res = await api<WalkInItem & { receiptHtml?: string }>(
+                `/organizations/${orgId}/walk-ins/checkout`,
+                {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        customerName: walkInForm.customerName.trim(),
+                        customerPhone: walkInForm.customerPhone.trim() || undefined,
+                        category: walkInForm.category,
+                        billingMode: walkInForm.billingMode,
+                        durationMinutes: Number(walkInForm.durationMinutes),
+                        laps: walkInForm.billingMode === 'LAP' ? Number(walkInForm.laps) : undefined,
+                        instructorId: walkInForm.instructorId,
+                        vehicleId: walkInForm.vehicleId || null,
+                        practiceAreaId: walkInForm.practiceAreaId || null,
+                        startAt: walkInForm.startAt
+                            ? new Date(walkInForm.startAt).toISOString()
+                            : undefined,
+                        branchId: createBranchId || activeBranchId || undefined,
+                        paymentMethod: walkInForm.paymentMethod,
+                    }),
+                },
+            );
+            setCreatingWalkIn(false);
+            setWalkInForm(emptyWalkIn);
+            loadWalkIns();
+            setTab('walkin');
+            if (res.receiptHtml) {
+                setReceiptHtml(res.receiptHtml.replace(/<script[\s\S]*?<\/script>/gi, ''));
+            }
+        }
+        catch (e) {
+            setError(e instanceof Error ? e.message : 'Saqlashda xato');
+        }
+        finally {
+            setSaving(false);
+        }
+    }
+    async function reprintWalkIn(id: string) {
+        if (!orgId) return;
+        try {
+            const token = getToken();
+            const res = await fetch(`${getApiUrl()}/organizations/${orgId}/walk-ins/${id}/receipt`, {
+                headers: token ? { Authorization: `Bearer ${token}` } : {},
+            });
+            if (!res.ok) throw new Error('Chek yuklanmadi');
+            const html = await res.text();
+            setReceiptHtml(html.replace(/<script[\s\S]*?<\/script>/gi, ''));
+        }
+        catch (e) {
+            setError(e instanceof Error ? e.message : 'Chek ochilmadi');
+        }
+    }
+    async function completeWalkIn(id: string) {
+        if (!orgId) return;
+        try {
+            await api(`/organizations/${orgId}/walk-ins/${id}/complete`, { method: 'PATCH' });
+            loadWalkIns();
+        }
+        catch (e) {
+            setError(e instanceof Error ? e.message : 'Yakunlashda xato');
+        }
+    }
+    async function cancelWalkIn(id: string) {
+        if (!orgId) return;
+        if (!confirm('Tashqi amaliyni bekor qilasizmi?')) return;
+        try {
+            await api(`/organizations/${orgId}/walk-ins/${id}/cancel`, { method: 'PATCH' });
+            loadWalkIns();
+        }
+        catch (e) {
+            setError(e instanceof Error ? e.message : 'Bekor qilishda xato');
+        }
+    }
+    async function deleteWalkIn(id: string) {
+        if (!orgId || !canDeleteWalkIn) return;
+        if (!confirm('Tashqi amaliy yozuvini butunlay o‘chirasizmi? Bu amalni qaytarib bo‘lmaydi.')) return;
+        try {
+            await api(`/organizations/${orgId}/walk-ins/${id}`, { method: 'DELETE' });
+            loadWalkIns();
+        }
+        catch (e) {
+            setError(e instanceof Error ? e.message : 'O‘chirishda xato');
+        }
     }
     function openCreateTheory() {
         setCreatingTheory(true);
@@ -1005,37 +1359,192 @@ export default function SchedulesPage() {
             <button
               type="button"
               role="tab"
-              aria-selected={tab === 'theory'}
-              className={`sch-tab${tab === 'theory' ? ' is-active' : ''}`}
-              onClick={() => setTab('theory')}
+              aria-selected={tab === 'walkin'}
+              className={`sch-tab${tab === 'walkin' ? ' is-active' : ''}`}
+              onClick={() => setTab('walkin')}
             >
-              Nazariy
-              <span className="sch-tab__count">{schedules.length}</span>
+              Tashqi
+              <span className="sch-tab__count">{walkIns.length}</span>
             </button>
+            {!isPracticeDesk && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'theory'}
+                className={`sch-tab${tab === 'theory' ? ' is-active' : ''}`}
+                onClick={() => setTab('theory')}
+              >
+                Nazariy
+                <span className="sch-tab__count">{schedules.length}</span>
+              </button>
+            )}
           </div>
           <div className="sch-actions">
             {canManage && (
               <>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={openCreateMonthly} disabled={!groups.length}>
-                  Oylik grafik
+                <button type="button" className="btn btn-primary btn-sm" onClick={openCreateWalkIn}>
+                  Tashqi amaliy
                 </button>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={openCreateTheory} disabled={!groups.length}>
-                  Nazariy dars
-                </button>
-                <button type="button" className="btn btn-primary btn-sm" onClick={openCreatePractical} disabled={!groups.length}>
-                  Amaliy dars
-                </button>
+                {!isPracticeDesk && (
+                  <>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={openCreateMonthly} disabled={!groups.length}>
+                      Oylik grafik
+                    </button>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={openCreateTheory} disabled={!groups.length}>
+                      Nazariy dars
+                    </button>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={openCreatePractical} disabled={!groups.length}>
+                      Amaliy dars
+                    </button>
+                  </>
+                )}
               </>
             )}
           </div>
         </div>
       </div>
       <PageBody>
-        {error && !creatingTheory && !creatingPractical && !creatingMonthly && !editing && !editingPractical && !swapTarget && (
+        {error && !creatingTheory && !creatingPractical && !creatingMonthly && !creatingWalkIn && !editing && !editingPractical && !swapTarget && (
           <div className="alert alert-error">{error}</div>
         )}
 
-        {tab === 'practical' ? (<DataTable footer={`${practical.length} ta mashg‘ulot`}>
+        {tab === 'walkin' ? (<DataTable footer={`${walkIns.length} ta tashqi amaliy`}>
+            <thead>
+              <tr>
+                <th className="col-no">№</th>
+                <th>Chek</th>
+                <th>Vaqt</th>
+                <th>Mijoz</th>
+                <th>Toifa</th>
+                <th>Summa</th>
+                <th>Instruktor</th>
+                <th>Avtomobil</th>
+                <th>Holat</th>
+                {canManage && <th className="col-actions">Amallar</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {walkIns.map((w, i) => (
+                <tr key={w.id}>
+                  <td className="col-no">{i + 1}</td>
+                  <td><span className="cell-primary">{w.receiptNumber}</span></td>
+                  <td>
+                    <div className="sch-time">
+                      <span className="cell-primary">{formatDateShort(w.schedule?.startAt ?? w.paidAt ?? undefined)}</span>
+                      <span className="cell-muted">
+                        {w.schedule
+                          ? `${formatTimeShort(w.schedule.startAt)}–${formatTimeShort(w.schedule.endAt)}`
+                          : w.paidAt
+                            ? formatTimeShort(w.paidAt)
+                            : '—'}
+                      </span>
+                    </div>
+                  </td>
+                  <td>
+                    <div className="sch-stack">
+                      <span className="cell-primary">{w.customerName}</span>
+                      <span className="cell-muted">{w.customerPhone || '—'}</span>
+                    </div>
+                  </td>
+                  <td>
+                    <span className="cell-primary">{w.category}</span>
+                    <div className="cell-muted">
+                      {w.billingMode === 'LAP' ? `${w.laps ?? 0} krug` : `${w.durationMinutes} daq`}
+                    </div>
+                  </td>
+                  <td>
+                    <span className="cell-primary">{moneyUz(w.amount)} so‘m</span>
+                    <div className="cell-muted">
+                      {w.billingMode === 'LAP' && w.lapRate
+                        ? `${w.laps} × ${moneyUz(w.lapRate)}`
+                        : w.paymentMethod === 'CLICK'
+                          ? 'Click'
+                          : 'Naqd'}
+                    </div>
+                  </td>
+                  <td>
+                    {w.instructor
+                      ? <span className="cell-primary">{formatPersonDisplay(w.instructor)}</span>
+                      : <span className="cell-muted">—</span>}
+                  </td>
+                  <td>
+                    {w.vehicle
+                      ? <span className="cell-primary">{w.vehicle.plateNumber}</span>
+                      : <span className="cell-muted">Faqat instruktor</span>}
+                  </td>
+                  <td>
+                    <span className={`badge ${w.status === 'CANCELLED' ? 'badge-red' : w.status === 'PENDING_PAYMENT' ? 'badge-amber' : w.status === 'COMPLETED' || w.status === 'PAID' ? 'badge-green' : 'badge-blue'}`}>
+                      {WALK_IN_STATUS_LABELS[w.status] ?? w.status}
+                    </span>
+                  </td>
+                  {canManage && (
+                    <td className="col-actions">
+                      <div className="row-actions" onClick={(e) => e.stopPropagation()}>
+                        {w.status !== 'CANCELLED' && (
+                          <button
+                            type="button"
+                            className="icon-btn icon-btn-edit"
+                            title="Tahrirlash"
+                            aria-label="Tahrirlash"
+                            onClick={() => openEditWalkIn(w)}
+                          >
+                            <IconEdit />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="icon-btn icon-btn-schedule"
+                          title="Chek"
+                          aria-label="Chek"
+                          onClick={() => void reprintWalkIn(w.id)}
+                        >
+                          <IconReceipt />
+                        </button>
+                        {w.status !== 'CANCELLED' && w.status !== 'COMPLETED' && (
+                          <button
+                            type="button"
+                            className="icon-btn icon-btn-edit"
+                            title="Yakunlash"
+                            aria-label="Yakunlash"
+                            onClick={() => void completeWalkIn(w.id)}
+                          >
+                            <IconComplete />
+                          </button>
+                        )}
+                        {w.status !== 'CANCELLED' && (
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            title="Bekor qilish"
+                            aria-label="Bekor qilish"
+                            onClick={() => void cancelWalkIn(w.id)}
+                          >
+                            <IconCancel />
+                          </button>
+                        )}
+                        {canDeleteWalkIn && (
+                          <button
+                            type="button"
+                            className="icon-btn icon-btn-delete"
+                            title="O‘chirish"
+                            aria-label="O‘chirish"
+                            onClick={() => void deleteWalkIn(w.id)}
+                          >
+                            <IconDelete />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              ))}
+              {!walkIns.length && (
+                <tr>
+                  <td colSpan={canManage ? 10 : 9} className="empty">Tashqi amaliy yo‘q — «Tashqi amaliy» tugmasidan qo‘shing</td>
+                </tr>
+              )}
+            </tbody>
+          </DataTable>) : tab === 'practical' ? (<DataTable footer={`${practical.length} ta mashg‘ulot`}>
             <thead>
               <tr>
                 <th className="col-no">№</th>
@@ -1214,6 +1723,341 @@ export default function SchedulesPage() {
             </tbody>
           </DataTable>)}
       </PageBody>
+
+      {!!receiptHtml && (
+        <div className="modal-overlay" onClick={() => setReceiptHtml('')} role="presentation">
+          <div
+            className="modal-panel form-modal sch-modal"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            style={{ maxWidth: 440 }}
+          >
+            <div className="modal-header">
+              <div>
+                <h2 className="sch-modal__title">Chek</h2>
+                <div className="cell-muted">Chop etish / PDF saqlash</div>
+              </div>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setReceiptHtml('')}>✕</button>
+            </div>
+            <div className="sch-modal__body" style={{ padding: 0 }}>
+              <iframe
+                title="Chek"
+                srcDoc={receiptHtml}
+                style={{ width: '100%', height: 480, border: 'none', background: '#fff' }}
+              />
+            </div>
+            <div className="form-modal__footer">
+              <button type="button" className="btn btn-secondary" onClick={() => setReceiptHtml('')}>
+                Yopish
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => printReceiptHtml(receiptHtml)}
+              >
+                Chop etish / PDF
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {creatingWalkIn && (
+        <div className="modal-overlay" onClick={() => { if (!saving) { setCreatingWalkIn(false); setEditingWalkIn(null); } }} role="presentation">
+          <div className="modal-panel form-modal sch-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+            <div className="modal-header">
+              <div>
+                <h2 className="sch-modal__title">{editingWalkIn ? 'Tashqi amaliyni tahrirlash' : 'Tashqi amaliy (naqd / Click + chek)'}</h2>
+                <div className="cell-muted">
+                  {editingWalkIn
+                    ? `Chek ${editingWalkIn.receiptNumber} · ${moneyUz(editingWalkIn.amount)} so‘m o‘zgarmaydi`
+                    : 'Maktabda o‘qimaydigan mijoz · Naqd yoki Click QR'}
+                </div>
+              </div>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setCreatingWalkIn(false); setEditingWalkIn(null); }} disabled={saving}>✕</button>
+            </div>
+            <div className="sch-modal__body">
+              {error && <div className="alert alert-error">{error}</div>}
+              {canSetWalkInPrice && !editingWalkIn && (
+                <div className="sch-stack" style={{ marginBottom: 16, padding: 12, border: '1px solid var(--border, #e5e7eb)', borderRadius: 8 }}>
+                  <div className="cell-muted" style={{ marginBottom: 8 }}>Tariflar (Direktor / Moderator)</div>
+                  <label className="field-label">Toifa</label>
+                  <select
+                    className="select"
+                    value={walkInPriceCategory}
+                    onChange={(e) => {
+                      const cat = e.target.value;
+                      setWalkInPriceCategory(cat);
+                      const hourly = walkInPricing.hourlyPrices[cat];
+                      const lap = walkInPricing.lapPrices[cat];
+                      setWalkInPriceEdit(hourly != null ? String(hourly) : '');
+                      setWalkInLapPriceEdit(lap != null ? String(lap) : '');
+                    }}
+                    style={{ marginBottom: 10 }}
+                  >
+                    {(walkInPricing.categories.length ? walkInPricing.categories : ['B']).map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
+                    <span className="cell-muted" style={{ minWidth: 72 }}>Soatlik</span>
+                    <input
+                      className="input"
+                      type="number"
+                      min={0}
+                      placeholder="Masalan 300000"
+                      value={walkInPriceEdit}
+                      onChange={(e) => setWalkInPriceEdit(e.target.value)}
+                      style={{ maxWidth: 160 }}
+                    />
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => void saveWalkInPrice('hourly')} disabled={saving}>
+                      Saqlash
+                    </button>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <span className="cell-muted" style={{ minWidth: 72 }}>1 krug</span>
+                    <input
+                      className="input"
+                      type="number"
+                      min={0}
+                      placeholder="Masalan 50000"
+                      value={walkInLapPriceEdit}
+                      onChange={(e) => setWalkInLapPriceEdit(e.target.value)}
+                      style={{ maxWidth: 160 }}
+                    />
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => void saveWalkInPrice('lap')} disabled={saving}>
+                      Saqlash
+                    </button>
+                  </div>
+                </div>
+              )}
+              <label className="field-label">Mijoz F.I.Sh.</label>
+              <input
+                className="input"
+                value={walkInForm.customerName}
+                onChange={(e) => setWalkInForm((f) => ({ ...f, customerName: e.target.value }))}
+                placeholder="Karimov Sardor"
+                style={{ marginBottom: 12 }}
+              />
+              {!editingWalkIn && (
+                <div style={{ marginBottom: 12 }}>
+                  <label className="field-label">To‘lov usuli</label>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className={walkInForm.paymentMethod === 'CASH' ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm'}
+                      onClick={() => setWalkInForm((f) => ({ ...f, paymentMethod: 'CASH' }))}
+                    >
+                      Naqd
+                    </button>
+                    <button
+                      type="button"
+                      className={walkInForm.paymentMethod === 'CLICK' ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm'}
+                      onClick={() => setWalkInForm((f) => ({ ...f, paymentMethod: 'CLICK' }))}
+                    >
+                      Click (QR)
+                    </button>
+                  </div>
+                  {walkInForm.paymentMethod === 'CLICK' ? (
+                    <div className="cell-muted" style={{ marginTop: 6, fontSize: 12 }}>
+                      Chekdagi QR orqali mijoz Click dan to‘laydi
+                    </div>
+                  ) : null}
+                </div>
+              )}
+              <label className="field-label">Telefon</label>
+              <input
+                className="input"
+                value={walkInForm.customerPhone}
+                onChange={(e) => setWalkInForm((f) => ({ ...f, customerPhone: e.target.value }))}
+                placeholder="+99890..."
+                style={{ marginBottom: 12 }}
+              />
+              {!editingWalkIn && <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+                <button
+                  type="button"
+                  className={walkInForm.billingMode === 'HOURLY' ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm'}
+                  onClick={() => setWalkInForm((f) => ({ ...f, billingMode: 'HOURLY' }))}
+                >
+                  Soat bo‘yicha
+                </button>
+                <button
+                  type="button"
+                  className={walkInForm.billingMode === 'LAP' ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm'}
+                  onClick={() => setWalkInForm((f) => ({ ...f, billingMode: 'LAP' }))}
+                >
+                  Krug bo‘yicha
+                </button>
+              </div>}
+              {editingWalkIn && (
+                <div style={{ marginBottom: 12 }}>
+                  <label className="field-label">Davomiylik (daqiqa)</label>
+                  <select
+                    className="select"
+                    value={walkInForm.durationMinutes}
+                    onChange={(e) => setWalkInForm((f) => ({ ...f, durationMinutes: Number(e.target.value) }))}
+                  >
+                    {[30, 45, 60, 90, 120, 180].map((m) => (
+                      <option key={m} value={m}>{m} daqiqa</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              {!editingWalkIn && (
+              <>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+                <div>
+                  <label className="field-label">Toifa</label>
+                  <select
+                    className="select"
+                    value={walkInForm.category}
+                    onChange={(e) => setWalkInForm((f) => ({ ...f, category: e.target.value }))}
+                  >
+                    {(walkInPricing.categories.length ? walkInPricing.categories : ['B']).map((c) => {
+                      const hourly = walkInPricing.hourlyPrices[c];
+                      const lap = walkInPricing.lapPrices[c];
+                      const hint = walkInForm.billingMode === 'LAP'
+                        ? (lap != null ? ` · ${moneyUz(lap)} / krug` : ' · krug narxi yo‘q')
+                        : (hourly != null ? ` · ${moneyUz(hourly)} / soat` : ' · narx yo‘q');
+                      return (
+                        <option key={c} value={c}>{c}{hint}</option>
+                      );
+                    })}
+                  </select>
+                </div>
+                <div>
+                  {walkInForm.billingMode === 'LAP' ? (
+                    <>
+                      <label className="field-label">Krug soni</label>
+                      <input
+                        className="input"
+                        type="number"
+                        min={1}
+                        max={50}
+                        value={walkInForm.laps}
+                        onChange={(e) => setWalkInForm((f) => ({ ...f, laps: Math.max(1, Number(e.target.value) || 1) }))}
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <label className="field-label">Davomiylik (daqiqa)</label>
+                      <select
+                        className="select"
+                        value={walkInForm.durationMinutes}
+                        onChange={(e) => setWalkInForm((f) => ({ ...f, durationMinutes: Number(e.target.value) }))}
+                      >
+                        {[30, 45, 60, 90, 120, 180].map((m) => (
+                          <option key={m} value={m}>{m} daqiqa</option>
+                        ))}
+                      </select>
+                    </>
+                  )}
+                </div>
+              </div>
+              {walkInForm.billingMode === 'LAP' && (
+                <div style={{ marginBottom: 12 }}>
+                  <label className="field-label">Jadval vaqti (daqiqa)</label>
+                  <select
+                    className="select"
+                    value={walkInForm.durationMinutes}
+                    onChange={(e) => setWalkInForm((f) => ({ ...f, durationMinutes: Number(e.target.value) }))}
+                  >
+                    {[30, 45, 60, 90, 120, 180].map((m) => (
+                      <option key={m} value={m}>{m} daqiqa</option>
+                    ))}
+                  </select>
+                  <div className="cell-muted" style={{ marginTop: 4 }}>Narx krugdan hisoblanadi. Vaqt instruktor jadvalini band qiladi.</div>
+                </div>
+              )}
+              <div className="cell-muted" style={{ marginBottom: 12 }}>
+                Hisob:{' '}
+                <strong>
+                  {(() => {
+                    if (walkInForm.billingMode === 'LAP') {
+                      const rate = walkInPricing.lapPrices[walkInForm.category];
+                      if (!rate) return '1 krug narxi belgilanmagan';
+                      const laps = Math.max(1, Number(walkInForm.laps) || 1);
+                      return `${laps} × ${moneyUz(rate)} = ${moneyUz(rate * laps)} so‘m (naqd)`;
+                    }
+                    const rate = walkInPricing.hourlyPrices[walkInForm.category];
+                    if (!rate) return 'narx belgilanmagan';
+                    return `${moneyUz(Math.round((rate * walkInForm.durationMinutes) / 60))} so‘m (naqd)`;
+                  })()}
+                </strong>
+              </div>
+              </>
+              )}
+              <label className="field-label">Instruktor</label>
+              <select
+                className="select"
+                value={walkInForm.instructorId}
+                onChange={(e) => {
+                  const instructorId = e.target.value;
+                  setWalkInForm((f) => ({
+                    ...f,
+                    instructorId,
+                    vehicleId: instructorAssignedVehicleId(vehicles, instructorId) || f.vehicleId,
+                  }));
+                }}
+                style={{ marginBottom: 12 }}
+              >
+                <option value="">Tanlang</option>
+                {instructors.map((i) => (
+                  <option key={i.id} value={i.id}>{formatPersonDisplay(i)}</option>
+                ))}
+              </select>
+              <label className="field-label">Avtomobil (ixtiyoriy)</label>
+              <select
+                className="select"
+                value={walkInForm.vehicleId}
+                onChange={(e) => setWalkInForm((f) => ({ ...f, vehicleId: e.target.value }))}
+                style={{ marginBottom: 12 }}
+              >
+                <option value="">Faqat instruktor</option>
+                {vehicles.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.plateNumber}
+                    {[v.brand, v.model].filter(Boolean).length ? ` · ${[v.brand, v.model].filter(Boolean).join(' ')}` : ''}
+                  </option>
+                ))}
+              </select>
+              <label className="field-label">Poligon</label>
+              <select
+                className="select"
+                value={walkInForm.practiceAreaId}
+                onChange={(e) => setWalkInForm((f) => ({ ...f, practiceAreaId: e.target.value }))}
+                style={{ marginBottom: 12 }}
+              >
+                <option value="">—</option>
+                {practiceAreas.map((a) => (
+                  <option key={a.id} value={a.id}>{a.name}</option>
+                ))}
+              </select>
+              <label className="field-label">Boshlanish</label>
+              <input
+                className="input"
+                type="datetime-local"
+                value={walkInForm.startAt}
+                onChange={(e) => setWalkInForm((f) => ({ ...f, startAt: e.target.value }))}
+              />
+            </div>
+            <div className="form-modal__footer">
+              <button type="button" className="btn btn-secondary" onClick={() => { setCreatingWalkIn(false); setEditingWalkIn(null); }} disabled={saving}>
+                Bekor
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void submitWalkIn()}
+                disabled={saving || !walkInForm.customerName.trim() || !walkInForm.instructorId || (!editingWalkIn && (walkInForm.billingMode === 'LAP' ? !walkInPricing.lapPrices[walkInForm.category] : !walkInPricing.hourlyPrices[walkInForm.category]))}
+              >
+                {saving ? 'Saqlanmoqda...' : editingWalkIn ? 'O‘zgarishni saqlash' : 'Naqd olish + chek + jadval'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {swapTarget && (<div className="modal-overlay" onClick={() => !swapLoading && setSwapTarget(null)} role="presentation">
           <div className="modal-panel form-modal sch-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">

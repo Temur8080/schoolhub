@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Syne:wght@600;700;800&display=swap');
 
 :root {
   --bg: #f4f6fb;
@@ -10547,4 +10547,773 @@ td.payroll-actions-col {
   flex: 0 0 auto;
   width: auto;
   min-width: 100px;
+}
+
+/* ─── Public org passport ─── */
+/* Admin shell html/body overflow:hidden — passportda sahifa skrolli ochiq bo‘lishi kerak */
+html:has(.org-pass),
+body:has(.org-pass) {
+  height: auto;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: auto;
+  background: #f3f1eb;
+}
+
+.org-pass {
+  --org-accent: #0f766e;
+  min-height: 100dvh;
+  background: #f3f1eb;
+  color: #14231f;
+  font-family: 'Figtree', system-ui, sans-serif;
+  padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+}
+@media (min-width: 860px) {
+  .org-pass {
+    padding-bottom: 0;
+  }
+}
+
+.org-pass__hero {
+  position: relative;
+  min-height: min(78dvh, 720px);
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+  color: #f7f4ee;
+  isolation: isolate;
+}
+@media (max-width: 719px) {
+  .org-pass__hero {
+    min-height: auto;
+    align-items: stretch;
+  }
+}
+
+.org-pass__hero-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background:
+    radial-gradient(ellipse 90% 55% at 85% 8%, rgba(251, 191, 36, 0.34), transparent 52%),
+    radial-gradient(ellipse 70% 50% at 8% 88%, rgba(45, 212, 191, 0.22), transparent 48%),
+    linear-gradient(160deg, #041512 0%, #0a3531 38%, #134039 68%, #1c2f28 100%);
+  overflow: hidden;
+}
+.org-pass__hero-glow {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(40px);
+  pointer-events: none;
+}
+.org-pass__hero-glow--a {
+  width: min(70vw, 420px);
+  height: min(70vw, 420px);
+  top: -12%;
+  right: -8%;
+  background: rgba(245, 158, 11, 0.35);
+  animation: orgPassGlow 9s ease-in-out infinite alternate;
+}
+.org-pass__hero-glow--b {
+  width: min(55vw, 320px);
+  height: min(55vw, 320px);
+  bottom: 8%;
+  left: -10%;
+  background: rgba(20, 184, 166, 0.28);
+  animation: orgPassGlow 11s ease-in-out infinite alternate-reverse;
+}
+.org-pass__hero-horizon {
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  bottom: 18%;
+  height: 42%;
+  background:
+    linear-gradient(180deg, transparent 0%, rgba(6, 26, 24, 0.15) 40%, rgba(6, 26, 24, 0.55) 100%);
+  transform: perspective(420px) rotateX(52deg);
+  transform-origin: center bottom;
+  border-top: 1px solid rgba(247, 244, 238, 0.08);
+}
+.org-pass__hero-road {
+  position: absolute;
+  left: 50%;
+  bottom: -4%;
+  width: 140%;
+  height: 46%;
+  transform: translateX(-50%) perspective(500px) rotateX(58deg);
+  transform-origin: center bottom;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 46px,
+      rgba(251, 191, 36, 0.55) 46px 52px,
+      transparent 52px 98px
+    );
+  mask-image: linear-gradient(180deg, transparent 0%, #000 35%, #000 100%);
+  opacity: 0.55;
+  animation: orgPassRoad 18s linear infinite;
+}
+.org-pass__hero-mark {
+  position: absolute;
+  right: max(4%, calc(50% - 520px));
+  bottom: 22%;
+  width: min(42vw, 260px);
+  color: rgba(247, 244, 238, 0.9);
+  opacity: 0.85;
+  filter: drop-shadow(0 12px 30px rgba(0, 0, 0, 0.35));
+  animation: orgPassFloat 6.5s ease-in-out infinite;
+}
+@media (max-width: 719px) {
+  .org-pass__hero-mark {
+    width: 46vw;
+    bottom: 48%;
+    right: 4%;
+    opacity: 0.55;
+  }
+  .org-pass__hero-road {
+    height: 34%;
+    opacity: 0.4;
+  }
+}
+
+@keyframes orgPassGlow {
+  from { transform: scale(1) translate(0, 0); opacity: 0.75; }
+  to { transform: scale(1.12) translate(-3%, 4%); opacity: 1; }
+}
+@keyframes orgPassRoad {
+  from { background-position: 0 0; }
+  to { background-position: 196px 0; }
+}
+@keyframes orgPassFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .org-pass__hero-glow--a,
+  .org-pass__hero-glow--b,
+  .org-pass__hero-road,
+  .org-pass__hero-mark {
+    animation: none;
+  }
+}
+
+.org-pass__hero-inner {
+  position: relative;
+  z-index: 1;
+  width: min(1120px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 56px 0 52px;
+}
+@media (max-width: 719px) {
+  .org-pass__hero-inner {
+    padding: 72px 0 36px;
+  }
+}
+.org-pass__place {
+  display: inline-flex;
+  align-items: center;
+  margin: 0 0 14px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(247, 244, 238, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(8px);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: rgba(247, 244, 238, 0.9);
+}
+.org-pass__eyebrow {
+  margin: 0 0 12px;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(247, 244, 238, 0.72);
+  font-weight: 600;
+}
+.org-pass__brand {
+  margin: 0 0 14px;
+  font-family: 'Syne', sans-serif;
+  font-weight: 800;
+  font-size: clamp(2.05rem, 8.2vw, 4.4rem);
+  line-height: 0.98;
+  letter-spacing: -0.03em;
+  max-width: 14ch;
+  text-wrap: balance;
+}
+.org-pass__tagline {
+  margin: 0 0 12px;
+  max-width: 34rem;
+  font-size: clamp(1.02rem, 2.4vw, 1.28rem);
+  line-height: 1.45;
+  color: rgba(247, 244, 238, 0.9);
+}
+.org-pass__hero-note {
+  margin: 0 0 24px;
+  max-width: 32rem;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  color: rgba(247, 244, 238, 0.68);
+}
+.org-pass__hero-cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.org-pass__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 20px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 15px;
+  text-decoration: none;
+  transition: transform 0.2s ease, background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.org-pass__btn:hover {
+  transform: translateY(-1px);
+}
+.org-pass__btn:active {
+  transform: translateY(0);
+}
+.org-pass__btn--primary {
+  background: #f59e0b;
+  color: #1a1205;
+}
+.org-pass__btn--primary:hover {
+  background: #fbbf24;
+}
+.org-pass__btn--ghost {
+  background: rgba(255, 255, 255, 0.06);
+  color: #f7f4ee;
+  border: 1.5px solid rgba(247, 244, 238, 0.45);
+}
+.org-pass__btn--ghost:hover {
+  border-color: #f7f4ee;
+  background: rgba(247, 244, 238, 0.1);
+}
+.org-pass__section {
+  padding: 48px 0;
+}
+@media (min-width: 860px) {
+  .org-pass__section {
+    padding: 64px 0;
+  }
+}
+.org-pass__wrap {
+  width: min(1120px, calc(100% - 28px));
+  margin: 0 auto;
+}
+.org-pass__h2 {
+  margin: 0 0 10px;
+  font-family: 'Syne', sans-serif;
+  font-size: clamp(1.45rem, 4vw, 2.1rem);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.org-pass__h3 {
+  margin: 20px 0 8px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #5c6b66;
+}
+.org-pass__lead {
+  margin: 0 0 28px;
+  color: #5c6b66;
+  max-width: 40rem;
+  line-height: 1.55;
+}
+.org-pass__lead--rich {
+  font-size: 1.02rem;
+  max-width: 46rem;
+}
+.org-pass__lead--on-dark {
+  color: rgba(243, 241, 235, 0.72);
+}
+.org-pass__stats {
+  background:
+    linear-gradient(180deg, #ebe7df 0%, #e4dfd5 100%);
+}
+.org-pass__stat-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+@media (min-width: 560px) {
+  .org-pass__stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 960px) {
+  .org-pass__stat-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+  }
+}
+.org-pass__stat {
+  padding: 18px 16px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(36, 51, 47, 0.08);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.65) inset;
+}
+.org-pass__stat strong {
+  display: block;
+  font-family: 'Syne', sans-serif;
+  font-size: clamp(1.85rem, 5vw, 2.55rem);
+  letter-spacing: -0.03em;
+  color: var(--org-accent);
+  line-height: 1;
+  margin-bottom: 8px;
+}
+.org-pass__stat-label {
+  display: block;
+  color: #24332f;
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.org-pass__stat-hint {
+  display: block;
+  color: #5c6b66;
+  font-size: 13px;
+  line-height: 1.45;
+  font-weight: 500;
+}
+.org-pass__two {
+  display: grid;
+  gap: 32px;
+}
+@media (min-width: 860px) {
+  .org-pass__two {
+    grid-template-columns: 1.35fr 0.9fr;
+    gap: 56px;
+    align-items: start;
+  }
+}
+.org-pass__about {
+  margin: 0 0 20px;
+  font-size: 1.05rem;
+  line-height: 1.65;
+  color: #24332f;
+}
+.org-pass__cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.org-pass__cat {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid #c9c2b4;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: #1f3d38;
+  background: rgba(255, 255, 255, 0.55);
+}
+.org-pass__meta p,
+.org-pass__list {
+  margin: 0;
+  color: #24332f;
+  line-height: 1.55;
+}
+.org-pass__list {
+  padding-left: 1.1rem;
+}
+.org-pass__list li + li {
+  margin-top: 6px;
+}
+.org-pass__contacts {
+  background: #102824;
+  color: #f3f1eb;
+}
+.org-pass__contact-grid {
+  display: grid;
+  gap: 12px;
+}
+@media (min-width: 720px) {
+  .org-pass__contact-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+}
+.org-pass__contact {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(243, 241, 235, 0.16);
+  background: rgba(255, 255, 255, 0.04);
+  text-decoration: none;
+  color: inherit;
+  transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.org-pass__contact:hover,
+.org-pass__contact:active {
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.08);
+}
+.org-pass__contact-role {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+.org-pass__contact-name {
+  font-family: 'Syne', sans-serif;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+.org-pass__contact-phone {
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.org-pass__contact-action {
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #f59e0b;
+}
+.org-pass__tg {
+  margin: 24px 0 0;
+  color: rgba(243, 241, 235, 0.8);
+  word-break: break-word;
+}
+.org-pass__tg a {
+  color: #fbbf24;
+  font-weight: 700;
+}
+.org-pass__footer {
+  padding: 24px 0 calc(28px + env(safe-area-inset-bottom, 0px));
+  background: #0b1f1c;
+  color: rgba(243, 241, 235, 0.65);
+  font-size: 13px;
+}
+@media (max-width: 859px) {
+  .org-pass__footer {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+}
+.org-pass__footer .org-pass__wrap {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.org-pass__loading {
+  min-height: 60dvh;
+  display: grid;
+  place-items: center;
+  color: #5c6b66;
+  font-weight: 600;
+}
+
+.org-pass__mobile-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  background: rgba(11, 31, 28, 0.92);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid rgba(243, 241, 235, 0.12);
+}
+@media (min-width: 860px) {
+  .org-pass__mobile-bar {
+    display: none;
+  }
+}
+.org-pass__mobile-bar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  border-radius: 12px;
+  font-weight: 800;
+  font-size: 15px;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.org-pass__mobile-bar-btn--call {
+  background: #f59e0b;
+  color: #1a1205;
+}
+.org-pass__mobile-bar-btn--tg {
+  background: rgba(255, 255, 255, 0.1);
+  color: #f7f4ee;
+  border: 1px solid rgba(247, 244, 238, 0.28);
+}
+
+/* ─── Visiting card (tashrif qog‘ozi) ─── */
+html:has(.org-card-page),
+body:has(.org-card-page) {
+  height: auto;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: #ebe7df;
+}
+
+.org-card-page {
+  min-height: 100dvh;
+  padding: 20px 16px 40px;
+  font-family: 'Figtree', system-ui, sans-serif;
+  color: #14231f;
+  background: #ebe7df;
+}
+
+.org-card-toolbar {
+  width: min(920px, 100%);
+  margin: 0 auto 20px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+.org-card-toolbar h1 {
+  margin: 0 0 4px;
+  font-family: 'Syne', sans-serif;
+  font-size: 1.5rem;
+}
+.org-card-toolbar p {
+  margin: 0;
+  color: #5c6b66;
+  font-size: 14px;
+  word-break: break-word;
+}
+.org-card-toolbar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.org-card-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-weight: 700;
+  font-size: 14px;
+  text-decoration: none;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+}
+.org-card-btn--primary {
+  background: #0f766e;
+  color: #fff;
+}
+.org-card-btn--ghost {
+  background: #fff;
+  color: #14231f;
+  border: 1px solid #c9c2b4;
+}
+
+.org-card-sheet {
+  width: min(920px, 100%);
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(2, 90mm);
+  gap: 16px;
+  justify-content: center;
+  justify-items: center;
+}
+
+@media (max-width: 760px) {
+  .org-card-sheet {
+    grid-template-columns: 90mm;
+  }
+}
+
+.org-card {
+  position: relative;
+  width: 90mm;
+  height: 50mm;
+  border-radius: 3mm;
+  overflow: hidden;
+  background: #f7f4ee;
+  color: #0b1f1c;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
+  border: 0.3mm solid rgba(11, 31, 28, 0.12);
+}
+.org-card__accent {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3.2mm;
+  background: linear-gradient(180deg, #f59e0b 0%, #0f766e 100%);
+}
+.org-card__body {
+  height: 100%;
+  display: grid;
+  grid-template-columns: 1.35fr 0.9fr;
+  gap: 2mm;
+  padding: 4mm 4mm 4mm 5.5mm;
+  box-sizing: border-box;
+}
+.org-card__left {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.org-card__eyebrow {
+  margin: 0 0 1mm;
+  font-size: 2.4mm;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #5c6b66;
+  font-weight: 700;
+}
+.org-card__name {
+  margin: 0 0 1.4mm;
+  font-family: 'Syne', sans-serif;
+  font-size: 4.4mm;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  font-weight: 800;
+}
+.org-card__tag {
+  margin: 0 0 1.6mm;
+  font-size: 2.5mm;
+  line-height: 1.3;
+  color: #3a4a45;
+}
+.org-card__place {
+  margin: 0 0 2mm;
+  font-size: 2.3mm;
+  color: #0f766e;
+  font-weight: 700;
+}
+.org-card__phones {
+  list-style: none;
+  margin: auto 0 0;
+  padding: 0;
+}
+.org-card__phones li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2mm;
+  margin-top: 1.2mm;
+}
+.org-card__phones span {
+  font-size: 2mm;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #5c6b66;
+  font-weight: 600;
+}
+.org-card__phones strong {
+  font-size: 2.7mm;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+.org-card__right {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-width: 0;
+}
+.org-card__qr {
+  width: 28mm;
+  height: 28mm;
+  object-fit: contain;
+  background: #fff;
+  border-radius: 1.5mm;
+  padding: 1mm;
+  box-sizing: border-box;
+  border: 0.25mm solid rgba(11, 31, 28, 0.1);
+}
+.org-card__scan {
+  margin: 1.4mm 0 0;
+  font-size: 2.2mm;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #0f766e;
+}
+.org-card__url {
+  margin: 0.6mm 0 0;
+  font-size: 1.9mm;
+  color: #5c6b66;
+  word-break: break-all;
+  line-height: 1.2;
+  max-width: 32mm;
+}
+
+.org-card-hint {
+  width: min(920px, 100%);
+  margin: 18px auto 0;
+  color: #5c6b66;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+  html:has(.org-card-page),
+  body:has(.org-card-page) {
+    background: #fff !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
+  .org-card-page {
+    padding: 0;
+    background: #fff;
+    min-height: 0;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .org-card-sheet {
+    width: 190mm;
+    min-height: 277mm;
+    margin: 0 auto;
+    padding: 0;
+    gap: 8mm 10mm;
+    grid-template-columns: 90mm 90mm;
+    grid-template-rows: 50mm 50mm;
+    align-content: center;
+    justify-content: center;
+    page-break-inside: avoid;
+  }
+  .org-card {
+    box-shadow: none;
+    page-break-inside: avoid;
+    break-inside: avoid;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
 }

@@ -1021,6 +1021,7 @@ export class PayrollService {
                     isVerified: true,
                     checkedAt: { gte: start, lt: end },
                 },
+                omit: { photoBase64: true },
                 include: {
                     schedule: {
                         select: {

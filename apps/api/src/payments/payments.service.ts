@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException, } from '@nestjs/common';
 import { PaymentProvider, PaymentStatus } from '@prisma/client';
+import { toDataURL as qrToDataUrl } from 'qrcode';
 import { PrismaService } from '../prisma/prisma.service';
 import { PlatformSettingsService } from '../platform/platform-settings.service';
 import { CreatePaymentDto, CreateInstallmentPlanDto, InitiateStudentPaymentDto, } from './payments.dto';
@@ -336,6 +337,7 @@ export class PaymentsService {
                 phone: true,
                 totalFee: true,
                 paidAmount: true,
+                payToken: true,
                 group: { select: { id: true, name: true } },
             },
         });
@@ -348,6 +350,16 @@ export class PaymentsService {
         });
         const totalFee = Number(student.totalFee);
         const paidAmount = Number(student.paidAmount);
+        const publicUrl = ((await this.settings.get('APP_PUBLIC_URL')) || '').replace(/\/$/, '');
+        const payUrl = publicUrl
+            ? `${publicUrl}/pay/s/${student.payToken}`
+            : `/pay/s/${student.payToken}`;
+        const qrDataUrl = await qrToDataUrl(payUrl, {
+            errorCorrectionLevel: 'M',
+            margin: 1,
+            width: 220,
+            color: { dark: '#111111', light: '#ffffff' },
+        });
         return {
             student: {
                 id: student.id,
@@ -358,6 +370,9 @@ export class PaymentsService {
                 totalFee,
                 paidAmount,
                 debt: Math.max(0, totalFee - paidAmount),
+                payToken: student.payToken,
+                payUrl,
+                qrDataUrl,
             },
             payments: payments.map((p) => ({
                 id: p.id,

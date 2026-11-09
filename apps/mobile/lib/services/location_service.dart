@@ -1,5 +1,8 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:geolocator/geolocator.dart';
+
+import 'location_disclosure.dart';
 
 class MockLocationException implements Exception {
   @override
@@ -48,9 +51,27 @@ class LocationService {
     );
   }
 
-  static Future<void> ensurePermission({bool requireFine = true}) async {
+  static Future<void> _permissionQueue = Future<void>.value();
+
+  /// Foreground location only. Disclosure, then the system dialog with
+  /// nothing in between. Background ("always") is not requested.
+  static Future<void> ensurePermission({bool requireFine = true}) {
+    final run = _permissionQueue.then((_) => _ensurePermission(requireFine));
+    _permissionQueue = run.catchError((_) {});
+    return run;
+  }
+
+  static Future<void> _ensurePermission(bool requireFine) async {
     var permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
+      final agreed = await LocationDisclosure.ask();
+      if (!agreed) {
+        throw LocationPermissionException(
+          'Joylashuv ruxsati kerak. Ruxsat bering yoki Sozlamalar → Ilovalar → Avtomaktab dan yoqing.',
+        );
+      }
+      // Disclosure route is gone. Next frame, then the system dialog.
+      await WidgetsBinding.instance.endOfFrame;
       permission = await Geolocator.requestPermission();
     }
     if (permission == LocationPermission.denied) {
@@ -63,6 +84,7 @@ class LocationService {
         'Joylashuv ruxsati bloklangan. Telefon sozlamalaridan Avtomaktab uchun joylashuvni yoqing.',
       );
     }
+
     if (requireFine &&
         !kIsWeb &&
         defaultTargetPlatform == TargetPlatform.android) {
