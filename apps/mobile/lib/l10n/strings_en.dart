@@ -902,6 +902,12 @@ const stringsEn = <String, String>{
   'mechanicPracticalDeleteBody':
       'The assigned vehicle and students will be unbooked.',
   'mechanicPracticalLive': 'Starting',
+  'mechanicPracticalJoin': 'Add to seat',
+  'mechanicPracticalJoinTitle': 'Add to free seat',
+  'mechanicPracticalFreeSeats': '{n} seats free',
+  'mechanicPracticalOccupancy': '{occ}/{cap}',
+  'mechanicPracticalJoinHint':
+      'Joining an existing lesson — time and vehicle stay locked',
   'mechanicHomePracticalHint': 'Assign vehicles and students',
 
   'calendarTitle': 'LESSON CALENDAR',

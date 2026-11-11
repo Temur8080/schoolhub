@@ -208,16 +208,58 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
     await _load();
   }
 
-  Future<void> _openForm({Map<String, dynamic>? session}) async {
+  int _sessionFreeSeats(Map<String, dynamic> session) {
+    final free = session['freeSeats'];
+    if (free is num) return free < 0 ? 0 : free.toInt();
+    final occ = session['occupancy'];
+    final cap = session['capacity'];
+    if (occ is num && cap is num) {
+      final n = cap.toInt() - occ.toInt();
+      return n < 0 ? 0 : n;
+    }
+    final students = AdminOrg.asList(session['students']).length;
+    final vehicleCap = (session['vehicle'] as Map?)?['studentCapacity'];
+    final capacity = vehicleCap is num ? vehicleCap.toInt() : 1;
+    final n = capacity - students;
+    return n < 0 ? 0 : n;
+  }
+
+  Future<void> _openForm({
+    Map<String, dynamic>? session,
+    bool join = false,
+  }) async {
     final l10n = context.l10n;
     if (_vehicles.isEmpty || _instructors.isEmpty || _students.isEmpty) {
       _snack(l10n.mechanicPracticalNeedData, error: true);
       return;
     }
+    if (join && session != null && _sessionFreeSeats(session) <= 0) {
+      return;
+    }
 
-    final existingStudents = AdminOrg.asList(
-      session?['students'],
-    ).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+    final existingStudents = join
+        ? <Map<String, dynamic>>[]
+        : AdminOrg.asList(session?['students'])
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+    final joinOccupiedIds = join && session != null
+        ? <String>{
+            for (final s in AdminOrg.asList(session['students']))
+              if (s is Map && (s['id'] ?? '').toString().isNotEmpty)
+                s['id'].toString(),
+          }
+        : <String>{};
+    final slotLocked = join && session != null;
+    int? capacityOfVehicle(String? id) {
+      for (final v in _vehicles) {
+        if (v['id']?.toString() == id) {
+          final c = v['studentCapacity'];
+          if (c is num) return c.toInt();
+        }
+      }
+      return null;
+    }
     String? vehicleId =
         (session?['vehicle'] as Map?)?['id']?.toString() ??
         _vehicles.first['id']?.toString();
@@ -225,6 +267,9 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
     String? areaId =
         (session?['practiceArea'] as Map?)?['id']?.toString() ?? _soleAreaId();
     String? routeId = (session?['route'] as Map?)?['id']?.toString();
+    int? maxSelect = join && session != null
+        ? _sessionFreeSeats(session)
+        : capacityOfVehicle(vehicleId);
     final selectedStudentIds = <String>{
       for (final s in existingStudents)
         if ((s['id'] ?? '').toString().isNotEmpty) s['id'].toString(),
@@ -265,7 +310,7 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
     }
 
     if (selectedStudentIds.isEmpty) {
-      final booked = bookedAt(start, end);
+      final booked = bookedAt(start, end)..addAll(joinOccupiedIds);
       for (final s in _students) {
         final id = s['id']?.toString();
         if (id != null && !booked.contains(id)) {
@@ -284,6 +329,9 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
 
     void applyVehicle(String? id, void Function(void Function()) setLocal) {
       vehicleId = id;
+      if (!join) {
+        maxSelect = capacityOfVehicle(id);
+      }
       final v = vehicleOf(id);
       final assigned =
           (v?['assignedInstructor'] as Map?)?['id']?.toString() ??
@@ -335,15 +383,44 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      session == null
-                          ? l10n.mechanicPracticalAdd
-                          : l10n.mechanicPracticalEdit,
+                      join
+                          ? l10n.mechanicPracticalJoinTitle
+                          : session == null
+                              ? l10n.mechanicPracticalAdd
+                              : l10n.mechanicPracticalEdit,
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
                         color: AppColors.text,
                       ),
                     ),
+                    if (join && session != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        [
+                          l10n.mechanicPracticalOccupancy(
+                            '${session['occupancy'] ?? joinOccupiedIds.length}',
+                            '${session['capacity'] ?? '—'}',
+                          ),
+                          l10n.mechanicPracticalFreeSeats(
+                            '${_sessionFreeSeats(session)}',
+                          ),
+                        ].join(' · '),
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        l10n.mechanicPracticalJoinHint,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 16),
                     _TimeRangeEditor(
                       start: start,
@@ -362,7 +439,9 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
                             : hours.toStringAsFixed(1);
                         return l10n.mechanicPracticalDuration(label);
                       }(),
-                      onPickDate: () async {
+                      onPickDate: slotLocked
+                          ? () {}
+                          : () async {
                         final date = await showDatePicker(
                           context: ctx,
                           initialDate: start,
@@ -390,7 +469,9 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
                           );
                         });
                       },
-                      onPickStart: () async {
+                      onPickStart: slotLocked
+                          ? () {}
+                          : () async {
                         final time = await showTimePicker(
                           context: ctx,
                           initialTime: TimeOfDay.fromDateTime(start),
@@ -413,7 +494,9 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
                           end = nextEnd;
                         });
                       },
-                      onPickEnd: () async {
+                      onPickEnd: slotLocked
+                          ? () {}
+                          : () async {
                         final time = await showTimePicker(
                           context: ctx,
                           initialTime: TimeOfDay.fromDateTime(end),
@@ -452,7 +535,9 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
                             ),
                           ),
                       ],
-                      onChanged: (v) => applyVehicle(v, setLocal),
+                      onChanged: slotLocked
+                          ? null
+                          : (v) => applyVehicle(v, setLocal),
                     ),
                     const SizedBox(height: 8),
                     DropdownButtonFormField<String>(
@@ -468,7 +553,9 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
                             child: Text(_person(i)),
                           ),
                       ],
-                      onChanged: (v) {
+                      onChanged: slotLocked
+                          ? null
+                          : (v) {
                         instructorId = v;
                         areaId ??= _soleAreaId();
                         final assignedVehicle = _vehicleIdForInstructor(v);
@@ -532,7 +619,9 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
                     ],
                     const SizedBox(height: 12),
                     Text(
-                      l10n.mechanicAssignedStudents,
+                      maxSelect != null
+                          ? '${l10n.mechanicAssignedStudents} · ${l10n.mechanicPracticalFreeSeats('$maxSelect')}'
+                          : l10n.mechanicAssignedStudents,
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
                         color: AppColors.text,
@@ -545,7 +634,7 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
                         child: Builder(
                           builder: (_) {
                             final sessionId = session?['id']?.toString();
-                            final booked = <String>{};
+                            final booked = <String>{...joinOccupiedIds};
                             for (final other in _sessions) {
                               if (sessionId != null &&
                                   other['id']?.toString() == sessionId) {
@@ -573,6 +662,7 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
                             final visible = _students.where((s) {
                               final id = s['id']?.toString();
                               if (id == null) return false;
+                              if (joinOccupiedIds.contains(id)) return false;
                               return selectedStudentIds.contains(id) ||
                                   !booked.contains(id);
                             }).toList();
@@ -597,9 +687,15 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
                                       if (id == null) return;
                                       setLocal(() {
                                         if (on) {
+                                          final limit = maxSelect;
+                                          if (limit != null &&
+                                              selectedStudentIds.length >=
+                                                  limit) {
+                                            return;
+                                          }
                                           selectedStudentIds.add(id);
-                                        } else if (selectedStudentIds.length >
-                                            1) {
+                                        } else if (join ||
+                                            selectedStudentIds.length > 1) {
                                           selectedStudentIds.remove(id);
                                         }
                                       });
@@ -614,7 +710,9 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
                     const SizedBox(height: 16),
                     FilledButton(
                       onPressed: () => Navigator.pop(ctx, true),
-                      child: Text(l10n.save),
+                      child: Text(
+                        join ? l10n.mechanicPracticalJoin : l10n.save,
+                      ),
                     ),
                     TextButton(
                       onPressed: () => Navigator.pop(ctx, false),
@@ -653,8 +751,8 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
       'practiceAreaId': ?areaId,
       'routeId': ?routeId,
     };
-    final ids = session == null ? const <String>[] : _bookingIds(session);
-    final res = session == null
+    final ids = (!join && session != null) ? _bookingIds(session) : const <String>[];
+    final res = (join || session == null)
         ? await AdminOrg.postJson(
             '/organizations/$orgId/bookings/session',
             payload,
@@ -680,6 +778,9 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
       s['students'],
     ).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
     final plate = vehicle?['plateNumber']?.toString() ?? '—';
+    final free = _sessionFreeSeats(s);
+    final occ = s['occupancy'] ?? students.length;
+    final cap = s['capacity'] ?? '—';
     final start = AppDateTime.tryParseLocal(s['startAt']?.toString());
     final live =
         start != null &&
@@ -747,7 +848,8 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
           Text(
             [
               '${l10n.mechanicAssignInstructor}: ${_person(instructor)}',
-              '${s['occupancy'] ?? students.length}/${s['capacity'] ?? '—'}',
+              l10n.mechanicPracticalOccupancy('$occ', '$cap'),
+              if (free > 0) l10n.mechanicPracticalFreeSeats('$free'),
               if ((s['practiceArea'] as Map?)?['name'] != null)
                 (s['practiceArea'] as Map)['name'],
             ].join(' · '),
@@ -761,6 +863,19 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
                 color: AppColors.text,
+              ),
+            ),
+          ],
+          if (free > 0) ...[
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () => _openForm(session: s, join: true),
+                icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+                label: Text(l10n.mechanicPracticalJoin),
               ),
             ),
           ],

@@ -1187,6 +1187,13 @@ class AppLocalizations {
   String get mechanicPracticalDeleteTitle => t('mechanicPracticalDeleteTitle');
   String get mechanicPracticalDeleteBody => t('mechanicPracticalDeleteBody');
   String get mechanicPracticalLive => t('mechanicPracticalLive');
+  String get mechanicPracticalJoin => t('mechanicPracticalJoin');
+  String get mechanicPracticalJoinTitle => t('mechanicPracticalJoinTitle');
+  String mechanicPracticalFreeSeats(String n) =>
+      tr('mechanicPracticalFreeSeats', {'n': n});
+  String mechanicPracticalOccupancy(String occ, String cap) =>
+      tr('mechanicPracticalOccupancy', {'occ': occ, 'cap': cap});
+  String get mechanicPracticalJoinHint => t('mechanicPracticalJoinHint');
   String get mechanicHomePracticalHint => t('mechanicHomePracticalHint');
 
   String fleetTabLabel(String id) {

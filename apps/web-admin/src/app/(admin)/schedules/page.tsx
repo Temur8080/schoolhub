@@ -142,6 +142,7 @@ interface PracticalSession {
     status: string;
     occupancy: number;
     capacity: number;
+    freeSeats?: number;
     instructor: {
         id: string;
         firstName: string;
@@ -168,6 +169,7 @@ interface PracticalSession {
         firstName: string;
         lastName: string;
         phone: string;
+        mine?: boolean;
         group?: {
             id: string;
             name: string;
@@ -358,6 +360,7 @@ export default function SchedulesPage() {
     const [createGroupIds, setCreateGroupIds] = useState<string[]>([]);
     const [creatingTheory, setCreatingTheory] = useState(false);
     const [creatingPractical, setCreatingPractical] = useState(false);
+    const [joiningPractical, setJoiningPractical] = useState<PracticalSession | null>(null);
     const [creatingMonthly, setCreatingMonthly] = useState(false);
     const [creatingWalkIn, setCreatingWalkIn] = useState(false);
     const [editingWalkIn, setEditingWalkIn] = useState<WalkInItem | null>(null);
@@ -847,6 +850,7 @@ export default function SchedulesPage() {
     }
     function openCreatePractical() {
         setEditingPractical(null);
+        setJoiningPractical(null);
         setCreatingPractical(true);
         setPracticalForm({
             ...emptyPractical,
@@ -855,6 +859,32 @@ export default function SchedulesPage() {
         setApproaches([]);
         applyPracticalGroups(selectedGroup ? [selectedGroup] : (groups[0] ? [groups[0].id] : []));
         setError('');
+    }
+    function sessionFreeSeats(session: PracticalSession) {
+        if (typeof session.freeSeats === 'number')
+            return Math.max(0, session.freeSeats);
+        return Math.max(0, (session.capacity || 0) - (session.occupancy || 0));
+    }
+    function openJoinPractical(session: PracticalSession) {
+        const free = sessionFreeSeats(session);
+        if (free <= 0 || !session.vehicle?.id)
+            return;
+        setEditingPractical(null);
+        setJoiningPractical(session);
+        setCreatingPractical(true);
+        setError('');
+        const groupIds = selectedGroup
+            ? [selectedGroup]
+            : [...new Set(session.students.map((s) => s.group?.id).filter((id): id is string => !!id))];
+        applyPracticalGroups(groupIds.length ? groupIds : (groups[0] ? [groups[0].id] : []));
+        setPracticalForm({
+            studentIds: [],
+            instructorId: session.instructor.id,
+            vehicleId: session.vehicle.id,
+            practiceAreaId: session.practiceArea?.id ?? solePracticeAreaId(practiceAreas),
+            startAt: toLocalInput(session.startAt),
+            endAt: toLocalInput(session.endAt || session.startAt),
+        });
     }
     function openCreateMonthly() {
         const now = new Date();
@@ -889,6 +919,7 @@ export default function SchedulesPage() {
     }
     function openEditPractical(session: PracticalSession) {
         setEditingPractical(session);
+        setJoiningPractical(null);
         setCreatingPractical(false);
         setError('');
         const groupIds = [...new Set(session.students
@@ -979,11 +1010,13 @@ export default function SchedulesPage() {
                 setEditingPractical(null);
             }
             else {
+                // Yangi yoki mavjud slotga qo‘shish — backend merge qiladi
                 await api(`/organizations/${orgId}/bookings/session`, {
                     method: 'POST',
                     body: JSON.stringify(payload),
                 });
                 setCreatingPractical(false);
+                setJoiningPractical(null);
             }
             loadPractical(selectedGroup || undefined);
             loadOptions();
@@ -1239,19 +1272,27 @@ export default function SchedulesPage() {
         }
         return ids;
     }
-    function StudentMultiSelect({ value, onChange, capacity, startAt, endAt, excludeSessionId, }: {
+    function StudentMultiSelect({ value, onChange, capacity, startAt, endAt, excludeSessionId, excludeStudentIds, capacityHint, }: {
         value: string[];
         onChange: (next: string[]) => void;
         capacity?: number;
         startAt?: string;
         endAt?: string;
         excludeSessionId?: string | null;
+        excludeStudentIds?: string[];
+        capacityHint?: string;
     }) {
         const booked = bookedStudentIdsForSlot(startAt ?? '', endAt ?? '', excludeSessionId);
-        const selectable = students.filter((student) => value.includes(student.id) || !booked.has(student.id));
+        const excluded = new Set(excludeStudentIds ?? []);
+        const selectable = students.filter((student) => {
+            if (excluded.has(student.id) && !value.includes(student.id))
+                return false;
+            return value.includes(student.id) || !booked.has(student.id);
+        });
         return (<div>
         <label className="field-label">
           O&apos;quvchilar {capacity ? `(maks ${capacity})` : ''} · {value.length} tanlandi
+          {capacityHint ? ` · ${capacityHint}` : ''}
         </label>
         <div className="sch-checklist">
           {selectable.map((student) => {
@@ -1615,40 +1656,77 @@ export default function SchedulesPage() {
                     )}
                   </td>
                   <td>
-                    <span className={`badge ${session.occupancy >= session.capacity ? 'badge-red' : 'badge-green'}`}>
-                      {session.occupancy}/{session.capacity}
-                    </span>
+                    {(() => {
+                      const free = sessionFreeSeats(session);
+                      const full = free <= 0;
+                      return (
+                        <div className="sch-stack">
+                          <span className={`badge ${full ? 'badge-red' : 'badge-green'}`}>
+                            {session.occupancy}/{session.capacity}
+                          </span>
+                          {!full && (
+                            <span className="cell-muted">{free} joy bo‘sh</span>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </td>
                   <td>
                     <div className="sch-chips">
-                      {session.students.map((student) => (
-                        canSwapSession(session) ? (
-                          <button
+                      {session.students.map((student) => {
+                        const otherGroup = student.mine === false;
+                        const label = `${student.lastName} ${student.firstName?.charAt(0)}.`;
+                        const title = [
+                          student.phone || '',
+                          student.group?.name || '',
+                          otherGroup ? 'boshqa guruh' : '',
+                        ].filter(Boolean).join(' · ');
+                        if (canSwapSession(session) && !otherGroup) {
+                          return (
+                            <button
+                              key={student.id}
+                              type="button"
+                              className="sch-chip sch-chip--action"
+                              title={`${title} · Almashtirish`}
+                              onClick={() => void openSwapStudent(session, student)}
+                            >
+                              {label}
+                            </button>
+                          );
+                        }
+                        return (
+                          <span
                             key={student.id}
-                            type="button"
-                            className="sch-chip sch-chip--action"
-                            title={`${student.phone || ''} · Almashtirish`}
-                            onClick={() => void openSwapStudent(session, student)}
+                            className={`sch-chip${otherGroup ? ' sch-chip--muted' : ''}`}
+                            title={title}
                           >
-                            {student.lastName} {student.firstName?.charAt(0)}.
-                          </button>
-                        ) : (
-                          <span key={student.id} className="sch-chip" title={student.phone}>
-                            {student.lastName} {student.firstName?.charAt(0)}.
+                            {label}
                           </span>
-                        )
-                      ))}
+                        );
+                      })}
                       {!session.students.length && <span className="cell-muted">—</span>}
                     </div>
                   </td>
                   <td><span className="badge badge-blue">{statusLabel(session.status)}</span></td>
                   {canManage && (
                     <td className="col-actions">
-                      <RowActions
-                        onEdit={() => void openEditPractical(session)}
-                        onDelete={() => deletePractical(session)}
-                        confirmMessage="Bu amaliy mashg‘ulotni o‘chirasizmi?"
-                      />
+                      <div className="row-actions" onClick={(e) => e.stopPropagation()}>
+                        {sessionFreeSeats(session) > 0 && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            title="Bo‘sh joyga o‘quvchi qo‘shish"
+                            onClick={() => openJoinPractical(session)}
+                          >
+                            Joyga qo‘shish
+                          </button>
+                        )}
+                        <RowActions
+                          onEdit={() => void openEditPractical(session)}
+                          onDelete={() => deletePractical(session)}
+                          confirmMessage="Bu amaliy mashg‘ulotni o‘chirasizmi?"
+                        />
+                      </div>
                     </td>
                   )}
                 </tr>
@@ -2200,17 +2278,32 @@ export default function SchedulesPage() {
           </div>
         </div>)}
 
-      {canManage && (creatingPractical || editingPractical) && (<div className="modal-overlay" onClick={() => { setCreatingPractical(false); setEditingPractical(null); }} role="presentation">
+      {canManage && (creatingPractical || editingPractical) && (<div className="modal-overlay" onClick={() => { setCreatingPractical(false); setEditingPractical(null); setJoiningPractical(null); }} role="presentation">
           <div className="modal-panel form-modal sch-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
             <div className="modal-header">
               <div>
-                <h2 className="sch-modal__title">{editingPractical ? 'Amaliy darsni tahrirlash' : 'Amaliy dars'}</h2>
-                <div className="cell-muted">{createGroupNames || 'Guruh tanlang'}</div>
+                <h2 className="sch-modal__title">
+                  {editingPractical
+                    ? 'Amaliy darsni tahrirlash'
+                    : joiningPractical
+                      ? 'Bo‘sh joyga qo‘shish'
+                      : 'Amaliy dars'}
+                </h2>
+                <div className="cell-muted">
+                  {joiningPractical
+                    ? `${joiningPractical.occupancy}/${joiningPractical.capacity} band · ${sessionFreeSeats(joiningPractical)} joy bo‘sh`
+                    : (createGroupNames || 'Guruh tanlang')}
+                </div>
               </div>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setCreatingPractical(false); setEditingPractical(null); }}>✕</button>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setCreatingPractical(false); setEditingPractical(null); setJoiningPractical(null); }}>✕</button>
             </div>
             <div className="sch-modal__body">
               {error && <div className="alert alert-error">{error}</div>}
+              {joiningPractical && (
+                <div className="cell-muted" style={{ marginBottom: 8 }}>
+                  Mavjud mashg‘ulotga qo‘shiladi — vaqt, mashina va instruktor o‘zgarmaydi.
+                </div>
+              )}
               <div>
                 <label className="field-label">
                   Guruhlar · {createGroupIds.length} tanlandi
@@ -2234,16 +2327,25 @@ export default function SchedulesPage() {
               </div>
               <StudentMultiSelect
                 value={practicalForm.studentIds}
-                capacity={vehicles.find((v) => v.id === practicalForm.vehicleId)?.studentCapacity}
+                capacity={joiningPractical
+                  ? sessionFreeSeats(joiningPractical)
+                  : vehicles.find((v) => v.id === practicalForm.vehicleId)?.studentCapacity}
+                capacityHint={joiningPractical ? `${sessionFreeSeats(joiningPractical)} bo‘sh joy` : undefined}
                 startAt={practicalForm.startAt}
                 endAt={practicalForm.endAt}
-                excludeSessionId={editingPractical?.id}
+                excludeSessionId={editingPractical?.id ?? joiningPractical?.id}
+                excludeStudentIds={joiningPractical?.students.map((s) => s.id)}
                 onChange={(studentIds) => setPracticalForm((f) => ({ ...f, studentIds }))}
               />
               <div className="sch-modal__row">
                 <div>
                   <label className="field-label">Instruktor</label>
-                  <select className="select" value={practicalForm.instructorId} onChange={(e) => setPracticalForm((f) => applyInstructorChoice(f, e.target.value))}>
+                  <select
+                    className="select"
+                    value={practicalForm.instructorId}
+                    disabled={!!joiningPractical}
+                    onChange={(e) => setPracticalForm((f) => applyInstructorChoice(f, e.target.value))}
+                  >
                     <option value="">Tanlang</option>
                     {instructors.map((person) => (<option key={person.id} value={person.id}>{formatPersonDisplay(person)}</option>))}
                   </select>
@@ -2253,6 +2355,7 @@ export default function SchedulesPage() {
                   <select
                     className="select"
                     value={practicalForm.vehicleId}
+                    disabled={!!joiningPractical}
                     onChange={(e) => setPracticalForm((f) => ({ ...f, vehicleId: e.target.value }))}
                   >
                     <option value="">Tanlang</option>
@@ -2267,6 +2370,7 @@ export default function SchedulesPage() {
                 <select
                   className="select"
                   value={practicalForm.practiceAreaId}
+                  disabled={!!joiningPractical}
                   onChange={(e) => setPracticalForm((f) => ({ ...f, practiceAreaId: e.target.value }))}
                 >
                   <option value="">Tanlang</option>
@@ -2287,6 +2391,7 @@ export default function SchedulesPage() {
                     className="input"
                     type="datetime-local"
                     value={practicalForm.startAt}
+                    disabled={!!joiningPractical}
                     onChange={(e) => {
                       const startAt = e.target.value;
                       setPracticalForm((f) => {
@@ -2311,6 +2416,7 @@ export default function SchedulesPage() {
                     className="input"
                     type="datetime-local"
                     value={practicalForm.endAt}
+                    disabled={!!joiningPractical}
                     onChange={(e) => setPracticalForm((f) => {
                       const endAt = e.target.value;
                       const booked = bookedStudentIdsForSlot(f.startAt, endAt, editingPractical?.id);
@@ -2332,8 +2438,15 @@ export default function SchedulesPage() {
                 || !practicalForm.vehicleId
                 || !practicalForm.practiceAreaId
                 || !practicalForm.startAt
-                || !practicalForm.endAt}>
-                {saving ? 'Saqlanmoqda...' : editingPractical ? 'Saqlash' : 'Yaratish'}
+                || !practicalForm.endAt
+                || (!!joiningPractical && practicalForm.studentIds.length > sessionFreeSeats(joiningPractical))}>
+                {saving
+                  ? 'Saqlanmoqda...'
+                  : editingPractical
+                    ? 'Saqlash'
+                    : joiningPractical
+                      ? 'Joyga qo‘shish'
+                      : 'Yaratish'}
               </button>
             </div>
           </div>

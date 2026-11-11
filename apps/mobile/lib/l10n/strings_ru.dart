@@ -904,6 +904,12 @@ const stringsRu = <String, String>{
   'mechanicPracticalDeleteBody':
       'Назначенная машина и ученики будут сняты с записи.',
   'mechanicPracticalLive': 'Начинается',
+  'mechanicPracticalJoin': 'Добавить на место',
+  'mechanicPracticalJoinTitle': 'Добавить на свободное место',
+  'mechanicPracticalFreeSeats': 'Свободно мест: {n}',
+  'mechanicPracticalOccupancy': '{occ}/{cap}',
+  'mechanicPracticalJoinHint':
+      'Добавление к существующему занятию — время и машина не меняются',
   'mechanicHomePracticalHint': 'Назначить машины и учеников',
 
   'calendarTitle': 'КАЛЕНДАРЬ ЗАНЯТИЙ',

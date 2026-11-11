@@ -1125,8 +1125,9 @@ model Payment {
   createdAt      DateTime        @default(now())
 
   organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  student      Student?             @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  walkIn       PracticalWalkIn?     @relation(fields: [walkInId], references: [id], onDelete: Cascade)
+  /// O‘quvchi o‘chsa ham to‘lov tarixi saqlansin (moliyaviy audit)
+  student      Student?             @relation(fields: [studentId], references: [id], onDelete: SetNull)
+  walkIn       PracticalWalkIn?     @relation(fields: [walkInId], references: [id], onDelete: SetNull)
   installments PaymentInstallment[]
   clickTxns    PaymentClickTxn[]
   paymeTxns    PaymentPaymeTxn[]
@@ -1140,7 +1141,7 @@ model Payment {
 model PaymentClickTxn {
   id            Int       @id @default(autoincrement())
   paymentId     String
-  clickTransId  String
+  clickTransId  String    @unique
   clickPaydocId String?
   amount        Decimal   @db.Decimal(12, 2)
   status        Int       @default(0)
@@ -1150,7 +1151,30 @@ model PaymentClickTxn {
   payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
 
   @@index([paymentId, status])
+}
+
+/// Har bir Click prepare/complete callback audit yozuvi
+model PaymentClickEvent {
+  id               String   @id @default(uuid())
+  organizationId   String?
+  slug             String
+  action           Int?
+  clickTransId     String?
+  clickPaydocId    String?
+  merchantTransId  String?
+  merchantPrepareId Int?
+  amount           Decimal? @db.Decimal(12, 2)
+  requestError     Int?
+  responseError    Int?
+  responseNote     String?
+  paymentId        String?
+  rawBody          Json
+  createdAt        DateTime @default(now())
+
+  @@index([slug, createdAt])
   @@index([clickTransId])
+  @@index([merchantTransId])
+  @@index([paymentId])
 }
 
 model PaymentPaymeTxn {

@@ -907,6 +907,12 @@ const stringsUz = <String, String>{
   'mechanicPracticalDeleteBody':
       'Belgilangan mashina va o‘quvchilar bandlovdan chiqariladi.',
   'mechanicPracticalLive': 'Boshlanmoqda',
+  'mechanicPracticalJoin': 'Joyga qo‘shish',
+  'mechanicPracticalJoinTitle': 'Bo‘sh joyga qo‘shish',
+  'mechanicPracticalFreeSeats': '{n} joy bo‘sh',
+  'mechanicPracticalOccupancy': '{occ}/{cap}',
+  'mechanicPracticalJoinHint':
+      'Mavjud mashg‘ulotga qo‘shiladi — vaqt va mashina o‘zgarmaydi',
   'mechanicHomePracticalHint': 'Mashina va o‘quvchilarni belgilash',
 
   'calendarTitle': 'DARS TAQVIMI',
