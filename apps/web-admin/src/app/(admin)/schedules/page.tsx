@@ -6,7 +6,7 @@ import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
 import { RowActions } from '@/components/ui/RowActions';
 import { IconDelete } from '@/components/ui/ToolbarIcons';
 import { statusLabel } from '@/lib/status-labels';
-import { canManageSchedule, canOrganizePracticalSchedule } from '@/lib/permissions';
+import { canManageSchedule, canManageWalkIn, canOrganizePracticalSchedule } from '@/lib/permissions';
 import { formatPersonDisplay } from '@/lib/format-text';
 
 function IconReceipt() {
@@ -143,6 +143,12 @@ interface PracticalSession {
     occupancy: number;
     capacity: number;
     freeSeats?: number;
+    createdBy?: {
+        id: string;
+        firstName: string;
+        lastName: string;
+        role?: string;
+    } | null;
     instructor: {
         id: string;
         firstName: string;
@@ -335,6 +341,7 @@ export default function SchedulesPage() {
     const user = getUser();
     const orgId = user?.organizationId;
     const canManage = canOrganizePracticalSchedule(user?.role, user?.permissions) || canManageSchedule(user?.permissions);
+    const canWalkIn = canManageWalkIn(user?.role, user?.permissions ?? []);
     const canSetWalkInPrice = user?.role === 'DIRECTOR' || user?.role === 'MODERATOR' || user?.role === 'SUPER_ADMIN';
     const canDeleteWalkIn = canSetWalkInPrice;
     const isPracticeDesk = user?.role === 'PRACTICE_DESK';
@@ -351,7 +358,9 @@ export default function SchedulesPage() {
     const [approaches, setApproaches] = useState<ApproachOption[]>([]);
     const [approachesLoading, setApproachesLoading] = useState(false);
     const [students, setStudents] = useState<StudentOption[]>([]);
-    const [tab, setTab] = useState<'theory' | 'practical' | 'walkin'>(isPracticeDesk ? 'walkin' : 'practical');
+    const [tab, setTab] = useState<'theory' | 'practical' | 'walkin'>(
+        isPracticeDesk && canWalkIn ? 'walkin' : 'practical',
+    );
     const [selectedGroup, setSelectedGroup] = useState('');
     const [filterYear, setFilterYear] = useState(() => new Date().getFullYear());
     const [filterMonth, setFilterMonth] = useState(() => new Date().getMonth() + 1);
@@ -417,7 +426,10 @@ export default function SchedulesPage() {
         api<PracticalSession[]>(`/organizations/${orgId}/bookings/practical?${params.toString()}`).then(setPractical).catch((e) => setError(e.message));
     }
     function loadWalkIns() {
-        if (!orgId) return;
+        if (!orgId || !canWalkIn) {
+            setWalkIns([]);
+            return;
+        }
         const { from, to } = filterRange(filterYear, filterMonth, filterDay);
         const params = new URLSearchParams({ from, to });
         if (activeBranchId) params.set('branchId', activeBranchId);
@@ -426,7 +438,7 @@ export default function SchedulesPage() {
             .catch((e) => setError(e instanceof Error ? e.message : 'Tashqi amaliy yuklanmadi'));
     }
     function loadWalkInPricing() {
-        if (!orgId) return;
+        if (!orgId || !canWalkIn) return;
         api<WalkInPricing>(`/organizations/${orgId}/walk-ins/pricing`)
             .then((p) => {
                 const next: WalkInPricing = {
@@ -586,6 +598,10 @@ export default function SchedulesPage() {
         }
     }, [orgId, branchQuery, activeBranchId]);
     useEffect(() => {
+        if (!canWalkIn && tab === 'walkin')
+            setTab('practical');
+    }, [canWalkIn, tab]);
+    useEffect(() => {
         if (!orgId) {
             setSchedules([]);
             setPractical([]);
@@ -601,7 +617,7 @@ export default function SchedulesPage() {
             loadStudents(selectedGroup);
         else
             setStudents([]);
-    }, [selectedGroup, orgId, activeBranchId, filterYear, filterMonth, filterDay]);
+    }, [selectedGroup, orgId, activeBranchId, filterYear, filterMonth, filterDay, canWalkIn]);
     const groupName = selectedGroup
         ? (() => {
             const g = groups.find((x) => x.id === selectedGroup);
@@ -659,6 +675,8 @@ export default function SchedulesPage() {
         loadStudentsForGroups(unique, unique);
     }
     function openCreateWalkIn() {
+        if (!canWalkIn)
+            return;
         setError('');
         setEditingWalkIn(null);
         setCreatingWalkIn(true);
@@ -1397,16 +1415,18 @@ export default function SchedulesPage() {
               Amaliy
               <span className="sch-tab__count">{practical.length}</span>
             </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'walkin'}
-              className={`sch-tab${tab === 'walkin' ? ' is-active' : ''}`}
-              onClick={() => setTab('walkin')}
-            >
-              Tashqi
-              <span className="sch-tab__count">{walkIns.length}</span>
-            </button>
+            {canWalkIn && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'walkin'}
+                className={`sch-tab${tab === 'walkin' ? ' is-active' : ''}`}
+                onClick={() => setTab('walkin')}
+              >
+                Tashqi
+                <span className="sch-tab__count">{walkIns.length}</span>
+              </button>
+            )}
             {!isPracticeDesk && (
               <button
                 type="button"
@@ -1423,9 +1443,11 @@ export default function SchedulesPage() {
           <div className="sch-actions">
             {canManage && (
               <>
-                <button type="button" className="btn btn-primary btn-sm" onClick={openCreateWalkIn}>
-                  Tashqi amaliy
-                </button>
+                {canWalkIn && (
+                  <button type="button" className="btn btn-primary btn-sm" onClick={openCreateWalkIn}>
+                    Tashqi amaliy
+                  </button>
+                )}
                 {!isPracticeDesk && (
                   <>
                     <button type="button" className="btn btn-secondary btn-sm" onClick={openCreateMonthly} disabled={!groups.length}>
@@ -1449,7 +1471,7 @@ export default function SchedulesPage() {
           <div className="alert alert-error">{error}</div>
         )}
 
-        {tab === 'walkin' ? (<DataTable footer={`${walkIns.length} ta tashqi amaliy`}>
+        {tab === 'walkin' && canWalkIn ? (<DataTable footer={`${walkIns.length} ta tashqi amaliy`}>
             <thead>
               <tr>
                 <th className="col-no">№</th>
@@ -1597,6 +1619,7 @@ export default function SchedulesPage() {
                 <th>Poligon</th>
                 <th>Bandlik</th>
                 <th>O&apos;quvchilar</th>
+                <th>Qo&apos;shgan</th>
                 <th>Holat</th>
                 {canManage && <th className="col-actions">Amallar</th>}
               </tr>
@@ -1707,6 +1730,11 @@ export default function SchedulesPage() {
                       {!session.students.length && <span className="cell-muted">—</span>}
                     </div>
                   </td>
+                  <td>
+                    {session.createdBy
+                      ? <span className="cell-muted">{formatPersonDisplay(session.createdBy)}</span>
+                      : <span className="cell-muted">—</span>}
+                  </td>
                   <td><span className="badge badge-blue">{statusLabel(session.status)}</span></td>
                   {canManage && (
                     <td className="col-actions">
@@ -1733,7 +1761,7 @@ export default function SchedulesPage() {
               );
               })}
               {!practical.length && (
-                <tr><td colSpan={(canManage ? 10 : 9) + (showGroupCol ? 1 : 0)} className="empty">
+                <tr><td colSpan={(canManage ? 11 : 10) + (showGroupCol ? 1 : 0)} className="empty">
                   Amaliy mashg‘ulotlar yo‘q
                 </td></tr>
               )}
@@ -1841,7 +1869,7 @@ export default function SchedulesPage() {
         </div>
       )}
 
-      {creatingWalkIn && (
+      {canWalkIn && creatingWalkIn && (
         <div className="modal-overlay" onClick={() => { if (!saving) { setCreatingWalkIn(false); setEditingWalkIn(null); } }} role="presentation">
           <div className="modal-panel form-modal sch-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
             <div className="modal-header">

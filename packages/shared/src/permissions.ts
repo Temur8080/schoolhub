@@ -8,6 +8,7 @@ export enum Permission {
     GROUPS_MANAGE = 'GROUPS_MANAGE',
     SCHEDULE_MANAGE = 'SCHEDULE_MANAGE',
     SCHEDULE_VIEW = 'SCHEDULE_VIEW',
+    WALK_IN_MANAGE = 'WALK_IN_MANAGE',
     PAYMENTS_MANAGE = 'PAYMENTS_MANAGE',
     EXPENSES_MANAGE = 'EXPENSES_MANAGE',
     CRM_MANAGE = 'CRM_MANAGE',
@@ -44,6 +45,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, Permission[]> = {
         Permission.CRM_MANAGE,
         Permission.SCHEDULE_MANAGE,
         Permission.SCHEDULE_VIEW,
+        Permission.WALK_IN_MANAGE,
         Permission.REPORTS_VIEW,
         Permission.STUDENTS_MANAGE,
         Permission.GROUPS_MANAGE,
@@ -93,6 +95,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, Permission[]> = {
         Permission.REPORTS_VIEW,
         Permission.SCHEDULE_VIEW,
         Permission.SCHEDULE_MANAGE,
+        Permission.WALK_IN_MANAGE,
     ],
     [UserRole.MARKETOLOG]: [
         Permission.CRM_MANAGE,
@@ -104,6 +107,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, Permission[]> = {
     [UserRole.PRACTICE_DESK]: [
         Permission.SCHEDULE_VIEW,
         Permission.SCHEDULE_MANAGE,
+        Permission.WALK_IN_MANAGE,
     ],
     [UserRole.STUDENT]: [],
     [UserRole.PARENT]: [],
@@ -117,6 +121,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
     [Permission.GROUPS_MANAGE]: 'Guruhlar',
     [Permission.SCHEDULE_MANAGE]: 'Jadval (tashkil etish)',
     [Permission.SCHEDULE_VIEW]: 'Jadval (ko‘rish)',
+    [Permission.WALK_IN_MANAGE]: 'Tashqi amaliy',
     [Permission.PAYMENTS_MANAGE]: 'To\'lovlar',
     [Permission.EXPENSES_MANAGE]: 'Xarajatlar',
     [Permission.CRM_MANAGE]: 'CRM / Arizalar',
@@ -187,6 +192,15 @@ export function canViewSchedule(effective: Permission[] = []): boolean {
 }
 export function canManageSchedule(effective: Permission[] = []): boolean {
     return hasPermission(effective, Permission.SCHEDULE_MANAGE);
+}
+/** Tashqi (walk-in) amaliy — alohida huquq; guruh rahbarida default yo‘q. */
+export function canManageWalkIn(
+    role: UserRole | string | undefined,
+    effective: Permission[] = [],
+): boolean {
+    if (role === UserRole.SUPER_ADMIN || role === UserRole.DIRECTOR)
+        return true;
+    return hasPermission(effective, Permission.WALK_IN_MANAGE);
 }
 /** Mexanik avtopark masʼuli — amaliy mashg‘ulotni mashina bilan belgilaydi. */
 export function canOrganizePracticalSchedule(

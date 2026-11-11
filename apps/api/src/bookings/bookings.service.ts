@@ -622,9 +622,8 @@ export class BookingsService {
         this.access.assertOrgAccess(user, organizationId);
         const scopedBranchId = await this.branchScope.resolveListBranchIdForOrg(organizationId, user, query.branchId);
         const canOrganize = this.canOrganizePractical(user);
-        // Umumiy avtopark: tashkilotchi va guruh rahbari bandlikni to‘liq ko‘radi
-        // (boshqa guruh o‘quvchilari — read-only `mine: false`).
-        const softFleetVisibility = canOrganize || user.role === UserRole.GROUP_LEADER;
+        // Umumiy avtopark: guruh filtri bandlikni kesmasin — boshqa xodim qo‘shgan
+        // o‘quvchilar ham ko‘rinsin (`mine` faqat highlight). Instruktor — o‘z darslari.
         const instructorScopeId = query.instructorId
             ? query.instructorId
             : user.role === UserRole.INSTRUCTOR && !canOrganize
@@ -646,7 +645,6 @@ export class BookingsService {
                     : {}),
                 student: {
                     ...(scopedBranchId ? this.branchScope.listBranchWhere(scopedBranchId) : {}),
-                    ...(!softFleetVisibility && query.groupId ? { groupId: query.groupId } : {}),
                 },
             },
             include: {

@@ -8,15 +8,6 @@ import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
 import { CheckoutWalkInDto, SetWalkInHourlyPriceDto, UpdateWalkInDto } from './walk-ins.dto';
 import { WalkInsService } from './walk-ins.service';
 
-const WALK_IN_ROLES = [
-    UserRole.DIRECTOR,
-    UserRole.MODERATOR,
-    UserRole.MECHANIC,
-    UserRole.PRACTICE_DESK,
-    UserRole.REGISTRAR,
-    UserRole.SUPER_ADMIN,
-] as const;
-
 const PRICE_ROLES = [
     UserRole.DIRECTOR,
     UserRole.MODERATOR,
@@ -36,8 +27,7 @@ export class WalkInsController {
     constructor(private service: WalkInsService) {}
 
     @Get('pricing')
-    @Roles(...WALK_IN_ROLES)
-    @RequirePermissions(Permission.SCHEDULE_VIEW, Permission.SCHEDULE_MANAGE)
+    @RequirePermissions(Permission.WALK_IN_MANAGE)
     @ApiOperation({ summary: 'Tashqi amaliy soatlik va krug narxlari' })
     pricing(
         @Param('organizationId') organizationId: string,
@@ -60,8 +50,7 @@ export class WalkInsController {
     }
 
     @Get()
-    @Roles(...WALK_IN_ROLES)
-    @RequirePermissions(Permission.SCHEDULE_VIEW, Permission.SCHEDULE_MANAGE)
+    @RequirePermissions(Permission.WALK_IN_MANAGE)
     @ApiOperation({ summary: 'Tashqi amaliy ro‘yxati' })
     list(
         @Param('organizationId') organizationId: string,
@@ -76,8 +65,7 @@ export class WalkInsController {
     }
 
     @Post('checkout')
-    @Roles(...WALK_IN_ROLES)
-    @RequirePermissions(Permission.SCHEDULE_MANAGE)
+    @RequirePermissions(Permission.WALK_IN_MANAGE)
     @ApiOperation({ summary: 'Naqd to‘lov + chek + amaliy jadval' })
     checkout(
         @Param('organizationId') organizationId: string,
@@ -89,8 +77,7 @@ export class WalkInsController {
     }
 
     @Get(':id/receipt')
-    @Roles(...WALK_IN_ROLES)
-    @RequirePermissions(Permission.SCHEDULE_VIEW, Permission.SCHEDULE_MANAGE)
+    @RequirePermissions(Permission.WALK_IN_MANAGE)
     @ApiOperation({ summary: 'Chek HTML (print / PDF)' })
     @Header('Content-Type', 'text/html; charset=utf-8')
     async receipt(
@@ -105,8 +92,7 @@ export class WalkInsController {
     }
 
     @Patch(':id')
-    @Roles(...WALK_IN_ROLES)
-    @RequirePermissions(Permission.SCHEDULE_MANAGE)
+    @RequirePermissions(Permission.WALK_IN_MANAGE)
     @ApiOperation({ summary: 'Tashqi amaliy vaqtini va bandligini tahrirlash (to‘lov o‘zgarmaydi)' })
     update(
         @Param('organizationId') organizationId: string,
@@ -119,8 +105,7 @@ export class WalkInsController {
     }
 
     @Patch(':id/complete')
-    @Roles(...WALK_IN_ROLES)
-    @RequirePermissions(Permission.SCHEDULE_MANAGE)
+    @RequirePermissions(Permission.WALK_IN_MANAGE)
     complete(
         @Param('organizationId') organizationId: string,
         @Param('id') id: string,
@@ -131,8 +116,7 @@ export class WalkInsController {
     }
 
     @Patch(':id/cancel')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.PRACTICE_DESK, UserRole.SUPER_ADMIN)
-    @RequirePermissions(Permission.SCHEDULE_MANAGE)
+    @RequirePermissions(Permission.WALK_IN_MANAGE)
     cancel(
         @Param('organizationId') organizationId: string,
         @Param('id') id: string,

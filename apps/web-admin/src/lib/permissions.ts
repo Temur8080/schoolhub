@@ -1,4 +1,4 @@
-export { Permission, PERMISSION_LABELS, ORG_PERMISSIONS, ROLE_LABELS, hasPermission, canManageSchedule, canOrganizePracticalSchedule, isPlatformRole, } from '@avtomaktab/shared';
+export { Permission, PERMISSION_LABELS, ORG_PERMISSIONS, ROLE_LABELS, hasPermission, canManageSchedule, canManageWalkIn, canOrganizePracticalSchedule, isPlatformRole, } from '@avtomaktab/shared';
 import { Permission, STAFF_ROLES, ROLE_LABELS, hasPermission, isPlatformRole } from '@avtomaktab/shared';
 export const STAFF_ROLE_OPTIONS = STAFF_ROLES.map((role) => ({
     value: role as string,
