@@ -81,6 +81,7 @@ const ALL_STATUS_LABELS: Record<string, string> = {
     UZUM_NASIYA: 'Uzum Nasiya',
     NASIYA: 'Nasiya',
     APELSIN: 'Apelsin',
+    PAYNET: 'Paynet',
     CARD: 'Karta',
     BANK: 'Bank',
     THEORY: 'Nazariy',

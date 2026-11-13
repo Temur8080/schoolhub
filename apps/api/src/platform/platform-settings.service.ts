@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, OnModuleInit, Logge
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 export type SettingScope = 'PLATFORM' | 'ORGANIZATION' | 'BRANCH';
-export type SettingGroup = 'app' | 'org' | 'sms' | 'oneid' | 'eavtotalim' | 'payments' | 'pay_slug' | 'pay_click' | 'pay_payme' | 'pay_uzum' | 'telematics' | 'crm' | 'branch';
+export type SettingGroup = 'app' | 'org' | 'sms' | 'oneid' | 'eavtotalim' | 'payments' | 'pay_slug' | 'pay_click' | 'pay_payme' | 'pay_uzum' | 'pay_paynet' | 'telematics' | 'crm' | 'branch';
 export type SettingDef = {
     key: string;
     label: string;
@@ -105,6 +105,27 @@ export const PLATFORM_SETTING_DEFS: SettingDef[] = [
         secret: true,
         scopes: ['ORGANIZATION', 'BRANCH'],
         orgColumn: 'paymePassword',
+    },
+    {
+        key: 'PAYNET_USERNAME',
+        label: 'Username',
+        group: 'pay_paynet',
+        hint: 'Endpoint: /api/v1/payments/paynet/{slug}',
+        scopes: ['ORGANIZATION'],
+    },
+    {
+        key: 'PAYNET_PASSWORD',
+        label: 'Password',
+        group: 'pay_paynet',
+        secret: true,
+        scopes: ['ORGANIZATION'],
+    },
+    {
+        key: 'PAYNET_SERVICE_ID',
+        label: 'Service ID',
+        group: 'pay_paynet',
+        hint: 'Ixtiyoriy: berilsa, boshqa serviceId rad etiladi',
+        scopes: ['ORGANIZATION'],
     },
     {
         key: 'UZUM_TERMINAL_ID',
@@ -393,6 +414,7 @@ const GROUP_TITLES: Record<SettingGroup, string> = {
     pay_click: 'Click',
     pay_payme: 'Payme',
     pay_uzum: 'Uzum',
+    pay_paynet: 'Paynet',
     telematics: 'GPS / Telematics',
     crm: 'CRM / Marketing',
     branch: 'Filial ma’lumoti',

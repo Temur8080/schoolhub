@@ -185,6 +185,7 @@ enum PaymentProvider {
   UZUM
   UZUM_NASIYA
   APELSIN
+  PAYNET
 }
 
 enum IntegrationSyncStatus {
@@ -1133,6 +1134,7 @@ model Payment {
   paymeTxns    PaymentPaymeTxn[]
   uzumTxns     PaymentUzumTxn[]
   nasiyaTxns   PaymentNasiyaTxn[]
+  paynetTxns   PaymentPaynetTxn[]
 
   @@index([organizationId, createdAt])
   @@index([studentId, status])
@@ -1227,6 +1229,28 @@ model PaymentNasiyaTxn {
 
   @@index([paymentId, status])
   @@index([contractId])
+}
+
+/// Paynet (JSON-RPC) tranzaksiyasi. id = providerTrnId (Paynet'ga qaytariladi)
+model PaymentPaynetTxn {
+  id              Int       @id @default(autoincrement())
+  organizationId  String
+  paymentId       String
+  /// Paynet transactionId (har bir tashkilot ichida unikal)
+  paynetTrnId     String
+  serviceId       Int?
+  amount          Decimal   @db.Decimal(12, 2)
+  /// 1 = bajarilgan, 2 = bekor qilingan
+  state           Int       @default(1)
+  transactionTime DateTime?
+  createTime      DateTime  @default(now())
+  cancelTime      DateTime?
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, paynetTrnId])
+  @@index([organizationId, createTime])
+  @@index([paymentId])
 }
 
 model PaymentInstallment {

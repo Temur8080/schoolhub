@@ -6,6 +6,7 @@ import { ClickPaymentService } from './providers/click.service';
 import { PaymePaymentService } from './providers/payme.service';
 import { UzumCheckoutService } from './providers/uzum-checkout.service';
 import { UzumNasiyaService } from './providers/uzum-nasiya.service';
+import { PaynetPaymentService } from './providers/paynet.service';
 @Module({
     controllers: [PaymentsController, PaymentGatewayController],
     providers: [
@@ -14,6 +15,7 @@ import { UzumNasiyaService } from './providers/uzum-nasiya.service';
         PaymePaymentService,
         UzumCheckoutService,
         UzumNasiyaService,
+        PaynetPaymentService,
     ],
     exports: [PaymentsService, ClickPaymentService],
 })

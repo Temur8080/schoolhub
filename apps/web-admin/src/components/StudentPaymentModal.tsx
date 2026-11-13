@@ -47,6 +47,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   UZUM: 'Uzum',
   UZUM_NASIYA: 'Uzum Nasiya',
   APELSIN: 'Apelsin',
+  PAYNET: 'Paynet',
 };
 
 const STATUS_LABELS: Record<string, string> = {

@@ -48,11 +48,12 @@ const GROUP_ORDER = [
     'pay_click',
     'pay_payme',
     'pay_uzum',
+    'pay_paynet',
     'telematics',
     'crm',
     'branch',
 ];
-const PAYMENT_COLUMNS = ['pay_slug', 'pay_click', 'pay_payme', 'pay_uzum'] as const;
+const PAYMENT_COLUMNS = ['pay_slug', 'pay_click', 'pay_payme', 'pay_uzum', 'pay_paynet'] as const;
 export default function PlatformSettingsPage() {
     const [scope, setScope] = useState<SettingScope>('PLATFORM');
     const [orgId, setOrgId] = useState('');

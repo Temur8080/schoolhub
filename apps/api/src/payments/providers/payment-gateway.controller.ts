@@ -1,4 +1,4 @@
-import { Controller, Get, Headers, Param, Post, Query, Req, Res } from '@nestjs/common';
+import { Controller, Get, Headers, HttpCode, Param, Post, Query, Req, Res } from '@nestjs/common';
 import { ApiExcludeController, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Request, Response } from 'express';
 import { Public } from '../../common/decorators';
@@ -6,12 +6,13 @@ import { ClickPaymentService } from './click.service';
 import { PaymePaymentService } from './payme.service';
 import { UzumCheckoutService } from './uzum-checkout.service';
 import { UzumNasiyaService } from './uzum-nasiya.service';
+import { PaynetPaymentService } from './paynet.service';
 @ApiTags('payment-gateways')
 @ApiExcludeController()
 @Public()
 @Controller('payments')
 export class PaymentGatewayController {
-    constructor(private click: ClickPaymentService, private payme: PaymePaymentService, private uzum: UzumCheckoutService, private nasiya: UzumNasiyaService) { }
+    constructor(private click: ClickPaymentService, private payme: PaymePaymentService, private uzum: UzumCheckoutService, private nasiya: UzumNasiyaService, private paynet: PaynetPaymentService) { }
     @Post('click/:slug')
     @ApiOperation({ summary: 'Click merchant prepare/complete callback' })
     async clickCallback(
@@ -31,6 +32,18 @@ export class PaymentGatewayController {
     @Req()
     req: Request) {
         return this.payme.handleRpc(slug, authorization, (req.body || {}) as Record<string, unknown>);
+    }
+    @Post('paynet/:slug')
+    @HttpCode(200)
+    @ApiOperation({ summary: 'Paynet merchant JSON-RPC endpoint' })
+    async paynetCallback(
+    @Param('slug')
+    slug: string, 
+    @Headers('authorization')
+    authorization: string | undefined, 
+    @Req()
+    req: Request) {
+        return this.paynet.handleRpc(slug, authorization, (req.body || {}) as Record<string, unknown>);
     }
     @Post('uzum/:slug')
     @ApiOperation({ summary: 'Uzum Checkout acquiring callback' })

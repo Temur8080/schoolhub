@@ -81,7 +81,8 @@ export enum PaymentProvider {
     CLICK = 'CLICK',
     UZUM = 'UZUM',
     UZUM_NASIYA = 'UZUM_NASIYA',
-    APELSIN = 'APELSIN'
+    APELSIN = 'APELSIN',
+    PAYNET = 'PAYNET'
 }
 export enum IntegrationSyncStatus {
     PENDING = 'PENDING',
