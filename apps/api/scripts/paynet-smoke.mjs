@@ -153,6 +153,22 @@ async function main() {
     r = await rpc('GetInformation', { serviceId: SID, fields: fields(CLIENT) });
     check('bekordan keyin qarz tiklandi', r.json?.result?.fields?.debt === debtBefore, { debtBefore, now: r.json?.result?.fields });
 
+    console.log('\n9. ChangePassword');
+    r = await rpc('ChangePassword', {});
+    check('parol yo‘q → 411', errCode(r) === 411, r.json);
+    r = await rpc('ChangePassword', { password: 'short' });
+    check('qisqa parol → 401', errCode(r) === 401, r.json);
+    const tmpPass = PASS + '_tmp9';
+    r = await rpc('ChangePassword', { password: tmpPass });
+    envelope('parolni almashtirish', r);
+    check('almashtirish → "success"', r.json?.result === 'success', r.json);
+    r = await rpc('GetInformation', { serviceId: SID, fields: fields(CLIENT) });
+    check('eski parol endi → 412', errCode(r) === 412, r.json);
+    r = await rpc('GetInformation', { serviceId: SID, fields: fields(CLIENT) }, { authHeader: auth(USER, tmpPass) });
+    check('yangi parol ishlaydi', r.json?.result?.status === '0', r.json);
+    r = await rpc('ChangePassword', { password: PASS }, { authHeader: auth(USER, tmpPass) });
+    check('asl parol qaytarildi', r.json?.result === 'success', r.json);
+
     console.log(`\nNatija: ${pass} o‘tdi, ${fail} xato`);
     process.exit(fail ? 1 : 0);
 }

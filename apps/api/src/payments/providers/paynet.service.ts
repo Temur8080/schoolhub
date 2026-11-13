@@ -12,6 +12,8 @@ import { PlatformSettingsService } from '../../platform/platform-settings.servic
  * o'quvchiga yangi COMPLETED Payment yaratadi va paidAmount qayta hisoblanadi.
  *
  * Summalar tiyinda keladi va qaytariladi. Vaqt formati: "yyyy-MM-dd HH:mm:ss" (Toshkent).
+ * ChangePassword: Paynet birinchi ulanishda parolni almashtiradi; yangi parol
+ * tashkilotning PAYNET_PASSWORD sozlamasiga saqlanadi (eski parol shu zahoti ishlamaydi).
  */
 
 export type OrgPaynetCreds = {
@@ -37,6 +39,7 @@ export const PAYNET_ERR = {
     TRN_ALREADY_CANCELLED: 202,
     TRN_NOT_FOUND: 203,
     CLIENT_NOT_FOUND: 302,
+    PARAM_VALIDATION_1: 401,
     SERVICE_NOT_FOUND: 305,
     MISSING_PARAMS: 411,
     INVALID_LOGIN: 412,
@@ -115,6 +118,9 @@ export class PaynetPaymentService {
                     break;
                 case 'GetStatement':
                     result = await this.getStatement(creds, params);
+                    break;
+                case 'ChangePassword':
+                    result = await this.changePassword(creds, params);
                     break;
                 default:
                     return this.error(id, PAYNET_ERR.METHOD_NOT_FOUND, 'Method not found');
@@ -263,6 +269,21 @@ export class PaynetPaymentService {
                         timestamp: this.ts(r.createTime),
                     }),
         };
+    }
+
+    private async changePassword(creds: OrgPaynetCreds, params: Record<string, unknown>) {
+        const raw = params.password ?? params.newPassword;
+        if (raw === undefined || raw === null || String(raw) === '') {
+            throw new PaynetError(PAYNET_ERR.MISSING_PARAMS, 'password is required');
+        }
+        const password = String(raw);
+        if (password.length < 8 || password.length > 128 || password.includes(':')) {
+            // Basic auth "user:pass" formatida ':' parolda bo'lmasligi kerak
+            throw new PaynetError(PAYNET_ERR.PARAM_VALIDATION_1, 'Invalid password');
+        }
+        await this.settings.updateMany('ORGANIZATION', creds.organizationId, { PAYNET_PASSWORD: password }, 'paynet:ChangePassword');
+        this.logger.log(`Paynet password changed for org ${creds.slug}`);
+        return 'success';
     }
 
     // ---------- helpers ----------
