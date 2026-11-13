@@ -75,7 +75,11 @@ async function main() {
     envelope('mavjud mijoz', r);
     check('mavjud mijoz → status "0"', r.json?.result?.status === '0', r.json);
     check('timestamp formati', TS_RE.test(r.json?.result?.timestamp ?? ''), r.json);
-    const debtBefore = r.json?.result?.fields?.debt;
+    const f0 = r.json?.result?.fields || {};
+    check('fields: name/contract/balance/amount_due', typeof f0.name === 'string' && typeof f0.contract === 'string' && typeof f0.balance === 'number' && typeof f0.amount_due === 'string', f0);
+    const balBefore = f0.balance;
+    r = await rpc('GetInformation', { serviceId: SID + 999, fields: fields(CLIENT) });
+    check('noto‘g‘ri serviceId → 305 (PAYNET_SERVICE_ID o‘rnatilgan bo‘lsa)', errCode(r) === 305, r.json);
     r = await rpc('GetInformation', { serviceId: SID, fields: fields(MISSING) });
     check('mavjud bo‘lmagan mijoz → 302', errCode(r) === 302, r.json);
     r = await rpc('GetInformation', { serviceId: SID });
@@ -90,8 +94,8 @@ async function main() {
     check('to‘lov → providerTrnId', Number.isInteger(r.json?.result?.providerTrnId), r.json);
     check('to‘lov → timestamp', TS_RE.test(r.json?.result?.timestamp ?? ''), r.json);
     const providerTrnId = r.json?.result?.providerTrnId;
-    if (typeof debtBefore === 'number') {
-        check('qarz kamaydi', r.json?.result?.fields?.debt === Math.max(0, debtBefore - amount), { debtBefore, after: r.json?.result?.fields });
+    if (typeof balBefore === 'number') {
+        check('balans to‘lov summasiga oshdi', r.json?.result?.fields?.balance === balBefore + amount, { balBefore, after: r.json?.result?.fields });
     }
     r = await rpc('PerformTransaction', { ...base, transactionId: trn, amount });
     check('takroriy transactionId → 201', errCode(r) === 201, r.json);
@@ -151,7 +155,7 @@ async function main() {
     r = await rpc('GetStatement', { serviceId: SID, dateFrom: from, dateTo: to });
     check('bekor qilingan hisobotda yo‘q', !(r.json?.result?.statements ?? []).some((s) => String(s.transactionId) === String(trn)), r.json);
     r = await rpc('GetInformation', { serviceId: SID, fields: fields(CLIENT) });
-    check('bekordan keyin qarz tiklandi', r.json?.result?.fields?.debt === debtBefore, { debtBefore, now: r.json?.result?.fields });
+    check('bekordan keyin balans qaytdi', r.json?.result?.fields?.balance === balBefore, { balBefore, now: r.json?.result?.fields });
 
     console.log('\n9. ChangePassword');
     r = await rpc('ChangePassword', {});

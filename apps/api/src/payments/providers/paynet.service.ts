@@ -142,7 +142,7 @@ export class PaynetPaymentService {
         return {
             status: '0',
             timestamp: this.ts(new Date()),
-            fields: this.studentFields(student),
+            fields: await this.studentFields(student),
         };
     }
 
@@ -201,7 +201,7 @@ export class PaynetPaymentService {
             return {
                 timestamp: this.ts(txn.createTime),
                 providerTrnId: txn.id,
-                fields: this.studentFields(fresh),
+                fields: await this.studentFields(fresh),
             };
         } catch (e) {
             // parallel duplicate: unique (organizationId, paynetTrnId)
@@ -365,11 +365,34 @@ export class PaynetPaymentService {
         throw new PaynetError(PAYNET_ERR.CLIENT_NOT_FOUND, 'Client not found');
     }
 
-    private studentFields(s: { firstName: string; lastName: string; totalFee: Prisma.Decimal; paidAmount: Prisma.Decimal }) {
-        const debt = Math.max(0, Number(s.totalFee) - Number(s.paidAmount));
+    /**
+     * Paynet'ga qaytariladigan mijoz maydonlari:
+     *  name       — "FAMILIYA I."
+     *  contract   — oxirgi shartnoma raqami (bo'lmasa bo'sh)
+     *  balance    — paidAmount - totalFee, TIYINDA (manfiy = qarz). To'lovdan keyin aynan summaga oshadi.
+     *  amount_due — qolgan qarz, "1 774 460 so'm" ko'rinishida
+     */
+    private async studentFields(s: {
+        id: string;
+        firstName: string;
+        lastName: string;
+        totalFee: Prisma.Decimal;
+        paidAmount: Prisma.Decimal;
+    }) {
+        const total = Number(s.totalFee);
+        const paid = Number(s.paidAmount);
+        const debt = Math.max(0, total - paid);
+        const contract = await this.prisma.contract.findFirst({
+            where: { studentId: s.id },
+            orderBy: { createdAt: 'desc' },
+            select: { number: true },
+        });
         return {
-            name: `${s.lastName} ${s.firstName.charAt(0)}.`.trim(),
-            debt: Math.round(debt * 100),
+            name: `${s.lastName} ${s.firstName.charAt(0)}.`.trim().toUpperCase(),
+            contract: contract?.number ?? '',
+            balance: Math.round((paid - total) * 100),
+            // Serverdagi ICU'ga bog'liq bo'lmasligi uchun minglik ajratuvchi qo'lda qo'yiladi
+            amount_due: `${String(Math.round(debt)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} so'm`,
         };
     }
 
