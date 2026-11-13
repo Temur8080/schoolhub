@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
+import { PROVIDER_BRANDS } from '@/lib/payment-providers';
 
 type WalkInPayInfo = {
   customerName: string;
@@ -79,7 +80,6 @@ export default function WalkInPublicPayPage() {
     }
   }
 
-  const accent = info?.organization.primaryColor || '#0f766e';
 
   return (
     <main
@@ -144,7 +144,7 @@ export default function WalkInPublicPayPage() {
                     border: 0,
                     borderRadius: 10,
                     padding: '14px 16px',
-                    background: accent,
+                    background: PROVIDER_BRANDS.CLICK.color,
                     color: '#fff',
                     fontSize: 16,
                     fontWeight: 600,

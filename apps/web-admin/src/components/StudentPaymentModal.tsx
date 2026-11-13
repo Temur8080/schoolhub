@@ -6,6 +6,7 @@ import { FormRow, FormSection, Modal } from '@/components/ui/Modal';
 import { MoneyInput } from '@/components/ui/FormattedInputs';
 import { formatPersonName } from '@/lib/format-text';
 import { localToday } from '@/lib/csv';
+import { ProviderBadge } from '@/lib/payment-providers';
 
 type PaymentRow = {
   id: string;
@@ -336,7 +337,7 @@ export function StudentPaymentModal({
                     <div>
                       <div style={{ fontWeight: 800 }}>{formatSom(p.amount)}</div>
                       <div className="cell-muted" style={{ fontSize: 12, marginTop: 2 }}>
-                        {PROVIDER_LABELS[p.provider] ?? p.provider}
+                        <ProviderBadge provider={p.provider} style={{ fontSize: 11, lineHeight: '18px', padding: '0 8px' }} />
                         {' · '}
                         {STATUS_LABELS[p.status] ?? p.status}
                         {p.description ? ` · ${p.description}` : ''}

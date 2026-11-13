@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { useParams } from 'next/navigation';
+import { PROVIDER_BRANDS, ProviderLogo } from '@/lib/payment-providers';
 
 type StudentPayInfo = {
   fullName: string;
@@ -28,21 +29,30 @@ function formatSom(n: number) {
   return `${Math.round(n).toLocaleString('uz-UZ')} so‘m`;
 }
 
-const methodCard: CSSProperties = {
-  border: '1px solid #e2e8f0',
-  borderRadius: 14,
-  padding: 18,
-  display: 'flex',
-  flexDirection: 'column',
-};
-const methodTitle: CSSProperties = { fontSize: 16, fontWeight: 700, color: '#0f172a', marginBottom: 12 };
-const methodHint: CSSProperties = { margin: 0, color: '#64748b', fontSize: 14 };
+function providerButton(color: string, disabled: boolean): CSSProperties {
+  return {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    minHeight: 64,
+    border: 0,
+    borderRadius: 12,
+    padding: '10px 12px',
+    background: color,
+    color: '#fff',
+    cursor: disabled ? 'not-allowed' : 'pointer',
+    opacity: disabled ? 0.45 : 1,
+  };
+}
+const providerButtonHint: CSSProperties = { fontSize: 12, fontWeight: 600, opacity: 0.9 };
 const paynetIdBox: CSSProperties = {
   fontFamily: 'ui-monospace, Menlo, monospace',
   fontSize: 20,
   fontWeight: 700,
   letterSpacing: 1,
-  background: '#f1f5f9',
+  background: '#fff',
   borderRadius: 10,
   padding: '12px 14px',
   textAlign: 'center',
@@ -57,6 +67,7 @@ export default function StudentPublicPayPage() {
   const [loading, setLoading] = useState(true);
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState('');
+  const [showPaynet, setShowPaynet] = useState(false);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -105,8 +116,6 @@ export default function StudentPublicPayPage() {
     }
   }
 
-  const accent = info?.organization.primaryColor || '#0f766e';
-
   return (
     <main
       style={{
@@ -123,7 +132,7 @@ export default function StudentPublicPayPage() {
       <div
         style={{
           width: '100%',
-          maxWidth: 900,
+          maxWidth: 480,
           background: '#fff',
           borderRadius: 16,
           padding: '28px 24px',
@@ -163,81 +172,77 @@ export default function StudentPublicPayPage() {
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
-              <div style={methodCard}>
-                <div style={methodTitle}>Click</div>
-                {info.canPay ? (
-                  <>
-                    <label style={{ display: 'block', fontSize: 13, color: '#475569', marginBottom: 6 }}>
-                      To‘lov summasi (so‘m)
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={Math.round(info.debt)}
-                      value={amount}
-                      onChange={(e) => setAmount(e.target.value)}
-                      style={{
-                        width: '100%',
-                        boxSizing: 'border-box',
-                        padding: '12px 14px',
-                        borderRadius: 10,
-                        border: '1px solid #cbd5e1',
-                        fontSize: 16,
-                        marginBottom: 14,
-                      }}
-                    />
-                    {error ? <p style={{ color: '#b91c1c', fontSize: 13, margin: '0 0 12px' }}>{error}</p> : null}
-                    <button
-                      type="button"
-                      onClick={() => void pay()}
-                      disabled={paying}
-                      style={{
-                        width: '100%',
-                        border: 0,
-                        borderRadius: 10,
-                        padding: '14px 16px',
-                        background: accent,
-                        color: '#fff',
-                        fontSize: 16,
-                        fontWeight: 600,
-                        cursor: paying ? 'wait' : 'pointer',
-                        opacity: paying ? 0.75 : 1,
-                      }}
-                    >
-                      {paying ? 'Click ochilmoqda…' : 'Click orqali to‘lash'}
-                    </button>
-                  </>
-                ) : (
-                  <p style={methodHint}>
-                    {!info.clickEnabled
-                      ? 'Click hozircha sozlanmagan. Maktabga murojaat qiling.'
-                      : 'Qarz yo‘q — rahmat!'}
-                  </p>
-                )}
-              </div>
+            {info.debt > 0 ? (
+              <>
+                <label style={{ display: 'block', fontSize: 13, color: '#475569', marginBottom: 6 }}>
+                  To‘lov summasi (so‘m)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={Math.round(info.debt)}
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  style={{
+                    width: '100%',
+                    boxSizing: 'border-box',
+                    padding: '12px 14px',
+                    borderRadius: 10,
+                    border: '1px solid #cbd5e1',
+                    fontSize: 16,
+                    marginBottom: 14,
+                  }}
+                />
+                {error ? <p style={{ color: '#b91c1c', fontSize: 13, margin: '0 0 12px' }}>{error}</p> : null}
 
-              <div style={methodCard}>
-                <div style={methodTitle}>Paynet</div>
-                {info.paynetEnabled && info.paynetClientId && info.debt > 0 ? (
-                  <>
-                    <p style={{ margin: '0 0 10px', fontSize: 14, color: '#334155' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <button
+                    type="button"
+                    onClick={() => void pay()}
+                    disabled={paying || !info.canPay}
+                    title={info.clickEnabled ? 'Click orqali to‘lash' : 'Click hozircha sozlanmagan'}
+                    style={providerButton(PROVIDER_BRANDS.CLICK.color, paying || !info.canPay)}
+                  >
+                    <ProviderLogo provider="CLICK" height={30} style={{ background: 'transparent', padding: 0 }} />
+                    <span style={providerButtonHint}>
+                      {!info.clickEnabled ? 'sozlanmagan' : paying ? 'ochilmoqda…' : 'orqali to‘lash'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowPaynet((v) => !v)}
+                    disabled={!info.paynetEnabled || !info.paynetClientId}
+                    title={info.paynetEnabled ? 'Paynet orqali to‘lash' : 'Paynet hozircha sozlanmagan'}
+                    style={providerButton(PROVIDER_BRANDS.PAYNET.color, !info.paynetEnabled || !info.paynetClientId)}
+                  >
+                    <ProviderLogo provider="PAYNET" height={30} style={{ background: 'transparent', padding: 0 }} />
+                    <span style={providerButtonHint}>{info.paynetEnabled ? 'orqali to‘lash' : 'sozlanmagan'}</span>
+                  </button>
+                </div>
+
+                {showPaynet && info.paynetEnabled && info.paynetClientId ? (
+                  <div
+                    style={{
+                      marginTop: 14,
+                      border: `1px solid ${PROVIDER_BRANDS.PAYNET.color}`,
+                      background: PROVIDER_BRANDS.PAYNET.soft,
+                      borderRadius: 12,
+                      padding: 14,
+                    }}
+                  >
+                    <p style={{ margin: '0 0 8px', fontSize: 14, color: '#334155' }}>
                       Paynet terminali yoki ilovasida quyidagi raqamni kiriting:
                     </p>
                     <div style={paynetIdBox}>{info.paynetClientId}</div>
-                    <p style={{ margin: '10px 0 0', fontSize: 12, color: '#64748b' }}>
+                    <p style={{ margin: '8px 0 0', fontSize: 12, color: '#64748b' }}>
                       To‘lov summasini Paynet’da o‘zingiz kiritasiz.
                     </p>
-                  </>
-                ) : (
-                  <p style={methodHint}>
-                    {!info.paynetEnabled
-                      ? 'Paynet hozircha sozlanmagan. Maktabga murojaat qiling.'
-                      : 'Qarz yo‘q — rahmat!'}
-                  </p>
-                )}
-              </div>
-            </div>
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <p style={{ margin: 0, color: '#15803d', fontSize: 15, textAlign: 'center' }}>Qarz yo‘q — rahmat!</p>
+            )}
           </>
         ) : null}
       </div>

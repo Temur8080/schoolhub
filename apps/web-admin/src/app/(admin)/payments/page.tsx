@@ -13,6 +13,7 @@ import { ReportMonthPicker, defaultMonthRange } from '@/components/ReportMonthPi
 import { statusLabel } from '@/lib/status-labels';
 import { StaffPayPanel, type StaffPayRow, type StaffPayoutItem } from '@/components/StaffPayPanel';
 import { formatPersonDisplay } from '@/lib/format-text';
+import { ProviderBadge } from '@/lib/payment-providers';
 
 function periodLabel(month: string, from: string, to: string) {
   const full = monthRange(month);
@@ -755,7 +756,9 @@ export default function PaymentsPage() {
                     <td>
                       <strong>{formatSom(Number(p.amount))} so‘m</strong>
                     </td>
-                    <td>{PROVIDER_LABELS[p.provider] ?? statusLabel(p.provider)}</td>
+                    <td>
+                      <ProviderBadge provider={p.provider} />
+                    </td>
                     <td>
                       <StatusBadge status={p.status} />
                     </td>

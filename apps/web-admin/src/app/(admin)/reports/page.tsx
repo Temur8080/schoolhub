@@ -11,6 +11,7 @@ import {
   localMonthStart,
   localToday,
 } from '@/lib/csv';
+import { ProviderBadge } from '@/lib/payment-providers';
 type TabId =
   | 'overview'
   | 'students'
@@ -516,7 +517,9 @@ export default function ReportsPage() {
             </div>
             {data.finance.summary.byProvider.slice(0, 2).map((p) => (
               <div key={p.provider} className="rpt-kpi">
-                <span className="rpt-kpi__label">{statusLabel(p.provider)}</span>
+                <span className="rpt-kpi__label">
+                  <ProviderBadge provider={p.provider} />
+                </span>
                 <strong className="rpt-kpi__value">{formatSom(p.amount)}</strong>
                 <span className="rpt-kpi__hint">{p.count} ta</span>
               </div>
