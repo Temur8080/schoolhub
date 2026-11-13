@@ -369,7 +369,8 @@ export class PaynetPaymentService {
      * Paynet'ga qaytariladigan mijoz maydonlari:
      *  name       — "FAMILIYA I."
      *  contract   — oxirgi shartnoma raqami (bo'lmasa bo'sh)
-     *  balance    — paidAmount - totalFee, TIYINDA (manfiy = qarz). To'lovdan keyin aynan summaga oshadi.
+     *  balance    — paidAmount - totalFee, SO'MDA (manfiy = qarz). To'lovdan keyin to'lov summasiga (so'mda) oshadi.
+     *  Eslatma: PerformTransaction'da amount TIYINDA qabul qilinadi.
      *  amount_due — qolgan qarz, "1 774 460 so'm" ko'rinishida
      */
     private async studentFields(s: {
@@ -390,7 +391,7 @@ export class PaynetPaymentService {
         return {
             name: `${s.lastName} ${s.firstName.charAt(0)}.`.trim().toUpperCase(),
             contract: contract?.number ?? '',
-            balance: Math.round((paid - total) * 100),
+            balance: Math.round((paid - total) * 100) / 100,
             // Serverdagi ICU'ga bog'liq bo'lmasligi uchun minglik ajratuvchi qo'lda qo'yiladi
             amount_due: `${String(Math.round(debt)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} so'm`,
         };

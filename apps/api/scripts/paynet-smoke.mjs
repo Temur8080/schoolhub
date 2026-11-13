@@ -95,7 +95,7 @@ async function main() {
     check('to‘lov → timestamp', TS_RE.test(r.json?.result?.timestamp ?? ''), r.json);
     const providerTrnId = r.json?.result?.providerTrnId;
     if (typeof balBefore === 'number') {
-        check('balans to‘lov summasiga oshdi', r.json?.result?.fields?.balance === balBefore + amount, { balBefore, after: r.json?.result?.fields });
+        check('balans to‘lov summasiga oshdi', r.json?.result?.fields?.balance === balBefore + amount / 100, { balBefore, after: r.json?.result?.fields });
     }
     r = await rpc('PerformTransaction', { ...base, transactionId: trn, amount });
     check('takroriy transactionId → 201', errCode(r) === 201, r.json);

@@ -82,7 +82,7 @@ r = await rpc('PerformTransaction', { serviceId: SID, transactionId: trn, transa
 rec('Платёж', 'Дубль transactionId', 'PerformTransaction', r, code(r) === 201, '201');
 r = await rpc('GetInformation', { serviceId: SID, fields });
 rec('Платёж', 'Баланс вырос на сумму платежа', 'GetInformation', r,
-    typeof balBefore === 'number' && r.json?.result?.fields?.balance === balBefore + AMOUNT, `balance +${AMOUNT}`);
+    typeof balBefore === 'number' && r.json?.result?.fields?.balance === balBefore + AMOUNT / 100, `balance +${AMOUNT / 100} so'm`);
 
 // 10-11. Статус транзакции
 r = await rpc('CheckTransaction', { serviceId: SID, transactionId: trn, transactionTime: time });
@@ -177,7 +177,7 @@ ${results.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.group)}: ${esc(x.name)
 </table>
 <h3>Поля в ответах (fields)</h3>
 <table><tr><th>Метод</th><th>Поле</th><th>Значение</th><th>Тип</th></tr>${fieldRows}</table>
-<p class="foot">Внутренний отчёт MControl в формате Paynet API tester (не официальный отчёт Paynet). Дата: ${tashkent()} (Ташкент). Сумма тестового платежа: ${AMOUNT} тийин; платёж отменён.</p>
+<p class="foot">Внутренний отчёт MControl в формате Paynet API tester (не официальный отчёт Paynet). Дата: ${tashkent()} (Ташкент). Сумма тестового платежа: ${AMOUNT} тийин (${AMOUNT / 100} сум); balance и amount_due — в сумах; платёж отменён.</p>
 </section></body></html>`;
     writeFileSync(OUT, html);
     console.log('HTML:', OUT);
