@@ -9,7 +9,8 @@ import { PlatformSettingsService } from '../../platform/platform-settings.servic
  *
  * Model: ko'p martalik to'lov (balansni to'ldirish). Mijoz Paynet terminali/ilovasida
  * o'quvchi telefon raqamini (yoki o'quvchi ID) kiritadi; har bir PerformTransaction
- * o'quvchiga yangi COMPLETED Payment yaratadi va paidAmount qayta hisoblanadi.
+ * o'quvchiga yangi COMPLETED Payment yaratadi va paidAmount shu summaga oshiriladi.
+ * paidAmount qayta hisoblanmaydi: u qo'lda kiritilgan summalarni ham o'z ichiga olishi mumkin.
  *
  * Summalar tiyinda keladi va qaytariladi. Vaqt formati: "yyyy-MM-dd HH:mm:ss" (Toshkent).
  * ChangePassword: Paynet birinchi ulanishda parolni almashtiradi; yangi parol
@@ -190,7 +191,10 @@ export class PaynetPaymentService {
                         transactionTime: trnTime,
                     },
                 });
-                await this.recalcPaid(tx, student.id);
+                await tx.student.update({
+                    where: { id: student.id },
+                    data: { paidAmount: { increment: amountSom } },
+                });
                 return created;
             });
             const fresh = await this.prisma.student.findUniqueOrThrow({ where: { id: student.id } });
@@ -235,7 +239,7 @@ export class PaynetPaymentService {
                 where: { id: txn.paymentId },
                 data: { status: PaymentStatus.REFUNDED, paidAt: null },
             });
-            if (payment.studentId) await this.recalcPaid(tx, payment.studentId);
+            if (payment.studentId) await this.decrementPaid(tx, payment.studentId, txn.amount);
             return updated;
         });
         return {
@@ -369,15 +373,16 @@ export class PaynetPaymentService {
         };
     }
 
-    private async recalcPaid(tx: Prisma.TransactionClient, studentId: string) {
-        const sum = await tx.payment.aggregate({
-            where: { studentId, status: PaymentStatus.COMPLETED },
-            _sum: { amount: true },
-        });
-        await tx.student.update({
+    /** Bekor qilingan to'lov summasini ayiradi (0 dan pastga tushirmaydi) */
+    private async decrementPaid(tx: Prisma.TransactionClient, studentId: string, amount: Prisma.Decimal) {
+        const st = await tx.student.update({
             where: { id: studentId },
-            data: { paidAmount: sum._sum.amount || 0 },
+            data: { paidAmount: { decrement: amount } },
+            select: { paidAmount: true },
         });
+        if (Number(st.paidAmount) < 0) {
+            await tx.student.update({ where: { id: studentId }, data: { paidAmount: 0 } });
+        }
     }
 
     /** "yyyy-MM-dd HH:mm:ss" Toshkent vaqti */
