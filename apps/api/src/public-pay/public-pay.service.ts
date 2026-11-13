@@ -4,6 +4,8 @@ import { toDataURL as qrToDataUrl } from 'qrcode';
 import { PrismaService } from '../prisma/prisma.service';
 import { PlatformSettingsService } from '../platform/platform-settings.service';
 import { ClickPaymentService } from '../payments/providers/click.service';
+import { PaynetPaymentService } from '../payments/providers/paynet.service';
+import { normalizePhone } from '@avtomaktab/shared';
 
 @Injectable()
 export class PublicPayService {
@@ -11,6 +13,7 @@ export class PublicPayService {
         private prisma: PrismaService,
         private settings: PlatformSettingsService,
         private click: ClickPaymentService,
+        private paynet: PaynetPaymentService,
     ) {}
 
     async publicBaseUrl(): Promise<string> {
@@ -44,6 +47,7 @@ export class PublicPayService {
                 firstName: true,
                 lastName: true,
                 middleName: true,
+                phone: true,
                 totalFee: true,
                 paidAmount: true,
                 status: true,
@@ -67,8 +71,18 @@ export class PublicPayService {
         const paidAmount = Number(student.paidAmount);
         const debt = Math.max(0, totalFee - paidAmount);
         const click = await this.click.resolveOrg(student.organization.slug);
+        const paynetCreds = await this.paynet.resolveOrg(student.organization.slug);
         const base = await this.publicBaseUrl();
         const payUrl = this.studentPayUrl(student.payToken, base);
+        // Paynet o'quvchini telefon raqami bo'yicha topadi: terminal/ilovada shu raqam kiritiladi
+        let paynetClientId: string | null = null;
+        if (paynetCreds && student.phone) {
+            try {
+                paynetClientId = normalizePhone(student.phone);
+            } catch {
+                paynetClientId = student.phone;
+            }
+        }
         return {
             kind: 'student' as const,
             payToken: student.payToken,
@@ -82,6 +96,8 @@ export class PublicPayService {
             debt,
             canPay: debt > 0 && Boolean(click),
             clickEnabled: Boolean(click),
+            paynetEnabled: Boolean(paynetCreds),
+            paynetClientId,
             organization: {
                 name: student.organization.name,
                 slug: student.organization.slug,

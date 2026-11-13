@@ -17,7 +17,7 @@ import { PaynetPaymentService } from './providers/paynet.service';
         UzumNasiyaService,
         PaynetPaymentService,
     ],
-    exports: [PaymentsService, ClickPaymentService],
+    exports: [PaymentsService, ClickPaymentService, PaynetPaymentService],
 })
 export class PaymentsModule {
 }
