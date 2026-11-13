@@ -426,13 +426,10 @@ export class ClickPaymentService {
             });
             const studentId = clickTxn.payment.studentId;
             if (studentId) {
-                const sum = await tx.payment.aggregate({
-                    where: { studentId, status: PaymentStatus.COMPLETED },
-                    _sum: { amount: true },
-                });
+                // Qo'shiladi, qayta hisoblanmaydi: qo'lda kiritilgan paidAmount saqlanib qoladi
                 await tx.student.update({
                     where: { id: studentId },
-                    data: { paidAmount: sum._sum.amount || 0 },
+                    data: { paidAmount: { increment: clickTxn.payment.amount } },
                 });
             }
             const walkInId = clickTxn.payment.walkInId;
