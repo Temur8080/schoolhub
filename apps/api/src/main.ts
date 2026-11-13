@@ -1,7 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import { json, urlencoded } from 'express';
+import { json, urlencoded, NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 function isAllowedCorsOrigin(origin: string | undefined): boolean {
@@ -57,6 +57,13 @@ async function bootstrap() {
         crossOriginResourcePolicy: { policy: 'cross-origin' },
     }));
     app.use(json({ limit: '15mb' }));
+    // Paynet JSON-RPC: buzilgan JSON uchun ham HTTP 200 + -32700 (Parse error) kutiladi
+    app.use((err: { type?: string } | undefined, req: Request, res: Response, next: NextFunction) => {
+        if (err?.type === 'entity.parse.failed' && req.path.includes('/payments/paynet/')) {
+            return res.status(200).json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
+        }
+        return next(err);
+    });
     app.use(urlencoded({ extended: true, limit: '15mb' }));
     app.enableCors({
         origin: (origin, callback) => {
