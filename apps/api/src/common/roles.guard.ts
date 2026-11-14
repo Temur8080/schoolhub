@@ -26,6 +26,7 @@ export class RolesGuard implements CanActivate {
             return true;
         }
         if (requiredRoles.includes(user.role)) {
+            // @RequirePermissions ham bo'lsa, yakuniy qarorni PermissionsGuard qiladi
             return true;
         }
         // Custom permissions can grant access even when role is not in @Roles list

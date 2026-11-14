@@ -510,6 +510,31 @@ export function AdminClientShell({ children }: {
             setUser(getUser());
         });
     }, [router]);
+    // Huquqlar o'zgarsa menyu sahifani yangilamasdan moslashsin
+    const hasUser = !!user;
+    useEffect(() => {
+        if (!hasUser)
+            return;
+        let cancelled = false;
+        const tick = () => {
+            if (document.visibilityState === 'hidden' || !getToken())
+                return;
+            refreshUserProfile()
+                .then((u) => {
+                if (!u || cancelled)
+                    return;
+                setUser((prev) => (prev && JSON.stringify(prev) === JSON.stringify(u) ? prev : u));
+            })
+                .catch(() => { });
+        };
+        const id = window.setInterval(tick, 60000);
+        window.addEventListener('focus', tick);
+        return () => {
+            cancelled = true;
+            window.clearInterval(id);
+            window.removeEventListener('focus', tick);
+        };
+    }, [hasUser]);
     useEffect(() => {
         if (!user || !isPlatformRole(user.role))
             return;

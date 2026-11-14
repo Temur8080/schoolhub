@@ -1,8 +1,7 @@
 import { Injectable, NotFoundException, ConflictException, ForbiddenException, BadRequestException, } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { CreateUserDto, UpdateUserDto } from './users.dto';
 import { CreateStaffDto, UpdateStaffDto } from '../platform/platform.dto';
-import { normalizePhone, UserRole, Permission, STAFF_ROLES, ROLE_DEFAULT_PERMISSIONS, hasPermission } from '@avtomaktab/shared';
+import { normalizePhone, UserRole, Permission, STAFF_ROLES, ROLE_DEFAULT_PERMISSIONS, ORG_PERMISSIONS, DIRECTOR_ONLY_PERMISSIONS, DIRECTOR_ONLY_ROLES, PERMISSION_LABELS, ROLE_LABELS, isPlatformRole } from '@avtomaktab/shared';
 import { PermissionsService } from '../common/permissions.service';
 import { BranchScopeService } from '../common/branch-scope.service';
 import { JwtPayload } from '../common/current-user.decorator';
@@ -11,41 +10,28 @@ import { hashPassword, normalizeLogin } from '../common/password.util';
 @Injectable()
 export class UsersService {
     constructor(private prisma: PrismaService, private permissionsService: PermissionsService, private branchScope: BranchScopeService) { }
-    async create(organizationId: string, dto: CreateUserDto) {
-        const phone = normalizePhone(dto.phone);
-        const existing = await this.prisma.user.findUnique({ where: { phone } });
-        if (existing)
-            throw new ConflictException('Telefon raqam allaqachon ro\'yxatdan o\'tgan');
-        const data: Record<string, unknown> = { ...dto, phone, organizationId };
-        if (dto.password) {
-            data.passwordHash = await hashPassword(dto.password);
-            data.appPasswordPlain = dto.password;
-        }
-        return this.prisma.user.create({ data: data as never });
-    }
     async createStaff(organizationId: string, directorId: string, dto: CreateStaffDto) {
         if (!STAFF_ROLES.includes(dto.role as UserRole)) {
             throw new BadRequestException('Bu rol uchun hodim yaratib bo\'lmaydi');
         }
-        const director = await this.prisma.user.findUnique({
-            where: { id: directorId },
-            include: { organization: true },
-        });
-        if (!director || director.organizationId !== organizationId) {
+        const { actor, perms: actorPerms, isTop } = await this.loadActor(directorId);
+        if (!isTop && actor.organizationId !== organizationId) {
             throw new ForbiddenException('Ruxsat yo\'q');
         }
         if (dto.branchId) {
             await this.branchScope.assertBranchInOrg(organizationId, dto.branchId);
         }
-        const directorPerms = this.permissionsService.resolve(director.role as UserRole, this.permissionsService.parseJsonArray(director.permissions), this.permissionsService.parseJsonArray(director.organization?.lockedPermissions));
-        const assignedPerms = dto.permissions?.length
-            ? dto.permissions
-            : ROLE_DEFAULT_PERMISSIONS[dto.role as UserRole] ?? [];
-        for (const p of assignedPerms) {
-            if (!hasPermission(directorPerms, p as Permission)) {
-                throw new ForbiddenException(`Sizda ${p} huquqi yo'q — berib bo'lmaydi`);
-            }
+        if (!isTop && DIRECTOR_ONLY_ROLES.includes(dto.role as UserRole)) {
+            throw new ForbiddenException(`${ROLE_LABELS[dto.role as UserRole] ?? dto.role} rolini faqat direktor tayinlaydi`);
         }
+        // Huquqlar yuborilgan bo'lsa — aniq ro'yxat; aks holda rol standarti.
+        const explicitPerms = !!dto.permissions?.length;
+        const assignedPerms: Permission[] = explicitPerms
+            ? this.cleanPerms(dto.permissions as string[])
+            : [...(ROLE_DEFAULT_PERMISSIONS[dto.role as UserRole] ?? [])];
+        const orgLocked = await this.orgLocked(organizationId);
+        const targetEffective = this.permissionsService.resolve(dto.role as UserRole, assignedPerms, orgLocked, explicitPerms);
+        this.assertCanGrant(actorPerms, isTop, targetEffective, []);
         const login = normalizeLogin(dto.login);
         const taken = await this.prisma.user.findUnique({ where: { login } });
         if (taken)
@@ -97,7 +83,7 @@ export class UsersService {
                 break;
             }
         }
-        return this.prisma.user.create({
+        const created = await this.prisma.user.create({
             data: {
                 organizationId,
                 branchId: dto.branchId ?? null,
@@ -110,6 +96,7 @@ export class UsersService {
                 role: dto.role,
                 position: dto.position ?? dto.role,
                 permissions: assignedPerms,
+                permissionsExplicit: explicitPerms,
                 isActive: true,
                 onboardingStatus: StaffOnboardingStatus.APPROVED,
                 authAllowPassword: true,
@@ -130,6 +117,11 @@ export class UsersService {
                 branch: { select: { id: true, name: true } },
             },
         });
+        await this.audit(organizationId, actor.id, created.id, 'STAFF_CREATED', null, {
+            role: dto.role,
+            permissions: targetEffective,
+        });
+        return this.withEffective(created, orgLocked);
     }
     async findStaffMember(organizationId: string, staffId: string, user?: JwtPayload) {
         const staff = await this.prisma.user.findFirst({
@@ -143,7 +135,7 @@ export class UsersService {
             throw new NotFoundException('Hodim topilmadi');
         if (user)
             this.branchScope.assertBranchAccess(user, staff.branchId);
-        return staff;
+        return this.withEffective(staff, await this.orgLocked(organizationId));
     }
     async updateStaff(organizationId: string, staffId: string, directorId: string, dto: UpdateStaffDto) {
         const staff = await this.prisma.user.findFirst({
@@ -168,21 +160,59 @@ export class UsersService {
         if (dto.branchId) {
             await this.branchScope.assertBranchInOrg(organizationId, dto.branchId);
         }
+        const { actor, perms: actorPerms, isTop } = await this.loadActor(directorId);
+        if (!isTop && actor.organizationId !== organizationId) {
+            throw new ForbiddenException('Ruxsat yo\'q');
+        }
+        const orgLocked = await this.orgLocked(organizationId);
+        const isSelf = staff.id === actor.id;
+        const currentEffective = this.permissionsService.resolve(staff.role as UserRole, this.permissionsService.parseJsonArray(staff.permissions), orgLocked, staff.permissionsExplicit === true);
+        // Tengdosh va yuqori darajadagilar: moderator / xodimlarni boshqaruvchini faqat direktor tahrirlaydi
+        const targetIsManager = DIRECTOR_ONLY_ROLES.includes(staff.role as UserRole) ||
+            currentEffective.some((p) => DIRECTOR_ONLY_PERMISSIONS.includes(p));
+        if (!isTop && !isSelf && targetIsManager) {
+            throw new ForbiddenException('Bu xodimni faqat direktor tahrirlay oladi');
+        }
+        const nextRole = (dto.role ?? staff.role) as UserRole;
+        const roleChanged = !!dto.role && dto.role !== staff.role;
+        if (roleChanged && !isTop && DIRECTOR_ONLY_ROLES.includes(nextRole)) {
+            throw new ForbiddenException(`${ROLE_LABELS[nextRole] ?? nextRole} rolini faqat direktor tayinlaydi`);
+        }
+        let nextPermissions: Permission[] | undefined;
+        let nextExplicit: boolean | undefined;
         if (dto.permissions) {
-            const director = await this.prisma.user.findUnique({
-                where: { id: directorId },
-                include: { organization: true },
-            });
-            const directorPerms = this.permissionsService.resolve(director!.role as UserRole, this.permissionsService.parseJsonArray(director!.permissions), this.permissionsService.parseJsonArray(director!.organization?.lockedPermissions));
-            for (const p of dto.permissions) {
-                if (!hasPermission(directorPerms, p)) {
-                    throw new ForbiddenException(`Sizda ${p} huquqi yo'q`);
-                }
+            // Tahrirlovchi ko'rmaydigan / bera olmaydigan huquqlar o'zgarishsiz qoladi (yashirin huquqlar o'chib ketmasin).
+            const submitted = this.cleanPerms(dto.permissions as string[]);
+            const hidden = isTop ? [] : currentEffective.filter((p) => !actorPerms.includes(p));
+            nextPermissions = Array.from(new Set([...hidden, ...submitted.filter((p) => isTop || actorPerms.includes(p) || currentEffective.includes(p))]));
+            const escalated = submitted.filter((p) => !isTop && !actorPerms.includes(p) && !currentEffective.includes(p));
+            if (escalated.length) {
+                throw new ForbiddenException(`Sizda «${PERMISSION_LABELS[escalated[0]] ?? escalated[0]}» huquqi yo'q — berib bo'lmaydi`);
             }
+            nextExplicit = true;
+        }
+        else if (roleChanged) {
+            // Rol o'zgardi, huquqlar yuborilmadi — yangi rol standarti
+            nextPermissions = [];
+            nextExplicit = false;
+        }
+        const nextEffective = nextPermissions !== undefined
+            ? this.permissionsService.resolve(nextRole, nextPermissions, orgLocked, nextExplicit === true)
+            : roleChanged
+                ? this.permissionsService.resolve(nextRole, this.permissionsService.parseJsonArray(staff.permissions), orgLocked, staff.permissionsExplicit === true)
+                : currentEffective;
+        const added = nextEffective.filter((p) => !currentEffective.includes(p));
+        const removed = currentEffective.filter((p) => !nextEffective.includes(p));
+        this.assertCanGrant(actorPerms, isTop, added, currentEffective);
+        if (isSelf && (roleChanged || added.length || removed.length ||
+            (dto.isAccessLocked !== undefined && dto.isAccessLocked !== staff.isAccessLocked) ||
+            (dto.isActive !== undefined && dto.isActive !== staff.isActive))) {
+            throw new ForbiddenException('O‘z rolingiz, huquqlaringiz va holatingizni o‘zgartira olmaysiz');
         }
         const data: Record<string, unknown> = {
             position: dto.position,
-            permissions: dto.permissions,
+            permissions: nextPermissions,
+            permissionsExplicit: nextExplicit,
             isActive: dto.isActive,
             isAccessLocked: dto.isAccessLocked,
             role: dto.role,
@@ -212,7 +242,7 @@ export class UsersService {
         if (dto.isActive === true && staff.onboardingStatus !== StaffOnboardingStatus.APPROVED) {
             data.onboardingStatus = StaffOnboardingStatus.APPROVED;
         }
-        return this.prisma.user.update({
+        const updated = await this.prisma.user.update({
             where: { id: staffId },
             data: data as never,
             select: {
@@ -220,6 +250,19 @@ export class UsersService {
                 branch: { select: { id: true, name: true } },
             },
         });
+        if (roleChanged || added.length || removed.length) {
+            await this.audit(organizationId, actor.id, staffId, 'PERMISSIONS_CHANGED', { role: staff.role, permissions: currentEffective }, { role: nextRole, permissions: nextEffective, added, removed });
+        }
+        if (dto.isAccessLocked !== undefined && dto.isAccessLocked !== staff.isAccessLocked) {
+            await this.audit(organizationId, actor.id, staffId, dto.isAccessLocked ? 'ACCESS_LOCKED' : 'ACCESS_UNLOCKED', null, null);
+        }
+        if (dto.isActive !== undefined && dto.isActive !== staff.isActive) {
+            await this.audit(organizationId, actor.id, staffId, dto.isActive ? 'ACTIVATED' : 'DEACTIVATED', null, null);
+        }
+        if (dto.password) {
+            await this.audit(organizationId, actor.id, staffId, 'PASSWORD_RESET', null, null);
+        }
+        return this.withEffective(updated, orgLocked);
     }
     async deleteStaff(organizationId: string, staffId: string, directorId: string) {
         if (staffId === directorId) {
@@ -227,12 +270,20 @@ export class UsersService {
         }
         const staff = await this.prisma.user.findFirst({
             where: { id: staffId, organizationId },
-            select: { id: true, role: true, firstName: true, lastName: true },
+            select: { id: true, role: true, firstName: true, lastName: true, permissions: true, permissionsExplicit: true },
         });
         if (!staff)
             throw new NotFoundException('Hodim topilmadi');
         if (staff.role === UserRole.DIRECTOR) {
             throw new BadRequestException('Direktorni o\'chirib bo\'lmaydi');
+        }
+        const { actor, isTop } = await this.loadActor(directorId);
+        if (!isTop && actor.organizationId !== organizationId) {
+            throw new ForbiddenException('Ruxsat yo\'q');
+        }
+        const targetEffective = this.permissionsService.resolve(staff.role as UserRole, this.permissionsService.parseJsonArray(staff.permissions), [], staff.permissionsExplicit === true);
+        if (!isTop && (DIRECTOR_ONLY_ROLES.includes(staff.role as UserRole) || targetEffective.some((p) => DIRECTOR_ONLY_PERMISSIONS.includes(p)))) {
+            throw new ForbiddenException('Bu xodimni faqat direktor o‘chira oladi');
         }
         if (staff.role === UserRole.STUDENT || staff.role === UserRole.PARENT) {
             throw new BadRequestException('Bu foydalanuvchi hodim emas');
@@ -287,6 +338,7 @@ export class UsersService {
             await tx.otpCode.deleteMany({ where: { userId: staffId } });
             await tx.user.delete({ where: { id: staffId } });
         });
+        await this.audit(organizationId, actor.id, staffId, 'STAFF_DELETED', { role: staff.role, name: `${staff.lastName} ${staff.firstName}` }, null);
         return {
             deleted: true,
             id: staffId,
@@ -295,7 +347,8 @@ export class UsersService {
     }
     async findStaff(organizationId: string, user: JwtPayload, branchId?: string) {
         const scopedBranchId = await this.branchScope.resolveListBranchIdForOrg(organizationId, user, branchId);
-        return this.prisma.user.findMany({
+        const orgLocked = await this.orgLocked(organizationId);
+        const rows = await this.prisma.user.findMany({
             where: {
                 organizationId,
                 role: { notIn: [UserRole.STUDENT, UserRole.PARENT] },
@@ -307,6 +360,7 @@ export class UsersService {
             },
             orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
         });
+        return rows.map((r) => this.withEffective(r, orgLocked));
     }
     async findInstructorsForApp(organizationId: string, user: JwtPayload) {
         const where: {
@@ -402,38 +456,6 @@ export class UsersService {
             orderBy: { firstName: 'asc' },
         });
     }
-    async findByOrg(organizationId: string, role?: string) {
-        return this.prisma.user.findMany({
-            where: {
-                organizationId,
-                ...(role ? { role: role as never } : {}),
-                isActive: true,
-            },
-            select: {
-                ...this.staffListSelect(),
-                branch: { select: { id: true, name: true } },
-            },
-            orderBy: { createdAt: 'desc' },
-        });
-    }
-    async findOne(id: string) {
-        const user = await this.prisma.user.findUnique({ where: { id } });
-        if (!user)
-            throw new NotFoundException('Foydalanuvchi topilmadi');
-        const { passwordHash: _, ...rest } = user;
-        return rest;
-    }
-    async update(id: string, dto: UpdateUserDto) {
-        await this.findOne(id);
-        return this.prisma.user.update({
-            where: { id },
-            data: dto,
-            select: {
-                ...this.staffSelect(),
-                branch: { select: { id: true, name: true } },
-            },
-        });
-    }
     private staffListSelect() {
         return {
             id: true,
@@ -447,6 +469,7 @@ export class UsersService {
             role: true,
             position: true,
             permissions: true,
+            permissionsExplicit: true,
             isActive: true,
             isAccessLocked: true,
             onboardingStatus: true,
@@ -472,5 +495,83 @@ export class UsersService {
             ...this.staffListSelect(),
             profilePhotoBase64: true,
         } as const;
+    }
+
+    /* ------------------------------------------------------------ huquq yordamchilari */
+    private async loadActor(actorId: string) {
+        const actor = await this.prisma.user.findUnique({
+            where: { id: actorId },
+            include: { organization: { select: { lockedPermissions: true } } },
+        });
+        if (!actor)
+            throw new ForbiddenException('Ruxsat yo\'q');
+        const perms = this.permissionsService.effectiveOf(actor);
+        const isTop = actor.role === UserRole.DIRECTOR || isPlatformRole(actor.role);
+        return { actor, perms, isTop };
+    }
+    private async orgLocked(organizationId: string): Promise<string[]> {
+        const org = await this.prisma.organization.findUnique({
+            where: { id: organizationId },
+            select: { lockedPermissions: true },
+        });
+        return this.permissionsService.parseJsonArray(org?.lockedPermissions);
+    }
+    private cleanPerms(list: string[]): Permission[] {
+        return Array.from(new Set(list.filter((p): p is Permission => ORG_PERMISSIONS.includes(p as Permission))));
+    }
+    /**
+     * Berish qoidalari: tahrirlovchi faqat o'zida bor huquqni bera oladi; "Xodimlar" huquqini faqat direktor beradi.
+     * `alreadyHad` — xodimda allaqachon bor huquqlar (ularni qayta tekshirmaymiz).
+     */
+    private assertCanGrant(actorPerms: Permission[], isTop: boolean, granted: Permission[], alreadyHad: Permission[]) {
+        if (isTop)
+            return;
+        for (const p of granted) {
+            if (alreadyHad.includes(p))
+                continue;
+            if (DIRECTOR_ONLY_PERMISSIONS.includes(p)) {
+                throw new ForbiddenException(`«${PERMISSION_LABELS[p] ?? p}» huquqini faqat direktor beradi`);
+            }
+            if (!actorPerms.includes(p)) {
+                throw new ForbiddenException(`Sizda «${PERMISSION_LABELS[p] ?? p}» huquqi yo'q — berib bo'lmaydi`);
+            }
+        }
+    }
+    /** Javobga amaldagi huquqlarni qo'shadi (ro'yxat va oyna aynan shuni ko'rsatadi). */
+    private withEffective<T extends { role: unknown; permissions?: unknown; permissionsExplicit?: boolean | null }>(row: T, orgLocked: string[]) {
+        return {
+            ...row,
+            effectivePermissions: this.permissionsService.resolve(row.role as UserRole, this.permissionsService.parseJsonArray(row.permissions), orgLocked, row.permissionsExplicit === true),
+        };
+    }
+    private async audit(organizationId: string | null, actorId: string | null, targetId: string, action: string, before: unknown, after: unknown) {
+        try {
+            await this.prisma.permissionAudit.create({
+                data: {
+                    organizationId,
+                    actorId,
+                    targetId,
+                    action,
+                    before: (before ?? undefined) as never,
+                    after: (after ?? undefined) as never,
+                },
+            });
+        }
+        catch {
+            // Jurnal yozilmasa ham asosiy amal bekor qilinmasin
+        }
+    }
+    async permissionHistory(organizationId: string, staffId: string) {
+        const rows = await this.prisma.permissionAudit.findMany({
+            where: { organizationId, targetId: staffId },
+            orderBy: { createdAt: 'desc' },
+            take: 30,
+        });
+        const actorIds = Array.from(new Set(rows.map((r) => r.actorId).filter((x): x is string => !!x)));
+        const actors = actorIds.length
+            ? await this.prisma.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, firstName: true, lastName: true } })
+            : [];
+        const byId = new Map(actors.map((a) => [a.id, `${a.lastName} ${a.firstName}`.trim()]));
+        return rows.map((r) => ({ ...r, actorName: r.actorId ? byId.get(r.actorId) ?? null : null }));
     }
 }

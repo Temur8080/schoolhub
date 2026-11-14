@@ -506,6 +506,8 @@ model User {
   role                 UserRole
   position             String?
   permissions          Json                  @default("[]")
+  /// true — `permissions` to'liq ro'yxat (rol standarti qo'shilmaydi); false — rol standarti + qo'shimcha
+  permissionsExplicit  Boolean               @default(false)
   isAccessLocked       Boolean               @default(false)
   isActive             Boolean               @default(true)
   onboardingStatus     StaffOnboardingStatus @default(APPROVED)
@@ -1942,4 +1944,19 @@ model PracticalWalkIn {
   @@index([organizationId, paidAt])
   @@index([organizationId, status])
   @@index([instructorId, paidAt])
+}
+
+/// Huquq / rol / blokirovka o'zgarishlari jurnali
+model PermissionAudit {
+  id             String   @id @default(uuid())
+  organizationId String?
+  actorId        String?
+  targetId       String
+  action         String
+  before         Json?
+  after          Json?
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([targetId, createdAt])
 }

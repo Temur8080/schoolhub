@@ -1,3 +1,4 @@
+import { ResourceAccessService } from '../common/resource-access.service';
 import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -5,7 +6,7 @@ import { MarkAttendanceDto, BulkAttendanceDto } from './attendance.dto';
 import { JwtPayload } from '../common/current-user.decorator';
 @Injectable()
 export class AttendanceService {
-    constructor(private prisma: PrismaService) { }
+    constructor(private prisma: PrismaService, private access: ResourceAccessService) { }
     async mark(dto: MarkAttendanceDto, user: JwtPayload) {
         await this.prisma.schedule.findUniqueOrThrow({ where: { id: dto.scheduleId } });
         if (user.role === UserRole.GROUP_LEADER) {
@@ -57,7 +58,22 @@ export class AttendanceService {
         }, user)));
         return { marked: results.length };
     }
-    async getBySchedule(scheduleId: string) {
+    async getBySchedule(scheduleId: string, user: JwtPayload) {
+        // Dars foydalanuvchi tashkilotiga tegishli bo'lishi shart
+        const schedule = await this.prisma.schedule.findUnique({
+            where: { id: scheduleId },
+            select: {
+                group: { select: { organizationId: true } },
+                student: { select: { organizationId: true } },
+                instructor: { select: { organizationId: true } },
+            },
+        });
+        if (!schedule)
+            throw new NotFoundException('Dars topilmadi');
+        const orgId = schedule.group?.organizationId ?? schedule.student?.organizationId ?? schedule.instructor?.organizationId;
+        if (!orgId)
+            throw new NotFoundException('Dars topilmadi');
+        this.access.assertOrgAccess(user, orgId);
         return this.prisma.attendance.findMany({
             where: { scheduleId },
             include: {
@@ -66,10 +82,9 @@ export class AttendanceService {
             },
         });
     }
-    async getStudentStats(studentId: string) {
-        const student = await this.prisma.student.findUnique({ where: { id: studentId } });
-        if (!student)
-            throw new NotFoundException('O\'quvchi topilmadi');
+    async getStudentStats(studentId: string, user: JwtPayload) {
+        // O'quvchi faqat o'zini, xodim faqat o'z tashkilotidagini ko'radi
+        await this.access.assertStudentAccess(user, studentId);
         const [total, present, absent] = await Promise.all([
             this.prisma.attendance.count({ where: { studentId } }),
             this.prisma.attendance.count({ where: { studentId, status: 'PRESENT' } }),

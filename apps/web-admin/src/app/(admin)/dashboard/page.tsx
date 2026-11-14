@@ -26,7 +26,8 @@ interface DashboardData {
   totalStudents: number;
   activeStudents: number;
   totalGroups: number;
-  monthlyRevenue: number;
+  /** null — foydalanuvchida moliya / hisobot huquqi yo'q */
+  monthlyRevenue: number | null;
   recentEnrollments: number;
   passRate: number;
   ops?: DashboardOps;
@@ -438,15 +439,27 @@ export default function DashboardPage() {
           href="/students"
           loading={busy}
         />
-        <KpiCard
-          icon="money"
-          tone="violet"
-          label="Daromad · shu oy"
-          value={<>{formatMoneyShort(data?.monthlyRevenue ?? 0, { currency: false })}<small> so‘m</small></>}
-          foot={<span className="dsh-muted">To‘langan to‘lovlar bo‘yicha</span>}
-          href="/payments"
-          loading={busy}
-        />
+        {data && data.monthlyRevenue == null ? (
+          <KpiCard
+            icon="groups"
+            tone="violet"
+            label="Faol guruhlar"
+            value={formatNumber(data.totalGroups)}
+            foot={<span className="dsh-muted">Guruhlar va qayta tayyorlash</span>}
+            href="/groups"
+            loading={busy}
+          />
+        ) : (
+          <KpiCard
+            icon="money"
+            tone="violet"
+            label="Daromad · shu oy"
+            value={<>{formatMoneyShort(data?.monthlyRevenue ?? 0, { currency: false })}<small> so‘m</small></>}
+            foot={<span className="dsh-muted">To‘langan to‘lovlar bo‘yicha</span>}
+            href="/payments"
+            loading={busy}
+          />
+        )}
         <KpiCard
           icon="calendar"
           tone="amber"

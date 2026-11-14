@@ -10,6 +10,8 @@ export interface AuthUser {
     branchId?: string;
     position?: string;
     permissions?: Permission[];
+    /** Tashkilot uchun platforma o'chirgan huquqlar */
+    lockedPermissions?: string[];
     organizationName?: string;
 }
 export function getToken(): string | null {

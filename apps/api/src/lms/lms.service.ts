@@ -6,7 +6,11 @@ import { SubmitTestDto, UpdateProgressDto } from './lms.dto';
 @Injectable()
 export class LmsService {
     constructor(private prisma: PrismaService, private access: ResourceAccessService) { }
-    async getModules(courseId: string) {
+    async getModules(courseId: string, user: JwtPayload) {
+        const course = await this.prisma.course.findUnique({ where: { id: courseId }, select: { organizationId: true } });
+        if (!course)
+            throw new NotFoundException('Kurs topilmadi');
+        this.access.assertOrgAccess(user, course.organizationId);
         return this.prisma.courseModule.findMany({
             where: { courseId },
             orderBy: { orderIndex: 'asc' },

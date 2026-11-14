@@ -16,6 +16,7 @@ export interface AuthUserPayload {
     branchId?: string;
     studentId?: string;
     permissions: string[];
+    lockedPermissions?: string[];
     isAccessLocked: boolean;
     position?: string;
 }
@@ -90,7 +91,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         if (user.role === UserRole.STUDENT) {
             await this.studentAccess.assertCanAccessByUserId(user.id);
         }
-        const permissions = this.permissionsService.resolve(user.role as UserRole, this.permissionsService.parseJsonArray(user.permissions), this.permissionsService.parseJsonArray(user.organization?.lockedPermissions));
+        const permissions = this.permissionsService.effectiveOf(user);
         let branchId = user.branchId ?? undefined;
         if (!branchId && user.organizationId) {
             const sole = await this.prisma.branch.findMany({
@@ -116,6 +117,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
             branchId,
             studentId: user.studentProfile?.id,
             permissions,
+            lockedPermissions: this.permissionsService.parseJsonArray(user.organization?.lockedPermissions),
             isAccessLocked: user.isAccessLocked,
             position: user.position ?? undefined,
         };

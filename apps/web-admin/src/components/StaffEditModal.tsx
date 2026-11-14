@@ -1,6 +1,8 @@
 'use client';
 
-import { FormEvent, ReactNode, useMemo, useState } from 'react';
+import { FormEvent, ReactNode, useEffect, useMemo, useState } from 'react';
+import { api } from '@/lib/api';
+import { formatDateTime } from '@/lib/format';
 import { Modal, FormRow } from '@/components/ui/Modal';
 import {
   ORG_PERMISSIONS,
@@ -79,6 +81,9 @@ export function StaffFormModal({
   positionHints,
   canAssignPermission,
   staffMeta,
+  lockedPermissions = [],
+  isTopEditor = false,
+  historyUrl,
 }: {
   mode: StaffFormMode;
   form: StaffFormValues;
@@ -92,6 +97,12 @@ export function StaffFormModal({
   positionHints?: string[];
   canAssignPermission: (p: Permission) => boolean;
   staffMeta?: StaffMeta;
+  /** Tashkilot uchun platforma o'chirgan huquqlar — belgilab bo'lmaydi */
+  lockedPermissions?: string[];
+  /** Direktor / platforma: barcha rollar va huquqlarni bera oladi */
+  isTopEditor?: boolean;
+  /** Tahrirlashda: huquq o'zgarishlari tarixi */
+  historyUrl?: string;
 }) {
   const isEdit = mode === 'edit';
   const formId = isEdit ? 'edit-staff-form' : 'add-staff-form';
@@ -124,6 +135,10 @@ export function StaffFormModal({
       permissions: defaults.filter((p) => canAssignPermission(p)),
     });
   }
+
+  const roleDefaults = ROLE_DEFAULT_PERMISSIONS[form.role as UserRole] ?? [];
+  const activeCount = form.permissions.filter((p) => !lockedPermissions.includes(p)).length;
+  const removedDefaults = roleDefaults.filter((p) => !form.permissions.includes(p) && !lockedPermissions.includes(p));
 
   function togglePerm(p: Permission) {
     const next = form.permissions.includes(p)
@@ -331,7 +346,7 @@ export function StaffFormModal({
                 onChange={(e) => setRole(e.target.value)}
                 disabled={loading}
               >
-                {STAFF_ROLE_OPTIONS.map((r) => (
+                {STAFF_ROLE_OPTIONS.filter((r) => isTopEditor || r.value !== 'MODERATOR' || r.value === form.role).map((r) => (
                   <option key={r.value} value={r.value}>{r.label}</option>
                 ))}
               </select>
@@ -417,31 +432,135 @@ export function StaffFormModal({
               disabled={loading}
               onClick={() => {
                 const defaults = ROLE_DEFAULT_PERMISSIONS[form.role as UserRole] ?? [];
+                // Bera olmaydigan huquqlar o'zgarishsiz qoladi (server ham ularni saqlaydi)
+                const keep = form.permissions.filter((p) => !canAssignPermission(p));
                 onChange({
                   ...form,
-                  permissions: defaults.filter((p) => canAssignPermission(p)),
+                  permissions: Array.from(new Set([...keep, ...defaults.filter((p) => canAssignPermission(p))])),
                 });
               }}
             >
-              Rol standarti
+              Rol standartiga qaytarish
             </button>
-            <span className="staff-form-perms-count">{form.permissions.length} ta</span>
+            <span className="staff-form-perms-count">{activeCount} ta huquq</span>
           </div>
-          <div className="staff-form-perms">
-            {assignable.map((p) => (
-              <label key={p} className="staff-form-check">
-                <input
-                  type="checkbox"
-                  checked={form.permissions.includes(p)}
-                  onChange={() => togglePerm(p)}
-                  disabled={loading}
-                />
-                {PERMISSION_LABELS[p]}
-              </label>
-            ))}
+          <p className="perm-help">
+            Belgi olib tashlansa, huquq haqiqatan olib qo‘yiladi — rol standartidagi huquq ham.
+            <span className="perm-legend"><span className="perm-tag perm-tag--std">standart</span> — «{ROLE_LABELS[form.role as keyof typeof ROLE_LABELS] ?? form.role}» rolida odatda bor</span>
+          </p>
+          <div className="staff-form-perms perm-grid">
+            {ORG_PERMISSIONS.map((p) => {
+              const locked = lockedPermissions.includes(p);
+              const allowed = canAssignPermission(p);
+              const isDefault = roleDefaults.includes(p);
+              const checked = form.permissions.includes(p) && !locked;
+              const reason = locked
+                ? 'Tashkilotingiz uchun platforma tomonidan o‘chirilgan'
+                : !allowed
+                  ? (p === Permission.STAFF_MANAGE ? 'Bu huquqni faqat direktor beradi' : 'Sizda bu huquq yo‘q — bera olmaysiz')
+                  : undefined;
+              return (
+                <label
+                  key={p}
+                  className={`staff-form-check perm-item${checked ? ' is-on' : ''}${locked || !allowed ? ' is-disabled' : ''}`}
+                  title={reason}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => togglePerm(p)}
+                    disabled={loading || locked || !allowed}
+                  />
+                  <span className="perm-item__label">{PERMISSION_LABELS[p]}</span>
+                  {isDefault && !locked ? <span className="perm-tag perm-tag--std">standart</span> : null}
+                  {locked ? <span className="perm-tag perm-tag--locked">o‘chirilgan</span> : null}
+                  {!locked && !allowed ? <span className="perm-tag perm-tag--lock" aria-hidden>🔒</span> : null}
+                </label>
+              );
+            })}
           </div>
+          {removedDefaults.length > 0 ? (
+            <p className="perm-warn">
+              Rol standartidan olib qo‘yilgan: {removedDefaults.map((p) => PERMISSION_LABELS[p]).join(', ')}
+            </p>
+          ) : null}
         </Section>
+
+        {historyUrl ? <PermissionHistory url={historyUrl} /> : null}
       </form>
     </Modal>
+  );
+}
+
+const AUDIT_LABELS: Record<string, string> = {
+  STAFF_CREATED: 'Xodim yaratildi',
+  PERMISSIONS_CHANGED: 'Rol / huquqlar o‘zgartirildi',
+  ACCESS_LOCKED: 'Hisob bloklandi',
+  ACCESS_UNLOCKED: 'Blok olib tashlandi',
+  ACTIVATED: 'Faollashtirildi',
+  DEACTIVATED: 'Nofaol qilindi',
+  PASSWORD_RESET: 'Parol almashtirildi',
+};
+
+type AuditRow = {
+  id: string;
+  action: string;
+  createdAt: string;
+  actorName?: string | null;
+  before?: { role?: string } | null;
+  after?: { role?: string; added?: string[]; removed?: string[] } | null;
+};
+
+function PermissionHistory({ url }: { url: string }) {
+  const [rows, setRows] = useState<AuditRow[] | null>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open || rows) return;
+    api<AuditRow[]>(url).then(setRows).catch(() => setRows([]));
+  }, [open, rows, url]);
+  return (
+    <section className="staff-form-section perm-history">
+      <button type="button" className="perm-history__toggle" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        O‘zgarishlar tarixi
+        <span aria-hidden>{open ? '▴' : '▾'}</span>
+      </button>
+      {open ? (
+        rows === null ? (
+          <p className="cell-muted">Yuklanmoqda…</p>
+        ) : rows.length === 0 ? (
+          <p className="cell-muted">Hozircha yozuv yo‘q. Jurnal shu yangilanishdan keyin yozila boshlaydi.</p>
+        ) : (
+          <ul className="perm-history__list">
+            {rows.map((r) => {
+              const roleFrom = r.before?.role;
+              const roleTo = r.after?.role;
+              return (
+                <li key={r.id}>
+                  <div className="perm-history__head">
+                    <strong>{AUDIT_LABELS[r.action] ?? r.action}</strong>
+                    <span className="cell-muted">{formatDateTime(r.createdAt)}{r.actorName ? ` · ${r.actorName}` : ''}</span>
+                  </div>
+                  {roleFrom && roleTo && roleFrom !== roleTo ? (
+                    <div className="perm-history__line">
+                      Rol: {ROLE_LABELS[roleFrom as keyof typeof ROLE_LABELS] ?? roleFrom} → {ROLE_LABELS[roleTo as keyof typeof ROLE_LABELS] ?? roleTo}
+                    </div>
+                  ) : null}
+                  {r.after?.added?.length ? (
+                    <div className="perm-history__line perm-history__line--add">
+                      + {r.after.added.map((p) => PERMISSION_LABELS[p as Permission] ?? p).join(', ')}
+                    </div>
+                  ) : null}
+                  {r.after?.removed?.length ? (
+                    <div className="perm-history__line perm-history__line--del">
+                      − {r.after.removed.map((p) => PERMISSION_LABELS[p as Permission] ?? p).join(', ')}
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        )
+      ) : null}
+    </section>
   );
 }

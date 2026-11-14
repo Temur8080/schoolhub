@@ -4,7 +4,6 @@ import { UserRole } from '@prisma/client';
 import { Permission } from '@avtomaktab/shared';
 import { UsersService } from './users.service';
 import { OnboardingService } from '../onboarding/onboarding.service';
-import { CreateUserDto, UpdateUserDto } from './users.dto';
 import { CreateStaffDto, UpdateStaffDto } from '../platform/platform.dto';
 import { Roles, RequirePermissions } from '../common/decorators';
 import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
@@ -83,38 +82,14 @@ export class UsersController {
     user: JwtPayload) {
         return this.service.deleteStaff(organizationId, staffId, user.sub);
     }
-    @Post('users')
+    @Get('staff/:staffId/permission-history')
     @RequirePermissions(Permission.STAFF_MANAGE)
-    create(
+    @ApiOperation({ summary: 'Xodim huquq / rol o\'zgarishlari tarixi' })
+    permissionHistory(
     @Param('organizationId')
-    organizationId: string, 
-    @Body()
-    dto: CreateUserDto) {
-        return this.service.create(organizationId, dto);
-    }
-    @Get('users')
-    @RequirePermissions(Permission.STAFF_MANAGE)
-    findAll(
-    @Param('organizationId')
-    organizationId: string, 
-    @Query('role')
-    role?: string) {
-        return this.service.findByOrg(organizationId, role);
-    }
-    @Get('users/:id')
-    @RequirePermissions(Permission.STAFF_MANAGE)
-    findOne(
-    @Param('id')
-    id: string) {
-        return this.service.findOne(id);
-    }
-    @Patch('users/:id')
-    @RequirePermissions(Permission.STAFF_MANAGE)
-    update(
-    @Param('id')
-    id: string, 
-    @Body()
-    dto: UpdateUserDto) {
-        return this.service.update(id, dto);
+    organizationId: string,
+    @Param('staffId')
+    staffId: string) {
+        return this.service.permissionHistory(organizationId, staffId);
     }
 }

@@ -1,7 +1,7 @@
 import { Injectable, CanActivate, ExecutionContext, ForbiddenException, } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { UserRole } from '@prisma/client';
-import { Permission, hasPermission, isPlatformRole } from '@avtomaktab/shared';
+import { Permission, hasPermission, isPlatformRole, roleImpliesPermission } from '@avtomaktab/shared';
 import { ROLES_KEY, PERMISSIONS_KEY, IS_PUBLIC_KEY } from './decorators';
 @Injectable()
 export class PermissionsGuard implements CanActivate {
@@ -36,13 +36,26 @@ export class PermissionsGuard implements CanActivate {
 
         const roleOk = !!requiredRoles?.length && requiredRoles.includes(user.role as UserRole);
         const permOk = !!requiredPerms?.length && hasPermission(effective, requiredPerms);
+        // Tashkilot uchun platforma bloklagan funksiya — hech kimga (direktorga ham) ochilmaydi.
+        const orgLocked = !!requiredPerms?.length &&
+            requiredPerms.every((p) => (user.lockedPermissions ?? []).includes(p));
 
-        // @Roles + @RequirePermissions birga: rol YOKI huquq yetarli
+        // @Roles + @RequirePermissions birga:
+        //  - huquq bo'lsa — o'tadi;
+        //  - rol ro'yxatda bo'lsa-yu, lekin bu rol odatda shu huquq bilan boshqarilsa (rol standartida bor) —
+        //    huquq talab qilinadi. Aks holda xodimdan huquqni olib qo'yish hech narsa o'zgartirmas edi.
+        //  - rol standartida bu huquq bo'lmasa (masalan instruktorga maxsus ruxsat) — eski xatti-harakat: rol yetarli.
         if (requiredRoles?.length && requiredPerms?.length) {
-            if (roleOk || permOk)
+            if (orgLocked)
+                throw new ForbiddenException('Bu funksiya tashkilotingiz uchun o‘chirilgan');
+            if (permOk)
+                return true;
+            if (roleOk && !roleImpliesPermission(user.role, requiredPerms))
                 return true;
             throw new ForbiddenException('Huquq yetarli emas');
         }
+        if (orgLocked)
+            throw new ForbiddenException('Bu funksiya tashkilotingiz uchun o‘chirilgan');
         if (requiredPerms?.length && !permOk) {
             throw new ForbiddenException('Huquq yetarli emas');
         }

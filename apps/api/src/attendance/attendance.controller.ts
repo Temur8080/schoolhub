@@ -31,16 +31,21 @@ export class AttendanceController {
         return this.service.markBulk(dto, user);
     }
     @Get('schedule/:scheduleId')
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.ACCOUNTANT, UserRole.THEORY_TEACHER, UserRole.INSTRUCTOR, UserRole.MECHANIC, UserRole.MARKETOLOG, UserRole.PRACTICE_DESK)
     getBySchedule(
     @Param('scheduleId')
-    scheduleId: string) {
-        return this.service.getBySchedule(scheduleId);
+    scheduleId: string,
+    @CurrentUser()
+    user: JwtPayload) {
+        return this.service.getBySchedule(scheduleId, user);
     }
     @Get('student/:studentId/stats')
     getStudentStats(
     @Param('studentId')
-    studentId: string) {
-        return this.service.getStudentStats(studentId);
+    studentId: string,
+    @CurrentUser()
+    user: JwtPayload) {
+        return this.service.getStudentStats(studentId, user);
     }
     @Get('student/:studentId/history')
     @Roles(

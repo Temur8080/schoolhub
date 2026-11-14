@@ -499,3 +499,73 @@
     animation: none;
   }
 }
+
+/* ---------- Xodim huquqlari ---------- */
+.perm-help { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-muted); }
+.perm-legend { display: block; margin-top: 4px; }
+.staff-form-perms.perm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 8px;
+}
+.staff-form-check.perm-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 1px solid #e5eaf2;
+  border-radius: 10px;
+  background: #fff;
+  font-size: 13.5px;
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s;
+}
+.staff-form-check.perm-item:hover { border-color: #c7d2fe; }
+.staff-form-check.perm-item.is-on { border-color: #93c5fd; background: #eff6ff; }
+.staff-form-check.perm-item.is-disabled { cursor: not-allowed; background: #f8fafc; color: #94a3b8; }
+.perm-item__label { flex: 1; min-width: 0; }
+.perm-tag { flex-shrink: 0; padding: 1px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 600; line-height: 16px; }
+.perm-tag--std { background: #eef2ff; color: #4338ca; }
+.perm-tag--locked { background: #fef2f2; color: #b91c1c; }
+.perm-tag--lock { padding: 0; background: none; font-size: 12px; }
+.perm-warn {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  font-size: 12.5px;
+}
+.perm-std-chip {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #4338ca;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 16px;
+}
+.perm-history__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #e5eaf2;
+  border-radius: 10px;
+  background: #fff;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+.perm-history__list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.perm-history__list li { padding: 10px 12px; border-radius: 10px; background: #f8fafc; font-size: 13px; }
+.perm-history__head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+.perm-history__line { margin-top: 4px; }
+.perm-history__line--add { color: #047857; }
+.perm-history__line--del { color: #b91c1c; }
+.staff-form-perms.perm-grid { max-height: none; overflow: visible; }

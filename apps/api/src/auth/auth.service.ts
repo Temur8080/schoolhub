@@ -284,7 +284,7 @@ export class AuthService {
             subscriptionNote?: string | null;
         } | null;
     }) {
-        const permissions = this.permissionsService.resolve(user.role as UserRole, this.permissionsService.parseJsonArray(user.permissions), this.permissionsService.parseJsonArray(user.organization?.lockedPermissions));
+        const permissions = this.permissionsService.effectiveOf(user);
         const payload = {
             sub: user.id,
             phone: user.phone,
@@ -352,7 +352,7 @@ export class AuthService {
         if (user.role === UserRole.STUDENT) {
             await this.studentAccess.assertCanAccessByUserId(user.id);
         }
-        const permissions = this.permissionsService.resolve(user.role as UserRole, this.permissionsService.parseJsonArray(user.permissions), this.permissionsService.parseJsonArray(user.organization?.lockedPermissions));
+        const permissions = this.permissionsService.effectiveOf(user);
         return {
             id: user.id,
             phone: user.phone,
@@ -364,6 +364,7 @@ export class AuthService {
             role: user.role,
             position: user.position,
             permissions,
+            lockedPermissions: this.permissionsService.parseJsonArray(user.organization?.lockedPermissions),
             organizationId: user.organizationId,
             organizationName: user.organization?.name,
             branchId: user.branchId,

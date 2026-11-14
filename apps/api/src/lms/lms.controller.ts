@@ -14,8 +14,10 @@ export class LmsController {
     @ApiOperation({ summary: 'Kurs modullari' })
     getModules(
     @Param('courseId')
-    courseId: string) {
-        return this.service.getModules(courseId);
+    courseId: string,
+    @CurrentUser()
+    user: JwtPayload) {
+        return this.service.getModules(courseId, user);
     }
     @Get('students/:studentId/progress')
     @Roles(UserRole.STUDENT, UserRole.DIRECTOR, UserRole.THEORY_TEACHER, UserRole.REGISTRAR)

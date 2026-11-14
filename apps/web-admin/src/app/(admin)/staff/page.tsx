@@ -10,7 +10,7 @@ import { RowActions } from '@/components/ui/RowActions';
 import StaffScheduleModal from '@/components/StaffScheduleModal';
 import { StaffSalaryRatesModal } from '@/components/StaffSalaryRatesModal';
 import { StaffFormModal, type StaffFormValues } from '@/components/StaffEditModal';
-import { ROLE_LABELS, Permission } from '@/lib/permissions';
+import { ROLE_LABELS, Permission, DIRECTOR_ONLY_PERMISSIONS, ROLE_DEFAULT_PERMISSIONS } from '@/lib/permissions';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { phonePayload } from '@/components/ui/FormattedInputs';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
@@ -26,6 +26,9 @@ interface StaffMember {
     role: string;
     position?: string;
     permissions: Permission[];
+    /** Server hisoblagan amaldagi huquqlar (rol standarti, qo'shimcha va bloklar hisobga olingan) */
+    effectivePermissions?: Permission[];
+    permissionsExplicit?: boolean;
     isActive: boolean;
     isAccessLocked: boolean;
     authAllowFingerprint?: boolean;
@@ -63,7 +66,7 @@ const emptyForm = (): StaffFormValues => ({
     password: '',
     role: 'REGISTRAR',
     position: '',
-    permissions: [],
+    permissions: [...(ROLE_DEFAULT_PERMISSIONS.REGISTRAR ?? [])],
     isActive: true,
     isAccessLocked: false,
     authAllowFingerprint: false,
@@ -98,8 +101,12 @@ export default function StaffPage() {
             setCreateForm((f) => ({ ...f, branchId: soleBranchId(branches) }));
         }
     }, [branches]);
+    const isTopEditor = user?.role === 'DIRECTOR' || !!user?.permissions?.includes(Permission.PLATFORM_ALL);
     function canAssignPermission(p: Permission) {
-        return Boolean(user?.permissions?.includes(Permission.PLATFORM_ALL) || user?.permissions?.includes(p));
+        if (isTopEditor)
+            return true;
+        // "Xodimlar" huquqini faqat direktor beradi; qolganlarini — o'zida bor bo'lsa
+        return !DIRECTOR_ONLY_PERMISSIONS.includes(p) && !!user?.permissions?.includes(p);
     }
     function openCreate() {
         setError('');
@@ -123,7 +130,7 @@ export default function StaffPage() {
             password: '',
             role: s.role,
             position: s.position ?? '',
-            permissions: [...(s.permissions ?? [])],
+            permissions: [...(s.effectivePermissions ?? s.permissions ?? [])],
             isActive: s.isActive,
             isAccessLocked: s.isAccessLocked,
             authAllowFingerprint: s.authAllowFingerprint === true,
@@ -156,7 +163,8 @@ export default function StaffPage() {
                     role: createForm.role,
                     position: createForm.position || undefined,
                     branchId: createForm.branchId || createBranchId || undefined,
-                    permissions: createForm.permissions.length ? createForm.permissions : undefined,
+                    // Rol standarti o'zgartirilmagan bo'lsa — standart rejim (keyin rol standarti yangilansa, xodimga ham tushadi)
+                    permissions: sameSet(createForm.permissions, ROLE_DEFAULT_PERMISSIONS[createForm.role as keyof typeof ROLE_DEFAULT_PERMISSIONS] ?? []) ? undefined : createForm.permissions,
                 }),
             });
             setCreateForm(emptyForm());
@@ -298,9 +306,8 @@ export default function StaffPage() {
                 <td>{normalizePosition(s.position ?? ROLE_LABELS[s.role as keyof typeof ROLE_LABELS] ?? s.role)}</td>
                 {showBranchColumn && <td>{s.branch?.name ?? '—'}</td>}
                 <td className="cell-muted" style={{ fontSize: 13 }}>
-                  {(s.permissions?.length ?? 0) > 0
-                ? `${s.permissions.length} ta huquq`
-                : 'Standart rol huquqlari'}
+                  {`${(s.effectivePermissions ?? s.permissions ?? []).length} ta huquq`}
+                  {s.permissionsExplicit ? null : <span className="perm-std-chip" title="Rol standarti bo‘yicha">standart</span>}
                 </td>
                 <td>
                   <span className={`badge ${s.onboardingStatus === 'PENDING_APPROVAL' ? 'badge-amber'
@@ -336,6 +343,8 @@ export default function StaffPage() {
             .map((s) => normalizePosition(s.position ?? ROLE_LABELS[s.role as keyof typeof ROLE_LABELS] ?? s.role))
             .filter(Boolean)}
           canAssignPermission={canAssignPermission}
+          lockedPermissions={user?.lockedPermissions ?? []}
+          isTopEditor={isTopEditor}
         />
       )}
 
@@ -354,6 +363,9 @@ export default function StaffPage() {
             .map((s) => normalizePosition(s.position ?? ROLE_LABELS[s.role as keyof typeof ROLE_LABELS] ?? s.role))
             .filter(Boolean)}
           canAssignPermission={canAssignPermission}
+          lockedPermissions={user?.lockedPermissions ?? []}
+          isTopEditor={isTopEditor}
+          historyUrl={orgId && editing ? `/organizations/${orgId}/staff/${editing.id}/permission-history` : undefined}
           staffMeta={{
             login: editing.login,
             appPasswordPlain: editing.appPasswordPlain,
@@ -375,4 +387,11 @@ export default function StaffPage() {
         />
       )}
     </PageShell>);
+}
+
+function sameSet(a: readonly string[], b: readonly string[]) {
+    if (a.length !== b.length)
+        return false;
+    const set = new Set(a);
+    return b.every((x) => set.has(x));
 }

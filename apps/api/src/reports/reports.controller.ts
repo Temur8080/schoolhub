@@ -1,4 +1,8 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
+import { UserRole } from '@prisma/client';
+import { Permission, hasPermission } from '@avtomaktab/shared';
+import { Roles, RequirePermissions } from '../common/decorators';
+import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { ReportsService } from './reports.service';
 @ApiTags('reports')
@@ -7,13 +11,20 @@ import { ReportsService } from './reports.service';
 export class ReportsController {
     constructor(private service: ReportsService) { }
     @Get('dashboard')
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.ACCOUNTANT, UserRole.THEORY_TEACHER, UserRole.INSTRUCTOR, UserRole.MECHANIC, UserRole.MARKETOLOG, UserRole.PRACTICE_DESK)
     @ApiOperation({ summary: 'Dashboard KPI' })
-    getDashboard(
+    async getDashboard(
     @Param('organizationId')
-    organizationId: string) {
-        return this.service.getDashboard(organizationId);
+    organizationId: string,
+    @CurrentUser()
+    user: JwtPayload) {
+        const data = await this.service.getDashboard(organizationId);
+        // Daromadni faqat moliya / hisobot huquqi borlar ko'radi
+        const canSeeFinance = hasPermission((user.permissions ?? []) as Permission[], [Permission.REPORTS_VIEW, Permission.PAYMENTS_MANAGE]);
+        return canSeeFinance ? data : { ...data, monthlyRevenue: null };
     }
     @Get('enrollment-trend')
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.ACCOUNTANT, UserRole.THEORY_TEACHER, UserRole.INSTRUCTOR, UserRole.MECHANIC, UserRole.MARKETOLOG, UserRole.PRACTICE_DESK)
     @ApiOperation({ summary: 'Enrollment trend' })
     getEnrollmentTrend(
     @Param('organizationId')
@@ -23,6 +34,7 @@ export class ReportsController {
         return this.service.getEnrollmentTrend(organizationId, Number(months) || 6);
     }
     @Get('instructor-performance')
+    @RequirePermissions(Permission.REPORTS_VIEW)
     @ApiOperation({ summary: 'Instruktor samaradorligi' })
     getInstructorPerformance(
     @Param('organizationId')
@@ -30,6 +42,7 @@ export class ReportsController {
         return this.service.getInstructorPerformance(organizationId);
     }
     @Get('workload')
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.ACCOUNTANT, UserRole.THEORY_TEACHER, UserRole.INSTRUCTOR, UserRole.MECHANIC, UserRole.MARKETOLOG, UserRole.PRACTICE_DESK)
     @ApiOperation({ summary: 'Instruktor va mashina yuklamasi (real vaqt)' })
     getWorkload(
     @Param('organizationId')
@@ -37,6 +50,7 @@ export class ReportsController {
         return this.service.getWorkload(organizationId);
     }
     @Get('gps-summary')
+    @RequirePermissions(Permission.REPORTS_VIEW)
     @ApiOperation({ summary: 'GPS va hodim harakati hisoboti (kun yoki davr)' })
     getGpsSummary(
     @Param('organizationId')
@@ -50,6 +64,7 @@ export class ReportsController {
         return this.service.getGpsSummary(organizationId, { date, from, to });
     }
     @Get('full')
+    @RequirePermissions(Permission.REPORTS_VIEW)
     @ApiOperation({ summary: "To'liq hisobotlar to'plami (davr bo'yicha)" })
     getFullPack(
     @Param('organizationId')

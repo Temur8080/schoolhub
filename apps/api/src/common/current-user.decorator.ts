@@ -7,6 +7,8 @@ export interface JwtPayload {
     branchId?: string;
     studentId?: string;
     permissions?: string[];
+    /** Tashkilot darajasida bloklangan huquqlar (platforma qo'ygan). */
+    lockedPermissions?: string[];
     isAccessLocked?: boolean;
     position?: string;
 }

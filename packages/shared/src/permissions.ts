@@ -159,8 +159,18 @@ export const STAFF_ROLES: UserRole[] = [
     UserRole.MARKETOLOG,
     UserRole.PRACTICE_DESK,
 ];
-export function resolveEffectivePermissions(role: UserRole, customPermissions: string[] = [], lockedPermissions: string[] = []): Permission[] {
+/**
+ * Amaldagi huquqlar.
+ *
+ * - `explicit = true` (xodim huquqlari tahrirlangan): xodim ro'yxati — yagona manba.
+ *   Rol standartidagi huquqni olib qo'yish shu yo'l bilan ishlaydi.
+ * - `explicit = false` (eski yozuvlar / hech qachon tahrirlanmagan): rol standarti + qo'shimcha ro'yxat.
+ *   Mavjud xodimlarning huquqlari migratsiyadan keyin o'zgarmasligi uchun.
+ * - Tashkilot darajasida bloklangan huquqlar har doim chiqarib tashlanadi (direktor uchun ham).
+ */
+export function resolveEffectivePermissions(role: UserRole, customPermissions: string[] = [], lockedPermissions: string[] = [], explicit = false): Permission[] {
     let base: Permission[];
+    const custom = customPermissions.filter((p): p is Permission => ALL_PERMISSIONS.includes(p as Permission));
     if (role === UserRole.SUPER_ADMIN) {
         base = ALL_PERMISSIONS;
     }
@@ -169,9 +179,11 @@ export function resolveEffectivePermissions(role: UserRole, customPermissions: s
     }
     else {
         const defaults = ROLE_DEFAULT_PERMISSIONS[role] ?? [];
-        if (customPermissions.length > 0) {
-            const custom = customPermissions.filter((p): p is Permission => ALL_PERMISSIONS.includes(p as Permission));
-            // Rol standarti + maxsus huquqlar (checkbox to‘liq bo‘lmasa ham asosiy huquqlar yo‘qolmasin)
+        if (explicit) {
+            // Tashkilot xodimiga platforma huquqi berilmaydi
+            base = role === UserRole.SUPPORT ? custom : custom.filter((p) => ORG_PERMISSIONS.includes(p));
+        }
+        else if (custom.length > 0) {
             base = Array.from(new Set([...defaults, ...custom]));
         }
         else {
@@ -181,6 +193,20 @@ export function resolveEffectivePermissions(role: UserRole, customPermissions: s
     const locked = new Set(lockedPermissions);
     return base.filter((p) => !locked.has(p));
 }
+/**
+ * Rol standarti shu huquq(lar)dan birini o'z ichiga oladimi.
+ * Guard va menyu uchun: agar rol odatda shu huquq bilan boshqarilsa — rolning o'zi
+ * yetarli emas, huquq talab qilinadi (aks holda huquqni olib qo'yish ishlamaydi).
+ */
+export function roleImpliesPermission(role: UserRole | string, required: Permission | Permission[]): boolean {
+    const defaults = ROLE_DEFAULT_PERMISSIONS[role as UserRole] ?? [];
+    const list = Array.isArray(required) ? required : [required];
+    return list.some((p) => defaults.includes(p));
+}
+/** Huquqni faqat direktor (yoki platforma) bera oladi. */
+export const DIRECTOR_ONLY_PERMISSIONS: Permission[] = [Permission.STAFF_MANAGE];
+/** Faqat direktor tayinlay oladigan rollar. */
+export const DIRECTOR_ONLY_ROLES: UserRole[] = [UserRole.MODERATOR];
 export function hasPermission(effective: Permission[], required: Permission | Permission[]): boolean {
     if (effective.includes(Permission.PLATFORM_ALL))
         return true;
