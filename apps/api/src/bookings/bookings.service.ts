@@ -5,7 +5,7 @@ import { ResourceAccessService } from '../common/resource-access.service';
 import { BranchScopeService } from '../common/branch-scope.service';
 import { CreateBookingDto, CreateMonthlyPlanDto, CreatePracticalSessionDto, PracticalLessonsQueryDto, SetAvailabilityDto, StudentLessonCheckDto, SubmitLessonReviewDto, MechanicSwapStudentDto, MechanicClearDepartureDto, MechanicDeparturesQueryDto, } from './bookings.dto';
 import { AppNotificationType, Prisma, UserRole, StudentStatus, VehicleEventType } from '@prisma/client';
-import { canOrganizePracticalSchedule, Permission, hasPermission } from '@avtomaktab/shared';
+import { canOrganizePracticalSchedule, canManageWalkIn, Permission, hasPermission } from '@avtomaktab/shared';
 import { JwtPayload } from '../common/current-user.decorator';
 import { v4 as uuidv4 } from 'uuid';
 import { assertLessonReviewWindow, lessonReviewState } from '../common/lesson-review.util';
@@ -642,6 +642,149 @@ export class BookingsService {
             date,
             capacity,
             sessions,
+        };
+    }
+    /**
+     * Berilgan vaqt oralig‘ida qaysi instruktor va mashina bo‘shligini qaytaradi.
+     * Jadval oynalarida avval vaqt tanlanadi, keyin ro‘yxatda faqat bo‘shlari
+     * ko‘rsatiladi — saqlashda "band" xatosiga urilmaslik uchun.
+     *
+     * Amaliy dars uchun: bir mashina + aynan bir xil vaqt = bitta sessiya, unga
+     * joy bo‘lsa (turli instruktorlar bilan ham) qo‘shish mumkin. Tashqi amaliy
+     * esa mashinani va instruktorni to‘liq band qiladi.
+     */
+    async getResourceAvailability(organizationId: string, query: {
+        startAt?: string;
+        endAt?: string;
+        excludeBookingIds?: string;
+        excludeWalkInId?: string;
+    }, user: JwtPayload) {
+        this.access.assertOrgAccess(user, organizationId);
+        const effective = (user.permissions ?? []) as Permission[];
+        if (!this.canOrganizePractical(user) && !canManageWalkIn(user.role, effective)) {
+            throw new ForbiddenException('Jadvalni boshqarish huquqi yo‘q');
+        }
+        const startAt = this.floorToMinute(new Date(query.startAt ?? ''));
+        const endAt = this.floorToMinute(new Date(query.endAt ?? ''));
+        if (!Number.isFinite(startAt.getTime()) || !Number.isFinite(endAt.getTime()) || startAt >= endAt) {
+            throw new BadRequestException('Vaqt oralig‘i noto‘g‘ri');
+        }
+        if (endAt.getTime() - startAt.getTime() > 12 * 60 * 60 * 1000) {
+            throw new BadRequestException('Vaqt oralig‘i 12 soatdan oshmasin');
+        }
+        const excludeBookingIds = (query.excludeBookingIds ?? '')
+            .split(',')
+            .map((id) => id.trim())
+            .filter(Boolean);
+        const excludeWalkInId = query.excludeWalkInId?.trim() || undefined;
+        const [instructors, vehicles, bookings, walkIns] = await Promise.all([
+            this.prisma.user.findMany({
+                where: { organizationId, role: UserRole.INSTRUCTOR, isActive: true },
+                select: { id: true },
+            }),
+            this.prisma.vehicle.findMany({
+                where: { organizationId, status: 'ACTIVE' },
+                select: { id: true, studentCapacity: true },
+            }),
+            this.prisma.lessonBooking.findMany({
+                where: {
+                    organizationId,
+                    status: { in: ['PENDING', 'CONFIRMED'] },
+                    startAt: { lt: endAt },
+                    endAt: { gt: startAt },
+                    ...(excludeBookingIds.length ? { id: { notIn: excludeBookingIds } } : {}),
+                },
+                select: { id: true, instructorId: true, vehicleId: true, studentId: true, startAt: true, endAt: true },
+            }),
+            this.prisma.practicalWalkIn.findMany({
+                where: {
+                    organizationId,
+                    status: { not: 'CANCELLED' },
+                    ...(excludeWalkInId ? { id: { not: excludeWalkInId } } : {}),
+                    schedule: {
+                        is: {
+                            startAt: { lt: endAt },
+                            endAt: { gt: startAt },
+                        },
+                    },
+                },
+                select: {
+                    id: true,
+                    instructorId: true,
+                    vehicleId: true,
+                    schedule: { select: { startAt: true, endAt: true } },
+                },
+            }),
+        ]);
+        type Conflict = { kind: 'PRACTICAL' | 'WALK_IN'; startAt: string; endAt: string; vehicleId: string | null };
+        const toConflict = (kind: Conflict['kind'], s: Date, e: Date, vehicleId: string | null): Conflict => ({
+            kind,
+            startAt: s.toISOString(),
+            endAt: e.toISOString(),
+            vehicleId,
+        });
+        const sameSlot = (b: { startAt: Date; endAt: Date }) => this.sameMinuteSlot(b.startAt, b.endAt, startAt, endAt);
+
+        const instructorMap: Record<string, {
+            freeForPractical: boolean;
+            freeForWalkIn: boolean;
+            practicalOnlyVehicleId: string | null;
+            conflicts: Conflict[];
+        }> = {};
+        for (const ins of instructors) {
+            const own = bookings.filter((b) => b.instructorId === ins.id);
+            const ownWalkIns = walkIns.filter((w) => w.instructorId === ins.id && w.schedule);
+            const sameSlotVehicles = new Set(
+                own.filter((b) => sameSlot(b) && b.vehicleId).map((b) => b.vehicleId as string),
+            );
+            const blocked = ownWalkIns.length > 0
+                || own.some((b) => !sameSlot(b) || !b.vehicleId)
+                || sameSlotVehicles.size > 1;
+            instructorMap[ins.id] = {
+                freeForWalkIn: own.length === 0 && ownWalkIns.length === 0,
+                freeForPractical: !blocked && sameSlotVehicles.size === 0,
+                practicalOnlyVehicleId: !blocked && sameSlotVehicles.size === 1 ? [...sameSlotVehicles][0] : null,
+                conflicts: [
+                    ...own.map((b) => toConflict('PRACTICAL', b.startAt, b.endAt, b.vehicleId)),
+                    ...ownWalkIns.map((w) => toConflict('WALK_IN', w.schedule!.startAt, w.schedule!.endAt, w.vehicleId)),
+                ],
+            };
+        }
+
+        const vehicleMap: Record<string, {
+            capacity: number;
+            occupancy: number;
+            freeSeats: number;
+            freeForPractical: boolean;
+            freeForWalkIn: boolean;
+            sessionInstructorIds: string[];
+            conflicts: Conflict[];
+        }> = {};
+        for (const v of vehicles) {
+            const own = bookings.filter((b) => b.vehicleId === v.id);
+            const ownWalkIns = walkIns.filter((w) => w.vehicleId === v.id && w.schedule);
+            const partial = own.some((b) => !sameSlot(b));
+            const sessionBookings = own.filter((b) => sameSlot(b));
+            const occupancy = new Set(sessionBookings.map((b) => b.studentId)).size;
+            const capacity = v.studentCapacity;
+            vehicleMap[v.id] = {
+                capacity,
+                occupancy,
+                freeSeats: Math.max(0, capacity - occupancy),
+                freeForWalkIn: own.length === 0 && ownWalkIns.length === 0,
+                freeForPractical: ownWalkIns.length === 0 && !partial && occupancy < capacity,
+                sessionInstructorIds: [...new Set(sessionBookings.map((b) => b.instructorId))],
+                conflicts: [
+                    ...own.map((b) => toConflict('PRACTICAL', b.startAt, b.endAt, b.vehicleId)),
+                    ...ownWalkIns.map((w) => toConflict('WALK_IN', w.schedule!.startAt, w.schedule!.endAt, w.vehicleId)),
+                ],
+            };
+        }
+        return {
+            startAt: startAt.toISOString(),
+            endAt: endAt.toISOString(),
+            instructors: instructorMap,
+            vehicles: vehicleMap,
         };
     }
     async getPracticalLessons(organizationId: string, query: PracticalLessonsQueryDto, user: JwtPayload) {

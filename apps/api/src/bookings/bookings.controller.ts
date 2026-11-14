@@ -116,6 +116,24 @@ export class BookingsController {
     user: JwtPayload) {
         return this.service.mechanicClearDeparture(organizationId, dto, user);
     }
+    @Get('organizations/:organizationId/bookings/availability')
+    @RequirePermissions(Permission.SCHEDULE_MANAGE, Permission.WALK_IN_MANAGE)
+    @ApiOperation({ summary: 'Vaqt oralig‘ida bo‘sh instruktor va mashinalar' })
+    getResourceAvailability(
+    @Param('organizationId')
+    organizationId: string,
+    @Query('startAt')
+    startAt: string,
+    @Query('endAt')
+    endAt: string,
+    @Query('excludeBookingIds')
+    excludeBookingIds: string | undefined,
+    @Query('excludeWalkInId')
+    excludeWalkInId: string | undefined,
+    @CurrentUser()
+    user: JwtPayload) {
+        return this.service.getResourceAvailability(organizationId, { startAt, endAt, excludeBookingIds, excludeWalkInId }, user);
+    }
     @Get('organizations/:organizationId/bookings/slots')
     @Roles(UserRole.STUDENT, UserRole.DIRECTOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.MODERATOR, UserRole.INSTRUCTOR, UserRole.THEORY_TEACHER, UserRole.ACCOUNTANT, UserRole.MECHANIC)
     @ApiOperation({ summary: 'Bo\'sh vaqt slotlari' })

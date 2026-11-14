@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, getApiUrl, getToken, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
 import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
@@ -135,6 +135,33 @@ interface Schedule {
         id: string;
         name: string;
     } | null;
+}
+/** Vaqt oralig‘idagi bandlik — GET /bookings/availability */
+interface ResourceConflict {
+    kind: 'PRACTICAL' | 'WALK_IN';
+    startAt: string;
+    endAt: string;
+    vehicleId: string | null;
+}
+interface ResourceAvailability {
+    startAt: string;
+    endAt: string;
+    instructors: Record<string, {
+        freeForPractical: boolean;
+        freeForWalkIn: boolean;
+        /** Shu vaqtda faqat shu mashinadagi sessiyada — boshqa mashinaga bo‘lmaydi */
+        practicalOnlyVehicleId: string | null;
+        conflicts: ResourceConflict[];
+    }>;
+    vehicles: Record<string, {
+        capacity: number;
+        occupancy: number;
+        freeSeats: number;
+        freeForPractical: boolean;
+        freeForWalkIn: boolean;
+        sessionInstructorIds: string[];
+        conflicts: ResourceConflict[];
+    }>;
 }
 interface PracticalSession {
     id: string;
@@ -351,6 +378,28 @@ function toLocalInput(iso?: string | null) {
     const pad = (n: number) => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
+/**
+ * Oyna ichidagi xato. Oyna uzun bo‘lsa xato tepada qolib, "Saqlash" pastda
+ * bosilganda ko‘rinmay qolardi — endi xato chiqqanda o‘zi ko‘rinadigan joyga
+ * suriladi.
+ */
+function ModalError({ message }: { message: string }) {
+    const ref = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (message)
+            ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }, [message]);
+    if (!message)
+        return null;
+    return <div ref={ref} className="alert alert-error" role="alert">{message}</div>;
+}
+function addMinutesLocal(localValue: string, minutes: number): string {
+    const d = new Date(localValue);
+    if (!localValue || Number.isNaN(d.getTime()))
+        return '';
+    d.setMinutes(d.getMinutes() + minutes);
+    return toLocalInput(d.toISOString());
+}
 export default function SchedulesPage() {
     const user = getUser();
     const orgId = user?.organizationId;
@@ -409,6 +458,151 @@ export default function SchedulesPage() {
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
     const [planResult, setPlanResult] = useState('');
+    // Vaqt tanlangandan keyin shu oraliqda bo‘sh instruktor/mashinalar
+    const [practicalAvail, setPracticalAvail] = useState<ResourceAvailability | null>(null);
+    const [practicalAvailLoading, setPracticalAvailLoading] = useState(false);
+    const [walkInAvail, setWalkInAvail] = useState<ResourceAvailability | null>(null);
+    const [walkInAvailLoading, setWalkInAvailLoading] = useState(false);
+    /** Saqlash xato bersa bandlikni qayta yuklash uchun */
+    const [availNonce, setAvailNonce] = useState(0);
+    const practicalAvailReq = useRef(0);
+    const walkInAvailReq = useRef(0);
+    const practicalModalOpen = creatingPractical || !!editingPractical;
+    const practicalRange = useMemo(() => {
+        const s = new Date(practicalForm.startAt);
+        const e = new Date(practicalForm.endAt || addMinutesLocal(practicalForm.startAt, 60));
+        if (!practicalForm.startAt || Number.isNaN(s.getTime()) || Number.isNaN(e.getTime()) || e <= s)
+            return null;
+        return { startAt: s.toISOString(), endAt: e.toISOString() };
+    }, [practicalForm.startAt, practicalForm.endAt]);
+    const practicalExclude = editingPractical ? sessionBookingIds(editingPractical).join(',') : '';
+    useEffect(() => {
+        if (!orgId || !practicalModalOpen || !practicalRange) {
+            setPracticalAvail(null);
+            return;
+        }
+        const reqId = ++practicalAvailReq.current;
+        setPracticalAvailLoading(true);
+        const params = new URLSearchParams(practicalRange);
+        if (practicalExclude)
+            params.set('excludeBookingIds', practicalExclude);
+        const t = window.setTimeout(() => {
+            api<ResourceAvailability>(`/organizations/${orgId}/bookings/availability?${params}`)
+                .then((res) => {
+                    if (reqId === practicalAvailReq.current)
+                        setPracticalAvail(res);
+                })
+                .catch((e) => {
+                    if (reqId === practicalAvailReq.current) {
+                        setPracticalAvail(null);
+                        setError(e instanceof Error ? e.message : 'Bandlik yuklanmadi');
+                    }
+                })
+                .finally(() => {
+                    if (reqId === practicalAvailReq.current)
+                        setPracticalAvailLoading(false);
+                });
+        }, 250);
+        return () => window.clearTimeout(t);
+    }, [orgId, practicalModalOpen, practicalRange, practicalExclude, availNonce]);
+    const walkInRange = useMemo(() => {
+        const s = new Date(walkInForm.startAt);
+        const minutes = Number(walkInForm.durationMinutes) || 60;
+        if (!walkInForm.startAt || Number.isNaN(s.getTime()))
+            return null;
+        const e = new Date(s.getTime() + minutes * 60000);
+        return { startAt: s.toISOString(), endAt: e.toISOString() };
+    }, [walkInForm.startAt, walkInForm.durationMinutes]);
+    const walkInExclude = editingWalkIn?.id ?? '';
+    useEffect(() => {
+        if (!orgId || !creatingWalkIn || !walkInRange) {
+            setWalkInAvail(null);
+            return;
+        }
+        const reqId = ++walkInAvailReq.current;
+        setWalkInAvailLoading(true);
+        const params = new URLSearchParams(walkInRange);
+        if (walkInExclude)
+            params.set('excludeWalkInId', walkInExclude);
+        const t = window.setTimeout(() => {
+            api<ResourceAvailability>(`/organizations/${orgId}/bookings/availability?${params}`)
+                .then((res) => {
+                    if (reqId === walkInAvailReq.current)
+                        setWalkInAvail(res);
+                })
+                .catch((e) => {
+                    if (reqId === walkInAvailReq.current) {
+                        setWalkInAvail(null);
+                        setError(e instanceof Error ? e.message : 'Bandlik yuklanmadi');
+                    }
+                })
+                .finally(() => {
+                    if (reqId === walkInAvailReq.current)
+                        setWalkInAvailLoading(false);
+                });
+        }, 250);
+        return () => window.clearTimeout(t);
+    }, [orgId, creatingWalkIn, walkInRange, walkInExclude, availNonce]);
+    /** Amaliy: instruktor shu vaqtda (tanlangan mashina bilan) bo‘shmi */
+    function practicalInstructorOk(instructorId: string, vehicleId: string) {
+        const a = practicalAvail?.instructors[instructorId];
+        if (!a)
+            return true;
+        if (a.freeForPractical)
+            return true;
+        return !!a.practicalOnlyVehicleId && (!vehicleId || vehicleId === a.practicalOnlyVehicleId);
+    }
+    function practicalVehicleOk(vehicleId: string, instructorId: string) {
+        const v = practicalAvail?.vehicles[vehicleId];
+        if (v && !v.freeForPractical)
+            return false;
+        const a = instructorId ? practicalAvail?.instructors[instructorId] : undefined;
+        if (a && !a.freeForPractical && a.practicalOnlyVehicleId)
+            return a.practicalOnlyVehicleId === vehicleId;
+        return true;
+    }
+    function walkInInstructorOk(instructorId: string) {
+        const a = walkInAvail?.instructors[instructorId];
+        return !a || a.freeForWalkIn;
+    }
+    function walkInVehicleOk(vehicleId: string) {
+        const v = walkInAvail?.vehicles[vehicleId];
+        return !v || v.freeForWalkIn;
+    }
+    // Vaqt o‘zgarib, tanlangan instruktor/mashina band bo‘lib qolsa — tanlovni bo‘shatamiz
+    useEffect(() => {
+        if (!practicalAvail)
+            return;
+        setPracticalForm((f) => {
+            let next = f;
+            if (f.instructorId && !practicalInstructorOk(f.instructorId, joiningPractical ? f.vehicleId : '')) {
+                next = { ...next, instructorId: '' };
+            }
+            if (!joiningPractical && next.vehicleId && !practicalVehicleOk(next.vehicleId, next.instructorId)) {
+                next = { ...next, vehicleId: '' };
+            }
+            return next;
+        });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [practicalAvail]);
+    useEffect(() => {
+        if (!walkInAvail)
+            return;
+        setWalkInForm((f) => {
+            let next = f;
+            if (f.instructorId && !walkInInstructorOk(f.instructorId))
+                next = { ...next, instructorId: '' };
+            if (next.vehicleId && !walkInVehicleOk(next.vehicleId))
+                next = { ...next, vehicleId: '' };
+            return next;
+        });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [walkInAvail]);
+    function conflictLabel(c?: ResourceConflict) {
+        if (!c)
+            return '';
+        return `${formatTimeShort(c.startAt)}–${formatTimeShort(c.endAt)}${c.kind === 'WALK_IN' ? ' (tashqi)' : ''}`;
+    }
     const monthDayCount = useMemo(() => daysInMonth(monthlyForm.year, monthlyForm.month), [monthlyForm.year, monthlyForm.month]);
     const filterDayCount = useMemo(() => daysInMonth(filterYear, filterMonth), [filterYear, filterMonth]);
     const filterYearOptions = useMemo(() => {
@@ -698,12 +892,11 @@ export default function SchedulesPage() {
         const now = new Date();
         const pad = (n: number) => String(n).padStart(2, '0');
         const startAt = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
-        const firstInstructor = instructors[0]?.id ?? '';
+        // Instruktor/mashina oldindan tanlanmaydi — avval vaqt, keyin shu vaqtda
+        // bo‘shlar ro‘yxatidan tanlanadi.
         setWalkInForm({
             ...emptyWalkIn,
             category: walkInPricing.categories[0] || 'B',
-            instructorId: firstInstructor,
-            vehicleId: instructorAssignedVehicleId(vehicles, firstInstructor),
             practiceAreaId: solePracticeAreaId(practiceAreas),
             startAt,
         });
@@ -822,6 +1015,7 @@ export default function SchedulesPage() {
         }
         catch (e) {
             setError(e instanceof Error ? e.message : 'Saqlashda xato');
+            setAvailNonce((n) => n + 1);
         }
         finally {
             setSaving(false);
@@ -1056,6 +1250,8 @@ export default function SchedulesPage() {
         }
         catch (e) {
             setError(e instanceof Error ? e.message : 'Xatolik');
+            // Boshqa xodim shu payt band qilgan bo‘lishi mumkin — ro‘yxatni yangilaymiz
+            setAvailNonce((n) => n + 1);
         }
         finally {
             setSaving(false);
@@ -1910,7 +2106,7 @@ export default function SchedulesPage() {
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setCreatingWalkIn(false); setEditingWalkIn(null); }} disabled={saving} aria-label="Yopish" title="Yopish (Esc)"><CloseIcon /></button>
             </div>
             <div className="sch-modal__body">
-              {error && <div className="alert alert-error">{error}</div>}
+              <ModalError message={error} />
               {canSetWalkInPrice && !editingWalkIn && (
                 <div className="sch-stack" style={{ marginBottom: 16, padding: 12, border: '1px solid var(--border, #e5e7eb)', borderRadius: 8 }}>
                   <div className="cell-muted" style={{ marginBottom: 8 }}>Tariflar (Direktor / Moderator)</div>
@@ -1943,7 +2139,7 @@ export default function SchedulesPage() {
                       onChange={(e) => setWalkInPriceEdit(e.target.value)}
                       style={{ maxWidth: 160 }}
                     />
-                    <button type="button" className="modal-close" onClick={() => void saveWalkInPrice('hourly')} disabled={saving}>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => void saveWalkInPrice('hourly')} disabled={saving}>
                       Saqlash
                     </button>
                   </div>
@@ -2120,39 +2316,100 @@ export default function SchedulesPage() {
               </div>
               </>
               )}
+              <div className="sch-step-label"><span className="sch-step-num">1</span> Vaqt</div>
+              <div className="sch-modal__row">
+                <div>
+                  <label className="field-label">Boshlanish</label>
+                  <input
+                    className="input"
+                    type="datetime-local"
+                    value={walkInForm.startAt}
+                    onChange={(e) => setWalkInForm((f) => ({ ...f, startAt: e.target.value }))}
+                  />
+                </div>
+                <div>
+                  <label className="field-label">Tugash</label>
+                  <input
+                    className="input"
+                    type="text"
+                    readOnly
+                    disabled
+                    value={walkInRange ? `${formatTimeShort(walkInRange.endAt)} · ${walkInForm.durationMinutes} daqiqa` : '—'}
+                  />
+                </div>
+              </div>
+              <div className="sch-step-label"><span className="sch-step-num">2</span> Instruktor va avtomobil</div>
+              {(() => {
+                if (!walkInRange) {
+                  return <div className="sch-avail-note">Avval vaqtni belgilang — keyin shu vaqtda bo‘sh instruktor va mashinalar ro‘yxatda chiqadi.</div>;
+                }
+                if (walkInAvailLoading && !walkInAvail) {
+                  return <div className="sch-avail-note">Bandlik tekshirilmoqda…</div>;
+                }
+                const busyInstructors = instructors.filter((p) => !walkInInstructorOk(p.id));
+                const busyVehicles = vehicles.filter((v) => !walkInVehicleOk(v.id));
+                if (!busyInstructors.length && !busyVehicles.length) {
+                  return <div className="sch-avail-note sch-avail-note--ok">Shu vaqtda barcha instruktor va mashinalar bo‘sh.</div>;
+                }
+                return (
+                  <details className="sch-avail-note">
+                    <summary>
+                      Shu vaqtda {busyInstructors.length} ta instruktor va {busyVehicles.length} ta mashina band — ro‘yxatda ko‘rsatilmadi
+                    </summary>
+                    <ul className="sch-avail-list">
+                      {busyInstructors.map((p) => (
+                        <li key={p.id}>{formatPersonDisplay(p)} — {conflictLabel(walkInAvail?.instructors[p.id]?.conflicts[0])}</li>
+                      ))}
+                      {busyVehicles.map((v) => (
+                        <li key={v.id}>{formatPlate(v.plateNumber)} — {conflictLabel(walkInAvail?.vehicles[v.id]?.conflicts[0])}</li>
+                      ))}
+                    </ul>
+                  </details>
+                );
+              })()}
               <label className="field-label">Instruktor</label>
               <select
                 className="select"
                 value={walkInForm.instructorId}
+                disabled={!walkInRange || (walkInAvailLoading && !walkInAvail)}
                 onChange={(e) => {
                   const instructorId = e.target.value;
-                  setWalkInForm((f) => ({
-                    ...f,
-                    instructorId,
-                    vehicleId: instructorAssignedVehicleId(vehicles, instructorId) || f.vehicleId,
-                  }));
+                  setWalkInForm((f) => {
+                    const assigned = instructorAssignedVehicleId(vehicles, instructorId);
+                    return {
+                      ...f,
+                      instructorId,
+                      // Biriktirilgan mashina bo‘sh bo‘lsagina avtomatik qo‘yamiz
+                      vehicleId: assigned && walkInVehicleOk(assigned) ? assigned : f.vehicleId,
+                    };
+                  });
                 }}
                 style={{ marginBottom: 12 }}
               >
-                <option value="">Tanlang</option>
-                {instructors.map((i) => (
-                  <option key={i.id} value={i.id}>{formatPersonDisplay(i)}</option>
-                ))}
+                <option value="">{walkInRange ? 'Tanlang' : 'Avval vaqt'}</option>
+                {instructors
+                  .filter((i) => i.id === walkInForm.instructorId || walkInInstructorOk(i.id))
+                  .map((i) => (
+                    <option key={i.id} value={i.id}>{formatPersonDisplay(i)}</option>
+                  ))}
               </select>
               <label className="field-label">Avtomobil (ixtiyoriy)</label>
               <select
                 className="select"
                 value={walkInForm.vehicleId}
+                disabled={!walkInRange || (walkInAvailLoading && !walkInAvail)}
                 onChange={(e) => setWalkInForm((f) => ({ ...f, vehicleId: e.target.value }))}
                 style={{ marginBottom: 12 }}
               >
                 <option value="">Faqat instruktor</option>
-                {vehicles.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {formatPlate(v.plateNumber)}
-                    {[v.brand, v.model].filter(Boolean).length ? ` · ${[v.brand, v.model].filter(Boolean).join(' ')}` : ''}
-                  </option>
-                ))}
+                {vehicles
+                  .filter((v) => v.id === walkInForm.vehicleId || walkInVehicleOk(v.id))
+                  .map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {formatPlate(v.plateNumber)}
+                      {[v.brand, v.model].filter(Boolean).length ? ` · ${[v.brand, v.model].filter(Boolean).join(' ')}` : ''}
+                    </option>
+                  ))}
               </select>
               <label className="field-label">Poligon</label>
               <select
@@ -2166,13 +2423,6 @@ export default function SchedulesPage() {
                   <option key={a.id} value={a.id}>{a.name}</option>
                 ))}
               </select>
-              <label className="field-label">Boshlanish</label>
-              <input
-                className="input"
-                type="datetime-local"
-                value={walkInForm.startAt}
-                onChange={(e) => setWalkInForm((f) => ({ ...f, startAt: e.target.value }))}
-              />
             </div>
             <div className="form-modal__footer">
               <button type="button" className="btn btn-secondary" onClick={() => { setCreatingWalkIn(false); setEditingWalkIn(null); }} disabled={saving}>
@@ -2352,7 +2602,7 @@ export default function SchedulesPage() {
               <button type="button" className="modal-close" onClick={() => { setCreatingPractical(false); setEditingPractical(null); setJoiningPractical(null); }} aria-label="Yopish" title="Yopish (Esc)"><CloseIcon /></button>
             </div>
             <div className="sch-modal__body">
-              {error && <div className="alert alert-error">{error}</div>}
+              <ModalError message={error} />
               {joiningPractical && (
                 <div className="cell-muted" style={{ marginBottom: 8 }}>
                   Mavjud mashg‘ulotga qo‘shiladi — vaqt va mashina o‘zgarmaydi. Instruktorni
@@ -2360,90 +2610,7 @@ export default function SchedulesPage() {
                   o‘quvchilari birga bo‘lishi mumkin.
                 </div>
               )}
-              <div>
-                <label className="field-label">
-                  Guruhlar · {createGroupIds.length} tanlandi
-                </label>
-                <div className="sch-checklist">
-                  {groups.map((g) => {
-                    const checked = createGroupIds.includes(g.id);
-                    return (
-                      <label key={g.id} className={`sch-checklist__item${checked ? ' is-checked' : ''}`}>
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => applyPracticalGroups(toggleId(createGroupIds, g.id))}
-                        />
-                        <span>{groupScheduleLabel(g)}</span>
-                      </label>
-                    );
-                  })}
-                  {!groups.length && <div className="cell-muted">Guruh yo‘q</div>}
-                </div>
-              </div>
-              <StudentMultiSelect
-                value={practicalForm.studentIds}
-                capacity={joiningPractical
-                  ? sessionFreeSeats(joiningPractical)
-                  : vehicles.find((v) => v.id === practicalForm.vehicleId)?.studentCapacity}
-                capacityHint={joiningPractical ? `${sessionFreeSeats(joiningPractical)} bo‘sh joy` : undefined}
-                startAt={practicalForm.startAt}
-                endAt={practicalForm.endAt}
-                excludeSessionId={editingPractical?.id ?? joiningPractical?.id}
-                excludeStudentIds={joiningPractical?.students.map((s) => s.id)}
-                onChange={(studentIds) => setPracticalForm((f) => ({ ...f, studentIds }))}
-              />
-              <div className="sch-modal__row">
-                <div>
-                  <label className="field-label">Instruktor</label>
-                  <select
-                    className="select"
-                    value={practicalForm.instructorId}
-                    onChange={(e) => setPracticalForm((f) => joiningPractical
-                      // Joyga qo‘shishda mashina va vaqt o‘zgarmaydi — faqat instruktorni
-                      // almashtiramiz, chunki bir mashinada turli instruktorlarning
-                      // o‘quvchilari birga bo‘lishi mumkin.
-                      ? { ...f, instructorId: e.target.value }
-                      : applyInstructorChoice(f, e.target.value))}
-                  >
-                    <option value="">Tanlang</option>
-                    {instructors.map((person) => (<option key={person.id} value={person.id}>{formatPersonDisplay(person)}</option>))}
-                  </select>
-                </div>
-                <div>
-                  <label className="field-label">Avtomobil</label>
-                  <select
-                    className="select"
-                    value={practicalForm.vehicleId}
-                    disabled={!!joiningPractical}
-                    onChange={(e) => setPracticalForm((f) => ({ ...f, vehicleId: e.target.value }))}
-                  >
-                    <option value="">Tanlang</option>
-                    {vehicles.map((vehicle) => (<option key={vehicle.id} value={vehicle.id}>
-                        {formatPlate(vehicle.plateNumber)}{vehicle.studentCapacity ? ` (${vehicle.studentCapacity})` : ''}
-                      </option>))}
-                  </select>
-                </div>
-              </div>
-              <div>
-                <label className="field-label">Poligon</label>
-                <select
-                  className="select"
-                  value={practicalForm.practiceAreaId}
-                  disabled={!!joiningPractical}
-                  onChange={(e) => setPracticalForm((f) => ({ ...f, practiceAreaId: e.target.value }))}
-                >
-                  <option value="">Tanlang</option>
-                  {practiceAreas.map((area) => (
-                    <option key={area.id} value={area.id}>{area.name}</option>
-                  ))}
-                </select>
-                {!practiceAreas.length && (
-                  <div className="cell-muted" style={{ marginTop: 6 }}>
-                    Avval Avtopark → Poligonlarda mashq maydonini yarating
-                  </div>
-                )}
-              </div>
+              <div className="sch-step-label"><span className="sch-step-num">1</span> Vaqt</div>
               <div className="sch-modal__row">
                 <div>
                   <label className="field-label">Boshlanish</label>
@@ -2456,13 +2623,14 @@ export default function SchedulesPage() {
                       const startAt = e.target.value;
                       setPracticalForm((f) => {
                         const next = { ...f, startAt };
-                        if (!f.endAt && startAt) {
-                          const d = new Date(startAt);
-                          if (!Number.isNaN(d.getTime())) {
-                            d.setHours(d.getHours() + 1);
-                            next.endAt = toLocalInput(d.toISOString());
-                          }
-                        }
+                        // Davomiylikni saqlab qolamiz (default 1 soat)
+                        const prevStart = new Date(f.startAt);
+                        const prevEnd = new Date(f.endAt);
+                        const keepMinutes = f.startAt && f.endAt && !Number.isNaN(prevStart.getTime()) && !Number.isNaN(prevEnd.getTime()) && prevEnd > prevStart
+                          ? Math.round((prevEnd.getTime() - prevStart.getTime()) / 60000)
+                          : 60;
+                        if (startAt)
+                          next.endAt = addMinutesLocal(startAt, keepMinutes);
                         const booked = bookedStudentIdsForSlot(next.startAt, next.endAt, editingPractical?.id);
                         next.studentIds = next.studentIds.filter((id) => !booked.has(id));
                         return next;
@@ -2489,6 +2657,167 @@ export default function SchedulesPage() {
                   />
                 </div>
               </div>
+              <div className="sch-step-label"><span className="sch-step-num">2</span> Instruktor va avtomobil</div>
+              {(() => {
+                if (!practicalRange) {
+                  return <div className="sch-avail-note">Avval vaqtni belgilang — keyin shu vaqtda bo‘sh instruktor va mashinalar ro‘yxatda chiqadi.</div>;
+                }
+                if (practicalAvailLoading && !practicalAvail) {
+                  return <div className="sch-avail-note">Bandlik tekshirilmoqda…</div>;
+                }
+                const busyInstructors = instructors.filter((p) => {
+                  const a = practicalAvail?.instructors[p.id];
+                  return !!a && !a.freeForPractical && !a.practicalOnlyVehicleId;
+                });
+                const busyVehicles = vehicles.filter((v) => practicalAvail?.vehicles[v.id] && !practicalAvail.vehicles[v.id].freeForPractical);
+                if (!busyInstructors.length && !busyVehicles.length) {
+                  return <div className="sch-avail-note sch-avail-note--ok">Shu vaqtda barcha instruktor va mashinalar bo‘sh.</div>;
+                }
+                return (
+                  <details className="sch-avail-note">
+                    <summary>
+                      Shu vaqtda {busyInstructors.length} ta instruktor va {busyVehicles.length} ta mashina band — ro‘yxatda ko‘rsatilmadi
+                    </summary>
+                    <ul className="sch-avail-list">
+                      {busyInstructors.map((p) => (
+                        <li key={p.id}>{formatPersonDisplay(p)} — {conflictLabel(practicalAvail?.instructors[p.id]?.conflicts[0])}</li>
+                      ))}
+                      {busyVehicles.map((v) => {
+                        const a = practicalAvail!.vehicles[v.id];
+                        const why = a.conflicts.some((c) => c.kind === 'WALK_IN')
+                          ? 'tashqi amaliyotda'
+                          : a.occupancy >= a.capacity
+                            ? `to‘la (${a.occupancy}/${a.capacity})`
+                            : 'boshqa vaqt oralig‘ida band';
+                        return <li key={v.id}>{formatPlate(v.plateNumber)} — {why} · {conflictLabel(a.conflicts[0])}</li>;
+                      })}
+                    </ul>
+                  </details>
+                );
+              })()}
+              <div className="sch-modal__row">
+                <div>
+                  <label className="field-label">Instruktor</label>
+                  <select
+                    className="select"
+                    value={practicalForm.instructorId}
+                    disabled={!practicalRange || (practicalAvailLoading && !practicalAvail)}
+                    onChange={(e) => {
+                      const instructorId = e.target.value;
+                      setPracticalForm((f) => {
+                        if (joiningPractical)
+                          // Joyga qo‘shishda mashina va vaqt o‘zgarmaydi — faqat instruktor.
+                          return { ...f, instructorId };
+                        const next = applyInstructorChoice(f, instructorId);
+                        // Instruktor shu vaqtda faqat bitta mashinadagi sessiyada bo‘la oladi — o‘shani qo‘yamiz
+                        const onlyVehicle = practicalAvail?.instructors[instructorId]?.practicalOnlyVehicleId;
+                        if (onlyVehicle && !practicalAvail?.instructors[instructorId]?.freeForPractical) {
+                            return { ...next, vehicleId: onlyVehicle };
+                        }
+                        // Instruktorga biriktirilgan mashina band bo‘lsa — avvalgisini (bo‘sh bo‘lsa) qoldiramiz
+                        if (next.vehicleId && !practicalVehicleOk(next.vehicleId, instructorId)) {
+                          return {
+                            ...next,
+                            vehicleId: f.vehicleId && practicalVehicleOk(f.vehicleId, instructorId) ? f.vehicleId : '',
+                          };
+                        }
+                        return next;
+                      });
+                    }}
+                  >
+                    <option value="">{practicalRange ? 'Tanlang' : 'Avval vaqt'}</option>
+                    {instructors
+                      .filter((person) => person.id === practicalForm.instructorId || practicalInstructorOk(person.id, practicalForm.vehicleId))
+                      .map((person) => (<option key={person.id} value={person.id}>{formatPersonDisplay(person)}</option>))}
+                  </select>
+                </div>
+                <div>
+                  <label className="field-label">Avtomobil</label>
+                  <select
+                    className="select"
+                    value={practicalForm.vehicleId}
+                    disabled={!!joiningPractical || !practicalRange || (practicalAvailLoading && !practicalAvail)}
+                    onChange={(e) => setPracticalForm((f) => ({ ...f, vehicleId: e.target.value }))}
+                  >
+                    <option value="">{practicalRange ? 'Tanlang' : 'Avval vaqt'}</option>
+                    {vehicles
+                      .filter((vehicle) => !!joiningPractical || vehicle.id === practicalForm.vehicleId || practicalVehicleOk(vehicle.id, practicalForm.instructorId))
+                      .map((vehicle) => {
+                        const a = practicalAvail?.vehicles[vehicle.id];
+                        const suffix = a && a.occupancy > 0
+                          ? ` · ${a.occupancy}/${a.capacity} band, ${a.freeSeats} joy bo‘sh`
+                          : vehicle.studentCapacity ? ` (${vehicle.studentCapacity} o‘rin)` : '';
+                        return (<option key={vehicle.id} value={vehicle.id}>{formatPlate(vehicle.plateNumber)}{suffix}</option>);
+                      })}
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="field-label">Poligon</label>
+                <select
+                  className="select"
+                  value={practicalForm.practiceAreaId}
+                  disabled={!!joiningPractical}
+                  onChange={(e) => setPracticalForm((f) => ({ ...f, practiceAreaId: e.target.value }))}
+                >
+                  <option value="">Tanlang</option>
+                  {practiceAreas.map((area) => (
+                    <option key={area.id} value={area.id}>{area.name}</option>
+                  ))}
+                </select>
+                {!practiceAreas.length && (
+                  <div className="cell-muted" style={{ marginTop: 6 }}>
+                    Avval Avtopark → Poligonlarda mashq maydonini yarating
+                  </div>
+                )}
+              </div>
+              <div className="sch-step-label"><span className="sch-step-num">3</span> O‘quvchilar</div>
+              <div>
+                <label className="field-label">
+                  Guruhlar · {createGroupIds.length} tanlandi
+                </label>
+                <div className="sch-checklist">
+                  {groups.map((g) => {
+                    const checked = createGroupIds.includes(g.id);
+                    return (
+                      <label key={g.id} className={`sch-checklist__item${checked ? ' is-checked' : ''}`}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => applyPracticalGroups(toggleId(createGroupIds, g.id))}
+                        />
+                        <span>{groupScheduleLabel(g)}</span>
+                      </label>
+                    );
+                  })}
+                  {!groups.length && <div className="cell-muted">Guruh yo‘q</div>}
+                </div>
+              </div>
+              {(() => {
+                const vAvail = practicalForm.vehicleId ? practicalAvail?.vehicles[practicalForm.vehicleId] : undefined;
+                const seats = joiningPractical
+                  ? sessionFreeSeats(joiningPractical)
+                  : vAvail
+                    ? vAvail.freeSeats
+                    : vehicles.find((v) => v.id === practicalForm.vehicleId)?.studentCapacity;
+                const hint = joiningPractical
+                  ? `${sessionFreeSeats(joiningPractical)} bo‘sh joy`
+                  : vAvail && vAvail.occupancy > 0
+                    ? `mashinada ${vAvail.occupancy} ta o‘quvchi bor, ${vAvail.freeSeats} joy bo‘sh`
+                    : undefined;
+                return (
+                  <StudentMultiSelect
+                    value={practicalForm.studentIds}
+                    capacity={seats}
+                    capacityHint={hint}
+                    startAt={practicalForm.startAt}
+                    endAt={practicalForm.endAt}
+                    excludeSessionId={editingPractical?.id ?? joiningPractical?.id}
+                    excludeStudentIds={joiningPractical?.students.map((s) => s.id)}
+                    onChange={(studentIds) => setPracticalForm((f) => ({ ...f, studentIds }))}
+                  />
+                );
+              })()}
             </div>
             <div className="form-modal__footer">
               <button type="button" className="btn btn-primary" onClick={savePractical} disabled={saving
