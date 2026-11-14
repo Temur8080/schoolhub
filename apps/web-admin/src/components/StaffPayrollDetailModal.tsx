@@ -96,7 +96,7 @@ const ADJ_LABEL: Record<AdjType, string> = {
 };
 
 function money(v: number) {
-  return `${Math.round(v).toLocaleString('uz-UZ')} so‘m`;
+  return `${Math.round(v).toLocaleString('ru-RU')} so‘m`;
 }
 
 function formatDay(dateStr: string) {

@@ -164,12 +164,17 @@ export class CrmService {
             CrmLeadStatus.CONTACTED,
             CrmLeadStatus.QUALIFIED,
         ];
-        const [leads, enrolled, active, graduated] = await Promise.all([
+        const [leads, enrolled, active, graduated, leadsTotal, leadsConverted] = await Promise.all([
             this.prisma.crmLead.count({ where: { organizationId, status: { in: openStatuses } } }),
             this.prisma.student.count({ where: { organizationId, status: 'ENROLLED' } }),
             this.prisma.student.count({ where: { organizationId, status: 'ACTIVE' } }),
             this.prisma.student.count({ where: { organizationId, status: 'GRADUATED' } }),
+            this.prisma.crmLead.count({ where: { organizationId } }),
+            this.prisma.crmLead.count({ where: { organizationId, status: CrmLeadStatus.ENROLLED } }),
         ]);
-        return { leads, enrolled, active, graduated, conversionRate: leads > 0 ? Math.round((enrolled / leads) * 100) : 0 };
+        // Konversiya = o'quvchiga aylangan arizalar / barcha arizalar.
+        // (Oldin ochiq arizalar soniga bo'linardi — 736 / 0 kabi ma'nosiz natija berardi.)
+        const conversionRate = leadsTotal > 0 ? Math.round((leadsConverted / leadsTotal) * 100) : null;
+        return { leads, enrolled, active, graduated, leadsTotal, leadsConverted, conversionRate };
     }
 }

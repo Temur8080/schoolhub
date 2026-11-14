@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
 import { IconEdit, IconDelete } from '@/components/ui/ToolbarIcons';
 import { PhoneInput, phonePayload } from '@/components/ui/FormattedInputs';
+import { formatDate } from '@/lib/format';
 interface OrgRow {
     id: string;
     name: string;
@@ -117,7 +118,7 @@ export default function OrganizationsListPage() {
                   <td>
                     <strong>{o.name}</strong>
                     <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      {o._count.students} o&apos;quvchi · {o._count.users} hodim
+                      {o._count.students} o&apos;quvchi · {o._count.users} xodim
                     </div>
                   </td>
                   <td>
@@ -131,7 +132,7 @@ export default function OrganizationsListPage() {
                     return (<div>
                           <span className={`sub-badge ${s.cls}`}>{s.label}</span>
                           {o.subscriptionEndDate && (<div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
-                              {new Date(o.subscriptionEndDate).toLocaleDateString('uz-UZ')}
+                              {formatDate(o.subscriptionEndDate)}
                             </div>)}
                         </div>);
                 })()}
@@ -166,7 +167,7 @@ export default function OrganizationsListPage() {
                   </td>
                 </tr>);
         })}
-            {!orgs.length && (<tr><td colSpan={8} className="empty">Tashkilotlar yo&apos;q</td></tr>)}
+            {!orgs.length && (<tr><td colSpan={8} className="empty empty--state">Tashkilotlar yo&apos;q</td></tr>)}
           </tbody>
         </DataTable>
       </PageBody>
@@ -669,7 +670,7 @@ function BlockModal({ org, onClose, onDone }: {
               {isLocked && <span className="badge badge-red" style={{ marginLeft: 8 }}>Bloklangan</span>}
             </p>)}
           {!isLocked && (<p style={{ fontSize: 13, color: '#dc2626', margin: '12px 0 0' }}>
-              Bloklanganda direktor va barcha hodimlar tizimga kira olmaydi
+              Bloklanganda direktor va barcha xodimlar tizimga kira olmaydi
             </p>)}
         </div>
         <div className="org-modal__footer">
@@ -718,7 +719,7 @@ function DeleteModal({ org, onClose, onDone }: {
               <strong>{org.name}</strong> tashkilotini o&apos;chirish qaytarib bo&apos;lmaydi!
             </p>
             <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '8px 0 0' }}>
-              {org._count.students} o&apos;quvchi, {org._count.users} hodim, {(org.branches ?? []).length} filial o&apos;chiriladi
+              {org._count.students} o&apos;quvchi, {org._count.users} xodim, {(org.branches ?? []).length} filial o&apos;chiriladi
             </p>
           </div>
           <div>

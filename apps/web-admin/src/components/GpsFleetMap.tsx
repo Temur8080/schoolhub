@@ -10,6 +10,8 @@ import { ROUTE_LINE, resolveRoadGeometry } from '@/lib/route-map';
 import { type MapLayerKind, type MapTheme } from '@/lib/map-tiles';
 import { syncMapBasemap } from '@/lib/map-leaflet';
 import MapLayerToolbar from '@/components/MapLayerToolbar';
+import { formatTime, formatPlate } from '@/lib/format';
+import { formatGroupName } from '@/lib/format-text';
 interface GpsOfficeLocation {
     locationName: string;
     locationLat: number;
@@ -206,6 +208,8 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
     }, [showStudents]);
     const onlineCount = vehicles.filter((v) => v.hasGps && !v.isApproximate).length;
     const studentsLiveCount = students.filter((s) => s.hasLiveGps && !s.isApproximate).length;
+    // Hech bo‘lmasa bitta qurilmadan signal kelyaptimi — "jonli" yashil nuqtasi faqat shunda.
+    const anySignal = onlineCount > 0 || studentsLiveCount > 0 || staff.length > 0;
     const mapHeight = fill || compact ? '100%' : height;
     selectedRef.current = selected;
     const armSelectionClear = () => {
@@ -908,14 +912,14 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
     const shellFill = fill || compact;
     return (<div className={shellFill ? 'fleet-map-fill' : undefined}>
       {!compact && (<div className="fleet-map-status">
-          <span className="fleet-map-status__dot" style={{ background: live ? '#16A34A' : '#94a3b8', boxShadow: live ? '0 0 8px #16A34A' : 'none' }}/>
+          <span className="fleet-map-status__dot" style={{ background: live && anySignal ? '#16A34A' : live ? '#f59e0b' : '#94a3b8', boxShadow: live && anySignal ? '0 0 8px #16A34A' : 'none' }}/>
           <span className="fleet-map-status__title">
-            GPS kuzatuv {live ? '· jonli' : '· pauza'}
+            GPS kuzatuv {!live ? '· pauza' : anySignal ? '· jonli' : '· signal yo‘q'}
           </span>
           {lastUpdate && (<span className="fleet-map-status__meta">
-              · {new Date(lastUpdate).toLocaleTimeString('uz-UZ')}
+              · {formatTime(lastUpdate)}
               {!studentsOnly ? ` · ${onlineCount}/${vehicles.length} mashina` : ''}
-              {showStaff && !studentsOnly ? ` · ${staff.length} hodim` : ''}
+              {showStaff && !studentsOnly ? ` · ${staff.length} xodim` : ''}
               {showStudents ? ` · ${studentsLiveCount}/${students.length} o‘quvchi` : ''}
               {showFuel && !studentsOnly ? ` · ${fuelLocations.length} yoqilg'i` : ''}
             </span>)}
@@ -924,12 +928,12 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
       <div className={['fleet-map-grid', fill && 'fleet-map-grid--fill', compact && 'fleet-map-grid--compact', className].filter(Boolean).join(' ')}>
         <div className="fleet-map-main">
           {compact && (<div className="fleet-map-status fleet-map-status--compact">
-              <span className="fleet-map-status__dot" style={{ background: live ? '#16A34A' : '#94a3b8', boxShadow: live ? '0 0 8px #16A34A' : 'none' }}/>
+              <span className="fleet-map-status__dot" style={{ background: live && anySignal ? '#16A34A' : live ? '#f59e0b' : '#94a3b8', boxShadow: live && anySignal ? '0 0 8px #16A34A' : 'none' }}/>
               <span className="fleet-map-status__title fleet-map-status__title--light">
-                GPS kuzatuv {live ? '· jonli' : '· pauza'}
+                GPS kuzatuv {!live ? '· pauza' : anySignal ? '· jonli' : '· signal yo‘q'}
               </span>
               {lastUpdate && (<span className="fleet-map-status__meta fleet-map-status__meta--light">
-                  · {new Date(lastUpdate).toLocaleTimeString('uz-UZ')}
+                  · {formatTime(lastUpdate)}
                 </span>)}
             </div>)}
 
@@ -944,7 +948,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
                 <span className="fleet-map-legend__chip"><i className="fleet-map-legend__dot" style={{ background: '#14b8a6' }} /> Poligon</span>
               )}
               {!studentsOnly && <span className="fleet-map-legend__chip">🚗 Mashina</span>}
-              {!studentsOnly && showStaff && <span className="fleet-map-legend__chip">👤 Hodim</span>}
+              {!studentsOnly && showStaff && <span className="fleet-map-legend__chip">👤 Xodim</span>}
               {showStudents && <span className="fleet-map-legend__chip">🎓 O‘quvchi</span>}
               {!studentsOnly && showFuel && <span className="fleet-map-legend__chip">⛽ Yoqilg&apos;i</span>}
               {!studentsOnly && showRoutes && (
@@ -1017,7 +1021,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
                 const active = selected?.kind === 'vehicle' && (selected.id === GROUP_ALL || selected.id === v.vehicleId);
                 return (<button key={v.vehicleId} type="button" className={`fleet-map-list-item${active ? ' is-selected' : ''}`} onClick={() => focusSelectionRef.current('vehicle', v.vehicleId, v.lat, v.lng)}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <strong style={{ fontSize: 13 }}><span className="list-no">{i + 1}</span>{v.plateNumber}</strong>
+                  <strong style={{ fontSize: 13 }}><span className="list-no">{i + 1}</span>{formatPlate(v.plateNumber)}</strong>
                   <span style={{
                         fontSize: 9,
                         fontWeight: 700,
@@ -1073,7 +1077,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
             className={`fleet-map-section-title${selected?.kind === 'staff' && selected.id === GROUP_ALL ? ' is-active' : ''}`}
             onClick={() => focusGroupRef.current('staff')}
           >
-            Hodimlar ({staff.length})
+            Xodimlar ({staff.length})
             <span className="fleet-map-section-title__meta fleet-map-section-title__meta--live">
               · {staff.filter((s) => s.source === 'mobile' && s.hasLiveGps).length} jonli
             </span>
@@ -1129,7 +1133,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
                     <span style={{ fontSize: 11, color: '#0E7490' }}>
-                      {s.group?.name ?? 'Guruhsiz'}
+                      {formatGroupName(s.group?.name) || 'Guruhsiz'}
                       {s.inLesson ? ' · darsda' : ''}
                     </span>
                     <span style={{ fontSize: 11, color: liveColor }}>· {liveLabel}</span>

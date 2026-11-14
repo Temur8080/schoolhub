@@ -12,6 +12,7 @@ import {
 import { ROLE_DEFAULT_PERMISSIONS } from '@avtomaktab/shared';
 import type { UserRole } from '@avtomaktab/shared';
 import { PhoneInput } from '@/components/ui/FormattedInputs';
+import { normalizePosition } from '@/lib/format-text';
 
 export type StaffFormMode = 'create' | 'edit';
 
@@ -105,7 +106,7 @@ export function StaffFormModal({
   const hints = useMemo(() => {
     const set = new Set<string>();
     for (const h of positionHints ?? []) {
-      const v = String(h).trim();
+      const v = normalizePosition(String(h));
       if (v) set.add(v);
     }
     for (const r of STAFF_ROLE_OPTIONS) set.add(r.label);
@@ -133,7 +134,7 @@ export function StaffFormModal({
 
   return (
     <Modal
-      title={isEdit ? 'Hodimni tahrirlash' : 'Yangi hodim'}
+      title={isEdit ? 'Xodimni tahrirlash' : 'Yangi xodim'}
       size="md"
       maxWidth={520}
       closeDisabled={loading}
@@ -345,6 +346,10 @@ export function StaffFormModal({
                 list={`${formId}-positions`}
                 value={form.position}
                 onChange={(e) => onChange({ ...form, position: e.target.value })}
+                onBlur={() => {
+                  const normalized = normalizePosition(form.position);
+                  if (normalized !== form.position) onChange({ ...form, position: normalized });
+                }}
                 required={!isEdit}
                 disabled={loading}
                 placeholder="Masalan: Instructor"

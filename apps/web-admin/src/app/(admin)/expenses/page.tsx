@@ -12,6 +12,8 @@ import { downloadCsv, formatDateTime, formatMonthUz, localMonthValue, monthRange
 import { ReportMonthPicker, defaultMonthRange } from '@/components/ReportMonthPicker';
 import { Permission, hasPermission } from '@/lib/permissions';
 import { MoneyInput } from '@/components/ui/FormattedInputs';
+import { formatMoney, formatPercentDelta } from '@/lib/format';
+import { formatPersonName } from '@/lib/format-text';
 
 type ExpenseSource = 'MANUAL' | 'VEHICLE_SERVICE' | 'PAYROLL';
 type Tab = 'list' | 'analysis';
@@ -109,7 +111,7 @@ const EMPTY_FORM = {
 };
 
 function exactSom(value: number) {
-  return Math.round(value).toLocaleString('uz-UZ');
+  return formatMoney(value);
 }
 
 function periodLabel(month: string, from: string, to: string) {
@@ -122,7 +124,7 @@ function periodLabel(month: string, from: string, to: string) {
 
 function personName(person?: { firstName: string; lastName: string } | null) {
   if (!person) return '';
-  return `${person.firstName} ${person.lastName}`.trim();
+  return formatPersonName(`${person.lastName} ${person.firstName}`.trim());
 }
 
 export default function ExpensesPage() {
@@ -438,18 +440,22 @@ export default function ExpensesPage() {
       >
         <div className="page-head__stats">
           <div className="page-head__stat">
-            <strong>{formatSom(summary?.totalAmount ?? 0)}</strong>
+            <strong>{formatSom(summary?.totalAmount ?? 0)} so‘m</strong>
             <span>{isFullMonth ? 'Oy jami' : 'Davr jami'} · {summary?.totalCount ?? 0} ta</span>
           </div>
           <div className="page-head__stat">
             <strong className={delta == null ? undefined : delta > 0 ? 'exp-delta--up' : delta < 0 ? 'exp-delta--down' : undefined}>
-              {delta == null ? '—' : `${delta > 0 ? '+' : ''}${delta}%`}
+              {delta == null ? '—' : formatPercentDelta(delta)}
             </strong>
-            <span>{isFullMonth ? 'Oldingi oyga nisbatan' : 'Oldingi davrga nisbatan'}</span>
+            <span>
+              {delta == null
+                ? (isFullMonth ? 'Oldingi oyga nisbatan' : 'Oldingi davrga nisbatan')
+                : `Xarajat oldingi ${isFullMonth ? 'oyga' : 'davrga'} nisbatan ${delta > 0 ? 'ko‘p' : delta < 0 ? 'kam' : 'teng'}`}
+            </span>
           </div>
           {income != null ? (
             <div className="page-head__stat">
-              <strong>{formatSom(income)}</strong>
+              <strong>{formatSom(income)} so‘m</strong>
               <span>Daromad · {isFullMonth ? 'shu oy' : 'shu davr'}</span>
             </div>
           ) : (
@@ -464,7 +470,7 @@ export default function ExpensesPage() {
           )}
           {net != null ? (
             <div className="page-head__stat">
-              <strong>{formatSom(net)}</strong>
+              <strong className={net < 0 ? 'exp-delta--up' : undefined}>{formatSom(net)} so‘m</strong>
               <span>Sof (daromad − xarajat)</span>
             </div>
           ) : (
@@ -476,13 +482,13 @@ export default function ExpensesPage() {
           <div className="page-head__stat">
             <strong>
               {metanBalance
-                ? `${Number(metanBalance.remainingM3).toLocaleString('uz-UZ', { maximumFractionDigits: 1 })} m³`
+                ? `${Number(metanBalance.remainingM3).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} m³`
                 : '—'}
             </strong>
             <span>
               Metan qoldiq
               {metanBalance
-                ? ` · ${Number(metanBalance.usedM3).toLocaleString('uz-UZ', { maximumFractionDigits: 1 })}/${Number(metanBalance.purchasedM3).toLocaleString('uz-UZ', { maximumFractionDigits: 1 })}`
+                ? ` · ${Number(metanBalance.usedM3).toLocaleString('ru-RU', { maximumFractionDigits: 1 })}/${Number(metanBalance.purchasedM3).toLocaleString('ru-RU', { maximumFractionDigits: 1 })}`
                 : ''}
             </span>
           </div>
@@ -551,7 +557,7 @@ export default function ExpensesPage() {
           <input
             className="input students-filter-select exp-search"
             type="search"
-            placeholder="Sarlavha, izoh, mashina, hodim"
+            placeholder="Sarlavha, izoh, mashina, xodim"
             aria-label="Qidiruv"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -599,11 +605,11 @@ export default function ExpensesPage() {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={showBranchColumn ? 9 : 8} className="empty">Yuklanmoqda...</td>
+                <td colSpan={showBranchColumn ? 9 : 8} className="empty empty--loading">Yuklanmoqda...</td>
               </tr>
             ) : items.length === 0 ? (
               <tr>
-                <td colSpan={showBranchColumn ? 9 : 8} className="empty">
+                <td colSpan={showBranchColumn ? 9 : 8} className="empty empty--state">
                   {filtersOn
                     ? 'Bu filtr bo‘yicha xarajat topilmadi'
                     : `${period} uchun xarajat yo‘q`}
@@ -613,7 +619,7 @@ export default function ExpensesPage() {
               items.map((item, i) => (
                 <tr key={item.id}>
                   <td className="col-no">{(page - 1) * 30 + i + 1}</td>
-                  <td className="cell-muted">{formatDateTime(item.spentAt)}</td>
+                  <td className="cell-muted cell-date">{formatDateTime(item.spentAt)}</td>
                   <td>
                     <div className="cell-primary">{item.title}</div>
                     <div className="cell-muted">
@@ -629,7 +635,7 @@ export default function ExpensesPage() {
                     </div>
                   </td>
                   <td>{CATEGORY_LABELS[item.category] ?? item.category}</td>
-                  <td><strong>{exactSom(item.amount)}</strong></td>
+                  <td className="cell-money">{exactSom(item.amount)}</td>
                   <td className="cell-muted">{item.paymentMethod ? METHOD_LABELS[item.paymentMethod] ?? item.paymentMethod : '—'}</td>
                   {showBranchColumn && <td className="cell-muted">{item.branchName || '—'}</td>}
                   <td className="cell-muted">{personName(item.createdBy) || '—'}</td>
@@ -641,7 +647,12 @@ export default function ExpensesPage() {
                         confirmMessage={`«${item.title}» o‘chirilsinmi?`}
                       />
                     ) : (
-                      <span className="cell-muted">manbadan</span>
+                      <span
+                        className="badge badge-gray"
+                        title={item.source === 'PAYROLL' ? 'Ish haqi bo‘limidan avtomatik — o‘sha yerda tahrirlanadi' : 'Avtoparkdan avtomatik — o‘sha yerda tahrirlanadi'}
+                      >
+                        Avtomatik
+                      </span>
                     )}
                   </td>
                 </tr>
@@ -657,7 +668,7 @@ export default function ExpensesPage() {
             <h2 style={{ margin: '0 0 4px', fontSize: 16 }}>Kunlik chiqim</h2>
             <p className="cell-muted" style={{ margin: '0 0 16px' }}>{period} · so‘m</p>
             {dayPoints.every((p) => p.value === 0) ? (
-              <div className="empty">Bu davrda xarajat yo‘q</div>
+              <div className="empty empty--state">Bu davrda xarajat yo‘q</div>
             ) : (
               <AreaLineChart points={dayPoints} color="#2563eb" height={200} />
             )}
@@ -666,7 +677,7 @@ export default function ExpensesPage() {
             <div className="card card-pad">
               <h2 style={{ margin: '0 0 16px', fontSize: 16 }}>Kategoriya</h2>
               {(summary?.byCategory.length ?? 0) === 0 ? (
-                <div className="empty">Maʼlumot yo‘q</div>
+                <div className="empty empty--state">Maʼlumot yo‘q</div>
               ) : (
                 <>
                   <DonutChart

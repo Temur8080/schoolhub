@@ -288,7 +288,7 @@ export default function ReportsPage() {
       case 'gps':
         downloadCsv(
           `gps_${data.period.from}_${data.period.to}`,
-          ['Hodim', 'Rol', 'Kunlar', 'Km', 'Avto km', 'Max', "O'rtacha", 'Daqiqa', 'Tezlik', 'Marshrut', 'Yoqilgi'],
+          ['Xodim', 'Rol', 'Kunlar', 'Km', 'Avto km', 'Max', "O'rtacha", 'Daqiqa', 'Tezlik', 'Marshrut', 'Yoqilgi'],
           (data.gps?.staff ?? []).map((s) => [
             `${s.firstName} ${s.lastName}`,
             statusLabel(s.role),
@@ -344,7 +344,7 @@ export default function ReportsPage() {
           ["Ko'rsatkich", 'Qiymat'],
           [
             ["O'quvchilar jami", o.studentsTotal],
-            ['Faol', o.studentsActive],
+            ['O‘qimoqda (yozilgan + faol)', o.studentsActive],
             ['Davr qabuli', o.enrollmentsInPeriod],
             ['Daromad', o.revenueInPeriod],
             ["To'lovlar", o.paymentsCount],
@@ -409,14 +409,14 @@ export default function ReportsPage() {
         ))}
       </nav>
 
-      {loading && !data && <div className="empty">Hisobotlar yuklanmoqda…</div>}
-      {error && <div className="empty" style={{ color: 'var(--danger)' }}>{error}</div>}
+      {loading && !data && <div className="empty empty--state">Hisobotlar yuklanmoqda…</div>}
+      {error && <div className="empty empty--state" style={{ color: 'var(--danger)' }}>{error}</div>}
 
       {data && tab === 'overview' && o && (
         <div className="rpt-stack">
           <section className="rpt-kpi-row">
             {[
-              { label: "O'quvchilar", value: o.studentsTotal, hint: `${o.studentsActive} faol` },
+              { label: "O'quvchilar", value: o.studentsTotal, hint: `${o.studentsActive} ta o‘qimoqda` },
               { label: 'Qabul (davr)', value: o.enrollmentsInPeriod, hint: 'Yangi o‘quvchilar' },
               { label: 'Daromad', value: `${formatSom(o.revenueInPeriod)}`, hint: `${o.paymentsCount} to‘lov` },
               { label: 'Darslar', value: o.practicalLessons + o.theoryLessons, hint: `${o.practicalLessons} amaliy` },
@@ -451,7 +451,7 @@ export default function ReportsPage() {
                   slices={studentSlices}
                 />
               ) : (
-                <div className="empty">Ma&apos;lumot yo&apos;q</div>
+                <div className="empty empty--state">Ma&apos;lumot yo&apos;q</div>
               )}
             </div>
           </section>
@@ -649,7 +649,7 @@ export default function ReportsPage() {
                   { label: 'Masofa', value: `${data.gps.summary.totalDistanceKm} km` },
                   { label: 'Avtomobilda', value: `${data.gps.summary.inVehicleDistanceKm} km` },
                   { label: 'GPS online', value: `${data.gps.summary.gpsOnline}/${data.gps.summary.vehiclesActive}` },
-                  { label: 'Faol hodim', value: data.gps.summary.activeStaff },
+                  { label: 'Faol xodim', value: data.gps.summary.activeStaff },
                   { label: 'Ogohlantirish', value: `${data.gps.summary.alertsOpen}/${data.gps.summary.alertsTotal}` },
                   { label: 'Tezlik / marshrut', value: `${data.gps.summary.speedingEvents} / ${data.gps.summary.offRouteEvents}` },
                 ].map((k) => (
@@ -667,7 +667,7 @@ export default function ReportsPage() {
               <div className="card rpt-panel">
                 <div className="rpt-panel__head">
                   <div>
-                    <h2>Hodim harakati</h2>
+                    <h2>Xodim harakati</h2>
                     <p>
                       GPS faollik (
                       {data.gps.period
@@ -679,7 +679,7 @@ export default function ReportsPage() {
                 </div>
                 <ReportTable
                   empty="Tanlangan davrda GPS harakati yo‘q"
-                  headers={['Hodim', 'Kun', 'Km', 'Avto km', 'Max', 'Hodisalar']}
+                  headers={['Xodim', 'Kun', 'Km', 'Avto km', 'Max', 'Hodisalar']}
                   rows={data.gps.staff.map((s) => [
                     `${s.firstName} ${s.lastName}`,
                     s.activeDays ?? '—',
@@ -692,7 +692,7 @@ export default function ReportsPage() {
               </div>
             </>
           ) : (
-            <div className="empty">GPS ma&apos;lumoti yo&apos;q</div>
+            <div className="empty empty--state">GPS ma&apos;lumoti yo&apos;q</div>
           )}
         </div>
       )}
@@ -783,7 +783,7 @@ function ReportTable({
   empty?: string;
 }) {
   if (rows.length === 0) {
-    return <div className="empty" style={{ padding: 20 }}>{empty ?? 'Maʼlumot yoʻq'}</div>;
+    return <div className="empty empty--state" style={{ padding: 20 }}>{empty ?? 'Maʼlumot yoʻq'}</div>;
   }
   return (
     <div className="rpt-table-wrap">

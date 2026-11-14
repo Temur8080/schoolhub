@@ -4,6 +4,7 @@ import { api, getUser } from '@/lib/api';
 import { RowActions } from '@/components/ui/RowActions';
 import { MoneyInput } from '@/components/ui/FormattedInputs';
 import { FormRow, Modal } from '@/components/ui/Modal';
+import { formatDateTime, formatPlate } from '@/lib/format';
 
 type ServiceKind = 'FUEL' | 'MILEAGE' | 'REPAIR' | 'MAINTENANCE' | 'INSPECTION' | 'OTHER';
 type FormKind = Exclude<ServiceKind, 'MILEAGE'>;
@@ -73,7 +74,7 @@ function nowLocal() {
 
 function vehicleLabel(v: VehicleRow) {
     const name = [v.brand, v.model].filter(Boolean).join(' ');
-    return name ? `${v.plateNumber} · ${name}` : v.plateNumber;
+    return name ? `${formatPlate(v.plateNumber)} · ${name}` : formatPlate(v.plateNumber);
 }
 
 export default function VehicleServicePanel({
@@ -276,12 +277,12 @@ export default function VehicleServicePanel({
                     <span>Metan qoldiq</span>
                     <strong>
                         {metanBalance
-                            ? `${Number(metanBalance.remainingM3).toLocaleString('uz-UZ', { maximumFractionDigits: 1 })} m³`
+                            ? `${Number(metanBalance.remainingM3).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} m³`
                             : '—'}
                     </strong>
                     <small>
                         {metanBalance
-                            ? `${Number(metanBalance.usedM3).toLocaleString('uz-UZ', { maximumFractionDigits: 1 })} / ${Number(metanBalance.purchasedM3).toLocaleString('uz-UZ', { maximumFractionDigits: 1 })} m³`
+                            ? `${Number(metanBalance.usedM3).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} / ${Number(metanBalance.purchasedM3).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} m³`
                             : 'Oldindan to‘lov yo‘q'}
                     </small>
                 </div>
@@ -332,7 +333,7 @@ export default function VehicleServicePanel({
                         {records.map((r, i) => (
                             <tr key={r.id}>
                                 <td className="col-no">{i + 1}</td>
-                                <td>{new Date(r.performedAt).toLocaleString('uz-UZ', { dateStyle: 'short', timeStyle: 'short' })}</td>
+                                <td>{formatDateTime(r.performedAt)}</td>
                                 {!selected && <td>{r.vehicle?.plateNumber ?? '—'}</td>}
                                 <td>
                                     <span className="exp-pill">{KIND_LABELS[r.kind] ?? r.kind}</span>
@@ -416,7 +417,7 @@ export default function VehicleServicePanel({
                                 />
                                 <span>
                                     Oldindan to‘langan metandan
-                                    {metanBalance ? ` (qoldiq ${Number(metanBalance.remainingM3).toLocaleString('uz-UZ', { maximumFractionDigits: 1 })} m³)` : ''}
+                                    {metanBalance ? ` (qoldiq ${Number(metanBalance.remainingM3).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} m³)` : ''}
                                 </span>
                             </label>
                         )}

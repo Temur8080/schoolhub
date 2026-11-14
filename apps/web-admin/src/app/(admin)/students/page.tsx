@@ -6,7 +6,7 @@ import { api, apiBlob, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
 import { StatusBadge } from '@/components/ui/PageHeader';
 import { DataTable, PageBody, PageShell, PersonCell } from '@/components/ui/DataTable';
-import { comparePersonName, formatLabel, formatPersonDisplay } from '@/lib/format-text';
+import { comparePersonName, formatGroupName, formatLabel, formatPersonDisplay } from '@/lib/format-text';
 import { RowActions } from '@/components/ui/RowActions';
 import { StudentPaymentModal } from '@/components/StudentPaymentModal';
 import { StudentAttendanceHistoryModal } from '@/components/StudentAttendanceHistoryModal';
@@ -27,6 +27,7 @@ import {
     getLicenseCategoryPrice,
     subscribeLicenseCategories,
 } from '@/lib/license-categories';
+import { formatDate, formatMoney } from '@/lib/format';
 interface Student {
     id: string;
     firstName?: string | null;
@@ -698,7 +699,7 @@ export default function StudentsPage() {
           <div className="page-head__title">
             <h1 className="attendance-top__title">O&apos;quvchilar</h1>
             <p className="page-desc">
-              Jami {studentsTotal} ta · sahifa {studentsPage}/{studentsTotalPages} · ko‘rsatilmoqda {filtered.length} ta
+              Jami {studentsTotal} ta o‘quvchi{studentsTotalPages > 1 ? ` · ${studentsPage}-sahifa / ${studentsTotalPages}` : ''}
             </p>
           </div>
           <div className="attendance-top__filters students-filters">
@@ -709,7 +710,7 @@ export default function StudentsPage() {
             <select className="select students-filter-select" value={groupFilter} onChange={(e) => setGroupFilter(e.target.value)} aria-label="Guruh">
               <option value="">Barcha guruh</option>
               <option value="__none__">Guruhsiz</option>
-              {groups.map((g) => (<option key={g.id} value={g.id}>{formatLabel(g.name)}</option>))}
+              {groups.map((g) => (<option key={g.id} value={g.id}>{formatGroupName(g.name)}</option>))}
             </select>
             <select className="select students-filter-select" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} aria-label="Toifa">
               <option value="">Barcha toifa</option>
@@ -752,28 +753,49 @@ export default function StudentsPage() {
         )}
         <DataTable compact toolbar={(<>
               <input className="input toolbar-search" placeholder="Ism, telefon, login yoki guruh..." value={query} onChange={(e) => setQuery(e.target.value)}/>
-              {studentsTotalPages > 1 && (
-                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    disabled={studentsPage <= 1 || loadingStudents}
-                    onClick={() => loadStudents(studentsPage - 1)}
-                  >
-                    ←
-                  </button>
-                  <span className="cell-muted">{studentsPage}/{studentsTotalPages}</span>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    disabled={studentsPage >= studentsTotalPages || loadingStudents}
-                    onClick={() => loadStudents(studentsPage + 1)}
-                  >
-                    →
-                  </button>
-                </div>
-              )}
-            </>)} footer={`${filtered.length} / ${students.length} o'quvchi (jami ${studentsTotal})`}>
+            </>)} footer={(
+              <div className="pager">
+                <span className="pager__info">
+                  {filtered.length} ta ko‘rsatilmoqda · jami {studentsTotal} ta o‘quvchi
+                </span>
+                {studentsTotalPages > 1 && (
+                  <div className="pager__controls" role="navigation" aria-label="Sahifalar">
+                    <button
+                      type="button"
+                      className="pager__btn"
+                      disabled={studentsPage <= 1 || loadingStudents}
+                      onClick={() => loadStudents(studentsPage - 1)}
+                      aria-label="Oldingi sahifa"
+                    >
+                      ←
+                    </button>
+                    {pageWindow(studentsPage, studentsTotalPages).map((p, idx) => p === 0 ? (
+                      <span key={`gap-${idx}`} className="pager__gap">…</span>
+                    ) : (
+                      <button
+                        key={p}
+                        type="button"
+                        className={`pager__btn${p === studentsPage ? ' is-active' : ''}`}
+                        aria-current={p === studentsPage ? 'page' : undefined}
+                        disabled={loadingStudents}
+                        onClick={() => loadStudents(p)}
+                      >
+                        {p}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className="pager__btn"
+                      disabled={studentsPage >= studentsTotalPages || loadingStudents}
+                      onClick={() => loadStudents(studentsPage + 1)}
+                      aria-label="Keyingi sahifa"
+                    >
+                      →
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}>
           <thead>
             <tr>
               <th className="col-no">№</th>
@@ -790,7 +812,7 @@ export default function StudentsPage() {
           <tbody>
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={canAssignReferrer ? 9 : 8} className="empty">
+                <td colSpan={canAssignReferrer ? 9 : 8} className={`empty ${loadingStudents ? 'empty--loading' : 'empty--state'}`}>
                   {loadingStudents
                     ? 'Yuklanmoqda...'
                     : loadError
@@ -801,25 +823,31 @@ export default function StudentsPage() {
                 </td>
               </tr>
             ) : filtered.map((s, i) => (<tr key={s.id}>
-                <td className="col-no">{i + 1}</td>
+                <td className="col-no">{(studentsPage - 1) * (groupFilter && groupFilter !== '__none__' ? 100 : 50) + i + 1}</td>
                 <td>
                   <PersonCell name={formatPersonDisplay(s) || 'Ism kiritilmagan'}/>
                 </td>
                 <td>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <div className="category-cell">
                     <span className="badge badge-blue">{s.category}</span>
-                    {(s.preferredTransmission || s.preferredFuelType || s.preferredDriverGender) && (
-                      <span className="cell-muted" style={{ fontSize: 11, lineHeight: 1.35 }}>
+                    {(s.preferredTransmission || s.preferredFuelType) && (
+                      <span
+                        className="cell-muted category-cell__prefs"
+                        title={[
+                          s.preferredTransmission && TRANSMISSION_LABELS[s.preferredTransmission],
+                          s.preferredFuelType && FUEL_TYPE_LABELS[s.preferredFuelType],
+                          s.preferredDriverGender && `Instruktor: ${DRIVER_GENDER_LABELS[s.preferredDriverGender]}`,
+                        ].filter(Boolean).join(' · ')}
+                      >
                         {[
                           s.preferredTransmission && TRANSMISSION_LABELS[s.preferredTransmission],
                           s.preferredFuelType && FUEL_TYPE_LABELS[s.preferredFuelType],
-                          s.preferredDriverGender && DRIVER_GENDER_LABELS[s.preferredDriverGender],
                         ].filter(Boolean).join(' · ')}
                       </span>
                     )}
                   </div>
                 </td>
-                <td>{s.group?.name ? formatLabel(s.group.name) : '—'}</td>
+                <td>{s.group?.name ? formatGroupName(s.group.name) : '—'}</td>
                 <td><StatusBadge status={s.status ?? 'ACTIVE'}/></td>
                 {canAssignReferrer && (
                   <td>
@@ -829,8 +857,7 @@ export default function StudentsPage() {
                   </td>
                 )}
                 <td>
-                  <span className="cell-primary">{Number(s.paidAmount).toLocaleString()}</span>
-                  <span className="cell-muted"> / {Number(s.totalFee).toLocaleString()} so'm</span>
+                  <PaymentProgress paid={Number(s.paidAmount)} total={Number(s.totalFee)} />
                 </td>
                 <td>
                   <button
@@ -945,10 +972,10 @@ export default function StudentsPage() {
                       <div className="cell-primary">{slot.label}</div>
                       <div className="cell-muted" style={{ marginTop: 4 }}>
                         {document
-                        ? `${document.fileName} · ${new Date(document.uploadedAt).toLocaleDateString('uz-UZ')}`
+                        ? `${document.fileName} · ${formatDate(document.uploadedAt)}`
                         : 'Hali yuklanmagan'}
                         {contractAccepted
-                          ? ` · Imzolangan${latestContract?.signedAt ? ` · ${new Date(latestContract.signedAt).toLocaleDateString('uz-UZ')}` : ''}`
+                          ? ` · Imzolangan${latestContract?.signedAt ? ` · ${formatDate(latestContract.signedAt)}` : ''}`
                           : contractSent ? ' · O‘quvchiga yuborilgan, imzo kutilmoqda' : ''}
                       </div>
                     </div>
@@ -1113,7 +1140,7 @@ export default function StudentsPage() {
                 <label className="field-label">Guruh</label>
                 <select className="select" value={createForm.groupId} onChange={(e) => setCreateForm((f) => ({ ...f, groupId: e.target.value }))} disabled={groups.length === 0}>
                   <option value="">{groups.length ? 'Guruhni tanlang' : 'Avval guruh yarating'}</option>
-                  {groups.map((group) => <option key={group.id} value={group.id}>{formatLabel(group.name)}</option>)}
+                  {groups.map((group) => <option key={group.id} value={group.id}>{formatGroupName(group.name)}</option>)}
                 </select>
                 {groups.length === 0 && (<p className="form-modal__hint">
                     Guruh yo&apos;q.{' '}
@@ -1144,7 +1171,7 @@ export default function StudentsPage() {
                       </option>
                     ))}
                   </select>
-                  <p className="form-modal__hint">Tanlangan hodimga oylikda referral bonus yoziladi.</p>
+                  <p className="form-modal__hint">Tanlangan xodimga oylikda referral bonus yoziladi.</p>
                 </div>
               </FormRow>
             )}
@@ -1261,7 +1288,7 @@ export default function StudentsPage() {
                     ))}
                   </select>
                   {!editing.referredBy?.id && form.referredByUserId ? (
-                    <p className="form-modal__hint">Birinchi marta belgilashda hodimga referral bonus yoziladi.</p>
+                    <p className="form-modal__hint">Birinchi marta belgilashda xodimga referral bonus yoziladi.</p>
                   ) : null}
                 </div>
               </FormRow>
@@ -1351,4 +1378,34 @@ export default function StudentsPage() {
         />
       )}
     </PageShell>);
+}
+
+/** Sahifa raqamlari: 1 … 4 5 6 … 16 (0 = bo‘shliq). */
+function pageWindow(current: number, total: number): number[] {
+    if (total <= 7)
+        return Array.from({ length: total }, (_, i) => i + 1);
+    const pages = new Set<number>([1, total, current, current - 1, current + 1]);
+    const sorted = [...pages].filter((p) => p >= 1 && p <= total).sort((a, b) => a - b);
+    const out: number[] = [];
+    for (let i = 0; i < sorted.length; i += 1) {
+        if (i > 0 && sorted[i] - sorted[i - 1] > 1)
+            out.push(0);
+        out.push(sorted[i]);
+    }
+    return out;
+}
+
+function PaymentProgress({ paid, total }: {
+    paid: number;
+    total: number;
+}) {
+    const pct = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
+    const tone = total <= 0 ? 'none' : pct >= 100 ? 'done' : pct > 0 ? 'part' : 'zero';
+    return (<div className={`pay-progress pay-progress--${tone}`} title={total > 0 ? `${pct}% to‘langan` : 'Kurs narxi kiritilmagan'}>
+      <div className="pay-progress__nums">
+        <span className="cell-money">{formatMoney(paid, { currency: false })}</span>
+        <span className="cell-muted"> / {total > 0 ? formatMoney(total) : '—'}</span>
+      </div>
+      {total > 0 && (<div className="pay-progress__bar"><span style={{ width: `${pct}%` }}/></div>)}
+    </div>);
 }

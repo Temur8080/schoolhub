@@ -7,7 +7,7 @@ import { DataTable, PageBody, PageShell, PersonCell } from '@/components/ui/Data
 import { PageHeader } from '@/components/ui/PageHeader';
 import { StaffPayrollDetailModal } from '@/components/StaffPayrollDetailModal';
 import { ROLE_LABELS } from '@/lib/permissions';
-import { formatLabel } from '@/lib/format-text';
+import { formatLabel, normalizePosition } from '@/lib/format-text';
 import { downloadCsv, formatMonthUz, localMonthValue, monthRange } from '@/lib/csv';
 import { ReportMonthPicker, defaultMonthRange } from '@/components/ReportMonthPicker';
 import { ToolbarDownloadButton } from '@/components/ui/ToolbarIcons';
@@ -89,7 +89,7 @@ const SEGMENTS: Array<{
 ];
 
 function money(v: number) {
-  return `${Math.round(v).toLocaleString('uz-UZ')} so‘m`;
+  return `${Math.round(v).toLocaleString('ru-RU')} so‘m`;
 }
 
 function fmtHours(minutes: number) {
@@ -356,7 +356,7 @@ export default function PayrollPage() {
         <DataTable
           footer={
             <span className="cell-muted">
-              {formatMonthUz(month)} · {rows.length} ta hodim
+              {formatMonthUz(month)} · {rows.length} ta xodim
               {loading ? ' · yuklanmoqda...' : ''}
             </span>
           }
@@ -364,7 +364,7 @@ export default function PayrollPage() {
           <thead>
             <tr>
               <th className="col-no">№</th>
-              <th>Hodim</th>
+              <th>Xodim</th>
               <th>Lavozim</th>
               <th>Stavka</th>
               <th>Ishlagan soat</th>
@@ -387,12 +387,21 @@ export default function PayrollPage() {
                       photoBase64={r.profilePhotoBase64}
                     />
                   </td>
-                  <td>{formatLabel(r.position || ROLE_LABELS[r.role as keyof typeof ROLE_LABELS] || '—')}</td>
+                  <td>{normalizePosition(r.position || ROLE_LABELS[r.role as keyof typeof ROLE_LABELS]) || '—'}</td>
                   <td>
                     <div className="payroll-stavka">
-                      <span className="payroll-stavka__amount">
-                        {money(r.baseSalary)} / {PERIOD_LABEL[r.salaryPeriod]}
-                      </span>
+                      {(r.baseSalary ?? 0) > 0 ? (
+                        <span className="payroll-stavka__amount">
+                          {money(r.baseSalary)} / {PERIOD_LABEL[r.salaryPeriod]}
+                        </span>
+                      ) : (
+                        <span
+                          className="badge badge-amber"
+                          title="Stavka kiritilmagan — ish haqi hisoblanmaydi. Xodimlar → Lavozim va ish haqqi bo‘limida kiriting."
+                        >
+                          Stavka yo‘q
+                        </span>
+                      )}
                       {r.hasCustomRate ? <span className="payroll-stavka__badge">ALOHIDA</span> : null}
                     </div>
                   </td>
@@ -401,6 +410,13 @@ export default function PayrollPage() {
                   </td>
                   <td>
                     <strong className="payroll-pay-strong">{money(displayPay(r, segment))}</strong>
+                    {(r.bonuses ?? 0) > 0 || (r.fines ?? 0) + (r.latePenalty ?? 0) > 0 ? (
+                      <div className="cell-muted">
+                        asosiy {money(r.earnedBase)}
+                        {(r.bonuses ?? 0) > 0 ? ` · +${money(r.bonuses)} bonus` : ''}
+                        {(r.fines ?? 0) + (r.latePenalty ?? 0) > 0 ? ` · −${money((r.fines ?? 0) + (r.latePenalty ?? 0))} jarima` : ''}
+                      </div>
+                    ) : null}
                     {segment !== 'finished' && (r.remainingAmount ?? 0) !== (r.netPay ?? 0) ? (
                       <div className="cell-muted">
                         qoldiq {money(r.remainingAmount ?? 0)}
@@ -408,14 +424,14 @@ export default function PayrollPage() {
                       </div>
                     ) : null}
                   </td>
-                  <td>{displayDays(r, segment)}</td>
+                  <td className="cell-nowrap">{displayDays(r, segment)}</td>
                   {showBranchColumn && <td>{r.branchName || '—'}</td>}
                 </tr>
             ))}
             {!loading && !rows.length && (
               <tr>
-                <td colSpan={showBranchColumn ? 8 : 7} className="empty">
-                  Hodimlar topilmadi
+                <td colSpan={showBranchColumn ? 8 : 7} className="empty empty--state">
+                  Xodimlar topilmadi
                 </td>
               </tr>
             )}

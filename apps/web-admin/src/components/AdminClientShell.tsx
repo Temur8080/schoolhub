@@ -55,7 +55,7 @@ const NAV_GROUPS: Array<{
             { href: '/dashboard', label: 'Dashboard' },
             {
                 href: '/staff',
-                label: 'Hodimlar',
+                label: 'Xodimlar',
                 permission: PAYROLL_NAV_PERMS,
                 roles: [...STAFF_NAV_ROLES, ...PAYROLL_NAV_ROLES],
                 orgOnly: true,
@@ -168,6 +168,38 @@ function isNavHrefActive(href: string, pathname: string, search: string) {
     if (wantTab === 'xarita')
         return !haveTab || haveTab === 'xarita';
     return haveTab === wantTab;
+}
+/** Menyu ikonkalari (24x24, stroke). */
+const NAV_ICON_PATHS: Record<string, string> = {
+    '/dashboard': 'M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z',
+    '/staff': 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
+    '/group-intake': 'M12 5v14M5 12h14',
+    '/retraining': 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5',
+    '/groups': 'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.87',
+    '/students': 'M22 10 12 5 2 10l10 5 10-5ZM6 12v5c3 2 9 2 12 0v-5',
+    '/schedules': 'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z',
+    '/exams': 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9',
+    '/cameras': 'M23 7l-7 5 7 5V7ZM3 5h11a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z',
+    '/camera-rooms': 'M3 21h18M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16M10 12h.01',
+    '/fleet': 'M1 6v16l7-4 8 4 7-4V2l-7 4-8-4-7 4ZM8 2v16M16 6v16',
+    '/avtopark': 'M5 17h14M6 17l1.5-6h9L18 17M7 17v2M17 17v2M7.5 14h.01M16.5 14h.01M8 11l1-4h6l1 4',
+    '/crm': 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',
+    '/payments': 'M2 7h20v12H2zM2 11h20M6 15h4',
+    '/expenses': 'M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6',
+    '/reports': 'M3 3v18h18M7 15l4-4 3 3 6-6',
+    '/settings': 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.82 1.17V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-2.82-1.17l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15H4.5a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.17-2.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6V4.5a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 2.82 1.17l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9v.1a2 2 0 1 1 0 4h-.09Z',
+    '/platform/organizations': 'M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6',
+    '/platform/settings': 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6',
+};
+function NavIcon({ href }: {
+    href: string;
+}) {
+    const d = NAV_ICON_PATHS[navHrefPath(href)];
+    if (!d)
+        return null;
+    return (<svg className="nav-link__icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d={d}/>
+    </svg>);
 }
 function GlobalBranchSelect() {
     const { branches, activeBranchId, setActiveBranchId, showGlobalSelector, loading } = useBranchContext();
@@ -284,7 +316,8 @@ function AdminShell({ user, children }: {
                         const firstHref = children[0]?.href ?? item.href;
                         return (<div key={item.href} className={`nav-sub${open ? ' is-open' : ''}`}>
                       <div className={`nav-link nav-link--parent${childActive ? ' active' : ''}`}>
-                        <a
+                        <Link
+                          prefetch={false}
                           href={firstHref}
                           className="nav-link__label"
                           onClick={() => {
@@ -292,8 +325,9 @@ function AdminShell({ user, children }: {
                             setSidebarOpen(false);
                           }}
                         >
-                          {item.label}
-                        </a>
+                          <NavIcon href={item.href}/>
+                          <span className="nav-link__text">{item.label}</span>
+                        </Link>
                         <button
                           type="button"
                           className="nav-link__chevron-btn"
@@ -309,25 +343,28 @@ function AdminShell({ user, children }: {
                         </button>
                       </div>
                       {open && (<div className="nav-sub__items">
-                          {children.map((child) => (<a
+                          {children.map((child) => (<Link
+                              prefetch={false}
                               key={child.href}
                               href={child.href}
                               className={`nav-link nav-link--child${isNavHrefActive(child.href, pathname, search) || pathname === navHrefPath(child.href) || pathname.startsWith(navHrefPath(child.href) + '/') ? ' active' : ''}`}
                               onClick={() => setSidebarOpen(false)}
                             >
                               <span className="nav-link__label">{child.label}</span>
-                            </a>))}
+                            </Link>))}
                         </div>)}
                     </div>);
                     }
-                    return (<a
+                    return (<Link
+                    prefetch={false}
                     key={item.href}
                     href={item.href}
                     className={`nav-link${pathname === item.href || pathname.startsWith(item.href + '/') ? ' active' : ''}`}
                     onClick={() => setSidebarOpen(false)}
                   >
+                    <NavIcon href={item.href}/>
                     <span className="nav-link__label">{item.label}</span>
-                  </a>);
+                  </Link>);
                 })}
               </div>);
         })}
@@ -381,7 +418,8 @@ export function AdminClientShell({ children }: {
 }) {
     const pathname = usePathname();
     const router = useRouter();
-    const [user, setUser] = useState<AuthUser | null>(() => getUser());
+    // Serverda localStorage yo'q: birinchi render har doim skeleton, foydalanuvchi effektda o'qiladi (hydration #418).
+    const [user, setUser] = useState<AuthUser | null>(null);
     useEffect(() => {
         if (!getToken()) {
             setUser(null);

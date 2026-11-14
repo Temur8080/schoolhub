@@ -1167,7 +1167,7 @@ export class TelematicsService {
                 total: vehicles.length,
                 withInstructor: vehicles.filter((v) => v.assignedInstructor).length,
                 withRoute: vehicles.filter((v) => v.defaultRouteId).length,
-                gpsOnline: vehicles.filter((v) => v.gpsDevice?.lastLat != null).length,
+                gpsOnline: vehicles.filter((v) => !!v.gpsDevice && v.gpsDevice.isActive !== false && !!v.gpsDevice.lastSeenAt && Date.now() - v.gpsDevice.lastSeenAt.getTime() < 15 * 60 * 1000).length,
                 gpsLinked: vehicles.filter((v) => v.gpsDevice).length,
                 incomplete: vehicles.filter((v) => !v.assignedInstructor || !v.defaultRouteId).length,
             },

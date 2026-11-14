@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException, UnauthorizedException, ForbiddenException, BadRequestException, } from '@nestjs/common';
+import { AGENT_OFFLINE_MS, isAgentOnline, isCameraOnline, type AgentPresence, type CameraPresence } from './camera-online.util';
 import { ConfigService } from '@nestjs/config';
 import { CameraStatus, CameraVendor, UserRole } from '@prisma/client';
 import { randomBytes } from 'crypto';
@@ -13,7 +14,6 @@ import { CamerasLiveStreamService } from './cameras-live-stream.service';
 import { encryptCameraPassword, decryptCameraPassword } from './camera-crypto.util';
 import { buildRtspUrl, vendorFromDiscoveryHint } from './camera-rtsp.util';
 import { AgentCameraStatusDto, AgentHeartbeatDto, AgentSyncCamerasDto, CreateCameraAgentDto, CreateCameraRoomDto, CreateSecurityCameraDto, UpdateCameraAgentDto, UpdateCameraCredentialsDto, UpdateCameraRoomDto, UpdateSecurityCameraDto, } from './cameras.dto';
-const AGENT_OFFLINE_MS = 90000;
 const WG_IP_RE = /^(?:\d{1,3}\.){3}\d{1,3}$/;
 
 function normalizeAgentIp(raw?: string | null): string | null {
@@ -472,40 +472,11 @@ export class CamerasService {
         });
         return { ok: true };
     }
-    private effectiveAgentOnline(agent: {
-        lastSeenAt: Date | null;
-        isActive: boolean;
-    }) {
-        if (!agent.isActive || !agent.lastSeenAt)
-            return false;
-        return Date.now() - agent.lastSeenAt.getTime() < AGENT_OFFLINE_MS;
+    private effectiveAgentOnline(agent: AgentPresence) {
+        return isAgentOnline(agent);
     }
-    private effectiveCameraOnline(camera: {
-        status: CameraStatus;
-        lastSeenAt: Date | null;
-        credentialsSet?: boolean;
-        agent?: {
-            lastSeenAt: Date | null;
-            isActive: boolean;
-        } | null;
-    }) {
-        if (camera.status === CameraStatus.ERROR)
-            return false;
-        if (!camera.agent)
-            return !!camera.lastSeenAt &&
-                Date.now() - camera.lastSeenAt.getTime() < AGENT_OFFLINE_MS &&
-                camera.status === CameraStatus.ONLINE;
-        if (!this.effectiveAgentOnline(camera.agent))
-            return false;
-        // Agent online + credentials + ONLINE status: stream ishlayotgan.
-        if (camera.credentialsSet && camera.status === CameraStatus.ONLINE)
-            return true;
-        if (camera.credentialsSet && camera.lastSeenAt &&
-            Date.now() - camera.lastSeenAt.getTime() < AGENT_OFFLINE_MS * 3)
-            return true;
-        if (!camera.lastSeenAt)
-            return false;
-        return Date.now() - camera.lastSeenAt.getTime() < AGENT_OFFLINE_MS;
+    private effectiveCameraOnline(camera: CameraPresence) {
+        return isCameraOnline(camera);
     }
     private async probeAgentOverWireGuard(agent: {
         wgIp: string | null;

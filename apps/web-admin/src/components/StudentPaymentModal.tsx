@@ -7,6 +7,7 @@ import { MoneyInput } from '@/components/ui/FormattedInputs';
 import { formatPersonName } from '@/lib/format-text';
 import { localToday } from '@/lib/csv';
 import { ProviderBadge } from '@/lib/payment-providers';
+import { formatDateTime } from '@/lib/format';
 
 type PaymentRow = {
   id: string;
@@ -60,19 +61,13 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 function formatSom(n: number) {
-  return `${Math.round(n).toLocaleString('uz-UZ')} so‘m`;
+  return `${Math.round(n).toLocaleString('ru-RU')} so‘m`;
 }
 
 function formatWhen(iso?: string | null) {
   if (!iso) return '—';
   try {
-    return new Date(iso).toLocaleString('uz-UZ', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+    return formatDateTime(iso);
   } catch {
     return iso;
   }

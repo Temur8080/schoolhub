@@ -8,13 +8,13 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { RowActions } from '@/components/ui/RowActions';
 import StaffAttendanceHistoryModal from '@/components/StaffAttendanceHistoryModal';
 import StaffMonitorModal from '@/components/StaffMonitorModal';
-import { formatLabel } from '@/lib/format-text';
+import { formatLabel, normalizePosition } from '@/lib/format-text';
 import { localToday } from '@/lib/csv';
 import { ROLE_LABELS, Permission, hasPermission } from '@/lib/permissions';
 
 type SalaryPeriod = 'HOUR' | 'DAY' | 'WEEK' | 'MONTH';
 type AttendanceStatus = 'AT_WORK' | 'LATE' | 'ABSENT' | 'LEFT' | 'NO_SCHEDULE';
-type CardFilter = 'all' | 'atWork' | 'late' | 'left' | 'absent';
+type CardFilter = 'all' | 'atWork' | 'late' | 'left' | 'absent' | 'noSchedule';
 
 interface DashboardStats {
   total: number;
@@ -22,6 +22,8 @@ interface DashboardStats {
   late: number;
   left: number;
   absent: number;
+  /** Bugun smenasi yo‘q xodimlar (dam olish kuni va h.k.) */
+  noSchedule?: number;
 }
 
 interface AttendanceRow {
@@ -66,11 +68,12 @@ const FILTER_CARDS: Array<{
   total?: boolean;
   tone: string;
 }> = [
-  { id: 'all', label: 'Jami hodimlar', total: true, tone: 'indigo' },
+  { id: 'all', label: 'Jami xodimlar', total: true, tone: 'indigo' },
   { id: 'atWork', label: 'Hozir ishda', tone: 'blue' },
   { id: 'late', label: 'Kechikkanlar', tone: 'amber' },
   { id: 'left', label: 'Ketganlar', tone: 'slate' },
   { id: 'absent', label: 'Kelmaganlar', tone: 'red' },
+  { id: 'noSchedule', label: 'Smenasi yo‘q', tone: 'slate' },
 ];
 
 function formatDisplayDate(iso: string) {
@@ -80,7 +83,7 @@ function formatDisplayDate(iso: string) {
 }
 
 function money(v: number) {
-  return `${Math.round(v).toLocaleString('uz-UZ')} so‘m`;
+  return `${Math.round(v).toLocaleString('ru-RU')} so‘m`;
 }
 
 function bracketMinutes(delta: number | null) {
@@ -279,18 +282,7 @@ export default function StaffAttendancePage() {
     }
   }
 
-  async function deleteStaff(row: AttendanceRow) {
-    if (!orgId) return;
-    try {
-      await api(`/organizations/${orgId}/staff/${row.id}`, { method: 'DELETE' });
-      setOk(`${row.firstName} ${row.lastName} o‘chirildi`);
-      load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'O‘chirishda xatolik');
-    }
-  }
-
-  const stats = data?.stats ?? { total: 0, atWork: 0, late: 0, left: 0, absent: 0 };
+  const stats: DashboardStats = data?.stats ?? { total: 0, atWork: 0, late: 0, left: 0, absent: 0, noSchedule: 0 };
 
   const filteredRows = useMemo(() => {
     let list = data?.rows ?? [];
@@ -301,7 +293,9 @@ export default function StaffAttendancePage() {
     } else if (cardFilter === 'left') {
       list = list.filter((r) => r.status === 'LEFT');
     } else if (cardFilter === 'absent') {
-      list = list.filter((r) => r.status === 'ABSENT' || r.status === 'NO_SCHEDULE');
+      list = list.filter((r) => r.status === 'ABSENT');
+    } else if (cardFilter === 'noSchedule') {
+      list = list.filter((r) => r.status === 'NO_SCHEDULE');
     }
     const q = search.trim().toLowerCase();
     if (q) {
@@ -327,6 +321,8 @@ export default function StaffAttendancePage() {
         return stats.left;
       case 'absent':
         return stats.absent;
+      case 'noSchedule':
+        return stats.noSchedule ?? (data?.rows ?? []).filter((r) => r.status === 'NO_SCHEDULE').length;
     }
   };
 
@@ -398,12 +394,12 @@ export default function StaffAttendancePage() {
       <PageBody>
         <DataTable
           fill={false}
-          footer={`${filteredRows.length} ta hodim${loading ? ' · yuklanmoqda...' : ''}`}
+          footer={`${filteredRows.length} ta xodim${loading ? ' · yuklanmoqda...' : ''}`}
         >
           <thead>
             <tr>
               <th className="col-no">№</th>
-              <th>Hodim</th>
+              <th>Xodim</th>
               <th>Lavozim</th>
               <th>Ish haqqi</th>
               {showBranchColumn ? <th>Filial</th> : null}
@@ -424,14 +420,14 @@ export default function StaffAttendancePage() {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={tableColSpan} className="empty">
+                <td colSpan={tableColSpan} className="empty empty--loading">
                   Yuklanmoqda...
                 </td>
               </tr>
             ) : filteredRows.length === 0 ? (
               <tr>
-                <td colSpan={tableColSpan} className="empty">
-                  Hodimlar topilmadi
+                <td colSpan={tableColSpan} className="empty empty--state">
+                  Xodimlar topilmadi
                 </td>
               </tr>
             ) : (
@@ -453,10 +449,7 @@ export default function StaffAttendancePage() {
                       />
                     </td>
                     <td>
-                      {formatLabel(
-                        row.position ||
-                          (ROLE_LABELS[row.role as keyof typeof ROLE_LABELS] ?? row.role),
-                      )}
+                      {normalizePosition(row.position || (ROLE_LABELS[row.role as keyof typeof ROLE_LABELS] ?? row.role))}
                     </td>
                     <td>
                       <div className="payroll-stavka">
@@ -504,8 +497,7 @@ export default function StaffAttendancePage() {
                         </button>
                         <RowActions
                           showEdit={false}
-                          onDelete={() => deleteStaff(row)}
-                          confirmMessage={`${row.firstName} ${row.lastName} o‘chirilsinmi?`}
+                          showDelete={false}
                           showMonitor={canViewFleetHistory}
                           onMonitor={() => setFleetHistoryStaff(row)}
                           monitorTitle="Avtopark"

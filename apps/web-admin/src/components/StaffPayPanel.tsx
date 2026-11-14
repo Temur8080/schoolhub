@@ -6,7 +6,7 @@ import { PersonCell } from '@/components/ui/DataTable';
 import { Modal } from '@/components/ui/Modal';
 import { MoneyInput } from '@/components/ui/FormattedInputs';
 import { ROLE_LABELS } from '@/lib/permissions';
-import { formatLabel } from '@/lib/format-text';
+import { formatLabel, normalizePosition } from '@/lib/format-text';
 import { formatDateTime } from '@/lib/csv';
 import { PayrollMassPayModal, type MassPayStaffRow } from '@/components/PayrollMassPayModal';
 
@@ -37,7 +37,7 @@ const METHODS: Array<{ value: PayoutMethod; label: string }> = [
 const METHOD_LABEL: Record<string, string> = Object.fromEntries(METHODS.map((m) => [m.value, m.label]));
 
 function money(v: number) {
-  return `${Math.round(v).toLocaleString('uz-UZ')} so‘m`;
+  return `${Math.round(v).toLocaleString('ru-RU')} so‘m`;
 }
 
 export function StaffPayPanel({
@@ -164,7 +164,7 @@ export function StaffPayPanel({
       <div className="card pay-panel">
         <div className="pay-panel__head">
           <div>
-            <h2>Hodim qoldiqlari</h2>
+            <h2>Xodim qoldiqlari</h2>
             <p>{monthLabel} · qoldiqni to‘liq yoki qisman berish</p>
           </div>
           <button
@@ -181,7 +181,7 @@ export function StaffPayPanel({
             className="input students-filter-select exp-search"
             type="search"
             placeholder="Ism, telefon, lavozim"
-            aria-label="Hodim qidiruv"
+            aria-label="Xodim qidiruv"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -199,7 +199,7 @@ export function StaffPayPanel({
             <thead>
               <tr>
                 <th className="col-no">№</th>
-                <th>Hodim</th>
+                <th>Xodim</th>
                 <th>Lavozim</th>
                 <th>Hisoblangan</th>
                 <th>Berilgan</th>
@@ -216,7 +216,7 @@ export function StaffPayPanel({
                     <td>
                       <PersonCell name={`${r.firstName} ${r.lastName}`} />
                     </td>
-                    <td>{formatLabel(r.position || ROLE_LABELS[r.role as keyof typeof ROLE_LABELS] || r.role)}</td>
+                    <td>{normalizePosition(r.position || ROLE_LABELS[r.role as keyof typeof ROLE_LABELS] || r.role)}</td>
                     <td>{money(r.netPay)}</td>
                     <td className="cell-muted">{(r.paidAmount ?? 0) > 0 ? money(r.paidAmount) : '—'}</td>
                     <td>{due ? <span className="pay-debt">{money(r.remainingAmount)}</span> : <span className="cell-muted">0</span>}</td>
@@ -236,14 +236,14 @@ export function StaffPayPanel({
               })}
               {!loading && visible.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="empty">
-                    {onlyDue ? 'Beriladigan qoldiq yo‘q' : 'Hodim topilmadi'}
+                  <td colSpan={7} className="empty empty--state">
+                    {onlyDue ? 'Beriladigan qoldiq yo‘q' : 'Xodim topilmadi'}
                   </td>
                 </tr>
               )}
               {loading && visible.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="empty">Yuklanmoqda…</td>
+                  <td colSpan={7} className="empty empty--loading">Yuklanmoqda…</td>
                 </tr>
               )}
             </tbody>
@@ -265,7 +265,7 @@ export function StaffPayPanel({
             <thead>
               <tr>
                 <th className="col-no">№</th>
-                <th>Hodim</th>
+                <th>Xodim</th>
                 <th>Summa</th>
                 <th>Usul</th>
                 <th>Sana</th>
@@ -287,12 +287,12 @@ export function StaffPayPanel({
               ))}
               {!loading && payouts.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="empty">Bu oy hodimga to‘lov yozilmagan</td>
+                  <td colSpan={6} className="empty empty--state">Bu oy xodimga to‘lov yozilmagan</td>
                 </tr>
               )}
               {loading && payouts.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="empty">Yuklanmoqda…</td>
+                  <td colSpan={6} className="empty empty--loading">Yuklanmoqda…</td>
                 </tr>
               )}
             </tbody>

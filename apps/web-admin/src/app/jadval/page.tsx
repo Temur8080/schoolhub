@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, getToken, getUser } from '@/lib/api';
 import { APP_BRAND } from '@/lib/brand';
+import { formatDayMonthShort, formatLongDate } from '@/lib/format';
 
 interface PracticalSession {
     id: string;
@@ -67,12 +68,7 @@ function time(iso: string) {
     return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 function longDate(d: Date) {
-    return d.toLocaleDateString('uz-UZ', {
-        weekday: 'long',
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-    });
+    return formatLongDate(d);
 }
 function startOfDay(d: Date) {
     const x = new Date(d);
@@ -98,11 +94,7 @@ function sameLocalDay(iso: string, day: Date) {
     );
 }
 function shortDate(d: Date) {
-    return d.toLocaleDateString('uz-UZ', {
-        weekday: 'short',
-        day: 'numeric',
-        month: 'short',
-    });
+    return formatDayMonthShort(d);
 }
 function phaseOf(s: PracticalSession, now: Date): Phase {
     if (s.status === 'CANCELLED') return 'cancelled';

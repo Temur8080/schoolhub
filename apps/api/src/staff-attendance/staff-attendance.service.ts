@@ -364,7 +364,7 @@ export class StaffAttendanceService {
         if (!staffIds.length) {
             return {
                 date: formatDateInput(targetDate),
-                stats: { total: 0, atWork: 0, late: 0, left: 0, absent: 0 },
+                stats: { total: 0, atWork: 0, late: 0, left: 0, absent: 0, noSchedule: 0 },
                 rows: [],
             };
         }
@@ -411,6 +411,7 @@ export class StaffAttendanceService {
         let late = 0;
         let left = 0;
         let absent = 0;
+        let noSchedule = 0;
         const rows = staff.map((member) => {
             const baseSalary = Number(member.baseSalary ?? 0);
             const salaryPeriod = member.salaryPeriod;
@@ -423,6 +424,7 @@ export class StaffAttendanceService {
             };
             const schedule = scheduleByUser.get(member.id);
             if (!schedule) {
+                noSchedule += 1;
                 return {
                     id: member.id,
                     firstName: member.firstName,
@@ -498,6 +500,7 @@ export class StaffAttendanceService {
                 late,
                 left,
                 absent,
+                noSchedule,
             },
             rows,
         };

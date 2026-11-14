@@ -1,9 +1,10 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, getUser } from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
 import { Spinner } from '@/components/ui/Spinner';
+import { formatDateTime } from '@/lib/format';
 interface AppNotification {
     id: string;
     type: string;
@@ -22,13 +23,7 @@ interface AppNotification {
 }
 function formatTime(iso: string) {
     try {
-        return new Date(iso).toLocaleString('uz-UZ', {
-            day: '2-digit',
-            month: '2-digit',
-            year: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-        });
+        return formatDateTime(iso);
     }
     catch {
         return iso;
@@ -48,10 +43,17 @@ export default function NotificationsPage() {
     const [markingAll, setMarkingAll] = useState(false);
     const [resolvingId, setResolvingId] = useState<string | null>(null);
     const [error, setError] = useState('');
+    const [typeFilter, setTypeFilter] = useState('');
+    const [onlyUnread, setOnlyUnread] = useState(false);
+    const [serverUnread, setServerUnread] = useState<number | null>(null);
     const load = useCallback(async () => {
         try {
-            const data = await api<AppNotification[]>('/app/notifications?limit=50');
+            const [data, unread] = await Promise.all([
+                api<AppNotification[]>('/app/notifications?limit=100'),
+                api<{ count: number }>('/app/notifications/unread-count').catch(() => null),
+            ]);
             setItems(data);
+            setServerUnread(unread?.count ?? null);
             setError('');
         }
         catch (e) {
@@ -111,6 +113,7 @@ export default function NotificationsPage() {
         try {
             await api('/app/notifications/read-all', { method: 'POST' });
             setItems((prev) => prev.map((n) => ({ ...n, readAt: n.readAt ?? new Date().toISOString() })));
+            setServerUnread(0);
             notifyUnreadChanged();
         }
         catch (e) {
@@ -120,18 +123,39 @@ export default function NotificationsPage() {
             setMarkingAll(false);
         }
     }
-    const unreadCount = items.filter((i) => !i.readAt).length;
+    const unreadCount = serverUnread ?? items.filter((i) => !i.readAt).length;
+    // Turi bo'yicha guruhlash: sarlavha (masalan "Yoqilg'i punkti", "Tezlik oshishi") — soni bilan.
+    const typeCounts = useMemo(() => {
+        const map = new Map<string, number>();
+        for (const n of items)
+            map.set(n.title, (map.get(n.title) ?? 0) + 1);
+        return [...map.entries()].sort((a, b) => b[1] - a[1]);
+    }, [items]);
+    const visible = useMemo(() => items.filter((n) => (!typeFilter || n.title === typeFilter) && (!onlyUnread || !n.readAt)), [items, typeFilter, onlyUnread]);
     return (<PageShell>
-      <PageHeader title="Bildirishnomalar" description={unreadCount ? `${unreadCount} ta o‘qilmagan` : undefined} actions={<button type="button" className="btn btn-secondary" disabled={markingAll || unreadCount === 0} onClick={() => markAllRead()}>
+      <PageHeader title="Bildirishnomalar" description={unreadCount ? `${unreadCount} ta o‘qilmagan` : 'Hammasi o‘qilgan'} actions={<button type="button" className="btn btn-secondary" disabled={markingAll || unreadCount === 0} onClick={() => markAllRead()}>
             {markingAll ? 'Saqlanmoqda…' : 'Barchasini o‘qilgan'}
-          </button>}/>
+          </button>}>
+        {typeCounts.length > 1 && (<div className="notif-filters" role="group" aria-label="Turi bo‘yicha filtr">
+            <button type="button" className={`notif-chip${!typeFilter ? ' is-active' : ''}`} onClick={() => setTypeFilter('')}>
+              Hammasi <span>{items.length}</span>
+            </button>
+            {typeCounts.map(([title, count]) => (<button key={title} type="button" className={`notif-chip${typeFilter === title ? ' is-active' : ''}`} onClick={() => setTypeFilter(typeFilter === title ? '' : title)}>
+                {title} <span>{count}</span>
+              </button>))}
+            <label className="notif-unread-toggle">
+              <input type="checkbox" checked={onlyUnread} onChange={(e) => setOnlyUnread(e.target.checked)}/>
+              Faqat o‘qilmaganlar
+            </label>
+          </div>)}
+      </PageHeader>
 
       {error && <div className="alert alert-error">{error}</div>}
 
       <PageBody>
         {loading ? (<div className="loading-shell">
             <Spinner size={32} label="Yuklanmoqda..."/>
-          </div>) : (<DataTable footer={`${items.length} ta`}>
+          </div>) : (<DataTable footer={visible.length === items.length ? `${items.length} ta` : `${visible.length} / ${items.length} ta`}>
             <thead>
               <tr>
                 <th className="col-no">№</th>
@@ -143,7 +167,7 @@ export default function NotificationsPage() {
               </tr>
             </thead>
             <tbody>
-              {items.map((item, i) => {
+              {visible.map((item, i) => {
                 const unread = !item.readAt;
                 const alertId = gpsAlertIdOf(item);
                 const isGps = item.type === 'GPS_ALERT' || Boolean(alertId);
@@ -164,7 +188,7 @@ export default function NotificationsPage() {
                     <td>
                       <span className="cell-muted notif-body">{item.body}</span>
                     </td>
-                    <td className="cell-muted">{formatTime(item.createdAt)}</td>
+                    <td className="cell-muted cell-date">{formatTime(item.createdAt)}</td>
                     <td>
                       {unread ? (<span className="badge badge-amber">Yangi</span>) : (<span className="badge badge-gray">O‘qilgan</span>)}
                       {resolved && (<span className="badge badge-green" style={{ marginLeft: 6 }}>
@@ -178,9 +202,9 @@ export default function NotificationsPage() {
                     </td>
                   </tr>);
             })}
-              {!items.length && (<tr>
-                  <td colSpan={6} className="empty">
-                    Bildirishnomalar yo‘q
+              {!visible.length && (<tr>
+                  <td colSpan={6} className="empty empty--state">
+                    {items.length ? 'Filtr bo‘yicha bildirishnoma yo‘q' : 'Bildirishnomalar yo‘q'}
                   </td>
                 </tr>)}
             </tbody>

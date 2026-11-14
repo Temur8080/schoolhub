@@ -86,7 +86,7 @@ function moneyShort(n: number) {
   if (v >= 1000) {
     return `${Math.round(v / 1000)} ming`;
   }
-  return `${v.toLocaleString('uz-UZ')} so‘m`;
+  return `${v.toLocaleString('ru-RU')} so‘m`;
 }
 
 const MONTH_NAMES = [
@@ -471,7 +471,7 @@ export function ReportMonthPicker({
                         {showAmt ? (
                             <span
                               className="report-month-picker-amount"
-                              title={`${Math.trunc(amt!).toLocaleString('uz-UZ')} so‘m`}
+                              title={`${Math.trunc(amt!).toLocaleString('ru-RU')} so‘m`}
                             >
                               {moneyShort(amt!)}
                             </span>

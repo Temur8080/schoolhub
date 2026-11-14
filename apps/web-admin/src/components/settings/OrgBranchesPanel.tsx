@@ -119,7 +119,7 @@ export function OrgBranchesPanel() {
                             <th>Telefon</th>
                             <th>O&apos;quvchilar</th>
                             <th>Guruhlar</th>
-                            <th>Hodimlar</th>
+                            <th>Xodimlar</th>
                             <th>Holat</th>
                             {canEdit && <th className="col-actions">Amallar</th>}
                         </tr>
@@ -151,7 +151,7 @@ export function OrgBranchesPanel() {
                             );
                         })}
                         {!branches.length && (
-                            <tr><td colSpan={canEdit ? 9 : 8} className="empty">Filiallar yo&apos;q</td></tr>
+                            <tr><td colSpan={canEdit ? 9 : 8} className="empty empty--state">Filiallar yo&apos;q</td></tr>
                         )}
                     </tbody>
                 </DataTable>

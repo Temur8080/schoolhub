@@ -8,6 +8,7 @@ import { FormSection, Modal } from '@/components/ui/Modal';
 import { CameraHlsPlayer } from '@/components/CameraHlsPlayer';
 import { api, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
+import { formatDateTime } from '@/lib/format';
 type Tab = 'live' | 'devices' | 'agent';
 interface CameraItem {
     id: string;
@@ -56,12 +57,7 @@ function formatSeenAt(iso?: string | null) {
         return `${Math.floor(ms / 60_000)} daqiqa oldin`;
     if (ms < 86_400_000)
         return `${Math.floor(ms / 3_600_000)} soat oldin`;
-    return new Date(iso).toLocaleString('uz-UZ', {
-        day: '2-digit',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-    });
+    return formatDateTime(iso);
 }
 function StatusBadge({ online, warn }: {
     online?: boolean;
@@ -99,7 +95,7 @@ function CameraViewerModal({ orgId, camera, onClose, }: {
       <div className="modal-panel camera-viewer-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={camera.name}>
         <div className="modal-header">
           <div>
-            <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>{camera.name}</h2>
+            <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>{cameraDisplayName(camera)}</h2>
             <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
               {camera.room?.name && <>🏫 {camera.room.name} · </>}
               {camera.ipAddress ?? 'IP noma\'lum'}
@@ -123,6 +119,16 @@ function CameraViewerModal({ orgId, camera, onClose, }: {
       </div>
     </div>);
 }
+/** Avtomatik nom ("GENERIC 192.168.1.8") o'rniga tushunarli nom; IP pastda alohida ko'rsatiladi. */
+function cameraDisplayName(camera: CameraItem) {
+    const auto = /^(generic|hikvision|dahua|onvif)\s+\d{1,3}(\.\d{1,3}){3}$/i.test(camera.name.trim());
+    if (!auto)
+        return camera.name;
+    if (camera.room?.name)
+        return `${camera.room.name} kamerasi`;
+    const tail = camera.ipAddress?.split('.').slice(-1)[0];
+    return tail ? `Kamera #${tail}` : 'Nomsiz kamera';
+}
 function CameraFeed({ orgId, camera, onExpand, }: {
     orgId: string;
     camera: CameraItem;
@@ -132,7 +138,7 @@ function CameraFeed({ orgId, camera, onExpand, }: {
     return (<div className="camera-tile">
       <div className="camera-tile-header">
         <div>
-          <div className="camera-tile-name">{camera.name}</div>
+          <div className="camera-tile-name">{cameraDisplayName(camera)}</div>
           {camera.room && <div className="camera-tile-meta">🏫 {camera.room.name}</div>}
           {camera.ipAddress && <div className="camera-tile-meta">{camera.ipAddress}</div>}
         </div>
@@ -150,7 +156,7 @@ function CameraFeed({ orgId, camera, onExpand, }: {
             Live
           </span>)}
         {canExpand && (<span className="camera-tile-expand-hint">Kattalashtirish</span>)}
-        <CameraHlsPlayer orgId={orgId} cameraId={camera.id} enabled={camera.credentialsSet} className="camera-hls-video"/>
+        <CameraHlsPlayer orgId={orgId} cameraId={camera.id} enabled={camera.credentialsSet} offline={!camera.isOnline} className="camera-hls-video"/>
       </div>
       {camera.branch && (<div className="camera-tile-footer">
           <span>{camera.branch.name}</span>
@@ -283,7 +289,22 @@ export default function CamerasPage() {
             setDiscoverMsg(err instanceof Error ? err.message : 'SSDP ishga tushmadi');
         }
     };
-    const liveCameras = cameras.filter((c) => c.credentialsSet);
+    // Jonli ko'rish: bir IP ikki marta topilgan bo'lsa — bittasini (jonlisini) qoldiramiz, jonlilar birinchi.
+    const liveCameras = (() => {
+        const byIp = new Map<string, CameraItem>();
+        const rest: CameraItem[] = [];
+        for (const c of cameras.filter((x) => x.credentialsSet)) {
+            const key = c.ipAddress ?? '';
+            if (!key) {
+                rest.push(c);
+                continue;
+            }
+            const prev = byIp.get(key);
+            if (!prev || (!prev.isOnline && c.isOnline))
+                byIp.set(key, c);
+        }
+        return [...byIp.values(), ...rest].sort((a, b) => Number(b.isOnline) - Number(a.isOnline));
+    })();
     const onlineCount = cameras.filter((c) => c.isOnline).length;
     const needsAuth = cameras.filter((c) => !c.credentialsSet).length;
     const agentsOnline = agents.filter((a) => a.isOnline).length;
@@ -309,10 +330,10 @@ export default function CamerasPage() {
         ) : undefined}
       >
         <div className="page-head__stats">
-          <div className="page-head__stat"><strong>{cameras.length}</strong><span>Jami kamera</span></div>
-          <div className="page-head__stat"><strong>{onlineCount}</strong><span>Jonli</span></div>
-          <div className="page-head__stat"><strong>{needsAuth}</strong><span>Parol kutilmoqda</span></div>
-          <div className="page-head__stat"><strong>{roomCount}</strong><span><Link href="/camera-rooms">Xonalar</Link></span></div>
+          <div className="page-head__stat"><strong>{loading ? <span className="skeleton">0</span> : cameras.length}</strong><span>Jami kamera</span></div>
+          <div className="page-head__stat"><strong>{loading ? <span className="skeleton">0</span> : onlineCount}</strong><span>Jonli</span></div>
+          <div className="page-head__stat"><strong>{loading ? <span className="skeleton">0</span> : needsAuth}</strong><span>Parol kutilmoqda</span></div>
+          <div className="page-head__stat"><strong>{loading ? <span className="skeleton">0</span> : roomCount}</strong><span><Link href="/camera-rooms">Xonalar</Link></span></div>
         </div>
         <div className="sch-tabs" role="tablist" aria-label="Kameralar">
           <button type="button" role="tab" className={`sch-tab${tab === 'live' ? ' is-active' : ''}`} onClick={() => setTab('live')}>Jonli ko‘rish</button>
@@ -369,7 +390,7 @@ export default function CamerasPage() {
               {cameras.map((c, i) => (<tr key={c.id}>
                   <td className="col-no">{i + 1}</td>
                   <td>
-                    <div className="cell-primary">{c.name}</div>
+                    <div className="cell-primary">{cameraDisplayName(c)}</div>
                     {c.isDiscovered && (<span className="camera-badge camera-badge--discovered" style={{ marginTop: 4 }}>
                         Avtomatik topilgan
                       </span>)}

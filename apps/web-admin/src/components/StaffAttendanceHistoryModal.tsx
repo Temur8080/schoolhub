@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import { formatAttendanceDelta, checkInDeltaClass, checkOutDeltaClass, } from '@/lib/attendance-format';
 import { formatPersonName } from '@/lib/format-text';
+import { formatLongDate, formatMonthYear } from '@/lib/format';
 interface HistoryCheck {
     id: string;
     time: string;
@@ -51,7 +52,7 @@ function monthOptions(count = 12) {
         const y = d.getFullYear();
         const m = d.getMonth();
         const value = `${y}-${String(m + 1).padStart(2, '0')}`;
-        const label = d.toLocaleDateString('uz-UZ', { month: 'long', year: 'numeric' });
+        const label = formatMonthYear(d);
         options.push({ value, label: label.charAt(0).toUpperCase() + label.slice(1) });
         d.setMonth(d.getMonth() - 1);
     }
@@ -59,12 +60,7 @@ function monthOptions(count = 12) {
 }
 function formatDayLabel(dateStr: string) {
     const d = new Date(`${dateStr}T12:00:00`);
-    return d.toLocaleDateString('uz-UZ', {
-        weekday: 'long',
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-    });
+    return formatLongDate(d);
 }
 function PhotoSlot({ label, photoBase64, tone, onOpen, }: {
     label: string;

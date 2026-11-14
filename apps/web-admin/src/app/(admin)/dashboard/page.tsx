@@ -3,12 +3,13 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import Link from 'next/link';
 import { api, getUser } from '@/lib/api';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { formatLongDate, formatMoneyShort, formatPlate } from '@/lib/format';
+import { formatPersonName } from '@/lib/format-text';
 import { isPlatformRole } from '@avtomaktab/shared';
 import {
   AreaLineChart,
   BarChart,
   DonutChart,
-  HorizontalBars,
   Sparkline,
   formatMonthLabel,
   formatSom,
@@ -96,19 +97,6 @@ const EMPTY_OPS: DashboardOps = {
   alertsOpen: 0,
 };
 
-function todayLabel() {
-  try {
-    return new Intl.DateTimeFormat('uz-UZ', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    }).format(new Date());
-  } catch {
-    return new Date().toLocaleDateString();
-  }
-}
-
 export default function DashboardPage() {
   const user = getUser();
   const [data, setData] = useState<DashboardData | null>(null);
@@ -192,7 +180,7 @@ export default function DashboardPage() {
               </div>
             </div>
           ))}
-          {loading && !platformKpi && <div className="empty">Yuklanmoqda...</div>}
+          {loading && !platformKpi && <div className="empty empty--loading">Yuklanmoqda...</div>}
         </div>
       </div>
     );
@@ -200,60 +188,68 @@ export default function DashboardPage() {
 
   const ops = data?.ops ?? EMPTY_OPS;
   const inactive = Math.max(0, (data?.totalStudents ?? 0) - (data?.activeStudents ?? 0));
-  const instructorBars =
-    workload?.instructors.slice(0, 6).map((i) => ({
-      label: `${i.firstName} ${i.lastName?.[0] ?? ''}`.trim(),
-      value: i.todayLessons,
-      hint: `${i.todayLessons} / ${i.weekLessons}`,
-    })) ?? [];
   const vehiclePoints: ChartPoint[] =
     workload?.vehicles.slice(0, 8).map((v) => ({
-      label: v.plateNumber.slice(-4) || v.plateNumber,
+      label: formatPlate(v.plateNumber),
       value: v.todayLessons,
     })) ?? [];
 
-  const kpiCards = [
+  const anyVehicleLessons = (workload?.vehicles ?? []).some((v) => v.todayLessons > 0);
+  const attendanceIdle =
+    !!attendance &&
+    attendance.atWork + attendance.late + attendance.left + attendance.absent === 0;
+
+  // Sparkline faqat haqiqiy tarixi bor ko'rsatkichda (qabul dinamikasi) chiziladi.
+  const kpiCards: Array<{
+    label: string;
+    value: string | number;
+    hint: string;
+    color: string;
+    href: string;
+    spark?: number[];
+  }> = [
     {
       label: "O'quvchilar",
-      value: data?.totalStudents ?? '—',
-      hint: `${data?.activeStudents ?? 0} faol`,
+      value: data?.totalStudents ?? 0,
+      hint: `${data?.activeStudents ?? 0} ta o'qimoqda`,
       color: '#2563eb',
+      href: '/students',
       spark: sparkValues,
     },
     {
-      label: 'Guruhlar',
-      value: data?.totalGroups ?? '—',
-      hint: 'Faol guruhlar',
+      label: 'Faol guruhlar',
+      value: data?.totalGroups ?? 0,
+      hint: 'Guruhlar va qayta tayyorlash',
       color: '#059669',
-      spark: [2, 3, 3, 4, 5, data?.totalGroups ?? 0],
+      href: '/groups',
     },
     {
       label: 'Oylik daromad',
-      value: data ? `${formatSom(data.monthlyRevenue)}` : '—',
+      value: data ? formatMoneyShort(data.monthlyRevenue, { currency: false }) : 0,
       hint: "so'm · joriy oy",
       color: '#0284c7',
-      spark: sparkValues.map((v, i) => v + i * 2),
+      href: '/payments',
     },
     {
-      label: "Test o'tish",
-      value: data ? `${data.passRate}%` : '—',
-      hint: "O'rtacha natija",
+      label: "Imtihondan o'tish",
+      value: data && data.passRate > 0 ? `${data.passRate}%` : '—',
+      hint: data && data.passRate > 0 ? "O'rtacha natija" : "Natijalar hali yo'q",
       color: '#d97706',
-      spark: [40, 55, 48, 62, 70, data?.passRate ?? 0],
+      href: '/exams',
     },
     {
       label: 'Avtopark',
       value: ops.vehiclesActive,
-      hint: `${ops.gpsOnline} GPS onlayn`,
+      hint: `${ops.gpsOnline} ta GPS jonli`,
       color: '#0d9488',
-      spark: [1, 2, 2, 3, ops.vehiclesActive, ops.gpsOnline],
+      href: '/avtopark',
     },
     {
       label: 'Bugungi darslar',
       value: ops.todayPractical + ops.todayTheory,
       hint: `${ops.todayPractical} amaliy · ${ops.todayTheory} nazariy`,
       color: '#ea580c',
-      spark: [ops.todayTheory, ops.todayPractical, ops.todayPractical + 1],
+      href: '/schedules',
     },
   ];
 
@@ -261,7 +257,7 @@ export default function DashboardPage() {
     <div className="page-shell page-shell--flow dash-page">
       <section className="dash-hero">
         <div className="dash-hero__copy">
-          <p className="dash-hero__eyebrow">{todayLabel()}</p>
+          <p className="dash-hero__eyebrow">{formatLongDate(new Date())}</p>
           <h1 className="dash-hero__title">Salom, {user?.firstName ?? 'rahbar'}</h1>
           <p className="dash-hero__sub">
             Bugungi amaliy darslar, poligon, GPS, CRM va so&apos;rovlar — bitta boshqaruv panelida.
@@ -270,7 +266,7 @@ export default function DashboardPage() {
         <div className="dash-hero__stats">
           <div>
             <span>Yangi qabul</span>
-            <strong>{data?.recentEnrollments ?? 0}</strong>
+            <strong>{data ? data.recentEnrollments : <span className="skeleton">0</span>}</strong>
           </div>
           <div>
             <span>Trend</span>
@@ -285,18 +281,19 @@ export default function DashboardPage() {
         </div>
       </section>
 
-      {loading && !data && <div className="empty">Yuklanmoqda...</div>}
 
       <section className="dash-kpi-row dash-kpi-row--six">
         {kpiCards.map((c) => (
-          <div key={c.label} className="dash-kpi" style={{ '--kpi-accent': c.color } as CSSProperties}>
+          <Link key={c.label} href={c.href} className="dash-kpi" style={{ '--kpi-accent': c.color } as CSSProperties}>
             <div className="dash-kpi__top">
               <span className="dash-kpi__label">{c.label}</span>
-              <Sparkline values={c.spark} color={c.color} />
+              {c.spark && <Sparkline values={c.spark} color={c.color} />}
             </div>
-            <div className="dash-kpi__value">{c.value}</div>
-            <p className="dash-kpi__hint">{c.hint}</p>
-          </div>
+            <div className="dash-kpi__value">
+              {data ? c.value : <span className="skeleton">0</span>}
+            </div>
+            <p className="dash-kpi__hint">{data ? c.hint : '\u00a0'}</p>
+          </Link>
         ))}
       </section>
 
@@ -346,7 +343,7 @@ export default function DashboardPage() {
             </div>
             <div>
               <strong>{ops.alertsOpen}</strong>
-              <span>alert</span>
+              <span>ogohlantirish</span>
             </div>
             <div>
               <strong>{ops.todayPractical}</strong>
@@ -387,7 +384,7 @@ export default function DashboardPage() {
           <div className="dash-ops__metrics dash-ops__metrics--2">
             <div>
               <strong>{ops.camerasOnline}</strong>
-              <span>onlayn</span>
+              <span>jonli</span>
             </div>
             <div>
               <strong>{ops.camerasTotal}</strong>
@@ -418,23 +415,6 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <div className="dash-overview-stats">
-            <div>
-              <span className="dash-overview-stats__label">Oylik daromad</span>
-              <strong>{formatSom(data?.monthlyRevenue ?? 0)} so&apos;m</strong>
-            </div>
-            <div>
-              <span className="dash-overview-stats__label">Yangi qabul</span>
-              <strong>{data?.recentEnrollments ?? 0}</strong>
-            </div>
-            <div>
-              <span className="dash-overview-stats__label">Trend</span>
-              <strong className={growthPct >= 0 ? 'is-up' : 'is-down'}>
-                {growthPct >= 0 ? '↑' : '↓'} {Math.abs(growthPct)}%
-              </strong>
-            </div>
-          </div>
-
           <AreaLineChart points={trendPoints} color="#2563eb" height={120} />
           <div className="dash-overview-foot">
             <span>
@@ -447,14 +427,21 @@ export default function DashboardPage() {
         <div className="card dash-panel">
           <div className="dash-panel__head">
             <div>
-              <h2 className="dash-panel__title">Hodimlar davomati</h2>
+              <h2 className="dash-panel__title">Xodimlar davomati</h2>
               <p className="dash-panel__sub">Bugungi holat</p>
             </div>
             <Link href="/staff-attendance" className="dash-panel__action">
               Batafsil
             </Link>
           </div>
-          {attendance ? (
+          {attendance && attendanceIdle ? (
+            <div className="empty empty--state" style={{ display: 'block', padding: 28 }}>
+              Bugun smena yo&apos;q
+              <div className="cell-muted" style={{ marginTop: 4 }}>
+                {attendance.total} ta xodim · dam olish kuni yoki ish jadvali kiritilmagan
+              </div>
+            </div>
+          ) : attendance ? (
             <DonutChart
               centerValue={String(attendance.atWork)}
               centerLabel="ishda"
@@ -466,19 +453,19 @@ export default function DashboardPage() {
               ]}
             />
           ) : (
-            <div className="empty" style={{ padding: 24 }}>
+            <div className="empty empty--state" style={{ padding: 24 }}>
               Davomat ma&apos;lumoti yo&apos;q
             </div>
           )}
         </div>
       </section>
 
-      <section className="dash-grid dash-grid--bottom">
+      <section className="dash-grid dash-grid--bottom dash-grid--two">
         <div className="card dash-panel">
           <div className="dash-panel__head">
             <div>
               <h2 className="dash-panel__title">O&apos;quvchilar</h2>
-              <p className="dash-panel__sub">Faol / boshqa holat</p>
+              <p className="dash-panel__sub">O&apos;qiyotgan / boshqa holat</p>
             </div>
             <Link href="/students" className="dash-panel__action">
               Ro&apos;yxat
@@ -488,7 +475,7 @@ export default function DashboardPage() {
             centerValue={String(data?.totalStudents ?? 0)}
             centerLabel="jami"
             slices={[
-              { label: 'Faol', value: data?.activeStudents ?? 0, color: '#10b981' },
+              { label: "O'qiyotgan", value: data?.activeStudents ?? 0, color: '#10b981' },
               {
                 label: 'Boshqa',
                 value: inactive || (data?.totalStudents ? 0 : 1),
@@ -501,37 +488,18 @@ export default function DashboardPage() {
         <div className="card dash-panel">
           <div className="dash-panel__head">
             <div>
-              <h2 className="dash-panel__title">Instruktor yuklamasi</h2>
-              <p className="dash-panel__sub">Bugun / hafta</p>
-            </div>
-            <Link href="/schedules" className="dash-panel__action">
-              Jadval
-            </Link>
-          </div>
-          {instructorBars.length > 0 ? (
-            <HorizontalBars items={instructorBars} color="#2563eb" />
-          ) : (
-            <div className="empty" style={{ padding: 24 }}>
-              Instruktor yuklamasi yo&apos;q
-            </div>
-          )}
-        </div>
-
-        <div className="card dash-panel">
-          <div className="dash-panel__head">
-            <div>
               <h2 className="dash-panel__title">Mashinalar</h2>
               <p className="dash-panel__sub">Bugungi darslar</p>
             </div>
-            <Link href="/fleet" className="dash-panel__action">
+            <Link href="/avtopark" className="dash-panel__action">
               Avtopark
             </Link>
           </div>
-          {vehiclePoints.length > 0 ? (
+          {vehiclePoints.length > 0 && anyVehicleLessons ? (
             <BarChart points={vehiclePoints} color="#0ea5e9" height={200} />
           ) : (
-            <div className="empty" style={{ padding: 24 }}>
-              Mashina ma&apos;lumoti yo&apos;q
+            <div className="empty empty--state" style={{ padding: 24 }}>
+              {vehiclePoints.length > 0 ? "Bugun mashinalarda dars yo'q" : "Mashina ma'lumoti yo'q"}
             </div>
           )}
         </div>
@@ -572,9 +540,7 @@ export default function DashboardPage() {
                     <tr key={`${i.firstName}-${i.lastName}-${idx}`}>
                       <td className="col-no">{idx + 1}</td>
                       <td>
-                        <strong>
-                          {i.firstName} {i.lastName}
-                        </strong>
+                        <strong>{formatPersonName(`${i.lastName ?? ''} ${i.firstName ?? ''}`)}</strong>
                       </td>
                       <td>{i.todayLessons}</td>
                       <td>{i.weekLessons}</td>

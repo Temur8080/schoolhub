@@ -6,6 +6,7 @@ import { formatPersonDisplay } from '@/lib/format-text';
 import { Modal } from '@/components/ui/Modal';
 import { statusLabel } from '@/lib/status-labels';
 import { localMonthValue, monthRange } from '@/lib/csv';
+import { formatDateTime, formatMonthYear } from '@/lib/format';
 
 type LessonTypeFilter = '' | 'THEORY' | 'PRACTICAL';
 
@@ -47,13 +48,7 @@ interface Props {
 
 function formatWhen(iso: string) {
   const d = new Date(iso);
-  return d.toLocaleString('uz-UZ', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return formatDateTime(d);
 }
 
 export function StudentAttendanceHistoryModal({ studentId, studentName, onClose }: Props) {
@@ -68,7 +63,7 @@ export function StudentAttendanceHistoryModal({ studentId, studentName, onClose 
     const d = new Date();
     for (let i = 0; i < 12; i += 1) {
       const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-      const label = d.toLocaleDateString('uz-UZ', { month: 'long', year: 'numeric' });
+      const label = formatMonthYear(d);
       opts.push({ value, label: label.charAt(0).toUpperCase() + label.slice(1) });
       d.setMonth(d.getMonth() - 1);
     }
@@ -163,7 +158,7 @@ export function StudentAttendanceHistoryModal({ studentId, studentName, onClose 
             <tbody>
               {data.items.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="empty">Bu davrda dars yo‘q</td>
+                  <td colSpan={6} className="empty empty--state">Bu davrda dars yo‘q</td>
                 </tr>
               ) : (
                 data.items.map((row, i) => (

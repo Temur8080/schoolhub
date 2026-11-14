@@ -8,6 +8,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { FormSection, Modal } from '@/components/ui/Modal';
 import { api, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
+import { formatGroupName } from '@/lib/format-text';
 
 interface EquipmentItem {
   name: string;
@@ -409,7 +410,7 @@ export default function CameraRoomsPage() {
                 </td>
                 <td>
                   {r.group ? (
-                    <span className="camera-badge camera-badge--vendor">{r.group.name}</span>
+                    <span className="camera-badge camera-badge--vendor">{formatGroupName(r.group.name)}</span>
                   ) : (
                     <span className="text-muted">—</span>
                   )}
@@ -488,10 +489,10 @@ export default function CameraRoomsPage() {
               </div>
               <div className="org-modal__info-item">
                 <span className="org-modal__info-label">Guruh</span>
-                <span className="org-modal__info-value">{viewing.group?.name || '—'}</span>
+                <span className="org-modal__info-value">{formatGroupName(viewing.group?.name) || '—'}</span>
               </div>
               <div className="org-modal__info-item">
-                <span className="org-modal__info-label">Mas’ul hodim</span>
+                <span className="org-modal__info-label">Mas’ul xodim</span>
                 <span className="org-modal__info-value">
                   {viewing.responsibleStaff ? staffLabel(viewing.responsibleStaff) : '—'}
                 </span>
@@ -610,14 +611,14 @@ export default function CameraRoomsPage() {
               )}
             </div>
             <div>
-              <label className="field-label">Mas’ul hodim</label>
+              <label className="field-label">Mas’ul xodim</label>
               <select
                 className="select"
                 value={form.responsibleStaffId}
                 onChange={(e) => setForm({ ...form, responsibleStaffId: e.target.value })}
                 disabled={saving || staff.length === 0}
               >
-                <option value="">{staff.length ? 'Tanlanmagan' : 'Avval hodim qo‘shing'}</option>
+                <option value="">{staff.length ? 'Tanlanmagan' : 'Avval xodim qo‘shing'}</option>
                 {staff.map((s) => (
                   <option key={s.id} value={s.id}>
                     {staffLabel(s)}{s.position ? ` — ${s.position}` : ''}
@@ -626,9 +627,9 @@ export default function CameraRoomsPage() {
               </select>
               {staff.length === 0 && (
                 <p className="form-modal__hint">
-                  Hodim yo&apos;q.{' '}
+                  Xodim yo&apos;q.{' '}
                   <Link href="/staff" className="camera-link-btn" onClick={closeModal}>
-                    Hodimlar →
+                    Xodimlar →
                   </Link>
                 </p>
               )}

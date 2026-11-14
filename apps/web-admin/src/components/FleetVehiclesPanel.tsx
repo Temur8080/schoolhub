@@ -1,5 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { formatPlate } from '@/lib/format';
+import { formatVehicleName } from '@/lib/format-text';
 import { api, getUser } from '@/lib/api';
 import { FormRow, FormSection, Modal } from '@/components/ui/Modal';
 import { RowActions } from '@/components/ui/RowActions';
@@ -56,12 +58,17 @@ interface AssignmentsPayload {
 type KpiFilter = 'all' | 'with-instructor' | 'with-route' | 'gps-online' | 'incomplete';
 
 function vehicleTitle(v: AssignmentVehicle) {
-    return [v.brand, v.model].filter(Boolean).join(' ') || 'Model ko‘rsatilmagan';
+    return formatVehicleName(v.brand, v.model) || 'Model ko‘rsatilmagan';
 }
+
+/** Dashboard bilan bir xil qoida: oxirgi 15 daqiqada signal bergan qurilma — jonli. */
+const GPS_ONLINE_WINDOW_MS = 15 * 60 * 1000;
 
 function gpsStatus(v: AssignmentVehicle): 'online' | 'offline' | 'none' {
     if (!v.gpsDevice) return 'none';
-    return v.gpsDevice.lastLat != null ? 'online' : 'offline';
+    if (v.gpsDevice.isActive === false || !v.gpsDevice.lastSeenAt) return 'offline';
+    const seen = new Date(v.gpsDevice.lastSeenAt).getTime();
+    return Number.isFinite(seen) && Date.now() - seen < GPS_ONLINE_WINDOW_MS ? 'online' : 'offline';
 }
 
 export default function FleetVehiclesPanel({
@@ -301,7 +308,7 @@ export default function FleetVehiclesPanel({
         const vehicle = data?.vehicles.find((v) => v.id === vehicleId);
         if (currentPlate && currentPlate !== vehicle?.plateNumber) {
             const ok = confirm(
-                `Bu hodim hozir ${currentPlate} ga biriktirilgan. ${vehicle?.plateNumber} ga ko‘chirishni tasdiqlaysizmi?`,
+                `Bu xodim hozir ${currentPlate} ga biriktirilgan. ${vehicle?.plateNumber} ga ko‘chirishni tasdiqlaysizmi?`,
             );
             if (!ok) return;
         }
@@ -318,7 +325,7 @@ export default function FleetVehiclesPanel({
             patchVehicleLocal(vehicleId, {
                 assignedInstructor: updated.assignedInstructor ?? null,
             });
-            flashOk(instructorId ? 'Hodim biriktirildi' : 'Hodim biriktiruvi olib tashlandi');
+            flashOk(instructorId ? 'Xodim biriktirildi' : 'Xodim biriktiruvi olib tashlandi');
         } catch (e) {
             setError(e instanceof Error ? e.message : 'Xatolik');
             load();
@@ -421,7 +428,7 @@ export default function FleetVehiclesPanel({
                     className={`fleet-vehicles__kpi${kpiFilter === 'with-instructor' ? ' is-active' : ''}`}
                     onClick={() => selectKpi('with-instructor')}
                 >
-                    <span className="fleet-vehicles__kpi-label">Hodim biriktirilgan</span>
+                    <span className="fleet-vehicles__kpi-label">Xodim biriktirilgan</span>
                     <strong style={{ color: '#2563EB' }}>{summary.withInstructor}</strong>
                 </button>
                 <button
@@ -456,7 +463,7 @@ export default function FleetVehiclesPanel({
                 <div className="data-panel-toolbar fleet-vehicles__toolbar">
                     <input
                         className="input fleet-vehicles__search"
-                        placeholder="Qidirish: raqam, hodim, marshrut..."
+                        placeholder="Qidirish: raqam, xodim, marshrut..."
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
                     />
@@ -493,7 +500,7 @@ export default function FleetVehiclesPanel({
                                 <th className="col-no">№</th>
                                 <th>Mashina</th>
                                 <th>Holat</th>
-                                <th>Hodim</th>
+                                <th>Xodim</th>
                                 <th>Marshrut</th>
                                 <th>GPS</th>
                                 <th className="col-actions">Amallar</th>
@@ -502,7 +509,7 @@ export default function FleetVehiclesPanel({
                         <tbody>
                             {filtered.length === 0 ? (
                                 <tr>
-                                    <td colSpan={7} className="empty">
+                                    <td colSpan={7} className="empty empty--state">
                                         {summary.total === 0
                                             ? 'Mashina yo‘q. “+” tugmasini bosing.'
                                             : 'Filter yoki qidiruv bo‘yicha natija yo‘q.'}
@@ -518,7 +525,7 @@ export default function FleetVehiclesPanel({
                                             <td className="col-no">{i + 1}</td>
                                             <td>
                                                 <div className="fleet-vehicles__plate">
-                                                    <span className="fleet-vehicles__plate-badge">{v.plateNumber}</span>
+                                                    <span className="fleet-vehicles__plate-badge">{formatPlate(v.plateNumber)}</span>
                                                     <div>
                                                         <div className="cell-primary">{vehicleTitle(v)}</div>
                                                         <div className="cell-muted">
@@ -536,10 +543,11 @@ export default function FleetVehiclesPanel({
                                                 <select
                                                     className="select fleet-vehicles__select"
                                                     disabled={busySaving}
+                                                    title={v.assignedInstructor ? `${v.assignedInstructor.firstName} ${v.assignedInstructor.lastName}` : 'Xodim tanlanmagan'}
                                                     value={v.assignedInstructor?.id ?? ''}
                                                     onChange={(e) => assignInstructor(v.id, e.target.value)}
                                                 >
-                                                    <option value="">Hodim tanlanmagan</option>
+                                                    <option value="">Xodim tanlanmagan</option>
                                                     {(data?.instructors ?? []).map((i) => {
                                                         const otherPlate = instructorVehicleMap.get(i.id);
                                                         const taken = otherPlate && otherPlate !== v.plateNumber;
@@ -557,6 +565,7 @@ export default function FleetVehiclesPanel({
                                                     className="select fleet-vehicles__select"
                                                     disabled={busySaving}
                                                     value={v.defaultRouteId ?? ''}
+                                                    title={v.defaultRoute?.name ?? 'Marshrut tanlanmagan'}
                                                     onChange={(e) => assignRoute(v.id, e.target.value)}
                                                 >
                                                     <option value="">Marshrut tanlanmagan</option>
@@ -610,7 +619,7 @@ export default function FleetVehiclesPanel({
                 <div className="data-panel-footer">
                     Ko‘rsatilmoqda: {filtered.length} / {summary.total}
                     {summary.incomplete > 0 && (
-                        <> · <strong>{summary.incomplete}</strong> ta mashinada hodim yoki marshrut yo‘q</>
+                        <> · <strong>{summary.incomplete}</strong> ta mashinada xodim yoki marshrut yo‘q</>
                     )}
                 </div>
             </div>
@@ -685,9 +694,9 @@ export default function FleetVehiclesPanel({
                             </div>
                         </FormRow>
                     </FormSection>
-                    <FormSection title="Biriktirish" hint="Bir hodim faqat bitta mashinaga birikadi — boshqa mashinadan avtomatik yechiladi.">
+                    <FormSection title="Biriktirish" hint="Bir xodim faqat bitta mashinaga birikadi — boshqa mashinadan avtomatik yechiladi.">
                         <div>
-                            <label className="field-label">Hodimga biriktirish</label>
+                            <label className="field-label">Xodimga biriktirish</label>
                             <select
                                 className="select"
                                 value={form.instructorId}

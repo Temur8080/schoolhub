@@ -7,7 +7,7 @@ import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
 import { FormRow, FormSection, Modal } from '@/components/ui/Modal';
 import { LicenseCategorySelect } from '@/components/LicenseCategorySelect';
 import { ROLE_LABELS } from '@/lib/permissions';
-import { formatLabel, formatPersonName } from '@/lib/format-text';
+import { formatGroupName, formatLabel, formatPersonName } from '@/lib/format-text';
 import { localToday } from '@/lib/csv';
 
 function IconUsers() {
@@ -356,7 +356,7 @@ export default function GroupIntakePage() {
                                             style={{ textDecoration: 'none', cursor: 'pointer' }}
                                             title="O‘quvchi qo‘shish / ko‘rish"
                                         >
-                                            {formatLabel(g.name)}
+                                            {formatGroupName(g.name)}
                                         </Link>
                                     </td>
                                     <td><span className="badge badge-blue">{g.category}</span></td>
@@ -418,7 +418,7 @@ export default function GroupIntakePage() {
                         })}
                         {!filtered.length && (
                             <tr>
-                                <td colSpan={8} className="empty">
+                                <td colSpan={8} className="empty empty--state">
                                     {groups.length === 0
                                         ? 'Yig‘ilayotgan guruh yo‘q. «Guruh yaratish» bilan boshlang.'
                                         : 'Filter bo‘yicha natija topilmadi'}

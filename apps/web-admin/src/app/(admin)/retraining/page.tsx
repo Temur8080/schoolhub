@@ -8,7 +8,7 @@ import { FormRow, FormSection, Modal } from '@/components/ui/Modal';
 import { LicenseCategorySelect } from '@/components/LicenseCategorySelect';
 import { MoneyInput, PhoneInput, phonePayload } from '@/components/ui/FormattedInputs';
 import { ROLE_LABELS } from '@/lib/permissions';
-import { formatLabel, formatPersonName } from '@/lib/format-text';
+import { formatGroupName, formatLabel, formatPersonName } from '@/lib/format-text';
 import { localToday } from '@/lib/csv';
 import {
     ensureLicenseCategoriesLoaded,
@@ -423,7 +423,7 @@ export default function RetrainingIntakePage() {
                                             style={{ textDecoration: 'none', cursor: 'pointer' }}
                                             title="O‘quvchilarni ko‘rish"
                                         >
-                                            {formatLabel(g.name)}
+                                            {formatGroupName(g.name)}
                                         </Link>
                                     </td>
                                     <td><span className="badge badge-blue">{g.category}</span></td>
@@ -492,7 +492,7 @@ export default function RetrainingIntakePage() {
                         })}
                         {!filtered.length && (
                             <tr>
-                                <td colSpan={8} className="empty">
+                                <td colSpan={8} className="empty empty--state">
                                     {groups.length === 0
                                         ? 'Qayta tayyorlash guruhi yo‘q. «Guruh yaratish» bilan boshlang.'
                                         : 'Filter bo‘yicha natija topilmadi'}

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { isCameraOnline } from '../cameras/camera-online.util';
 @Injectable()
 export class ReportsService {
     constructor(private prisma: PrismaService) { }
@@ -33,7 +34,15 @@ export class ReportsService {
                 where: { organizationId, isActive: true, lastSeenAt: { gte: gpsOnlineSince } },
             }),
             this.prisma.practiceArea.count({ where: { organizationId, isActive: true } }),
-            this.prisma.securityCamera.count({ where: { organizationId, status: 'ONLINE', isActive: true } }),
+            this.prisma.securityCamera.findMany({
+                where: { organizationId, isActive: true },
+                select: {
+                    status: true,
+                    lastSeenAt: true,
+                    credentialsSet: true,
+                    agent: { select: { lastSeenAt: true, isActive: true } },
+                },
+            }).then((cams) => cams.filter((c) => isCameraOnline(c)).length),
             this.prisma.securityCamera.count({ where: { organizationId, isActive: true } }),
             this.prisma.crmLead.count({ where: { organizationId, status: 'LEAD' } }),
             this.prisma.schedule.count({
@@ -109,7 +118,8 @@ export class ReportsService {
                 where: { organizationId, enrolledAt: { gte: start, lt: end } },
             });
             trends.push({
-                month: start.toISOString().slice(0, 7),
+                // toISOString() UTC ga o'tkazadi: Toshkentda 1-sana 00:00 = oldingi oy. Mahalliy yil/oyni olamiz.
+                month: `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}`,
                 enrollments: count,
             });
         }

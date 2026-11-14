@@ -437,9 +437,9 @@ export function OrgPayrollDefaultsPanel({ orgId }: { orgId: string }) {
 
           <div className="salary-calc-override-head">
             <div>
-              <strong>Hodimga alohida normativ</strong>
+              <strong>Xodimga alohida normativ</strong>
               <p className="salary-calc-hint" style={{ margin: '4px 0 0' }}>
-                Tanlangan hodim uchun siyosatni alohida belgilash
+                Tanlangan xodim uchun siyosatni alohida belgilash
               </p>
             </div>
             <button

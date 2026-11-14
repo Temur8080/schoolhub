@@ -1,3 +1,4 @@
+import { formatDate as uzFormatDate, formatDateTime as uzFormatDateTime } from './format';
 export function downloadCsv(filename: string, headers: string[], rows: Array<Array<string | number | null | undefined>>) {
   const escape = (v: string | number | null | undefined) => {
     const s = v == null ? '' : String(v);
@@ -59,29 +60,9 @@ export function formatMonthUz(monthValue: string) {
 }
 
 export function formatDateTime(iso: string | null | undefined) {
-  if (!iso) return '—';
-  try {
-    return new Intl.DateTimeFormat('uz-UZ', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    }).format(new Date(iso));
-  } catch {
-    return iso.slice(0, 16).replace('T', ' ');
-  }
+  return uzFormatDateTime(iso);
 }
 
 export function formatDate(iso: string | null | undefined) {
-  if (!iso) return '—';
-  try {
-    return new Intl.DateTimeFormat('uz-UZ', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-    }).format(new Date(iso));
-  } catch {
-    return iso.slice(0, 10);
-  }
+  return uzFormatDate(iso);
 }

@@ -9,6 +9,7 @@ import { OrgBranchesPanel } from '@/components/settings/OrgBranchesPanel';
 import { OrgLicenseCategoriesPanel } from '@/components/settings/OrgLicenseCategoriesPanel';
 import { OrgNotifyStudentsPanel } from '@/components/settings/OrgNotifyStudentsPanel';
 import { Spinner } from '@/components/ui/Spinner';
+import { PageHeader } from '@/components/ui/PageHeader';
 
 type SettingsTab = 'tashkilot' | 'ish-haqqi' | 'filiallar' | 'toifalar' | 'bildirishnoma' | 'sms';
 
@@ -155,13 +156,7 @@ function SettingsPageInner() {
 
   return (
     <div className="settings-page">
-      <header className="settings-hero">
-        <div className="settings-hero__text">
-          <p className="settings-hero__kicker">Sozlamalar</p>
-          <h1 className="settings-hero__title">{meta.title}</h1>
-          <p className="settings-hero__desc">{meta.description}</p>
-        </div>
-      </header>
+      <PageHeader title={`Sozlamalar · ${meta.title}`} description={meta.description} />
 
       <nav className="settings-nav" aria-label="Sozlamalar bo‘limlari">
         {visibleTabs.map((item) => {

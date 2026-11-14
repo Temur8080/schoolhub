@@ -7,6 +7,7 @@ import { RowActions } from '@/components/ui/RowActions';
 import { ToolbarAddButton } from '@/components/ui/ToolbarIcons';
 import { canMutateFleet, type Permission } from '@/lib/permissions';
 import { localToday } from '@/lib/csv';
+import { formatTime as uzFormatTime, formatPlate } from '@/lib/format';
 const LocationPickerMap = dynamic(() => import('@/components/LocationPickerMap'), { ssr: false });
 
 interface FuelLocation {
@@ -55,10 +56,7 @@ const emptyForm = {
 
 function formatTime(iso: string) {
     try {
-        return new Date(iso).toLocaleTimeString('uz-UZ', {
-            hour: '2-digit',
-            minute: '2-digit',
-        });
+        return uzFormatTime(iso);
     } catch {
         return iso;
     }
@@ -66,7 +64,7 @@ function formatTime(iso: string) {
 
 function vehicleLabel(v: FuelVisitVehicle['vehicle']) {
     const model = [v.brand, v.model].filter(Boolean).join(' ');
-    return model ? `${v.plateNumber} · ${model}` : v.plateNumber;
+    return model ? `${formatPlate(v.plateNumber)} · ${model}` : formatPlate(v.plateNumber);
 }
 
 export default function FuelLocationsPanel({ branchId = '' }: {

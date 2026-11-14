@@ -229,8 +229,8 @@ export default function PlatformSettingsPage() {
           {ok}
         </div>)}
 
-      {scope === 'ORGANIZATION' && !orgId && (<div className="empty">Tashkilotni tanlang</div>)}
-      {scope === 'BRANCH' && !branchId && (<div className="empty">Tashkilot va filialni tanlang</div>)}
+      {scope === 'ORGANIZATION' && !orgId && (<div className="empty empty--state">Tashkilotni tanlang</div>)}
+      {scope === 'BRANCH' && !branchId && (<div className="empty empty--state">Tashkilot va filialni tanlang</div>)}
 
       {data && (() => {
             const paymentKeys = PAYMENT_COLUMNS.filter((k) => data.groups[k]);

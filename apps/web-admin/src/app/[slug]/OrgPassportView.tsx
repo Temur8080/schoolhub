@@ -159,7 +159,7 @@ export function OrgPassportView({ data }: { data: PassportData }) {
           <div className="org-pass__stat-grid">
             {stats.map((s) => (
               <div key={s.label} className="org-pass__stat">
-                <strong>{s.value.toLocaleString('uz-UZ')}</strong>
+                <strong>{s.value.toLocaleString('ru-RU')}</strong>
                 <span className="org-pass__stat-label">{s.label}</span>
                 <span className="org-pass__stat-hint">{s.hint}</span>
               </div>

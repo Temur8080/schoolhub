@@ -80,3 +80,78 @@ export function comparePersonName(
   if (last !== 0) return last;
   return (a.firstName ?? '').localeCompare(b.firstName ?? '', 'uz', { sensitivity: 'base' });
 }
+
+/**
+ * Lavozim nomlarini bitta yozilishga keltiradi.
+ * "Instruqtor", "Istruktor", "Instructor" -> "Instruktor"; "Group_leader" -> "Guruh rahbari" va h.k.
+ * Saqlashda ham ishlatiladi, shunda yangi xato variantlar paydo bo‘lmaydi.
+ */
+const POSITION_ALIASES: Array<[RegExp, string]> = [
+  [/^(instruktor|instruqtor|istruktor|instructor|instuktor|instrukter|instruktr)$/i, 'Instruktor'],
+  [/^nazariy[\s_-]*o[‘'`ʻ’]?qituvchi$/i, 'Nazariy o‘qituvchi'],
+  [/^o[‘'`ʻ’]?qituvchi$/i, 'O‘qituvchi'],
+  [/^(group[\s_-]*leader|guruh[\s_-]*rahbari)$/i, 'Guruh rahbari'],
+  [/^poligon[\s_-]*operatori$/i, 'Poligon operatori'],
+  [/^(mexanik|mechanic)$/i, 'Mexanik'],
+  [/^moderator$/i, 'Moderator'],
+  [/^(buxgalter|accountant|hisobchi)$/i, 'Buxgalter'],
+  [/^(registrator|registrar|qabulxona)$/i, 'Registrator'],
+  [/^(direktor|director)$/i, 'Direktor'],
+  [/^(marketolog|marketing)$/i, 'Marketolog'],
+];
+
+export function normalizePosition(value: string | null | undefined): string {
+  const raw = (value ?? '').trim().replace(/\s+/g, ' ');
+  if (!raw) return '';
+  for (const [re, canonical] of POSITION_ALIASES) {
+    if (re.test(raw)) return canonical;
+  }
+  return formatLabel(raw);
+}
+
+const CYRILLIC_LOOKALIKE: Record<string, string> = {
+  А: 'A', В: 'B', С: 'C', Е: 'E', К: 'K', М: 'M', Н: 'H', О: 'O', Р: 'P', Т: 'T', Х: 'X',
+  а: 'a', в: 'b', с: 'c', е: 'e', к: 'k', м: 'm', о: 'o', р: 'p', т: 't', х: 'x',
+};
+
+/**
+ * Guruh nomini bir xil ko‘rinishga keltiradi (faqat ko‘rsatish uchun):
+ * "29– E 2026" -> "29 E 2026", "28–Bc" -> "28 BC", "32 B-Amaliy" -> "32 B Amaliy",
+ * "26 Вс Гурух" -> "26 BC guruh".
+ */
+export function formatGroupName(value: string | null | undefined): string {
+  if (!value) return '';
+  let s = value.trim();
+  // Kirillcha toifa harflari (Вс, Е ...) lotinga
+  // JS dagi \b kirill harflarini "so'z" deb bilmaydi — shuning uchun \p{L} bilan chegaralaymiz.
+  s = s.replace(/(?<!\p{L})[АВСЕКМНОРТХавсекмнортх]{1,3}(?!\p{L})/gu, (m) => m.split('').map((ch) => CYRILLIC_LOOKALIKE[ch] ?? ch).join('').toUpperCase());
+  s = s.replace(/гурух|группа/gi, 'guruh');
+  // Tire va ortiqcha probellar
+  s = s.replace(/\s*[–—-]\s*/g, ' ').replace(/\s+/g, ' ');
+  // Raqam va toifa yopishgan: "28Bc" -> "28 BC"
+  s = s.replace(/^(\d+)([A-Za-z]{1,2})\b/, '$1 $2');
+  return s
+    .split(' ')
+    .map((w) => (/^[A-Za-z]{1,3}\d{0,2}$/.test(w) ? w.toUpperCase() : /^guruh$/i.test(w) ? 'guruh' : formatLabel(w)))
+    .join(' ');
+}
+
+const VEHICLE_WORD_FIXES: Record<string, string> = {
+  shevrolet: 'Chevrolet', shevralet: 'Chevrolet', chevrolet: 'Chevrolet', chevralet: 'Chevrolet',
+  laseti: 'Lacetti', lacetti: 'Lacetti', lasetti: 'Lacetti',
+  cobalt: 'Cobalt', kobalt: 'Cobalt',
+  nexia: 'Nexia', neksiya: 'Nexia', nehsiya: 'Nexia', nexsiya: 'Nexia',
+  damas: 'Damas', spark: 'Spark', onix: 'Onix', oniks: 'Onix', matiz: 'Matiz', gentra: 'Gentra',
+  isuzu: 'Isuzu', faw: 'FAW', gaz: 'GAZ', kamaz: 'KAMAZ', man: 'MAN',
+};
+
+/** Mashina markasi/modelini bir xil yozilishga keltiradi: "SHEVROLET ONIX" -> "Chevrolet Onix". */
+export function formatVehicleName(brand?: string | null, model?: string | null): string {
+  const words = `${brand ?? ''} ${model ?? ''}`.trim().split(/\s+/).filter(Boolean);
+  const out: string[] = [];
+  for (const w of words) {
+    const fixed = VEHICLE_WORD_FIXES[w.toLowerCase()] ?? (/^[A-Z0-9]{1,3}$/.test(w) ? w : formatLabel(w));
+    if (out[out.length - 1]?.toLowerCase() !== fixed.toLowerCase()) out.push(fixed);
+  }
+  return out.join(' ');
+}

@@ -284,10 +284,10 @@ export default function StaffScheduleModal({ orgId, staffId, staffName, onClose,
           <button type="button" className="btn btn-secondary" onClick={onClose} disabled={!!saving}>
             Bekor qilish
           </button>
-          <button type="button" className="btn btn-secondary" onClick={() => handleSave('self')} disabled={!!saving || loading} title="Faqat shu hodimning manzili va grafigi saqlanadi">
-            {saving === 'self' ? 'Saqlanmoqda...' : 'Faqat shu hodimga'}
+          <button type="button" className="btn btn-secondary" onClick={() => handleSave('self')} disabled={!!saving || loading} title="Faqat shu xodimning manzili va grafigi saqlanadi">
+            {saving === 'self' ? 'Saqlanmoqda...' : 'Faqat shu xodimga'}
           </button>
-          <button type="button" className="btn btn-primary" onClick={() => handleSave('all')} disabled={!!saving || loading} title="Manzil barcha hodimlar grafikiga qo‘llanadi">
+          <button type="button" className="btn btn-primary" onClick={() => handleSave('all')} disabled={!!saving || loading} title="Manzil barcha xodimlar grafikiga qo‘llanadi">
             {saving === 'all' ? 'Saqlanmoqda...' : 'Saqlash'}
           </button>
         </div>

@@ -27,7 +27,7 @@ const PAYOUT_METHODS: Array<{ value: PayoutMethod; label: string }> = [
 ];
 
 function money(v: number) {
-  return `${Math.round(v).toLocaleString('uz-UZ')} so‘m`;
+  return `${Math.round(v).toLocaleString('ru-RU')} so‘m`;
 }
 
 export function PayrollMassPayModal({
@@ -112,7 +112,7 @@ export function PayrollMassPayModal({
 
   async function submit() {
     if (!selectedRows.length) {
-      setError('Kamida bitta hodimni tanlang');
+      setError('Kamida bitta xodimni tanlang');
       return;
     }
     setError('');
@@ -216,7 +216,7 @@ export function PayrollMassPayModal({
 
       <div className="mass-pay-list">
         {visibleRows.length === 0 ? (
-          <p className="cell-muted" style={{ margin: 0 }}>Hodimlar topilmadi</p>
+          <p className="cell-muted" style={{ margin: 0 }}>Xodimlar topilmadi</p>
         ) : (
           visibleRows.map((r, i) => {
             const canPay = (r.remainingAmount ?? 0) > 0;

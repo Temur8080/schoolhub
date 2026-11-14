@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { loginWithPassword, setAuth, type SubscriptionWarning } from '@/lib/api';
 import { APP_BRAND } from '@/lib/brand';
+import { formatDate, formatTime } from '@/lib/format';
 
 function safeNextPath(raw: string | null): string {
     if (!raw || !raw.startsWith('/') || raw.startsWith('//'))
@@ -64,8 +65,8 @@ export default function LoginPage() {
                 : `Obuna tugashiga ${subWarning.daysLeft} kun qoldi!`}
             </h3>
             <p className="sub-warning-date">
-              Tugash sanasi: {new Date(subWarning.endDate).toLocaleDateString('uz-UZ')}{' '}
-              {new Date(subWarning.endDate).toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' })}
+              Tugash sanasi: {formatDate(subWarning.endDate)}{' '}
+              {formatTime(subWarning.endDate)}
             </p>
             {subWarning.note && (<div className="sub-warning-note">{subWarning.note}</div>)}
             <p className="sub-warning-hint">

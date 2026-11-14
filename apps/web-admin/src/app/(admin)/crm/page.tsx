@@ -6,6 +6,7 @@ import { PhoneInput, phonePayload } from '@/components/ui/FormattedInputs';
 import { PageHeader, StatusBadge } from '@/components/ui/PageHeader';
 import { DataTable, PageBody, PageShell, PersonCell } from '@/components/ui/DataTable';
 import { RowActions } from '@/components/ui/RowActions';
+import { formatDate } from '@/lib/format';
 interface Lead {
     id: string;
     firstName: string;
@@ -20,7 +21,9 @@ interface Pipeline {
     enrolled: number;
     active: number;
     graduated: number;
-    conversionRate: number;
+    conversionRate: number | null;
+    leadsTotal?: number;
+    leadsConverted?: number;
 }
 interface SocialSettings {
     telegramBotUsername: string;
@@ -235,10 +238,16 @@ export default function CrmPage() {
             </button>) : undefined}>
         {pipeline && (
           <div className="page-head__stats">
-            <div className="page-head__stat"><strong>{pipeline.leads}</strong><span>Yangi arizalar</span></div>
-            <div className="page-head__stat"><strong>{pipeline.enrolled}</strong><span>Qabul</span></div>
-            <div className="page-head__stat"><strong>{pipeline.active}</strong><span>Faol</span></div>
-            <div className="page-head__stat"><strong>{pipeline.conversionRate}%</strong><span>Konversiya</span></div>
+            <div className="page-head__stat"><strong>{pipeline.leads}</strong><span>Ochiq arizalar</span></div>
+            <div className="page-head__stat"><strong>{pipeline.enrolled}</strong><span>Yozilgan o‘quvchilar</span></div>
+            <div className="page-head__stat"><strong>{pipeline.active}</strong><span>O‘qiyotgan</span></div>
+            <div className="page-head__stat" title="O‘quvchiga aylangan arizalar / barcha arizalar">
+              <strong>{pipeline.conversionRate == null ? '—' : `${pipeline.conversionRate}%`}</strong>
+              <span>
+                Konversiya
+                {pipeline.leadsTotal ? ` · ${pipeline.leadsConverted ?? 0}/${pipeline.leadsTotal}` : ' · arizalar yo‘q'}
+              </span>
+            </div>
           </div>
         )}
       </PageHeader>
@@ -330,7 +339,7 @@ export default function CrmPage() {
                 <td><PersonCell name={`${l.lastName} ${l.firstName}`}/></td>
                 <td><SourceBadge source={l.source}/></td>
                 <td><StatusBadge status={l.status}/></td>
-                <td className="cell-muted">{new Date(l.createdAt).toLocaleDateString('uz-UZ')}</td>
+                <td className="cell-muted">{formatDate(l.createdAt)}</td>
                 <td className="col-actions">
                   <div style={{ display: 'flex', alignItems: 'center', gap: 4, justifyContent: 'flex-end' }}>
                     {l.status === 'LEAD' && (<button type="button" className="btn btn-secondary" style={{ fontSize: 12, padding: '4px 8px' }} onClick={() => convertLead(l.id)} title="O‘quvchiga aylantirish">
@@ -340,7 +349,7 @@ export default function CrmPage() {
                   </div>
                 </td>
               </tr>))}
-            {!leads.length && <tr><td colSpan={6} className="empty">Arizalar yo'q</td></tr>}
+            {!leads.length && <tr><td colSpan={6} className="empty empty--state">Arizalar yo'q</td></tr>}
           </tbody>
         </DataTable>
       </PageBody>

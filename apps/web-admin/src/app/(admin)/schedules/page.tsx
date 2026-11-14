@@ -7,7 +7,8 @@ import { RowActions } from '@/components/ui/RowActions';
 import { IconDelete } from '@/components/ui/ToolbarIcons';
 import { statusLabel } from '@/lib/status-labels';
 import { canManageSchedule, canManageWalkIn, canOrganizePracticalSchedule } from '@/lib/permissions';
-import { formatPersonDisplay } from '@/lib/format-text';
+import { formatGroupName, formatPersonDisplay } from '@/lib/format-text';
+import { formatDayMonthShort, formatTime, formatPlate } from '@/lib/format';
 
 function IconReceipt() {
     return (
@@ -275,7 +276,7 @@ function printReceiptHtml(html: string) {
     }
 }
 function moneyUz(n: number) {
-    return n.toLocaleString('uz-UZ');
+    return n.toLocaleString('ru-RU');
 }
 const emptyTheory = {
     title: '',
@@ -323,11 +324,11 @@ function solePracticeAreaId(areas: PracticeAreaOption[]) {
 }
 function formatDateShort(iso?: string | null) {
     if (!iso) return '—';
-    return new Date(iso).toLocaleDateString('uz-UZ', { timeZone: 'Asia/Tashkent', day: '2-digit', month: 'short' });
+    return formatDayMonthShort(iso);
 }
 function formatTimeShort(iso?: string | null) {
     if (!iso) return '—';
-    return new Date(iso).toLocaleTimeString('uz-UZ', { timeZone: 'Asia/Tashkent', hour: '2-digit', minute: '2-digit' });
+    return formatTime(iso);
 }
 function toLocalInput(iso?: string | null) {
     if (!iso) return '';
@@ -1443,21 +1444,22 @@ export default function SchedulesPage() {
           <div className="sch-actions">
             {canManage && (
               <>
+                <span className="sch-actions__label">Qo‘shish:</span>
                 {canWalkIn && (
-                  <button type="button" className="btn btn-primary btn-sm" onClick={openCreateWalkIn}>
-                    Tashqi amaliy
+                  <button type="button" className="btn btn-primary btn-sm" onClick={openCreateWalkIn} title="Yangi tashqi amaliy dars yozish">
+                    + Tashqi amaliy
                   </button>
                 )}
                 {!isPracticeDesk && (
                   <>
                     <button type="button" className="btn btn-secondary btn-sm" onClick={openCreateMonthly} disabled={!groups.length}>
-                      Oylik grafik
+                      + Oylik grafik
                     </button>
                     <button type="button" className="btn btn-secondary btn-sm" onClick={openCreateTheory} disabled={!groups.length}>
-                      Nazariy dars
+                      + Nazariy dars
                     </button>
                     <button type="button" className="btn btn-secondary btn-sm" onClick={openCreatePractical} disabled={!groups.length}>
-                      Amaliy dars
+                      + Amaliy dars
                     </button>
                   </>
                 )}
@@ -1532,7 +1534,7 @@ export default function SchedulesPage() {
                   </td>
                   <td>
                     {w.vehicle
-                      ? <span className="cell-primary">{w.vehicle.plateNumber}</span>
+                      ? <span className="cell-primary">{formatPlate(w.vehicle.plateNumber)}</span>
                       : <span className="cell-muted">Faqat instruktor</span>}
                   </td>
                   <td>
@@ -1603,7 +1605,7 @@ export default function SchedulesPage() {
               ))}
               {!walkIns.length && (
                 <tr>
-                  <td colSpan={canManage ? 10 : 9} className="empty">Tashqi amaliy yo‘q — «Tashqi amaliy» tugmasidan qo‘shing</td>
+                  <td colSpan={canManage ? 10 : 9} className="empty empty--state">Tashqi amaliy yo‘q — «Tashqi amaliy» tugmasidan qo‘shing</td>
                 </tr>
               )}
             </tbody>
@@ -1653,7 +1655,7 @@ export default function SchedulesPage() {
                   <td>
                     {session.vehicle ? (
                       <div className="sch-stack">
-                        <span className="cell-primary">{session.vehicle.plateNumber}</span>
+                        <span className="cell-primary">{formatPlate(session.vehicle.plateNumber)}</span>
                         <span className="cell-muted">
                           {[session.vehicle.brand, session.vehicle.model].filter(Boolean).join(' ') || '—'}
                         </span>
@@ -1761,7 +1763,7 @@ export default function SchedulesPage() {
               );
               })}
               {!practical.length && (
-                <tr><td colSpan={(canManage ? 11 : 10) + (showGroupCol ? 1 : 0)} className="empty">
+                <tr><td colSpan={(canManage ? 11 : 10) + (showGroupCol ? 1 : 0)} className="empty empty--state">
                   Amaliy mashg‘ulotlar yo‘q
                 </td></tr>
               )}
@@ -1791,7 +1793,7 @@ export default function SchedulesPage() {
                   {showGroupCol && (
                     <td>
                       {s.group?.name
-                        ? <span className="cell-primary">{s.group.name}</span>
+                        ? <span className="cell-primary">{formatGroupName(s.group.name)}</span>
                         : <span className="cell-muted">—</span>}
                     </td>
                   )}
@@ -1823,7 +1825,7 @@ export default function SchedulesPage() {
               ))}
               {!schedules.length && (
                 <tr>
-                  <td colSpan={(canManage ? 7 : 6) + (showGroupCol ? 1 : 0)} className="empty">Jadval bo‘sh</td>
+                  <td colSpan={(canManage ? 7 : 6) + (showGroupCol ? 1 : 0)} className="empty empty--state">Jadval bo‘sh</td>
                 </tr>
               )}
             </tbody>
@@ -2123,7 +2125,7 @@ export default function SchedulesPage() {
                 <option value="">Faqat instruktor</option>
                 {vehicles.map((v) => (
                   <option key={v.id} value={v.id}>
-                    {v.plateNumber}
+                    {formatPlate(v.plateNumber)}
                     {[v.brand, v.model].filter(Boolean).length ? ` · ${[v.brand, v.model].filter(Boolean).join(' ')}` : ''}
                   </option>
                 ))}
@@ -2388,7 +2390,7 @@ export default function SchedulesPage() {
                   >
                     <option value="">Tanlang</option>
                     {vehicles.map((vehicle) => (<option key={vehicle.id} value={vehicle.id}>
-                        {vehicle.plateNumber}{vehicle.studentCapacity ? ` (${vehicle.studentCapacity})` : ''}
+                        {formatPlate(vehicle.plateNumber)}{vehicle.studentCapacity ? ` (${vehicle.studentCapacity})` : ''}
                       </option>))}
                   </select>
                 </div>
@@ -2531,7 +2533,7 @@ export default function SchedulesPage() {
                   <label className="field-label">Avtomobil</label>
                   <select className="select" value={monthlyForm.vehicleId} onChange={(e) => setMonthlyForm((f) => ({ ...f, vehicleId: e.target.value }))}>
                     <option value="">Tanlang</option>
-                    {vehicles.map((vehicle) => (<option key={vehicle.id} value={vehicle.id}>{vehicle.plateNumber}</option>))}
+                    {vehicles.map((vehicle) => (<option key={vehicle.id} value={vehicle.id}>{formatPlate(vehicle.plateNumber)}</option>))}
                   </select>
                 </div>
               </div>

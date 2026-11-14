@@ -8,12 +8,13 @@ import { FormSection, Modal } from '@/components/ui/Modal';
 import { MoneyInput } from '@/components/ui/FormattedInputs';
 import { useBranchContext } from '@/lib/branch-context';
 import { formatSom } from '@/components/charts/Charts';
-import { downloadCsv, formatDateTime, formatMonthUz, localMonthValue, localToday, monthRange } from '@/lib/csv';
+import { downloadCsv, formatDate, formatDateTime, formatMonthUz, localMonthValue, localToday, monthRange } from '@/lib/csv';
 import { ReportMonthPicker, defaultMonthRange } from '@/components/ReportMonthPicker';
 import { statusLabel } from '@/lib/status-labels';
 import { StaffPayPanel, type StaffPayRow, type StaffPayoutItem } from '@/components/StaffPayPanel';
 import { formatPersonDisplay } from '@/lib/format-text';
 import { ProviderBadge } from '@/lib/payment-providers';
+import { formatMoney } from '@/lib/format';
 
 function periodLabel(month: string, from: string, to: string) {
   const full = monthRange(month);
@@ -111,7 +112,7 @@ const PROVIDERS = [
 const PROVIDER_LABELS: Record<string, string> = Object.fromEntries(PROVIDERS.map((p) => [p.value, p.label]));
 
 function somExact(n: number) {
-  return `${Math.round(n).toLocaleString('uz-UZ')} so‘m`;
+  return `${Math.round(n).toLocaleString('ru-RU')} so‘m`;
 }
 
 function payStatusLabel(status: GroupStudent['payStatus']) {
@@ -225,7 +226,7 @@ export default function PaymentsPage() {
       })
       .catch((e) => {
         console.error(e);
-        setError(e instanceof Error ? e.message : 'Hodim to‘lovlari yuklanmadi');
+        setError(e instanceof Error ? e.message : 'Xodim to‘lovlari yuklanmadi');
       })
       .finally(() => setStaffLoading(false));
   }, [orgId, canStaffPay, month, activeBranchId]);
@@ -276,7 +277,7 @@ export default function PaymentsPage() {
     if (tab === 'debtors') loadDebtorsAndGroups();
   }, [loadDebtorsAndGroups, tab]);
 
-  // Payroll og‘ir — faqat hodim tablarida yuklash
+  // Payroll og‘ir — faqat xodim tablarida yuklash
   useEffect(() => {
     if (tab === 'staff' || tab === 'payouts') loadStaff();
   }, [loadStaff, tab]);
@@ -393,8 +394,8 @@ export default function PaymentsPage() {
     }
     if (tab === 'staff') {
       downloadCsv(
-        `hodim-qoldiq_${month}`,
-        ['Hodim', 'Lavozim', 'Hisoblangan', 'Berilgan', 'Qoldiq'],
+        `xodim-qoldiq_${month}`,
+        ['Xodim', 'Lavozim', 'Hisoblangan', 'Berilgan', 'Qoldiq'],
         staffRows.map((r) => [
           formatPersonDisplay(r),
           r.position || r.role,
@@ -408,7 +409,7 @@ export default function PaymentsPage() {
     if (tab === 'payouts') {
       downloadCsv(
         `berilgan-ish-haqi_${month}`,
-        ['Sana', 'Hodim', 'Summa', 'Usul', 'Izoh'],
+        ['Sana', 'Xodim', 'Summa', 'Usul', 'Izoh'],
         staffPayouts.map((p) => [
           formatDateTime(p.paidAt),
           formatPersonDisplay(p),
@@ -444,7 +445,7 @@ export default function PaymentsPage() {
     <div className="page-shell page-shell--flow pay-page">
       <PageHeader
         title="To‘lovlar"
-        description={`${period} · o‘quvchi va hodim to‘lovlari`}
+        description={`${period} · o‘quvchi va xodim to‘lovlari`}
         actions={(
           <div className="pay-header-actions">
             <ReportMonthPicker
@@ -533,7 +534,7 @@ export default function PaymentsPage() {
               onClick={() => setTab('staff')}
             >
               <strong>{formatSom(staffRemaining)}</strong>
-              <span>Qoldiqlar ish haqi</span>
+              <span>Berilmagan ish haqi</span>
             </button>
           ) : (
             <div className="page-head__stat">
@@ -555,7 +556,7 @@ export default function PaymentsPage() {
           ) : (
             <div className="page-head__stat">
               <strong>{period}</strong>
-              <span>{from === to ? 'Tanlangan kun' : `${from} — ${to}`}</span>
+              <span>{from === to ? 'Tanlangan kun' : `${formatDate(from)} — ${formatDate(to)}`}</span>
             </div>
           )}
         </div>
@@ -588,7 +589,7 @@ export default function PaymentsPage() {
       )}
 
       {error && !payFor && <div className="alert alert-error">{error}</div>}
-      {loading && tab === 'payments' && !payments.length && <div className="empty">Yuklanmoqda…</div>}
+      {loading && tab === 'payments' && !payments.length && <div className="empty empty--loading">Yuklanmoqda…</div>}
 
       {tab === 'debtors' && (
         <div className="card pay-panel">
@@ -599,7 +600,7 @@ export default function PaymentsPage() {
             </div>
           </div>
           {groups.length === 0 ? (
-            <div className="empty" style={{ padding: 24 }}>
+            <div className="empty empty--state" style={{ padding: 24 }}>
               Guruhlar yo‘q
             </div>
           ) : (
@@ -751,24 +752,22 @@ export default function PaymentsPage() {
                   <tr key={p.id}>
                     <td className="col-no">{(page - 1) * 30 + i + 1}</td>
                     <td>
-                      <PersonCell name={formatPersonDisplay(p.student)} />
+                      <PersonCell name={formatPersonDisplay(p.student) || 'Tashqi to‘lov'} />
                     </td>
-                    <td>
-                      <strong>{formatSom(Number(p.amount))} so‘m</strong>
-                    </td>
+                    <td className="cell-money">{formatMoney(Number(p.amount))}</td>
                     <td>
                       <ProviderBadge provider={p.provider} />
                     </td>
                     <td>
                       <StatusBadge status={p.status} />
                     </td>
-                    <td className="cell-muted">{formatDateTime(p.paidAt ?? p.createdAt)}</td>
+                    <td className="cell-muted cell-date">{formatDateTime(p.paidAt ?? p.createdAt)}</td>
                     <td className="cell-muted">{p.description || '—'}</td>
                   </tr>
                 ))}
                 {!payments.length && !loading && (
                   <tr>
-                    <td colSpan={7} className="empty">
+                    <td colSpan={7} className="empty empty--state">
                       {period} uchun to‘lov yo‘q
                     </td>
                   </tr>
@@ -823,7 +822,7 @@ export default function PaymentsPage() {
                 );
               })}
               {studentQ.trim().length >= 2 && !searchingStudents && studentHits.length === 0 && (
-                <div className="empty">Topilmadi</div>
+                <div className="empty empty--state">Topilmadi</div>
               )}
             </div>
             <p className="form-modal__hint">

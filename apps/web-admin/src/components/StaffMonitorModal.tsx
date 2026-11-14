@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { api, getUser } from '@/lib/api';
+import { formatDateTime, formatTime, formatPlate } from '@/lib/format';
 interface StaffRef {
     id: string;
     firstName: string;
@@ -303,12 +304,12 @@ export default function StaffMonitorModal({ staff, onClose, }: {
                           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                             <strong>{e.type}</strong>
                             <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>
-                              {new Date(e.at).toLocaleTimeString('uz-UZ')}
+                              {formatTime(e.at)}
                             </span>
                           </div>
                           <div>{e.message}</div>
                           {(e.vehicle || e.fuelLocation) && (<div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                              {e.vehicle?.plateNumber}
+                              {formatPlate(e.vehicle?.plateNumber)}
                               {e.fuelLocation ? ` · ${e.fuelLocation.name}` : ''}
                             </div>)}
                         </div>))}
@@ -332,12 +333,12 @@ export default function StaffMonitorModal({ staff, onClose, }: {
                       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                         <strong>{EVENT_TYPE_LABEL[e.eventType] ?? e.eventType}</strong>
                         <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>
-                          {new Date(e.createdAt).toLocaleString('uz-UZ')}
+                          {formatDateTime(e.createdAt)}
                         </span>
                       </div>
                       <div style={{ marginTop: 4 }}>{e.message}</div>
                       {(e.vehicle || e.fuelLocation) && (<div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
-                          {e.vehicle?.plateNumber}
+                          {formatPlate(e.vehicle?.plateNumber)}
                           {e.fuelLocation ? ` · ${e.fuelLocation.name}` : ''}
                         </div>)}
                     </div>))}
@@ -353,7 +354,7 @@ export default function StaffMonitorModal({ staff, onClose, }: {
                 <span>
                   <strong>Kuzatuv yoqilgan</strong>
                   <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                    O‘chirilsa bu hodim uchun km/tezlik yig‘ilmaydi
+                    O‘chirilsa bu xodim uchun km/tezlik yig‘ilmaydi
                   </div>
                 </span>
               </label>

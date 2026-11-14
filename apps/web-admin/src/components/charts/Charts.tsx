@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { formatMoneyShort } from '@/lib/format';
 export type ChartPoint = {
     label: string;
     value: number;
@@ -250,11 +251,5 @@ export function formatMonthLabel(yyyyMm: string) {
     return UZ_MONTHS[(m - 1 + 12) % 12] ?? yyyyMm;
 }
 export function formatSom(value: number) {
-    if (value >= 1000000000)
-        return `${(value / 1000000000).toFixed(1)} mlrd`;
-    if (value >= 1000000)
-        return `${(value / 1000000).toFixed(1)} mln`;
-    if (value >= 1000)
-        return `${(value / 1000).toFixed(value >= 10000 ? 0 : 1)} ming`;
-    return value.toLocaleString('uz-UZ');
+    return formatMoneyShort(value, { currency: false });
 }

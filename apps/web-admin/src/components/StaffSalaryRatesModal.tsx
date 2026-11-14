@@ -40,7 +40,7 @@ type SalaryRatesResponse = {
 
 function money(v: number | null | undefined) {
     if (v == null || !Number.isFinite(v)) return '—';
-    return `${Math.round(v).toLocaleString('uz-UZ')} so‘m`;
+    return `${Math.round(v).toLocaleString('ru-RU')} so‘m`;
 }
 
 const FIRST_PERIOD = PERIOD_OPTIONS[0].value;
@@ -249,7 +249,7 @@ export function StaffSalaryRatesModal({
                         disabled={saving}
                         onClick={() => setTab('employee')}
                     >
-                        Hodim
+                        Xodim
                     </button>
                 </div>
 
@@ -358,7 +358,7 @@ export function StaffSalaryRatesModal({
                 ) : (
                     <div className="salary-tab-panel" role="tabpanel">
                         <div className="salary-emp-header">
-                            <span>Hodim</span>
+                            <span>Xodim</span>
                             <span>Davr</span>
                             <span>Maxsus</span>
                             <span aria-hidden="true" />
@@ -442,7 +442,7 @@ export function StaffSalaryRatesModal({
                             })}
                             {!staffRows.length && (
                                 <p className="cell-muted" style={{ padding: '12px 0' }}>
-                                    Hodimlar topilmadi
+                                    Xodimlar topilmadi
                                 </p>
                             )}
                         </div>

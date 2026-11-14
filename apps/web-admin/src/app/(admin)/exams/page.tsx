@@ -4,9 +4,10 @@ import { api, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
 import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
 import { FormRow, FormSection, Modal } from '@/components/ui/Modal';
-import { formatPersonDisplay } from '@/lib/format-text';
+import { formatGroupName, formatPersonDisplay } from '@/lib/format-text';
 import { localMonthStart, localToday } from '@/lib/csv';
 import { Permission, hasPermission } from '@/lib/permissions';
+import { formatDate as uzFormatDate } from '@/lib/format';
 
 type ExamType = 'THEORY' | 'AREA' | 'ROAD';
 type BoardExamType = 'THEORY' | 'AREA';
@@ -86,7 +87,7 @@ function statusClass(status: ExamStatus) {
 
 function formatDate(iso: string) {
   if (!iso) return '—';
-  return new Date(iso).toLocaleDateString('uz-UZ', { day: '2-digit', month: 'short', year: 'numeric' });
+  return uzFormatDate(iso);
 }
 
 export default function ExamsPage() {
@@ -166,7 +167,7 @@ export default function ExamsPage() {
         item = {
           studentId: row.student.id,
           student: row.student,
-          groupName: row.group?.name ?? '—',
+          groupName: formatGroupName(row.group?.name) || '—',
           examinedAt: row.examinedAt,
           byType: {},
         };
@@ -343,6 +344,9 @@ export default function ExamsPage() {
         <div className="attendance-top__head">
           <div className="page-head__title">
             <h1 className="attendance-top__title">Imtihonlar</h1>
+            <p className="page-desc">
+              Nazariy va amaliy imtihon natijalari · {uzFormatDate(from)} — {uzFormatDate(to)}
+            </p>
           </div>
           <div className="attendance-top__filters students-filters">
             <input
@@ -367,7 +371,7 @@ export default function ExamsPage() {
             >
               <option value="">Barcha guruhlar</option>
               {groups.map((g) => (
-                <option key={g.id} value={g.id}>{g.name}</option>
+                <option key={g.id} value={g.id}>{formatGroupName(g.name)}</option>
               ))}
             </select>
             <input
@@ -414,7 +418,7 @@ export default function ExamsPage() {
             <tbody>
               {!board.length && (
                 <tr>
-                  <td colSpan={5} className="empty">
+                  <td colSpan={5} className="empty empty--state">
                     Yozuv yo‘q. «Imtihonga yozish» bilan boshlang.
                   </td>
                 </tr>
@@ -508,7 +512,7 @@ export default function ExamsPage() {
                 >
                   <option value="">Barcha guruhlar</option>
                   {groups.map((g) => (
-                    <option key={g.id} value={g.id}>{g.name}</option>
+                    <option key={g.id} value={g.id}>{formatGroupName(g.name)}</option>
                   ))}
                 </select>
               </div>

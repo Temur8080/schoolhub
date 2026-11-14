@@ -7,6 +7,7 @@ import { HAZORASP_CENTER } from '@/lib/map-region';
 import { syncMapBasemap } from '@/lib/map-leaflet';
 import { ROUTE_LINE } from '@/lib/route-map';
 import { FormSection, Modal } from '@/components/ui/Modal';
+import { formatDateTime } from '@/lib/format';
 
 interface VehicleEvent {
   id: string;
@@ -86,12 +87,7 @@ function defaultToDate() {
 
 function formatWhen(iso: string) {
   try {
-    return new Date(iso).toLocaleString('uz-UZ', {
-      day: '2-digit',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+    return formatDateTime(iso);
   } catch {
     return iso;
   }
@@ -187,7 +183,7 @@ export default function VehicleHistoryModal({
   return (
     <Modal
       title={`Mashina tarixi — ${plateNumber}`}
-      subtitle={[carLabel || null, `Hodim: ${instructor}`, `Marshrut: ${routeName}`]
+      subtitle={[carLabel || null, `Xodim: ${instructor}`, `Marshrut: ${routeName}`]
         .filter(Boolean)
         .join(' · ')}
       onClose={onClose}

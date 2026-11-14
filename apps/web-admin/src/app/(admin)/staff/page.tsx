@@ -5,7 +5,7 @@ import { api, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
 import { soleBranchId } from '@/lib/branch-ui';
 import { DataTable, PageBody, PageShell, PersonCell } from '@/components/ui/DataTable';
-import { comparePersonName, formatLabel } from '@/lib/format-text';
+import { comparePersonName, formatLabel, normalizePosition } from '@/lib/format-text';
 import { RowActions } from '@/components/ui/RowActions';
 import StaffScheduleModal from '@/components/StaffScheduleModal';
 import { StaffSalaryRatesModal } from '@/components/StaffSalaryRatesModal';
@@ -220,7 +220,7 @@ export default function StaffPage() {
     async function deleteStaff(staffId: string) {
         if (!orgId)
             return;
-        if (!confirm("Hodim va unga bog'liq barcha ma'lumotlar o'chiriladi. Davom etasizmi?"))
+        if (!confirm("Xodim va unga bog'liq barcha ma'lumotlar o'chiriladi. Davom etasizmi?"))
             return;
         try {
             await api(`/organizations/${orgId}/staff/${staffId}`, { method: 'DELETE' });
@@ -236,15 +236,15 @@ export default function StaffPage() {
     }
     return (<PageShell className="page-shell--flow">
       <PageHeader
-        title="Hodimlar"
-        description={`${rows.length} ta hodim`}
+        title="Xodimlar"
+        description={`${rows.length} ta xodim`}
         actions={(
           <>
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowSalaryRates(true)}>
               Lavozim va ish haqqi
             </button>
             <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>
-              Hodim qo‘shish
+              Xodim qo‘shish
             </button>
           </>
         )}
@@ -272,11 +272,11 @@ export default function StaffPage() {
         </div>)}
 
       <PageBody>
-        <DataTable footer={`${rows.length} ta hodim`}>
+        <DataTable footer={`${rows.length} ta xodim`}>
           <thead>
             <tr>
               <th className="col-no">№</th>
-              <th>Hodim</th>
+              <th>Xodim</th>
               <th>Login</th>
               <th>Parol</th>
               <th>Lavozim</th>
@@ -294,7 +294,7 @@ export default function StaffPage() {
                 </td>
                 <td><code>{s.login ?? '—'}</code></td>
                 <td><code>{s.appPasswordPlain ?? '—'}</code></td>
-                <td>{formatLabel(s.position ?? ROLE_LABELS[s.role as keyof typeof ROLE_LABELS] ?? s.role)}</td>
+                <td>{normalizePosition(s.position ?? ROLE_LABELS[s.role as keyof typeof ROLE_LABELS] ?? s.role)}</td>
                 {showBranchColumn && <td>{s.branch?.name ?? '—'}</td>}
                 <td className="cell-muted" style={{ fontSize: 13 }}>
                   {(s.permissions?.length ?? 0) > 0
@@ -315,7 +315,7 @@ export default function StaffPage() {
                   <RowActions onEdit={() => openEdit(s)} showSchedule onSchedule={() => setScheduleStaff(s)} onDelete={() => deleteStaff(s.id)}/>
                 </td>
               </tr>))}
-            {!rows.length && <tr><td colSpan={showBranchColumn ? 9 : 8} className="empty">Hodimlar yo&apos;q</td></tr>}
+            {!rows.length && <tr><td colSpan={showBranchColumn ? 9 : 8} className="empty empty--state">Xodimlar yo&apos;q</td></tr>}
           </tbody>
         </DataTable>
       </PageBody>
@@ -332,7 +332,7 @@ export default function StaffPage() {
           branches={branches}
           showBranch={showBranchColumn}
           positionHints={rows
-            .map((s) => s.position ?? ROLE_LABELS[s.role as keyof typeof ROLE_LABELS] ?? s.role)
+            .map((s) => normalizePosition(s.position ?? ROLE_LABELS[s.role as keyof typeof ROLE_LABELS] ?? s.role))
             .filter(Boolean)}
           canAssignPermission={canAssignPermission}
         />
@@ -350,7 +350,7 @@ export default function StaffPage() {
           branches={branches}
           showBranch={showBranchColumn}
           positionHints={rows
-            .map((s) => s.position ?? ROLE_LABELS[s.role as keyof typeof ROLE_LABELS] ?? s.role)
+            .map((s) => normalizePosition(s.position ?? ROLE_LABELS[s.role as keyof typeof ROLE_LABELS] ?? s.role))
             .filter(Boolean)}
           canAssignPermission={canAssignPermission}
           staffMeta={{

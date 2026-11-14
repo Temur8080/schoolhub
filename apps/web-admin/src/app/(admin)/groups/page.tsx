@@ -6,7 +6,7 @@ import { useBranchContext } from '@/lib/branch-context';
 import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
 import { RowActions } from '@/components/ui/RowActions';
 import { ROLE_LABELS } from '@/lib/permissions';
-import { formatLabel, formatPersonName } from '@/lib/format-text';
+import { formatGroupName, formatLabel, formatPersonName } from '@/lib/format-text';
 
 function IconContract() {
     return (
@@ -252,14 +252,14 @@ export default function GroupsPage() {
     function teacherColumn(g: Group) {
         const theory = personName(g.theoryTeacher);
         const instr = (g.instructors ?? []).map((x) => personName(x.instructor)).filter(Boolean);
-        if (!theory && !instr.length) return '—';
+        if (!theory && !instr.length) return <span className="cell-muted">Biriktirilmagan</span>;
         return (
-            <div>
-                {theory && <div className="cell-primary">{theory}</div>}
+            <div className="teacher-cell">
+                {theory && (
+                    <div><span className="teacher-cell__tag">Nazariy</span> {theory}</div>
+                )}
                 {instr.length > 0 && (
-                    <div className="cell-muted" style={{ marginTop: theory ? 2 : 0 }}>
-                        {instr.join(', ')}
-                    </div>
+                    <div><span className="teacher-cell__tag">Amaliy</span> {instr.join(', ')}</div>
                 )}
             </div>
         );
@@ -390,6 +390,8 @@ export default function GroupsPage() {
                                 ? Math.round((g._count.students / g.maxStudents) * 100)
                                 : 0;
                             const isActive = g.isActive !== false;
+                            const isOverdue =
+                                isActive && !!g.endDate && new Date(g.endDate).getTime() < new Date().setHours(0, 0, 0, 0);
                             return (
                                 <tr key={g.id}>
                                     <td>
@@ -399,15 +401,21 @@ export default function GroupsPage() {
                                             style={{ textDecoration: 'none', cursor: 'pointer' }}
                                             title="Guruh o‘quvchilarini ko‘rish"
                                         >
-                                            {formatLabel(g.name)}
+                                            {formatGroupName(g.name)}
                                         </Link>
                                     </td>
                                     <td><span className="badge badge-blue">{g.category}</span></td>
-                                    <td className="cell-muted">{formatDate(g.startDate)} — {formatDate(g.endDate)}</td>
+                                    <td className="cell-muted cell-date">{formatDate(g.startDate)} — {formatDate(g.endDate)}</td>
                                     <td>
-                                        <span className={`badge ${isActive ? 'badge-green' : 'badge-amber'}`}>
-                                            {isActive ? 'Faol' : 'Tugatilgan'}
-                                        </span>
+                                        {isOverdue ? (
+                                            <span className="badge badge-expired" title="Tugash sanasi o‘tgan, lekin guruh hali yopilmagan">
+                                                Muddati o‘tgan
+                                            </span>
+                                        ) : (
+                                            <span className={`badge ${isActive ? 'badge-green' : 'badge-gray'}`}>
+                                                {isActive ? 'Faol' : 'Tugatilgan'}
+                                            </span>
+                                        )}
                                     </td>
                                     <td style={{ minWidth: 200 }}>
                                         <div className="progress-bar">
@@ -419,7 +427,7 @@ export default function GroupsPage() {
                                     </td>
                                     <td>{teacherColumn(g)}</td>
                                     <td>
-                                        {g.leader ? personName(g.leader) : 'Biriktirilmagan'}
+                                        {g.leader ? personName(g.leader) : <span className="cell-muted">Biriktirilmagan</span>}
                                     </td>
                                     <td className="col-actions">
                                         <div className="row-actions" onClick={(e) => e.stopPropagation()}>
@@ -461,7 +469,7 @@ export default function GroupsPage() {
                         })}
                         {!filtered.length && (
                             <tr>
-                                <td colSpan={8} className="empty">
+                                <td colSpan={8} className="empty empty--state">
                                     {groups.length === 0 ? 'Guruhlar yo‘q' : 'Filter bo‘yicha natija topilmadi'}
                                 </td>
                             </tr>

@@ -116,7 +116,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
     [Permission.PLATFORM_ALL]: 'Platforma (to\'liq)',
     [Permission.GEO_MANAGE]: 'Viloyat va tumanlar',
     [Permission.ORG_MANAGE]: 'Tashkilotlar va direktorlar',
-    [Permission.STAFF_MANAGE]: 'Hodimlar',
+    [Permission.STAFF_MANAGE]: 'Xodimlar',
     [Permission.STUDENTS_MANAGE]: 'O\'quvchilar',
     [Permission.GROUPS_MANAGE]: 'Guruhlar',
     [Permission.SCHEDULE_MANAGE]: 'Jadval (tashkil etish)',

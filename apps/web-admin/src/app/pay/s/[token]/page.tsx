@@ -26,7 +26,7 @@ function apiBase() {
 }
 
 function formatSom(n: number) {
-  return `${Math.round(n).toLocaleString('uz-UZ')} so‘m`;
+  return `${Math.round(n).toLocaleString('ru-RU')} so‘m`;
 }
 
 function providerButton(color: string, disabled: boolean): CSSProperties {
