@@ -197,7 +197,7 @@ function NavIcon({ href }: {
     const d = NAV_ICON_PATHS[navHrefPath(href)];
     if (!d)
         return null;
-    return (<svg className="nav-link__icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    return (<svg className="sb-item__icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d={d}/>
     </svg>);
 }
@@ -232,13 +232,32 @@ function AdminShell({ user, children }: {
     const [openMenus, setOpenMenus] = useState<Record<string, boolean>>({});
     const [unreadCount, setUnreadCount] = useState(0);
     const [sidebarOpen, setSidebarOpen] = useState(false);
+    const [collapsed, setCollapsed] = useState(false);
+    useEffect(() => {
+        try {
+            setCollapsed(window.localStorage.getItem('sidebar-collapsed') === '1');
+        }
+        catch {
+        }
+    }, []);
+    function toggleCollapsed() {
+        setCollapsed((c) => {
+            const next = !c;
+            try {
+                window.localStorage.setItem('sidebar-collapsed', next ? '1' : '0');
+            }
+            catch {
+            }
+            return next;
+        });
+    }
     const canSeeNotifications = !isPlatformRole(user.role);
     const canPollUnread = canSeeNotifications;
     useEffect(() => {
         setSidebarOpen(false);
         setSearch(typeof window !== 'undefined' ? window.location.search : '');
         const id = window.requestAnimationFrame(() => {
-            const active = document.querySelector('.sidebar-nav a.nav-link.active') as HTMLElement | null;
+            const active = document.querySelector('.sidebar-nav .sb-item.is-active') as HTMLElement | null;
             active?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         });
         return () => window.cancelAnimationFrame(id);
@@ -276,25 +295,44 @@ function AdminShell({ user, children }: {
             window.removeEventListener('notifications:changed', onChanged);
         };
     }, [canPollUnread]);
-    return (<div className={`app-shell${sidebarOpen ? ' sidebar-open' : ''}`}>
-          <button type="button" className="sidebar-backdrop" aria-label="Menyuni yopish" tabIndex={-1} onClick={() => setSidebarOpen(false)}/>
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-mark">
-            <img src={APP_BRAND.logoSrc} alt={APP_BRAND.name}/>
-          </div>
-          <div>
-            <div className="brand-title">{APP_BRAND.name}</div>
-            <div className="brand-sub">{APP_BRAND.domain}</div>
-          </div>
-          <button type="button" className="sidebar-close" aria-label="Yopish" onClick={() => setSidebarOpen(false)}>
-            ×
+    const isActive = (href: string) => isNavHrefActive(href, pathname, search) || pathname === navHrefPath(href) || pathname.startsWith(navHrefPath(href) + '/');
+    const roleLabel = user.position ?? ROLE_LABELS[user.role as keyof typeof ROLE_LABELS] ?? user.role;
+    const fullName = `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim();
+    const initials = fullName.split(/\s+/).map((w) => w.charAt(0)).slice(0, 2).join('').toUpperCase() || '?';
+    const orgName = user.organizationName || APP_BRAND.domain;
+    const notifActive = pathname === '/notifications' || pathname.startsWith('/notifications/');
+    return (<div className={`app-shell${sidebarOpen ? ' sidebar-open' : ''}${collapsed ? ' app-shell--collapsed' : ''}`}>
+      <button type="button" className="sidebar-backdrop" aria-label="Menyuni yopish" tabIndex={-1} onClick={() => setSidebarOpen(false)}/>
+      <aside className="sidebar sb" aria-label="Yon menyu">
+        <div className="sb-brand">
+          <Link href="/dashboard" prefetch={false} className="sb-brand__link" title={APP_BRAND.name}>
+            <span className="sb-brand__logo">
+              <img src={APP_BRAND.logoSrc} alt=""/>
+            </span>
+            <span className="sb-brand__text">
+              <span className="sb-brand__name">{APP_BRAND.name}</span>
+              <span className="sb-brand__org" title={orgName}>{orgName}</span>
+            </span>
+          </Link>
+          <button type="button" className="sb-collapse" onClick={toggleCollapsed} aria-label={collapsed ? 'Menyuni kengaytirish' : 'Menyuni yig‘ish'} title={collapsed ? 'Kengaytirish' : 'Yig‘ish'}>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <rect x="3" y="4" width="18" height="16" rx="3"/>
+              <path d="M9 4v16"/>
+              <path d={collapsed ? 'M13 10l2 2-2 2' : 'M16 10l-2 2 2 2'}/>
+            </svg>
+          </button>
+          <button type="button" className="sb-close sidebar-close" aria-label="Yopish" onClick={() => setSidebarOpen(false)}>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+              <path d="M6 6l12 12M18 6 6 18"/>
+            </svg>
           </button>
         </div>
 
-        <GlobalBranchSelect />
+        <div className="sb-branch-wrap">
+          <GlobalBranchSelect />
+        </div>
 
-        <nav className="sidebar-nav" aria-label="Asosiy menyu">
+        <nav className="sidebar-nav sb-nav" aria-label="Asosiy menyu">
           {NAV_GROUPS.map((group) => {
             const items = group.items.filter((item) => {
                 const kids = (item.children ?? []).filter((c) => visibleItem(c, user));
@@ -306,31 +344,32 @@ function AdminShell({ user, children }: {
             });
             if (!items.length)
                 return null;
-            return (<div key={group.label} className="nav-group">
-                <div className="nav-label">{group.label}</div>
+            return (<div key={group.label} className="sb-group">
+                <div className="sb-group__label"><span>{group.label}</span></div>
                 {items.map((item) => {
                     const children = (item.children ?? []).filter((c) => visibleItem(c, user));
                     if (children.length > 0) {
-                        const childActive = children.some((c) => isNavHrefActive(c.href, pathname, search) || pathname === navHrefPath(c.href) || pathname.startsWith(navHrefPath(c.href) + '/'));
-                        const open = openMenus[item.href] === true || (openMenus[item.href] !== false && childActive);
+                        const childActive = children.some((c) => isActive(c.href));
+                        const open = !collapsed && (openMenus[item.href] === true || (openMenus[item.href] !== false && childActive));
                         const firstHref = children[0]?.href ?? item.href;
-                        return (<div key={item.href} className={`nav-sub${open ? ' is-open' : ''}`}>
-                      <div className={`nav-link nav-link--parent${childActive ? ' active' : ''}`}>
+                        return (<div key={item.href} className={`sb-parent${open ? ' is-open' : ''}`}>
+                      <div className={`sb-item sb-item--parent${childActive ? ' is-active is-active-parent' : ''}`}>
                         <Link
                           prefetch={false}
                           href={firstHref}
-                          className="nav-link__label"
+                          className="sb-item__main"
+                          title={collapsed ? item.label : undefined}
                           onClick={() => {
                             setOpenMenus((m) => ({ ...m, [item.href]: true }));
                             setSidebarOpen(false);
                           }}
                         >
                           <NavIcon href={item.href}/>
-                          <span className="nav-link__text">{item.label}</span>
+                          <span className="sb-item__label">{item.label}</span>
                         </Link>
                         <button
                           type="button"
-                          className="nav-link__chevron-btn"
+                          className="sb-item__chevron"
                           aria-label={open ? 'Yopish' : 'Ochish'}
                           aria-expanded={open}
                           onClick={(e) => {
@@ -339,65 +378,68 @@ function AdminShell({ user, children }: {
                             setOpenMenus((m) => ({ ...m, [item.href]: !open }));
                           }}
                         >
-                          <span className="nav-link__chevron" aria-hidden>▾</span>
+                          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m6 9 6 6 6-6"/></svg>
                         </button>
                       </div>
-                      {open && (<div className="nav-sub__items">
+                      {open && (<div className="sb-sub">
                           {children.map((child) => (<Link
                               prefetch={false}
                               key={child.href}
                               href={child.href}
-                              className={`nav-link nav-link--child${isNavHrefActive(child.href, pathname, search) || pathname === navHrefPath(child.href) || pathname.startsWith(navHrefPath(child.href) + '/') ? ' active' : ''}`}
+                              className={`sb-sub__item${isActive(child.href) ? ' is-active' : ''}`}
                               onClick={() => setSidebarOpen(false)}
                             >
-                              <span className="nav-link__label">{child.label}</span>
+                              {child.label}
                             </Link>))}
                         </div>)}
                     </div>);
                     }
+                    const active = pathname === item.href || pathname.startsWith(item.href + '/');
                     return (<Link
                     prefetch={false}
                     key={item.href}
                     href={item.href}
-                    className={`nav-link${pathname === item.href || pathname.startsWith(item.href + '/') ? ' active' : ''}`}
+                    title={collapsed ? item.label : undefined}
+                    className={`sb-item${active ? ' is-active' : ''}`}
+                    aria-current={active ? 'page' : undefined}
                     onClick={() => setSidebarOpen(false)}
                   >
                     <NavIcon href={item.href}/>
-                    <span className="nav-link__label">{item.label}</span>
+                    <span className="sb-item__label">{item.label}</span>
                   </Link>);
                 })}
               </div>);
         })}
         </nav>
 
-        <div className="user-panel">
-          <div className="user-panel__row">
-            <div className="user-panel__info">
-              <div className="user-name">{user.firstName} {user.lastName}</div>
-              <div className="user-role">
-                {user.position ?? ROLE_LABELS[user.role as keyof typeof ROLE_LABELS] ?? user.role}
-              </div>
-            </div>
-            {canSeeNotifications && (<Link
+        <div className="sb-footer">
+          {canSeeNotifications && (<Link
+              prefetch={false}
               href="/notifications"
-              className={`notif-bell${pathname === '/notifications' || pathname.startsWith('/notifications/') ? ' is-active' : ''}`}
-              aria-label={unreadCount > 0
-                ? `Bildirishnomalar, ${unreadCount} o‘qilmagan`
-                : 'Bildirishnomalar'}
-              title="Bildirishnomalar"
+              className={`sb-item sb-item--notif${notifActive ? ' is-active' : ''}`}
+              title={collapsed ? 'Bildirishnomalar' : undefined}
+              aria-label={unreadCount > 0 ? `Bildirishnomalar, ${unreadCount} o‘qilmagan` : 'Bildirishnomalar'}
               onClick={() => setSidebarOpen(false)}
             >
-                <svg className="notif-bell__icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden>
-                  <path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm8-3H4v-1.5l1.5-1.5V11a6.5 6.5 0 0 1 5-6.32V4a1.5 1.5 0 0 1 3 0v.68A6.5 6.5 0 0 1 18.5 11v4.5L20 17.5V19Z"/>
-                </svg>
-                {unreadCount > 0 && (<span className="notif-bell__badge">
-                    {unreadCount > 99 ? '99+' : unreadCount}
-                  </span>)}
-              </Link>)}
+              <svg className="sb-item__icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0"/>
+              </svg>
+              <span className="sb-item__label">Bildirishnomalar</span>
+              {unreadCount > 0 && (<span className="sb-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>)}
+            </Link>)}
+
+          <div className="sb-user">
+            <span className="sb-user__avatar" aria-hidden>{initials}</span>
+            <span className="sb-user__info">
+              <span className="sb-user__name" title={fullName}>{fullName || 'Foydalanuvchi'}</span>
+              <span className="sb-user__role">{roleLabel}</span>
+            </span>
+            <button type="button" className="sb-user__logout" title="Chiqish" aria-label="Chiqish" onClick={() => { clearAuth(); router.push('/login'); }}>
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>
+              </svg>
+            </button>
           </div>
-          <button type="button" className="btn-ghost" onClick={() => { clearAuth(); router.push('/login'); }}>
-            Chiqish
-          </button>
         </div>
       </aside>
       <main className="main">
@@ -408,6 +450,12 @@ function AdminShell({ user, children }: {
             <span />
           </button>
           <div className="main-topbar__title">{APP_BRAND.name}</div>
+          {canSeeNotifications && (<Link prefetch={false} href="/notifications" className="main-topbar__bell" aria-label="Bildirishnomalar">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0"/>
+              </svg>
+              {unreadCount > 0 && <span className="sb-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>}
+            </Link>)}
         </div>
         <div className="main-inner">{children}</div>
       </main>

@@ -1,5 +1,7 @@
 import './globals.css';
 import './ui-polish.css';
+import './sidebar.css';
+import './dashboard.css';
 import type { Metadata, Viewport } from 'next';
 export const metadata: Metadata = {
     title: 'Avtomaktab Admin',
