@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
 function IconEdit() {
     return (<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
       <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
@@ -75,7 +76,7 @@ export function RowActions({ onEdit, onDelete, onSchedule, onMonitor, onHistory,
     const handleDelete = async () => {
         if (!onDelete)
             return;
-        if (!confirm(confirmMessage))
+        if (!await confirmDialog(confirmMessage))
             return;
         await onDelete();
     };

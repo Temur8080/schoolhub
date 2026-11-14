@@ -9,6 +9,7 @@ import { StatusBadge } from '@/components/ui/PageHeader';
 import { FormSection, Modal } from '@/components/ui/Modal';
 import { PhoneInput, phonePayload } from '@/components/ui/FormattedInputs';
 import { SettingsAlert, SettingsCard, SettingsPanel } from '@/components/settings/SettingsCard';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
 
 const emptyForm = { name: '', address: '', phone: '' };
 
@@ -84,7 +85,7 @@ export function OrgBranchesPanel() {
         if (!orgId || !canEdit) return;
         const next = !(b.isActive !== false);
         const label = next ? 'faollashtirish' : 'o‘chirish (nofaol)';
-        if (!confirm(`«${b.name}» filialini ${label}?`)) return;
+        if (!await confirmDialog(`«${b.name}» filialini ${label}?`)) return;
         setError('');
         try {
             await api(`/organizations/${orgId}/branches/${b.id}`, {

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { shouldShowBranchColumn, soleBranchName } from '@/lib/branch-ui';
 import { HAZORASP_CENTER } from '@avtomaktab/shared';
+import { CloseIcon } from '@/components/ui/Modal';
 const LocationPickerMap = dynamic(() => import('@/components/LocationPickerMap'), { ssr: false });
 interface WorkSchedule {
     id: string;
@@ -227,7 +228,7 @@ export default function StaffScheduleModal({ orgId, staffId, staffName, onClose,
               </p>
             </div>
           </div>
-          <button type="button" className="btn btn-secondary" onClick={onClose}>✕</button>
+          <button type="button" className="modal-close" onClick={onClose} aria-label="Yopish" title="Yopish (Esc)"><CloseIcon /></button>
         </div>
 
         <div className="work-schedule-modal__body">

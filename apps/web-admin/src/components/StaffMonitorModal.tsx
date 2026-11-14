@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, getUser } from '@/lib/api';
 import { formatDateTime, formatTime, formatPlate } from '@/lib/format';
+import { CloseIcon } from '@/components/ui/Modal';
 interface StaffRef {
     id: string;
     firstName: string;
@@ -198,9 +199,7 @@ export default function StaffMonitorModal({ staff, onClose, }: {
               Kunlik km, max tezlik, marshrut, yoqilg‘i · sozlamalar shaxsiy
             </p>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Yopish">
-            ✕
-          </button>
+          <button type="button" className="modal-close" onClick={onClose} aria-label="Yopish" title="Yopish (Esc)"><CloseIcon /></button>
         </div>
 
         <div style={{ display: 'flex', gap: 8, padding: '0 20px 12px', flexWrap: 'wrap' }}>

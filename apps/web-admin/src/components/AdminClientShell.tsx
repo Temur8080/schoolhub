@@ -9,6 +9,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { APP_BRAND } from '@/lib/brand';
 import { BranchProvider, useBranchContext } from '@/lib/branch-context';
 import { ensureLicenseCategoriesLoaded } from '@/lib/license-categories';
+import { ConfirmHost } from '@/components/ui/ConfirmDialog';
 type NavItem = {
     href: string;
     label: string;
@@ -252,6 +253,22 @@ function AdminShell({ user, children }: {
         });
     }
     const canSeeNotifications = !isPlatformRole(user.role);
+    // Qo'lda yozilgan oynalar ham Esc bilan yopilsin: eng ustidagi oynaning "Yopish" tugmasini bosamiz.
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== 'Escape' || e.defaultPrevented)
+                return;
+            const overlays = document.querySelectorAll<HTMLElement>('.modal-overlay');
+            const top = overlays[overlays.length - 1];
+            const btn = top?.querySelector<HTMLButtonElement>('[aria-label="Yopish"]:not(:disabled)');
+            if (btn) {
+                e.preventDefault();
+                btn.click();
+            }
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, []);
     const canPollUnread = canSeeNotifications;
     useEffect(() => {
         setSidebarOpen(false);
@@ -514,5 +531,6 @@ export function AdminClientShell({ children }: {
     }
     return (<BranchProvider>
       <AdminShell user={user}>{children}</AdminShell>
+      <ConfirmHost />
     </BranchProvider>);
 }

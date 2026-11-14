@@ -1,0 +1,501 @@
+/* =====================================================================
+ * Modals v2 — barcha qo'shish / tahrirlash / ko'rish oynalari uchun
+ * (.form-modal, .sch-modal, .org-modal, .student-modal, .group-modal,
+ *  .camera-viewer-modal va boshqa .modal-panel lar)
+ * ===================================================================== */
+
+@keyframes modal-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes modal-pop {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes modal-sheet {
+  from { transform: translateY(100%); }
+  to { transform: none; }
+}
+
+.modal-overlay {
+  background: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(3px);
+  padding: 24px;
+  animation: modal-fade 0.16s ease-out;
+}
+
+.modal-panel {
+  border-radius: 18px;
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.06),
+    0 24px 64px -12px rgba(15, 23, 42, 0.35);
+  max-height: min(88vh, 900px);
+  animation: modal-pop 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  outline: none;
+}
+
+.org-modal {
+  border-radius: 18px;
+  box-shadow: 0 24px 64px -12px rgba(15, 23, 42, 0.35);
+  animation: modal-pop 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* ---------- header ---------- */
+.modal-panel .modal-header,
+.org-modal__header {
+  align-items: center;
+  gap: 12px;
+  padding: 18px 20px 16px 24px;
+  border-bottom: 1px solid #eef2f7;
+  background: var(--surface);
+}
+
+.modal-header__text { min-width: 0; }
+
+.modal-panel .modal-header h2,
+.sch-modal__title,
+.org-modal__header h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.form-modal__sub,
+.group-modal__sub {
+  margin: 3px 0 0;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+/* Yopish tugmasi — hamma oynada bir xil */
+.modal-close,
+.modal-header > button[aria-label="Yopish"],
+.modal-header .btn[aria-label="Yopish"],
+.org-modal__close {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  padding: 0;
+  margin-left: auto;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: #64748b;
+  font-size: 16px;
+  line-height: 1;
+  box-shadow: none;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+
+.modal-close:hover,
+.modal-header > button[aria-label="Yopish"]:hover,
+.modal-header .btn[aria-label="Yopish"]:hover,
+.org-modal__close:hover {
+  background: #f1f5f9;
+  color: var(--text);
+}
+
+.modal-close:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* Xavfli amal oynasi */
+.form-modal--danger .modal-header,
+.org-modal__header--danger {
+  background: #fff;
+  box-shadow: inset 0 3px 0 #ef4444;
+}
+
+/* ---------- body ---------- */
+.form-modal__body,
+.group-modal__body,
+.student-modal__body,
+.sch-modal__body,
+.org-modal__body,
+.modal-panel .modal-body {
+  padding: 20px 24px 22px;
+  gap: 16px;
+}
+
+.modal-panel .field-label,
+.org-modal .field-label,
+.form-modal__body .field-label,
+.sch-modal__body .field-label {
+  margin-bottom: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.field-label .req,
+.req {
+  color: #ef4444;
+  font-weight: 700;
+  margin-left: 1px;
+}
+
+.modal-panel .input,
+.modal-panel .select,
+.modal-panel textarea.input,
+.org-modal .input,
+.org-modal .select {
+  min-height: 40px;
+  padding: 9px 12px;
+  font-size: 14px;
+  border-radius: 10px;
+  border-color: #dbe2ec;
+  background-color: #fff;
+}
+
+.modal-panel textarea.input { min-height: 84px; line-height: 1.5; }
+
+.modal-panel .input:hover:not(:focus):not(:disabled),
+.modal-panel .select:hover:not(:focus):not(:disabled) {
+  border-color: #c3cddb;
+}
+
+.modal-panel .input:focus,
+.modal-panel .select:focus,
+.modal-panel textarea.input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+.modal-panel .input:disabled,
+.modal-panel .select:disabled,
+.modal-panel .input[readonly] {
+  background: #f8fafc;
+  color: #64748b;
+}
+
+.modal-panel .input:user-invalid,
+.modal-panel .select:user-invalid {
+  border-color: #f87171;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.12);
+}
+
+/* Bo'limlar: kartochka emas, sarlavhali guruh */
+.form-modal__section,
+.group-modal__section {
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #eef2f7;
+  border-radius: 14px;
+  background: #fbfcfe;
+}
+
+.form-modal__section-title,
+.group-modal__section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #64748b;
+}
+
+.form-modal__section-title::before,
+.group-modal__section-title::before {
+  content: '';
+  width: 3px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--primary);
+}
+
+.form-modal__row,
+.group-modal__row,
+.sch-modal__row {
+  gap: 12px 14px;
+}
+
+.form-modal__check,
+.group-modal__check {
+  padding: 8px 10px;
+  border: 1px solid #eef2f7;
+  border-radius: 10px;
+  background: #fff;
+  font-size: 13.5px;
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s;
+}
+
+.form-modal__check:hover,
+.group-modal__check:hover { border-color: #c7d2fe; }
+
+.form-modal__check:has(input:checked),
+.group-modal__check:has(input:checked) {
+  border-color: #93c5fd;
+  background: #eff6ff;
+}
+
+.modal-panel input[type='checkbox'],
+.modal-panel input[type='radio'] {
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  accent-color: var(--primary);
+  flex-shrink: 0;
+}
+
+.modal-panel .alert {
+  margin-bottom: 0;
+  font-size: 13px;
+}
+
+/* ---------- footer ---------- */
+.form-modal__footer,
+.group-modal__footer,
+.student-modal__footer,
+.sch-modal__footer,
+.org-modal__footer {
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 24px;
+  border-top: 1px solid #eef2f7;
+  background: #f8fafc;
+}
+
+.form-modal__footer .btn,
+.group-modal__footer .btn,
+.student-modal__footer .btn,
+.sch-modal__footer .btn,
+.org-modal__footer .btn {
+  min-width: 112px;
+  min-height: 40px;
+  padding: 9px 18px;
+  font-size: 14px;
+  border-radius: 10px;
+}
+
+.form-modal__footer .btn-primary,
+.group-modal__footer .btn-primary,
+.student-modal__footer .btn-primary,
+.sch-modal__footer .btn-primary,
+.form-modal__footer .btn:only-child,
+.group-modal__footer .btn,
+.student-modal__footer .btn {
+  flex: 0 0 auto;
+  width: auto;
+}
+
+/* "Bekor qilish" — chapda emas, asosiy tugma yonida, ammo ikkinchi darajali */
+.form-modal__footer .btn-secondary,
+.sch-modal__footer .btn-secondary,
+.org-modal__footer .btn-secondary {
+  background: #fff;
+  border: 1px solid #dbe2ec;
+  color: #334155;
+  box-shadow: none;
+}
+
+.form-modal__footer .btn-secondary:hover,
+.sch-modal__footer .btn-secondary:hover,
+.org-modal__footer .btn-secondary:hover {
+  background: #f1f5f9;
+}
+
+/* Footer ichidagi xavfli tugma (O'chirish) — chap chetga */
+.form-modal__footer .btn-danger:not(:only-child),
+.sch-modal__footer .btn-danger:not(:only-child),
+.org-modal__footer .btn-danger:not(:only-child) {
+  margin-right: auto;
+}
+
+.btn[disabled],
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
+
+/* Saqlanmoqda... holati */
+.btn-primary[aria-busy='true']::before,
+.btn-primary:disabled:is([data-busy='true'])::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  border-top-color: #fff;
+  animation: ui-spin 0.7s linear infinite;
+}
+
+/* ---------- confirm dialog ---------- */
+.confirm-overlay { z-index: 10050; }
+
+.confirm-dialog {
+  max-width: 420px;
+  padding: 24px 24px 20px;
+  text-align: center;
+  align-items: center;
+}
+
+.confirm-dialog__icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 14px;
+  border-radius: 14px;
+  background: #eff6ff;
+  color: var(--primary);
+}
+
+.confirm-dialog--danger .confirm-dialog__icon {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.confirm-dialog__title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.confirm-dialog__msg {
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-muted);
+  white-space: pre-line;
+}
+
+.confirm-dialog__msg p { margin: 0 0 8px; }
+.confirm-dialog__msg p:last-child { margin-bottom: 0; }
+
+.confirm-dialog__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+  margin-top: 22px;
+}
+
+.confirm-dialog__actions .btn {
+  min-height: 42px;
+  border-radius: 10px;
+}
+
+.confirm-dialog__actions .btn-secondary {
+  background: #fff;
+  border: 1px solid #dbe2ec;
+  color: #334155;
+}
+
+.confirm-dialog--danger .btn-danger {
+  background: #dc2626;
+  color: #fff;
+  border: 1px solid #dc2626;
+}
+
+.confirm-dialog--danger .btn-danger:hover { background: #b91c1c; }
+
+/* ---------- mobile: bottom sheet ---------- */
+@media (max-width: 640px) {
+  .modal-overlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .modal-panel,
+  .org-modal {
+    max-width: none !important;
+    width: 100%;
+    max-height: 92dvh;
+    border-radius: 20px 20px 0 0;
+    border-bottom: 0;
+    animation: modal-sheet 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+    padding-bottom: env(safe-area-inset-bottom, 0);
+  }
+
+  .modal-panel .modal-header,
+  .org-modal__header {
+    position: relative;
+    padding: 20px 16px 14px 20px;
+  }
+
+  /* tortish tutqichi */
+  .modal-panel .modal-header::before,
+  .org-modal__header::before {
+    content: '';
+    position: absolute;
+    top: 7px;
+    left: 50%;
+    width: 36px;
+    height: 4px;
+    margin-left: -18px;
+    border-radius: 999px;
+    background: #d6dde8;
+  }
+
+  .form-modal__body,
+  .group-modal__body,
+  .student-modal__body,
+  .sch-modal__body,
+  .org-modal__body,
+  .modal-panel .modal-body {
+    padding: 16px 20px 20px;
+  }
+
+  .form-modal__row,
+  .form-modal__row--3,
+  .group-modal__row,
+  .sch-modal__row,
+  .sch-modal__row--3,
+  .org-modal__form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .form-modal__footer,
+  .group-modal__footer,
+  .student-modal__footer,
+  .sch-modal__footer,
+  .org-modal__footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    padding: 12px 16px 16px;
+  }
+
+  .form-modal__footer .btn,
+  .sch-modal__footer .btn,
+  .org-modal__footer .btn,
+  .group-modal__footer .btn,
+  .student-modal__footer .btn {
+    width: 100%;
+    min-height: 46px;
+  }
+
+  .form-modal__footer .btn-danger:not(:only-child),
+  .sch-modal__footer .btn-danger:not(:only-child),
+  .org-modal__footer .btn-danger:not(:only-child) {
+    margin-right: 0;
+  }
+
+  /* iOS kattalashtirmasin */
+  .modal-panel .input,
+  .modal-panel .select,
+  .modal-panel textarea.input {
+    font-size: 16px;
+  }
+
+  .confirm-dialog {
+    padding: 26px 20px 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-overlay,
+  .modal-panel,
+  .org-modal {
+    animation: none;
+  }
+}

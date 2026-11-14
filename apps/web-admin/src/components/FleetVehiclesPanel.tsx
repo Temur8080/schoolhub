@@ -8,6 +8,7 @@ import { RowActions } from '@/components/ui/RowActions';
 import VehicleHistoryModal from '@/components/VehicleHistoryModal';
 import { LicenseCategorySelect } from '@/components/LicenseCategorySelect';
 import { canMutateFleet, type Permission } from '@/lib/permissions';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
 
 interface Instructor {
     id: string;
@@ -274,7 +275,7 @@ export default function FleetVehiclesPanel({
     const deleteVehicle = async (vehicleId: string) => {
         if (!orgId) return;
         const plate = data?.vehicles.find((v) => v.id === vehicleId)?.plateNumber;
-        if (!confirm(`${plate ?? 'Mashina'}ni o‘chirishni tasdiqlaysizmi?`)) return;
+        if (!await confirmDialog(`${plate ?? 'Mashina'}ni o‘chirishni tasdiqlaysizmi?`)) return;
         setError('');
         try {
             await api(`/organizations/${orgId}/vehicles/${vehicleId}`, { method: 'DELETE' });
@@ -307,7 +308,7 @@ export default function FleetVehiclesPanel({
         const currentPlate = instructorId ? instructorVehicleMap.get(instructorId) : undefined;
         const vehicle = data?.vehicles.find((v) => v.id === vehicleId);
         if (currentPlate && currentPlate !== vehicle?.plateNumber) {
-            const ok = confirm(
+            const ok = await confirmDialog(
                 `Bu xodim hozir ${currentPlate} ga biriktirilgan. ${vehicle?.plateNumber} ga ko‘chirishni tasdiqlaysizmi?`,
             );
             if (!ok) return;
@@ -362,7 +363,7 @@ export default function FleetVehiclesPanel({
     const assignRouteToAll = async () => {
         if (!orgId || !bulkRouteId) return;
         const route = data?.routes.find((r) => r.id === bulkRouteId);
-        const ok = confirm(
+        const ok = await confirmDialog(
             `"${route?.name ?? 'Marshrut'}" ni barcha faol mashinalarga biriktirishni tasdiqlaysizmi?`,
         );
         if (!ok) return;
@@ -642,7 +643,7 @@ export default function FleetVehiclesPanel({
                 >
                     <FormSection title="Asosiy">
                         <div>
-                            <label className="field-label">Davlat raqami *</label>
+                            <label className="field-label">Davlat raqami <span className="req">*</span></label>
                             <input
                                 className="input"
                                 placeholder="01A123BC"
@@ -750,7 +751,7 @@ export default function FleetVehiclesPanel({
                 >
                     <FormSection title="Qurilma">
                         <div>
-                            <label className="field-label">IMEI *</label>
+                            <label className="field-label">IMEI <span className="req">*</span></label>
                             <input
                                 className="input"
                                 placeholder="867686060012345"

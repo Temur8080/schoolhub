@@ -7,6 +7,8 @@ import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
 import { RowActions } from '@/components/ui/RowActions';
 import { ROLE_LABELS } from '@/lib/permissions';
 import { formatGroupName, formatLabel, formatPersonName } from '@/lib/format-text';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
+import { CloseIcon } from '@/components/ui/Modal';
 
 function IconContract() {
     return (
@@ -169,7 +171,7 @@ export default function GroupsPage() {
             setError('Tugatilgan guruhga shartnoma yuborib bo‘lmaydi');
             return;
         }
-        if (!confirm(`«${g.name}» guruhidagi o‘quvchilarga shartnoma yuborilsinmi? Fayli yuklanmaganlar o‘tkazib yuboriladi.`)) {
+        if (!await confirmDialog(`«${g.name}» guruhidagi o‘quvchilarga shartnoma yuborilsinmi? Fayli yuklanmaganlar o‘tkazib yuboriladi.`)) {
             return;
         }
         setSendingGroupId(g.id);
@@ -355,7 +357,7 @@ export default function GroupsPage() {
                             ))}
                         </select>
                         {hasActiveFilters && (
-                            <button type="button" className="btn btn-secondary btn-sm" onClick={clearFilters}>
+                            <button type="button" className="modal-close" onClick={clearFilters}>
                                 Tozalash
                             </button>
                         )}
@@ -486,14 +488,14 @@ export default function GroupsPage() {
                                 <h2 id="edit-group-title" style={{ margin: 0, fontWeight: 700 }}>Guruhni tahrirlash</h2>
                                 <p className="group-modal__sub">{editing.name}</p>
                             </div>
-                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditing(null)}>✕</button>
+                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditing(null)} aria-label="Yopish" title="Yopish (Esc)"><CloseIcon /></button>
                         </div>
                         <div className="group-modal__body">
                             {error && <div className="alert alert-error">{error}</div>}
                             <section className="group-modal__section">
                                 <h3 className="group-modal__section-title">Asosiy</h3>
                                 <div>
-                                    <label className="field-label">Nomi *</label>
+                                    <label className="field-label">Nomi <span className="req">*</span></label>
                                     <input className="input" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
                                 </div>
                                 <div>
@@ -505,11 +507,11 @@ export default function GroupsPage() {
                                 <h3 className="group-modal__section-title">O‘qish muddati</h3>
                                 <div className="group-modal__row">
                                     <div>
-                                        <label className="field-label">Boshlanish *</label>
+                                        <label className="field-label">Boshlanish <span className="req">*</span></label>
                                         <input className="input" type="date" required value={form.startDate} onChange={(e) => setForm((f) => ({ ...f, startDate: e.target.value }))} />
                                     </div>
                                     <div>
-                                        <label className="field-label">Tugash *</label>
+                                        <label className="field-label">Tugash <span className="req">*</span></label>
                                         <input className="input" type="date" required value={form.endDate} onChange={(e) => setForm((f) => ({ ...f, endDate: e.target.value }))} />
                                     </div>
                                 </div>

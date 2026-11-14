@@ -14,6 +14,7 @@ import {
     ensureLicenseCategoriesLoaded,
     getLicenseCategoryPrice,
 } from '@/lib/license-categories';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
 
 function IconUserPlus() {
     return (
@@ -268,7 +269,7 @@ export default function RetrainingIntakePage() {
             setError('Avval guruhga o‘quvchi qo‘shing');
             return;
         }
-        if (!confirm(
+        if (!await confirmDialog(
             `«${g.name}» qayta tayyorlash guruhini tasdiqlaysizmi?\n\nGuruh faollashtiriladi va o‘quvchilarga qabul SMS yuboriladi.`,
         )) {
             return;
@@ -291,7 +292,7 @@ export default function RetrainingIntakePage() {
 
     async function discardGroup(id: string) {
         if (!orgId) return;
-        if (!confirm('Qayta tayyorlash guruhini bekor qilasizmi? O‘quvchilar guruhdan chiqariladi.')) return;
+        if (!await confirmDialog('Qayta tayyorlash guruhini bekor qilasizmi? O‘quvchilar guruhdan chiqariladi.')) return;
         await api(`/organizations/${orgId}/groups/${id}`, { method: 'DELETE' });
         load();
     }
@@ -529,11 +530,11 @@ export default function RetrainingIntakePage() {
                     <FormSection title="Shaxs">
                         <FormRow>
                             <div>
-                                <label className="field-label">Ism *</label>
+                                <label className="field-label">Ism <span className="req">*</span></label>
                                 <input className="input" value={studentForm.firstName} onChange={(e) => setStudentForm((f) => ({ ...f, firstName: e.target.value }))} />
                             </div>
                             <div>
-                                <label className="field-label">Familiya *</label>
+                                <label className="field-label">Familiya <span className="req">*</span></label>
                                 <input className="input" value={studentForm.lastName} onChange={(e) => setStudentForm((f) => ({ ...f, lastName: e.target.value }))} />
                             </div>
                         </FormRow>
@@ -605,7 +606,7 @@ export default function RetrainingIntakePage() {
                     {error && <div className="alert alert-error">{error}</div>}
                     <FormSection title="Asosiy">
                         <div>
-                            <label className="field-label">Nomi *</label>
+                            <label className="field-label">Nomi <span className="req">*</span></label>
                             <input
                                 className="input"
                                 value={createForm.name}
@@ -615,7 +616,7 @@ export default function RetrainingIntakePage() {
                         </div>
                         <FormRow>
                             <div>
-                                <label className="field-label">Toifa *</label>
+                                <label className="field-label">Toifa <span className="req">*</span></label>
                                 <LicenseCategorySelect
                                     value={createForm.category}
                                     onChange={(category) => setCreateForm((f) => ({ ...f, category }))}
@@ -637,7 +638,7 @@ export default function RetrainingIntakePage() {
                     <FormSection title="O‘qish muddati">
                         <FormRow>
                             <div>
-                                <label className="field-label">Boshlanish *</label>
+                                <label className="field-label">Boshlanish <span className="req">*</span></label>
                                 <input
                                     className="input"
                                     type="date"
@@ -647,7 +648,7 @@ export default function RetrainingIntakePage() {
                                 />
                             </div>
                             <div>
-                                <label className="field-label">Tugash *</label>
+                                <label className="field-label">Tugash <span className="req">*</span></label>
                                 <input
                                     className="input"
                                     type="date"

@@ -7,6 +7,7 @@ import { PageHeader, StatusBadge } from '@/components/ui/PageHeader';
 import { DataTable, PageBody, PageShell, PersonCell } from '@/components/ui/DataTable';
 import { RowActions } from '@/components/ui/RowActions';
 import { formatDate } from '@/lib/format';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
 interface Lead {
     id: string;
     firstName: string;
@@ -154,7 +155,7 @@ export default function CrmPage() {
     async function convertLead(id: string) {
         if (!orgId)
             return;
-        if (!confirm('Arizani o‘quvchiga aylantirasizmi?'))
+        if (!await confirmDialog('Arizani o‘quvchiga aylantirasizmi?'))
             return;
         try {
             await api(`/organizations/${orgId}/crm/leads/${id}/convert`, {

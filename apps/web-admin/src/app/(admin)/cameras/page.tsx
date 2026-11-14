@@ -9,6 +9,8 @@ import { CameraHlsPlayer } from '@/components/CameraHlsPlayer';
 import { api, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
 import { formatDateTime } from '@/lib/format';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
+import { CloseIcon } from '@/components/ui/Modal';
 type Tab = 'live' | 'devices' | 'agent';
 interface CameraItem {
     id: string;
@@ -104,9 +106,7 @@ function CameraViewerModal({ orgId, camera, onClose, }: {
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <StatusBadge online={camera.isOnline} warn={!camera.credentialsSet}/>
-            <button type="button" className="btn btn-secondary" onClick={onClose} aria-label="Yopish">
-              ✕
-            </button>
+            <button type="button" className="modal-close" onClick={onClose} aria-label="Yopish" title="Yopish (Esc)"><CloseIcon /></button>
           </div>
         </div>
         <div className="camera-viewer-body camera-viewer-body--video">
@@ -244,7 +244,7 @@ export default function CamerasPage() {
     const deleteAgent = async (agentId: string, name: string) => {
         if (!orgId)
             return;
-        if (!confirm(`“${name}” agentini o‘chirasizmi?`))
+        if (!await confirmDialog(`“${name}” agentini o‘chirasizmi?`))
             return;
         setBusyAgentId(agentId);
         try {

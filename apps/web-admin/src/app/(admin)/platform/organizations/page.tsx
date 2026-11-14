@@ -7,6 +7,7 @@ import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
 import { IconEdit, IconDelete } from '@/components/ui/ToolbarIcons';
 import { PhoneInput, phonePayload } from '@/components/ui/FormattedInputs';
 import { formatDate } from '@/lib/format';
+import { CloseIcon } from '@/components/ui/Modal';
 interface OrgRow {
     id: string;
     name: string;
@@ -256,9 +257,7 @@ function CreateOrgModal({ onClose, onDone }: {
             <h2>Yangi tashkilot</h2>
             <p className="form-modal__sub">Tashkilot + direktor + filiallar</p>
           </div>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onClose} aria-label="Yopish">
-            ✕
-          </button>
+          <button type="button" className="modal-close" onClick={onClose} aria-label="Yopish" title="Yopish (Esc)"><CloseIcon /></button>
         </div>
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1 }}>
           <div className="form-modal__body">
@@ -268,11 +267,11 @@ function CreateOrgModal({ onClose, onDone }: {
           <h3 className="form-modal__section-title">Tashkilot</h3>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <div>
-              <label className="field-label">Nomi *</label>
+              <label className="field-label">Nomi <span className="req">*</span></label>
               <input className="input" placeholder="Mashal MCHJ" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required disabled={loading}/>
             </div>
             <div>
-              <label className="field-label">Slug *</label>
+              <label className="field-label">Slug <span className="req">*</span></label>
               <input className="input" placeholder="mashal-mchj" value={form.slug} onChange={(e) => {
             const slug = e.target.value;
             const autoLogin = slugToLogin(slug);
@@ -319,15 +318,15 @@ function CreateOrgModal({ onClose, onDone }: {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
             <div>
-              <label className="field-label">Ism *</label>
+              <label className="field-label">Ism <span className="req">*</span></label>
               <input className="input" placeholder="Ism" value={form.directorFirstName} onChange={(e) => setForm({ ...form, directorFirstName: e.target.value })} required disabled={loading}/>
             </div>
             <div>
-              <label className="field-label">Familiya *</label>
+              <label className="field-label">Familiya <span className="req">*</span></label>
               <input className="input" placeholder="Familiya" value={form.directorLastName} onChange={(e) => setForm({ ...form, directorLastName: e.target.value })} required disabled={loading}/>
             </div>
             <div>
-              <label className="field-label">Telefon *</label>
+              <label className="field-label">Telefon <span className="req">*</span></label>
               <PhoneInput value={form.directorPhone} onChange={(directorPhone) => setForm({ ...form, directorPhone })} required disabled={loading}/>
             </div>
           </div>
@@ -338,7 +337,7 @@ function CreateOrgModal({ onClose, onDone }: {
               <input className="input" name="new-org-director-login" autoComplete="off" placeholder="Bo'sh — slug-admin" value={form.directorLogin} onChange={(e) => setForm({ ...form, directorLogin: e.target.value })} disabled={loading}/>
             </div>
             <div>
-              <label className="field-label">Parol *</label>
+              <label className="field-label">Parol <span className="req">*</span></label>
               <input className="input" type="password" name="new-org-director-password" autoComplete="new-password" placeholder="Kamida 6 belgi" value={form.directorPassword} onChange={(e) => setForm({ ...form, directorPassword: e.target.value })} required disabled={loading}/>
             </div>
           </div>
@@ -358,7 +357,7 @@ function CreateOrgModal({ onClose, onDone }: {
           </section>
           </div>
           <div className="form-modal__footer">
-            <button type="button" className="btn btn-secondary" onClick={onClose} disabled={loading}>
+            <button type="button" className="modal-close" onClick={onClose} disabled={loading}>
               Bekor qilish
             </button>
             <button className="btn btn-primary" type="submit" disabled={loading}>
@@ -424,7 +423,7 @@ function SubscriptionModal({ org, onClose, onDone }: {
       <div className="modal-content org-modal" onClick={(e) => e.stopPropagation()}>
         <div className="org-modal__header">
           <h3>★ Obuna — {org.name}</h3>
-          <button type="button" className="org-modal__close" onClick={onClose}>✕</button>
+          <button type="button" className="org-modal__close" onClick={onClose} aria-label="Yopish" title="Yopish (Esc)"><CloseIcon /></button>
         </div>
         <form onSubmit={handleSave}>
           <div className="org-modal__body">
@@ -449,7 +448,7 @@ function SubscriptionModal({ org, onClose, onDone }: {
             </div>
           </div>
           <div className="org-modal__footer">
-            {org.subscriptionEndDate && (<button type="button" className="btn btn-secondary" onClick={handleClear} disabled={loading} style={{ marginRight: 'auto' }}>
+            {org.subscriptionEndDate && (<button type="button" className="modal-close" onClick={handleClear} disabled={loading} style={{ marginRight: 'auto' }}>
                 Tozalash
               </button>)}
             <button type="button" className="btn btn-secondary" onClick={onClose}>Bekor qilish</button>
@@ -545,7 +544,7 @@ function EditOrgModal({ org, onClose, onDone }: {
       <div className="modal-content org-modal" onClick={(e) => e.stopPropagation()}>
         <div className="org-modal__header">
           <h3>✎ Tahrirlash — {org.name}</h3>
-          <button type="button" className="org-modal__close" onClick={onClose}>✕</button>
+          <button type="button" className="org-modal__close" onClick={onClose} aria-label="Yopish" title="Yopish (Esc)"><CloseIcon /></button>
         </div>
         <form onSubmit={handleSave}>
           <div className="org-modal__body">
@@ -621,7 +620,7 @@ function EditOrgModal({ org, onClose, onDone }: {
             </p>
           </div>
           <div className="org-modal__footer">
-            <button type="button" className="btn btn-secondary" onClick={onClose}>Bekor qilish</button>
+            <button type="button" className="modal-close" onClick={onClose}>Bekor qilish</button>
             <button type="submit" className="btn btn-primary" disabled={loading}>
               {loading ? 'Saqlanmoqda...' : 'Saqlash'}
             </button>
@@ -657,7 +656,7 @@ function BlockModal({ org, onClose, onDone }: {
       <div className="modal-content org-modal org-modal--sm" onClick={(e) => e.stopPropagation()}>
         <div className="org-modal__header">
           <h3>{isLocked ? '🔓 Blokdan ochish' : '🔒 Bloklash'}</h3>
-          <button type="button" className="org-modal__close" onClick={onClose}>✕</button>
+          <button type="button" className="org-modal__close" onClick={onClose} aria-label="Yopish" title="Yopish (Esc)"><CloseIcon /></button>
         </div>
         <div className="org-modal__body" style={{ textAlign: 'center' }}>
           <div style={{ fontSize: 40, margin: '8px 0 16px' }}>{isLocked ? '🔓' : '🔒'}</div>
@@ -674,7 +673,7 @@ function BlockModal({ org, onClose, onDone }: {
             </p>)}
         </div>
         <div className="org-modal__footer">
-          <button type="button" className="btn btn-secondary" onClick={onClose}>Bekor qilish</button>
+          <button type="button" className="modal-close" onClick={onClose}>Bekor qilish</button>
           <button type="button" className={`btn ${isLocked ? 'btn-primary' : 'btn-danger'}`} onClick={handleToggle} disabled={loading || !director}>
             {loading ? 'Kutilmoqda...' : isLocked ? 'Blokdan ochish' : 'Bloklash'}
           </button>
@@ -708,8 +707,8 @@ function DeleteModal({ org, onClose, onDone }: {
     return (<div className="modal-overlay" onClick={onClose}>
       <div className="modal-content org-modal org-modal--sm" onClick={(e) => e.stopPropagation()}>
         <div className="org-modal__header org-modal__header--danger">
-          <h3>✕ O&apos;chirish — {org.name}</h3>
-          <button type="button" className="org-modal__close" onClick={onClose}>✕</button>
+          <h3>O&apos;chirish — {org.name}</h3>
+          <button type="button" className="org-modal__close" onClick={onClose} aria-label="Yopish" title="Yopish (Esc)"><CloseIcon /></button>
         </div>
         <div className="org-modal__body">
           {error && <div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>}

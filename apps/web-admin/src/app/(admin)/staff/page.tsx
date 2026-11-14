@@ -13,6 +13,7 @@ import { StaffFormModal, type StaffFormValues } from '@/components/StaffEditModa
 import { ROLE_LABELS, Permission } from '@/lib/permissions';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { phonePayload } from '@/components/ui/FormattedInputs';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
 
 interface StaffMember {
     id: string;
@@ -220,7 +221,7 @@ export default function StaffPage() {
     async function deleteStaff(staffId: string) {
         if (!orgId)
             return;
-        if (!confirm("Xodim va unga bog'liq barcha ma'lumotlar o'chiriladi. Davom etasizmi?"))
+        if (!await confirmDialog("Xodim va unga bog'liq barcha ma'lumotlar o'chiriladi. Davom etasizmi?"))
             return;
         try {
             await api(`/organizations/${orgId}/staff/${staffId}`, { method: 'DELETE' });

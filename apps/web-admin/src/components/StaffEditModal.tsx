@@ -158,7 +158,7 @@ export function StaffFormModal({
         <Section title="Shaxs">
           <FormRow>
             <div>
-              <label className="field-label" htmlFor={`${formId}-first`}>Ism *</label>
+              <label className="field-label" htmlFor={`${formId}-first`}>Ism <span className="req">*</span></label>
               <input
                 id={`${formId}-first`}
                 className="input"
@@ -170,7 +170,7 @@ export function StaffFormModal({
               />
             </div>
             <div>
-              <label className="field-label" htmlFor={`${formId}-last`}>Familiya *</label>
+              <label className="field-label" htmlFor={`${formId}-last`}>Familiya <span className="req">*</span></label>
               <input
                 id={`${formId}-last`}
                 className="input"
@@ -195,7 +195,7 @@ export function StaffFormModal({
                 />
               </div>
               <div>
-                <label className="field-label" htmlFor={`${formId}-phone`}>Telefon *</label>
+                <label className="field-label" htmlFor={`${formId}-phone`}>Telefon <span className="req">*</span></label>
                 <PhoneInput
                   id={`${formId}-phone`}
                   value={form.phone}
@@ -275,7 +275,7 @@ export function StaffFormModal({
           ) : (
             <FormRow>
               <div>
-                <label className="field-label" htmlFor={`${formId}-login`}>Login *</label>
+                <label className="field-label" htmlFor={`${formId}-login`}>Login <span className="req">*</span></label>
                 <input
                   id={`${formId}-login`}
                   className="input"
@@ -287,7 +287,7 @@ export function StaffFormModal({
                 />
               </div>
               <div>
-                <label className="field-label" htmlFor={`${formId}-pass`}>Parol *</label>
+                <label className="field-label" htmlFor={`${formId}-pass`}>Parol <span className="req">*</span></label>
                 <div className="staff-form-pass">
                   <input
                     id={`${formId}-pass`}
@@ -338,7 +338,7 @@ export function StaffFormModal({
             </div>
             <div>
               <label className="field-label" htmlFor={`${formId}-position`}>
-                Lavozim{isEdit ? '' : ' *'}
+                Lavozim{isEdit ? null : <span className="req">*</span>}
               </label>
               <input
                 id={`${formId}-position`}

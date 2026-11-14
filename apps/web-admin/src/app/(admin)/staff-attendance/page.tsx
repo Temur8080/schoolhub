@@ -11,6 +11,7 @@ import StaffMonitorModal from '@/components/StaffMonitorModal';
 import { formatLabel, normalizePosition } from '@/lib/format-text';
 import { localToday } from '@/lib/csv';
 import { ROLE_LABELS, Permission, hasPermission } from '@/lib/permissions';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
 
 type SalaryPeriod = 'HOUR' | 'DAY' | 'WEEK' | 'MONTH';
 type AttendanceStatus = 'AT_WORK' | 'LATE' | 'ABSENT' | 'LEFT' | 'NO_SCHEDULE';
@@ -262,7 +263,7 @@ export default function StaffAttendancePage() {
   async function handleCheck(row: AttendanceRow, checkType: 'CHECK_IN' | 'CHECK_OUT') {
     if (!orgId || !row.scheduleId) return;
     const label = checkType === 'CHECK_IN' ? 'Keldi' : 'Ketdi';
-    if (!confirm(`${row.firstName} ${row.lastName} — ${label} deb belgilansinmi?`)) return;
+    if (!await confirmDialog(`${row.firstName} ${row.lastName} — ${label} deb belgilansinmi?`)) return;
     setActing(`${row.id}:${checkType}`);
     try {
       await api(`/organizations/${orgId}/staff-attendance/admin-check`, {

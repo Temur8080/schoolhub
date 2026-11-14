@@ -4,6 +4,7 @@ import { api } from '@/lib/api';
 import { formatAttendanceDelta, checkInDeltaClass, checkOutDeltaClass, } from '@/lib/attendance-format';
 import { formatPersonName } from '@/lib/format-text';
 import { formatLongDate, formatMonthYear } from '@/lib/format';
+import { CloseIcon } from '@/components/ui/Modal';
 interface HistoryCheck {
     id: string;
     time: string;
@@ -124,9 +125,7 @@ export default function StaffAttendanceHistoryModal({ orgId, staffId, staffName,
               Keldi / ketdi — {displayName}
             </h2>
           </div>
-          <button type="button" className="btn btn-secondary" onClick={onClose} aria-label="Yopish">
-            ✕
-          </button>
+          <button type="button" className="modal-close" onClick={onClose} aria-label="Yopish" title="Yopish (Esc)"><CloseIcon /></button>
         </div>
 
         <div className="attendance-history-modal__filters">
@@ -233,9 +232,7 @@ export default function StaffAttendanceHistoryModal({ orgId, staffId, staffName,
                 <strong>{preview.label}</strong>
                 {preview.meta ? <div className="attendance-photo-lightbox__meta">{preview.meta}</div> : null}
               </div>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPreview(null)} aria-label="Yopish">
-                ✕
-              </button>
+              <button type="button" className="modal-close" onClick={() => setPreview(null)} aria-label="Yopish" title="Yopish (Esc)"><CloseIcon /></button>
             </div>
             <img src={preview.src} alt={preview.label} className="attendance-photo-lightbox__img"/>
           </div>

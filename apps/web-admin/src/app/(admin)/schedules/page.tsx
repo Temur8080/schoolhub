@@ -9,6 +9,8 @@ import { statusLabel } from '@/lib/status-labels';
 import { canManageSchedule, canManageWalkIn, canOrganizePracticalSchedule } from '@/lib/permissions';
 import { formatGroupName, formatPersonDisplay } from '@/lib/format-text';
 import { formatDayMonthShort, formatTime, formatPlate } from '@/lib/format';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
+import { CloseIcon } from '@/components/ui/Modal';
 
 function IconReceipt() {
     return (
@@ -841,7 +843,7 @@ export default function SchedulesPage() {
     }
     async function cancelWalkIn(id: string) {
         if (!orgId) return;
-        if (!confirm('Tashqi amaliyni bekor qilasizmi?')) return;
+        if (!await confirmDialog('Tashqi amaliyni bekor qilasizmi?')) return;
         try {
             await api(`/organizations/${orgId}/walk-ins/${id}/cancel`, { method: 'PATCH' });
             loadWalkIns();
@@ -852,7 +854,7 @@ export default function SchedulesPage() {
     }
     async function deleteWalkIn(id: string) {
         if (!orgId || !canDeleteWalkIn) return;
-        if (!confirm('Tashqi amaliy yozuvini butunlay o‘chirasizmi? Bu amalni qaytarib bo‘lmaydi.')) return;
+        if (!await confirmDialog('Tashqi amaliy yozuvini butunlay o‘chirasizmi? Bu amalni qaytarib bo‘lmaydi.')) return;
         try {
             await api(`/organizations/${orgId}/walk-ins/${id}`, { method: 'DELETE' });
             loadWalkIns();
@@ -1452,7 +1454,7 @@ export default function SchedulesPage() {
                 )}
                 {!isPracticeDesk && (
                   <>
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={openCreateMonthly} disabled={!groups.length}>
+                    <button type="button" className="modal-close" onClick={openCreateMonthly} disabled={!groups.length}>
                       + Oylik grafik
                     </button>
                     <button type="button" className="btn btn-secondary btn-sm" onClick={openCreateTheory} disabled={!groups.length}>
@@ -1846,7 +1848,7 @@ export default function SchedulesPage() {
                 <h2 className="sch-modal__title">Chek</h2>
                 <div className="cell-muted">Chop etish / PDF saqlash</div>
               </div>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setReceiptHtml('')}>✕</button>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setReceiptHtml('')} aria-label="Yopish" title="Yopish (Esc)"><CloseIcon /></button>
             </div>
             <div className="sch-modal__body" style={{ padding: 0 }}>
               <iframe
@@ -1856,7 +1858,7 @@ export default function SchedulesPage() {
               />
             </div>
             <div className="form-modal__footer">
-              <button type="button" className="btn btn-secondary" onClick={() => setReceiptHtml('')}>
+              <button type="button" className="modal-close" onClick={() => setReceiptHtml('')}>
                 Yopish
               </button>
               <button
@@ -1883,7 +1885,7 @@ export default function SchedulesPage() {
                     : 'Maktabda o‘qimaydigan mijoz · Naqd yoki Click QR'}
                 </div>
               </div>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setCreatingWalkIn(false); setEditingWalkIn(null); }} disabled={saving}>✕</button>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setCreatingWalkIn(false); setEditingWalkIn(null); }} disabled={saving} aria-label="Yopish" title="Yopish (Esc)"><CloseIcon /></button>
             </div>
             <div className="sch-modal__body">
               {error && <div className="alert alert-error">{error}</div>}
@@ -1919,7 +1921,7 @@ export default function SchedulesPage() {
                       onChange={(e) => setWalkInPriceEdit(e.target.value)}
                       style={{ maxWidth: 160 }}
                     />
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => void saveWalkInPrice('hourly')} disabled={saving}>
+                    <button type="button" className="modal-close" onClick={() => void saveWalkInPrice('hourly')} disabled={saving}>
                       Saqlash
                     </button>
                   </div>
@@ -2178,7 +2180,7 @@ export default function SchedulesPage() {
                   {formatDateShort(swapTarget.session.startAt)} {formatTimeShort(swapTarget.session.startAt)}
                 </div>
               </div>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSwapTarget(null)} disabled={swapLoading}>✕</button>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSwapTarget(null)} disabled={swapLoading} aria-label="Yopish" title="Yopish (Esc)"><CloseIcon /></button>
             </div>
             <div className="sch-modal__body">
               {error && <div className="alert alert-error">{error}</div>}
@@ -2241,7 +2243,7 @@ export default function SchedulesPage() {
                 <h2 className="sch-modal__title">Nazariy dars</h2>
                 <div className="cell-muted">{createGroupName || 'Guruh tanlang'}</div>
               </div>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setCreatingTheory(false)}>✕</button>
+              <button type="button" className="modal-close" onClick={() => setCreatingTheory(false)} aria-label="Yopish" title="Yopish (Esc)"><CloseIcon /></button>
             </div>
             <div className="sch-modal__body">
               {error && <div className="alert alert-error">{error}</div>}
@@ -2325,7 +2327,7 @@ export default function SchedulesPage() {
                     : (createGroupNames || 'Guruh tanlang')}
                 </div>
               </div>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setCreatingPractical(false); setEditingPractical(null); setJoiningPractical(null); }}>✕</button>
+              <button type="button" className="modal-close" onClick={() => { setCreatingPractical(false); setEditingPractical(null); setJoiningPractical(null); }} aria-label="Yopish" title="Yopish (Esc)"><CloseIcon /></button>
             </div>
             <div className="sch-modal__body">
               {error && <div className="alert alert-error">{error}</div>}
@@ -2489,7 +2491,7 @@ export default function SchedulesPage() {
                 <h2 className="sch-modal__title">Oylik amaliy grafik</h2>
                 <div className="cell-muted">{createGroupName || 'Guruh tanlang'}</div>
               </div>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setCreatingMonthly(false)}>✕</button>
+              <button type="button" className="modal-close" onClick={() => setCreatingMonthly(false)} aria-label="Yopish" title="Yopish (Esc)"><CloseIcon /></button>
             </div>
             <div className="sch-modal__body sch-modal__body--scroll">
               {error && <div className="alert alert-error">{error}</div>}
@@ -2657,7 +2659,7 @@ export default function SchedulesPage() {
           <div className="modal-panel form-modal sch-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
             <div className="modal-header">
               <h2 className="sch-modal__title">Darsni tahrirlash</h2>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditing(null)}>✕</button>
+              <button type="button" className="modal-close" onClick={() => setEditing(null)} aria-label="Yopish" title="Yopish (Esc)"><CloseIcon /></button>
             </div>
             <div className="sch-modal__body">
               {error && <div className="alert alert-error">{error}</div>}

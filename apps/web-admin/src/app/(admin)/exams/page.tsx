@@ -517,7 +517,7 @@ export default function ExamsPage() {
                 </select>
               </div>
               <div>
-                <label className="field-label">Imtihon kuni *</label>
+                <label className="field-label">Imtihon kuni <span className="req">*</span></label>
                 <input type="date" className="input" value={sendDate} onChange={(e) => setSendDate(e.target.value)} />
               </div>
             </FormRow>
@@ -586,7 +586,7 @@ export default function ExamsPage() {
           <FormSection title="Natija">
             <FormRow>
               <div>
-                <label className="field-label">Holat *</label>
+                <label className="field-label">Holat <span className="req">*</span></label>
                 <select className="select" value={resultStatus} onChange={(e) => setResultStatus(e.target.value as ExamStatus)}>
                   <option value="PASSED">O‘tdi</option>
                   <option value="FAILED">O‘tmadi</option>

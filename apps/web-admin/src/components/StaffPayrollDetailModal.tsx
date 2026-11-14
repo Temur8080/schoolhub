@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import { Modal } from '@/components/ui/Modal';
 import { MoneyInput } from '@/components/ui/FormattedInputs';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
 
 type AdjType = 'BONUS' | 'FINE' | 'ADVANCE';
 
@@ -389,7 +390,7 @@ export function StaffPayrollDetailModal({
   }
 
   async function removeAdjustment(id: string) {
-    if (!confirm('O‘chirishni tasdiqlaysizmi?')) return;
+    if (!await confirmDialog('O‘chirishni tasdiqlaysizmi?')) return;
     setSaving(true);
     setError('');
     try {

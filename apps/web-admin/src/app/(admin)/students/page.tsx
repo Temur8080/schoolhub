@@ -28,6 +28,7 @@ import {
     subscribeLicenseCategories,
 } from '@/lib/license-categories';
 import { formatDate, formatMoney } from '@/lib/format';
+import { CloseIcon } from '@/components/ui/Modal';
 interface Student {
     id: string;
     firstName?: string | null;
@@ -723,7 +724,7 @@ export default function StudentsPage() {
               <option value="UNPAID">To‘lanmagan</option>
             </select>
             {hasActiveFilters && (
-              <button type="button" className="btn btn-secondary btn-sm" onClick={clearFilters}>
+              <button type="button" className="modal-close" onClick={clearFilters}>
                 Tozalash
               </button>
             )}
@@ -935,7 +936,7 @@ export default function StudentsPage() {
                   Pasport, tibbiy ma&apos;lumotnoma va shartnoma
                 </div>
               </div>
-              <button type="button" className="btn btn-secondary" onClick={() => setDocumentStudent(null)}>✕</button>
+              <button type="button" className="btn btn-secondary" onClick={() => setDocumentStudent(null)} aria-label="Yopish" title="Yopish (Esc)"><CloseIcon /></button>
             </div>
             <div style={{ padding: '20px 24px', display: 'grid', gap: 12 }}>
               {error && <div className="alert alert-error">{error}</div>}
