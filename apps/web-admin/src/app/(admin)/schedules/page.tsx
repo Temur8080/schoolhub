@@ -157,6 +157,12 @@ interface PracticalSession {
         firstName: string;
         lastName: string;
     };
+    instructors?: Array<{
+        id: string;
+        firstName: string;
+        lastName: string;
+    }>;
+    mixedInstructors?: boolean;
     route?: {
         id: string;
         name: string;
@@ -179,6 +185,11 @@ interface PracticalSession {
         lastName: string;
         phone: string;
         mine?: boolean;
+        instructor?: {
+            id: string;
+            firstName: string;
+            lastName: string;
+        };
         group?: {
             id: string;
             name: string;
@@ -1650,9 +1661,18 @@ export default function SchedulesPage() {
                     </td>
                   )}
                   <td>
-                    <span className="cell-primary">
-                      {formatPersonDisplay(session.instructor)}
-                    </span>
+                    {session.mixedInstructors && session.instructors?.length ? (
+                      <div className="sch-stack">
+                        <span className="cell-primary">
+                          {session.instructors.map((i) => formatPersonDisplay(i)).join(', ')}
+                        </span>
+                        <span className="cell-muted">aralash — bir nechta instruktor</span>
+                      </div>
+                    ) : (
+                      <span className="cell-primary">
+                        {formatPersonDisplay(session.instructor)}
+                      </span>
+                    )}
                   </td>
                   <td>
                     {session.vehicle ? (
@@ -1703,10 +1723,12 @@ export default function SchedulesPage() {
                       {session.students.map((student) => {
                         const otherGroup = student.mine === false;
                         const label = `${student.lastName} ${student.firstName?.charAt(0)}.`;
+                        const otherInstructor = session.mixedInstructors && student.instructor && student.instructor.id !== session.instructor.id;
                         const title = [
                           student.phone || '',
                           student.group?.name || '',
                           otherGroup ? 'boshqa guruh' : '',
+                          otherInstructor ? `instruktor: ${formatPersonDisplay(student.instructor!)}` : '',
                         ].filter(Boolean).join(' · ');
                         if (canSwapSession(session) && !otherGroup) {
                           return (
@@ -2333,7 +2355,9 @@ export default function SchedulesPage() {
               {error && <div className="alert alert-error">{error}</div>}
               {joiningPractical && (
                 <div className="cell-muted" style={{ marginBottom: 8 }}>
-                  Mavjud mashg‘ulotga qo‘shiladi — vaqt, mashina va instruktor o‘zgarmaydi.
+                  Mavjud mashg‘ulotga qo‘shiladi — vaqt va mashina o‘zgarmaydi. Instruktorni
+                  xohlasangiz o‘zgartirishingiz mumkin — bir mashinada turli instruktorlarning
+                  o‘quvchilari birga bo‘lishi mumkin.
                 </div>
               )}
               <div>
@@ -2375,8 +2399,12 @@ export default function SchedulesPage() {
                   <select
                     className="select"
                     value={practicalForm.instructorId}
-                    disabled={!!joiningPractical}
-                    onChange={(e) => setPracticalForm((f) => applyInstructorChoice(f, e.target.value))}
+                    onChange={(e) => setPracticalForm((f) => joiningPractical
+                      // Joyga qo‘shishda mashina va vaqt o‘zgarmaydi — faqat instruktorni
+                      // almashtiramiz, chunki bir mashinada turli instruktorlarning
+                      // o‘quvchilari birga bo‘lishi mumkin.
+                      ? { ...f, instructorId: e.target.value }
+                      : applyInstructorChoice(f, e.target.value))}
                   >
                     <option value="">Tanlang</option>
                     {instructors.map((person) => (<option key={person.id} value={person.id}>{formatPersonDisplay(person)}</option>))}

@@ -461,10 +461,17 @@ export class BookingsService {
                 ? vehicleOverlaps.filter((booking) =>
                     this.sameMinuteSlot(booking.startAt, booking.endAt, slotStart, slotEnd))
                 : [];
+            // Bir mashinada bir vaqtda turli instruktorlarning o‘quvchilari birga
+            // bo‘lishi mumkin (joy bo‘sh bo‘lsa) — shuning uchun boshqa instruktor
+            // bandligi o‘zi bo‘yicha bu slotni "band" qilmaydi. Faqat so‘ralgan
+            // instruktorning o‘zi ayni vaqtda boshqa mashinada band bo‘lishi bloklaydi.
+            const instructorElsewhere = vehicleId
+                ? overlaps.some((booking) => booking.instructorId === instructorId && booking.vehicleId !== vehicleId)
+                : false;
             const incompatible = vehicleId
                 ? vehicleOverlaps.some((booking) =>
-                    !this.sameMinuteSlot(booking.startAt, booking.endAt, slotStart, slotEnd) ||
-                    booking.instructorId !== instructorId)
+                    !this.sameMinuteSlot(booking.startAt, booking.endAt, slotStart, slotEnd)) ||
+                    instructorElsewhere
                 : overlaps.some((booking) => booking.instructorId === instructorId);
             const capacity = vehicle?.studentCapacity ?? 1;
             const walkInOverlap = walkInBlocks.some((row) => {
@@ -557,11 +564,21 @@ export class BookingsService {
                 firstName: string;
                 lastName: string;
             };
+            instructors: Map<string, {
+                id: string;
+                firstName: string;
+                lastName: string;
+            }>;
             students: Array<{
                 id: string;
                 firstName: string;
                 lastName: string;
                 phone: string | null;
+                instructor: {
+                    id: string;
+                    firstName: string;
+                    lastName: string;
+                };
             }>;
         }>();
         for (const b of bookings) {
@@ -569,26 +586,33 @@ export class BookingsService {
             const existing = sessionsMap.get(key);
             if (existing) {
                 if (!existing.students.some((s) => s.id === b.student.id)) {
-                    existing.students.push(b.student);
+                    existing.students.push({ ...b.student, instructor: b.instructor });
                 }
+                existing.instructors.set(b.instructor.id, b.instructor);
             }
             else {
                 sessionsMap.set(key, {
                     startAt: this.floorToMinute(b.startAt).toISOString(),
                     endAt: this.floorToMinute(b.endAt).toISOString(),
                     instructor: b.instructor,
-                    students: [b.student],
+                    instructors: new Map([[b.instructor.id, b.instructor]]),
+                    students: [{ ...b.student, instructor: b.instructor }],
                 });
             }
         }
         const capacity = vehicle.studentCapacity;
-        const sessions = [...sessionsMap.values()].map((s) => ({
-            ...s,
-            occupancy: s.students.length,
-            capacity,
-            freeSeats: Math.max(0, capacity - s.students.length),
-            studentsLabel: s.students.map((st) => `${st.firstName} ${st.lastName}`.trim()).join(', '),
-        }));
+        const sessions = [...sessionsMap.values()].map((s) => {
+            const instructors = [...s.instructors.values()];
+            return {
+                ...s,
+                instructors,
+                mixedInstructors: instructors.length > 1,
+                occupancy: s.students.length,
+                capacity,
+                freeSeats: Math.max(0, capacity - s.students.length),
+                studentsLabel: s.students.map((st) => `${st.firstName} ${st.lastName}`.trim()).join(', '),
+            };
+        });
         for (const walkIn of walkIns) {
             if (!walkIn.schedule)
                 continue;
@@ -596,6 +620,8 @@ export class BookingsService {
                 startAt: this.floorToMinute(walkIn.schedule.startAt).toISOString(),
                 endAt: this.floorToMinute(walkIn.schedule.endAt).toISOString(),
                 instructor: walkIn.instructor,
+                instructors: [walkIn.instructor],
+                mixedInstructors: false,
                 students: [],
                 occupancy: capacity,
                 capacity,
@@ -621,14 +647,11 @@ export class BookingsService {
     async getPracticalLessons(organizationId: string, query: PracticalLessonsQueryDto, user: JwtPayload) {
         this.access.assertOrgAccess(user, organizationId);
         const scopedBranchId = await this.branchScope.resolveListBranchIdForOrg(organizationId, user, query.branchId);
-        const canOrganize = this.canOrganizePractical(user);
-        // Umumiy avtopark: guruh filtri bandlikni kesmasin — boshqa xodim qo‘shgan
-        // o‘quvchilar ham ko‘rinsin (`mine` faqat highlight). Instruktor — o‘z darslari.
-        const instructorScopeId = query.instructorId
-            ? query.instructorId
-            : user.role === UserRole.INSTRUCTOR && !canOrganize
-                ? user.sub
-                : undefined;
+        // Umumiy avtopark: mashinadagi bo‘sh joyni har qanday instruktor ko‘rib,
+        // o‘z o‘quvchisini qo‘shib to‘ldira olishi kerak — shuning uchun instruktor
+        // ham faqat o‘zinikiga emas, butun tashkilot jadvaliga qamrab qaraydi.
+        // `mine` maydoni faqat UI’da ajratib ko‘rsatish (highlight) uchun ishlatiladi.
+        const instructorScopeId = query.instructorId ? query.instructorId : undefined;
         const bookings = await this.prisma.lessonBooking.findMany({
             where: {
                 organizationId,
@@ -688,9 +711,11 @@ export class BookingsService {
             practiceArea: typeof bookings[number]['practiceArea'];
             departureClearedAt: Date | null;
             departureClearedById: string | null;
+            instructors: Map<string, typeof bookings[number]['instructor']>;
             students: Array<typeof bookings[number]['student'] & {
                 bookingId: string;
                 mine: boolean;
+                instructor: typeof bookings[number]['instructor'];
             }>;
         }>();
         for (const booking of bookings) {
@@ -703,8 +728,9 @@ export class BookingsService {
             const existing = sessions.get(key);
             if (existing) {
                 if (!existing.students.some((s) => s.id === booking.student.id)) {
-                    existing.students.push({ ...booking.student, bookingId: booking.id, mine });
+                    existing.students.push({ ...booking.student, bookingId: booking.id, mine, instructor: booking.instructor });
                 }
+                existing.instructors.set(booking.instructor.id, booking.instructor);
                 if (!existing.scheduleId && booking.scheduleId)
                     existing.scheduleId = booking.scheduleId;
                 if (!existing.departureClearedAt && booking.departureClearedAt) {
@@ -736,7 +762,8 @@ export class BookingsService {
                     practiceArea: booking.practiceArea,
                     departureClearedAt: booking.departureClearedAt,
                     departureClearedById: booking.departureClearedById,
-                    students: [{ ...booking.student, bookingId: booking.id, mine }],
+                    instructors: new Map([[booking.instructor.id, booking.instructor]]),
+                    students: [{ ...booking.student, bookingId: booking.id, mine, instructor: booking.instructor }],
                 });
             }
         }
@@ -768,8 +795,11 @@ export class BookingsService {
             const capacity = session.vehicle?.studentCapacity ?? 1;
             const occupancy = session.students.length;
             const freeSeats = Math.max(0, capacity - occupancy);
+            const instructors = [...session.instructors.values()];
             return {
                 ...session,
+                instructors,
+                mixedInstructors: instructors.length > 1,
                 bookingIds: session.students.map((s) => s.bookingId),
                 occupancy,
                 capacity,
@@ -914,13 +944,14 @@ export class BookingsService {
                 if (slotConflict) {
                     throw new BadRequestException('Bu mashina shu vaqt oralig‘ida boshqa jadvalga band');
                 }
-                const instructorConflict = vehicleOverlaps.some(
-                    (item) => item.instructorId !== dto.instructorId,
+                // Bir mashinada bir vaqtda turli instruktorlarning o‘quvchilari birga
+                // bo‘lishi mumkin (joy bo‘sh bo‘lsa) — faqat shu instruktorning o‘zi
+                // ayni vaqtda BOSHQA mashinada band bo‘lmasligi tekshiriladi.
+                const instructorElsewhere = overlaps.some(
+                    (item) => item.instructorId === dto.instructorId && item.vehicleId !== dto.vehicleId,
                 );
-                if (instructorConflict) {
-                    throw new BadRequestException(
-                        'Bu mashinada shu vaqtda boshqa instruktor band — o‘quvchini mavjud jadvalga qo‘shing',
-                    );
+                if (instructorElsewhere) {
+                    throw new BadRequestException('Bu vaqtda instruktor boshqa mashinada band');
                 }
                 const occupied = new Set(
                     vehicleOverlaps
@@ -1042,11 +1073,9 @@ export class BookingsService {
         if (existingOnVehicle.some((b) => !this.sameMinuteSlot(b.startAt, b.endAt, startAt, endAt))) {
             throw new BadRequestException('Bu mashina shu vaqt oralig‘ida boshqa jadvalga band');
         }
-        if (existingOnVehicle.some((b) => b.instructorId !== dto.instructorId)) {
-            throw new BadRequestException(
-                'Bu mashinada shu vaqtda boshqa instruktor band — o‘quvchini mavjud jadvalga qo‘shing',
-            );
-        }
+        // Bir mashinada bir vaqtda turli instruktorlarning o‘quvchilari birga
+        // bo‘lishi mumkin — createBooking o‘zi dto.instructorId boshqa mashinada
+        // band emasligini tekshiradi.
         const occupiedIds = new Set(existingOnVehicle.map((b) => b.studentId));
         const toAdd = uniqueStudentIds.filter((id) => !occupiedIds.has(id));
         if (occupiedIds.size + toAdd.length > vehicle.studentCapacity) {
@@ -1181,10 +1210,23 @@ export class BookingsService {
         if (otherOnVehicle.some((b) => !this.sameMinuteSlot(b.startAt, b.endAt, startAt, endAt))) {
             throw new BadRequestException('Bu mashina shu vaqt oralig‘ida boshqa jadvalga band');
         }
-        if (otherOnVehicle.some((b) => b.instructorId !== dto.instructorId)) {
-            throw new BadRequestException(
-                'Bu mashinada shu vaqtda boshqa instruktor band — o‘quvchini mavjud jadvalga qo‘shing',
-            );
+        // Bir mashinada bir vaqtda turli instruktorlarning o‘quvchilari birga
+        // bo‘lishi mumkin — faqat tanlangan instruktor ayni vaqtda boshqa
+        // mashinada band emasligini tekshiramiz.
+        const instructorElsewhere = await this.prisma.lessonBooking.findFirst({
+            where: {
+                organizationId,
+                instructorId: dto.instructorId,
+                vehicleId: { not: dto.vehicleId },
+                status: { in: ['PENDING', 'CONFIRMED'] },
+                id: { notIn: existing.map((b) => b.id) },
+                startAt: { lt: endAt },
+                endAt: { gt: startAt },
+            },
+            select: { id: true },
+        });
+        if (instructorElsewhere) {
+            throw new BadRequestException('Bu vaqtda instruktor boshqa mashinada band');
         }
         const occupiedElsewhere = new Set(otherOnVehicle.map((b) => b.studentId));
         const mergedCount = new Set([...uniqueStudentIds, ...occupiedElsewhere]).size;
