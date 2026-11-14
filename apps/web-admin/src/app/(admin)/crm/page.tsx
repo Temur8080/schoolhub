@@ -371,12 +371,12 @@ export default function CrmPage() {
           <FormSection title="Asosiy">
             <FormRow>
               <div>
-                <label className="field-label">Ism</label>
-                <input className="input" value={form.firstName} onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))}/>
-              </div>
-              <div>
                 <label className="field-label">Familiya</label>
                 <input className="input" value={form.lastName} onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))}/>
+              </div>
+              <div>
+                <label className="field-label">Ism</label>
+                <input className="input" value={form.firstName} onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))}/>
               </div>
             </FormRow>
             <div>

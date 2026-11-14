@@ -318,12 +318,12 @@ function CreateOrgModal({ onClose, onDone }: {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
             <div>
-              <label className="field-label">Ism <span className="req">*</span></label>
-              <input className="input" placeholder="Ism" value={form.directorFirstName} onChange={(e) => setForm({ ...form, directorFirstName: e.target.value })} required disabled={loading}/>
-            </div>
-            <div>
               <label className="field-label">Familiya <span className="req">*</span></label>
               <input className="input" placeholder="Familiya" value={form.directorLastName} onChange={(e) => setForm({ ...form, directorLastName: e.target.value })} required disabled={loading}/>
+            </div>
+            <div>
+              <label className="field-label">Ism <span className="req">*</span></label>
+              <input className="input" placeholder="Ism" value={form.directorFirstName} onChange={(e) => setForm({ ...form, directorFirstName: e.target.value })} required disabled={loading}/>
             </div>
             <div>
               <label className="field-label">Telefon <span className="req">*</span></label>

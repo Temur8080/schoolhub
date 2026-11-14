@@ -1092,12 +1092,12 @@ export default function StudentsPage() {
           <FormSection title="Shaxs">
             <FormRow>
               <div>
-                <label className="field-label">Ism</label>
-                <input className="input" value={createForm.firstName} onChange={(e) => setCreateForm((f) => ({ ...f, firstName: e.target.value }))}/>
-              </div>
-              <div>
                 <label className="field-label">Familiya</label>
                 <input className="input" value={createForm.lastName} onChange={(e) => setCreateForm((f) => ({ ...f, lastName: e.target.value }))}/>
+              </div>
+              <div>
+                <label className="field-label">Ism</label>
+                <input className="input" value={createForm.firstName} onChange={(e) => setCreateForm((f) => ({ ...f, firstName: e.target.value }))}/>
               </div>
             </FormRow>
             <FormRow>
@@ -1215,12 +1215,12 @@ export default function StudentsPage() {
           <FormSection title="Shaxs">
             <FormRow>
               <div>
-                <label className="field-label">Ism</label>
-                <input className="input" value={form.firstName} onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))}/>
-              </div>
-              <div>
                 <label className="field-label">Familiya</label>
                 <input className="input" value={form.lastName} onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))}/>
+              </div>
+              <div>
+                <label className="field-label">Ism</label>
+                <input className="input" value={form.firstName} onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))}/>
               </div>
             </FormRow>
             <FormRow>

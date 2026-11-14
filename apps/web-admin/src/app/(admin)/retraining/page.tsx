@@ -530,12 +530,12 @@ export default function RetrainingIntakePage() {
                     <FormSection title="Shaxs">
                         <FormRow>
                             <div>
-                                <label className="field-label">Ism <span className="req">*</span></label>
-                                <input className="input" value={studentForm.firstName} onChange={(e) => setStudentForm((f) => ({ ...f, firstName: e.target.value }))} />
-                            </div>
-                            <div>
                                 <label className="field-label">Familiya <span className="req">*</span></label>
                                 <input className="input" value={studentForm.lastName} onChange={(e) => setStudentForm((f) => ({ ...f, lastName: e.target.value }))} />
+                            </div>
+                            <div>
+                                <label className="field-label">Ism <span className="req">*</span></label>
+                                <input className="input" value={studentForm.firstName} onChange={(e) => setStudentForm((f) => ({ ...f, firstName: e.target.value }))} />
                             </div>
                         </FormRow>
                         <div>

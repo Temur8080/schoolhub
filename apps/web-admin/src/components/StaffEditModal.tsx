@@ -158,18 +158,6 @@ export function StaffFormModal({
         <Section title="Shaxs">
           <FormRow>
             <div>
-              <label className="field-label" htmlFor={`${formId}-first`}>Ism <span className="req">*</span></label>
-              <input
-                id={`${formId}-first`}
-                className="input"
-                value={form.firstName}
-                onChange={(e) => onChange({ ...form, firstName: e.target.value })}
-                required
-                disabled={loading}
-                autoComplete="given-name"
-              />
-            </div>
-            <div>
               <label className="field-label" htmlFor={`${formId}-last`}>Familiya <span className="req">*</span></label>
               <input
                 id={`${formId}-last`}
@@ -179,6 +167,18 @@ export function StaffFormModal({
                 required
                 disabled={loading}
                 autoComplete="family-name"
+              />
+            </div>
+            <div>
+              <label className="field-label" htmlFor={`${formId}-first`}>Ism <span className="req">*</span></label>
+              <input
+                id={`${formId}-first`}
+                className="input"
+                value={form.firstName}
+                onChange={(e) => onChange({ ...form, firstName: e.target.value })}
+                required
+                disabled={loading}
+                autoComplete="given-name"
               />
             </div>
           </FormRow>
