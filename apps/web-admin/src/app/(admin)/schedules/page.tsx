@@ -11,6 +11,7 @@ import { formatGroupName, formatPersonDisplay } from '@/lib/format-text';
 import { formatDayMonthShort, formatTime, formatPlate } from '@/lib/format';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { CloseIcon } from '@/components/ui/Modal';
+import { MoneyInput } from '@/components/ui/FormattedInputs';
 
 function IconReceipt() {
     return (
@@ -276,7 +277,46 @@ const emptyWalkIn = {
     practiceAreaId: '',
     startAt: '',
     paymentMethod: 'CASH' as 'CASH' | 'CLICK',
+    /** Qo‘lda summa (faqat Direktor/Moderator); bo‘sh — narx jadvalidan */
+    manualAmount: '',
 };
+const WALK_IN_DURATION_PRESETS = [30, 45, 60, 90, 120, 180];
+
+/** Davomiylik: oddiy xodimga tanlov, Direktor/Moderatorga istalgan daqiqa (15–480). */
+function WalkInDurationField({ value, onChange, manual, label = 'Davomiylik (daqiqa)' }: {
+    value: number;
+    onChange: (minutes: number) => void;
+    manual: boolean;
+    label?: string;
+}) {
+    if (!manual) {
+        return (<>
+            <label className="field-label">{label}</label>
+            <select className="select" value={value} onChange={(e) => onChange(Number(e.target.value))}>
+                {(WALK_IN_DURATION_PRESETS.includes(value) ? WALK_IN_DURATION_PRESETS : [...WALK_IN_DURATION_PRESETS, value].sort((a, b) => a - b)).map((m) => (
+                    <option key={m} value={m}>{m} daqiqa</option>
+                ))}
+            </select>
+        </>);
+    }
+    return (<>
+        <label className="field-label">{label}</label>
+        <input
+            className="input"
+            type="number"
+            min={15}
+            max={480}
+            step={5}
+            list="walkin-duration-presets"
+            value={value || ''}
+            onChange={(e) => onChange(Number(e.target.value) || 0)}
+            onBlur={() => onChange(Math.min(480, Math.max(15, Math.round(value || 60))))}
+        />
+        <datalist id="walkin-duration-presets">
+            {WALK_IN_DURATION_PRESETS.map((m) => <option key={m} value={m} />)}
+        </datalist>
+    </>);
+}
 /** Safari async dan keyin window.open ni bloklaydi — iframe orqali chop etish (user gesture). */
 function printReceiptHtml(html: string) {
     const iframe = document.createElement('iframe');
@@ -411,7 +451,6 @@ export default function SchedulesPage() {
     const [createGroupIds, setCreateGroupIds] = useState<string[]>([]);
     const [creatingTheory, setCreatingTheory] = useState(false);
     const [creatingPractical, setCreatingPractical] = useState(false);
-    const [joiningPractical, setJoiningPractical] = useState<PracticalSession | null>(null);
     const [creatingWalkIn, setCreatingWalkIn] = useState(false);
     const [editingWalkIn, setEditingWalkIn] = useState<WalkInItem | null>(null);
     const [walkInForm, setWalkInForm] = useState(emptyWalkIn);
@@ -481,6 +520,20 @@ export default function SchedulesPage() {
         }, 250);
         return () => window.clearTimeout(t);
     }, [orgId, practicalModalOpen, practicalRange, practicalExclude, availNonce]);
+    /** Qo‘lda kiritilgan summa (faqat Direktor/Moderator), aks holda null. */
+    const walkInManualAmount = useMemo(() => {
+        const n = Number(String(walkInForm.manualAmount ?? '').replace(/\s/g, ''));
+        return canSetWalkInPrice && Number.isFinite(n) && n > 0 ? Math.round(n) : null;
+    }, [walkInForm.manualAmount, canSetWalkInPrice]);
+    /** Narx jadvalidan hisoblangan summa (placeholder uchun). */
+    const walkInAutoAmount = useMemo(() => {
+        if (walkInForm.billingMode === 'LAP') {
+            const rate = walkInPricing.lapPrices[walkInForm.category];
+            return rate ? rate * Math.max(1, Number(walkInForm.laps) || 1) : null;
+        }
+        const rate = walkInPricing.hourlyPrices[walkInForm.category];
+        return rate ? Math.round((rate * walkInForm.durationMinutes) / 60) : null;
+    }, [walkInForm.billingMode, walkInForm.category, walkInForm.laps, walkInForm.durationMinutes, walkInPricing]);
     const walkInRange = useMemo(() => {
         const s = new Date(walkInForm.startAt);
         const minutes = Number(walkInForm.durationMinutes) || 60;
@@ -551,10 +604,10 @@ export default function SchedulesPage() {
             return;
         setPracticalForm((f) => {
             let next = f;
-            if (f.instructorId && !practicalInstructorOk(f.instructorId, joiningPractical ? f.vehicleId : '')) {
+            if (f.instructorId && !practicalInstructorOk(f.instructorId, '')) {
                 next = { ...next, instructorId: '' };
             }
-            if (!joiningPractical && next.vehicleId && !practicalVehicleOk(next.vehicleId, next.instructorId)) {
+            if (next.vehicleId && !practicalVehicleOk(next.vehicleId, next.instructorId)) {
                 next = { ...next, vehicleId: '' };
             }
             return next;
@@ -925,6 +978,9 @@ export default function SchedulesPage() {
                             : undefined,
                         branchId: createBranchId || activeBranchId || undefined,
                         paymentMethod: walkInForm.paymentMethod,
+                        ...(canSetWalkInPrice && walkInManualAmount != null
+                            ? { amount: walkInManualAmount }
+                            : {}),
                     }),
                 },
             );
@@ -999,7 +1055,6 @@ export default function SchedulesPage() {
     }
     function openCreatePractical() {
         setEditingPractical(null);
-        setJoiningPractical(null);
         setCreatingPractical(true);
         setPracticalForm({
             ...emptyPractical,
@@ -1012,27 +1067,6 @@ export default function SchedulesPage() {
         if (typeof session.freeSeats === 'number')
             return Math.max(0, session.freeSeats);
         return Math.max(0, (session.capacity || 0) - (session.occupancy || 0));
-    }
-    function openJoinPractical(session: PracticalSession) {
-        const free = sessionFreeSeats(session);
-        if (free <= 0 || !session.vehicle?.id)
-            return;
-        setEditingPractical(null);
-        setJoiningPractical(session);
-        setCreatingPractical(true);
-        setError('');
-        const groupIds = selectedGroup
-            ? [selectedGroup]
-            : [...new Set(session.students.map((s) => s.group?.id).filter((id): id is string => !!id))];
-        applyPracticalGroups(groupIds.length ? groupIds : (groups[0] ? [groups[0].id] : []));
-        setPracticalForm({
-            studentIds: [],
-            instructorId: session.instructor.id,
-            vehicleId: session.vehicle.id,
-            practiceAreaId: session.practiceArea?.id ?? solePracticeAreaId(practiceAreas),
-            startAt: toLocalInput(session.startAt),
-            endAt: toLocalInput(session.endAt || session.startAt),
-        });
     }
     function openEdit(s: Schedule) {
         setEditing(s);
@@ -1053,7 +1087,6 @@ export default function SchedulesPage() {
     }
     function openEditPractical(session: PracticalSession) {
         setEditingPractical(session);
-        setJoiningPractical(null);
         setCreatingPractical(false);
         setError('');
         const groupIds = [...new Set(session.students
@@ -1150,7 +1183,6 @@ export default function SchedulesPage() {
                     body: JSON.stringify(payload),
                 });
                 setCreatingPractical(false);
-                setJoiningPractical(null);
             }
             loadPractical(selectedGroup || undefined);
             loadOptions();
@@ -1779,16 +1811,6 @@ export default function SchedulesPage() {
                   {canManage && (
                     <td className="col-actions">
                       <div className="row-actions" onClick={(e) => e.stopPropagation()}>
-                        {sessionFreeSeats(session) > 0 && (
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            title="Bo‘sh joyga o‘quvchi qo‘shish"
-                            onClick={() => openJoinPractical(session)}
-                          >
-                            Joyga qo‘shish
-                          </button>
-                        )}
                         <RowActions
                           onEdit={() => void openEditPractical(session)}
                           onDelete={() => deletePractical(session)}
@@ -2038,16 +2060,11 @@ export default function SchedulesPage() {
               </div>}
               {editingWalkIn && (
                 <div style={{ marginBottom: 12 }}>
-                  <label className="field-label">Davomiylik (daqiqa)</label>
-                  <select
-                    className="select"
+                  <WalkInDurationField
                     value={walkInForm.durationMinutes}
-                    onChange={(e) => setWalkInForm((f) => ({ ...f, durationMinutes: Number(e.target.value) }))}
-                  >
-                    {[30, 45, 60, 90, 120, 180].map((m) => (
-                      <option key={m} value={m}>{m} daqiqa</option>
-                    ))}
-                  </select>
+                    manual={canSetWalkInPrice}
+                    onChange={(durationMinutes) => setWalkInForm((f) => ({ ...f, durationMinutes }))}
+                  />
                 </div>
               )}
               {!editingWalkIn && (
@@ -2087,32 +2104,23 @@ export default function SchedulesPage() {
                     </>
                   ) : (
                     <>
-                      <label className="field-label">Davomiylik (daqiqa)</label>
-                      <select
-                        className="select"
+                      <WalkInDurationField
                         value={walkInForm.durationMinutes}
-                        onChange={(e) => setWalkInForm((f) => ({ ...f, durationMinutes: Number(e.target.value) }))}
-                      >
-                        {[30, 45, 60, 90, 120, 180].map((m) => (
-                          <option key={m} value={m}>{m} daqiqa</option>
-                        ))}
-                      </select>
+                        manual={canSetWalkInPrice}
+                        onChange={(durationMinutes) => setWalkInForm((f) => ({ ...f, durationMinutes }))}
+                      />
                     </>
                   )}
                 </div>
               </div>
               {walkInForm.billingMode === 'LAP' && (
                 <div style={{ marginBottom: 12 }}>
-                  <label className="field-label">Jadval vaqti (daqiqa)</label>
-                  <select
-                    className="select"
+                  <WalkInDurationField
+                    label="Jadval vaqti (daqiqa)"
                     value={walkInForm.durationMinutes}
-                    onChange={(e) => setWalkInForm((f) => ({ ...f, durationMinutes: Number(e.target.value) }))}
-                  >
-                    {[30, 45, 60, 90, 120, 180].map((m) => (
-                      <option key={m} value={m}>{m} daqiqa</option>
-                    ))}
-                  </select>
+                    manual={canSetWalkInPrice}
+                    onChange={(durationMinutes) => setWalkInForm((f) => ({ ...f, durationMinutes }))}
+                  />
                   <div className="cell-muted" style={{ marginTop: 4 }}>Narx krugdan hisoblanadi. Vaqt instruktor jadvalini band qiladi.</div>
                 </div>
               )}
@@ -2131,7 +2139,23 @@ export default function SchedulesPage() {
                     return `${moneyUz(Math.round((rate * walkInForm.durationMinutes) / 60))} so‘m (naqd)`;
                   })()}
                 </strong>
+                {walkInManualAmount != null && (
+                  <> → <strong style={{ color: 'var(--text)' }}>{moneyUz(walkInManualAmount)} so‘m (qo‘lda)</strong></>
+                )}
               </div>
+              {canSetWalkInPrice && (
+                <div style={{ marginBottom: 12 }}>
+                  <label className="field-label">Summa (qo‘lda, so‘m) <span className="cell-muted">— ixtiyoriy</span></label>
+                  <MoneyInput
+                    value={walkInForm.manualAmount}
+                    onChange={(manualAmount) => setWalkInForm((f) => ({ ...f, manualAmount }))}
+                    placeholder={walkInAutoAmount != null ? moneyUz(walkInAutoAmount) : 'Masalan: 250 000'}
+                  />
+                  <div className="cell-muted" style={{ marginTop: 4 }}>
+                    Bo‘sh qoldirilsa — narx jadvalidan hisoblanadi. Faqat direktor va moderator.
+                  </div>
+                </div>
+              )}
               </>
               )}
               <div className="sch-step-label"><span className="sch-step-num">1</span> Vaqt</div>
@@ -2250,7 +2274,7 @@ export default function SchedulesPage() {
                 type="button"
                 className="btn btn-primary"
                 onClick={() => void submitWalkIn()}
-                disabled={saving || !walkInForm.customerName.trim() || !walkInForm.instructorId || (!editingWalkIn && (walkInForm.billingMode === 'LAP' ? !walkInPricing.lapPrices[walkInForm.category] : !walkInPricing.hourlyPrices[walkInForm.category]))}
+                disabled={saving || !walkInForm.customerName.trim() || !walkInForm.instructorId || (!editingWalkIn && walkInManualAmount == null && (walkInForm.billingMode === 'LAP' ? !walkInPricing.lapPrices[walkInForm.category] : !walkInPricing.hourlyPrices[walkInForm.category]))}
               >
                 {saving ? 'Saqlanmoqda...' : editingWalkIn ? 'O‘zgarishni saqlash' : 'Naqd olish + chek + jadval'}
               </button>
@@ -2400,34 +2424,21 @@ export default function SchedulesPage() {
           </div>
         </div>)}
 
-      {canManage && (creatingPractical || editingPractical) && (<div className="modal-overlay" onClick={() => { setCreatingPractical(false); setEditingPractical(null); setJoiningPractical(null); }} role="presentation">
+      {canManage && (creatingPractical || editingPractical) && (<div className="modal-overlay" onClick={() => { setCreatingPractical(false); setEditingPractical(null); }} role="presentation">
           <div className="modal-panel form-modal sch-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
             <div className="modal-header">
               <div>
                 <h2 className="sch-modal__title">
-                  {editingPractical
-                    ? 'Amaliy darsni tahrirlash'
-                    : joiningPractical
-                      ? 'Bo‘sh joyga qo‘shish'
-                      : 'Amaliy dars'}
+                  {editingPractical ? 'Amaliy darsni tahrirlash' : 'Amaliy dars'}
                 </h2>
                 <div className="cell-muted">
-                  {joiningPractical
-                    ? `${joiningPractical.occupancy}/${joiningPractical.capacity} band · ${sessionFreeSeats(joiningPractical)} joy bo‘sh`
-                    : (createGroupNames || 'Guruh tanlang')}
+                  {createGroupNames || 'Guruh tanlang'}
                 </div>
               </div>
-              <button type="button" className="modal-close" onClick={() => { setCreatingPractical(false); setEditingPractical(null); setJoiningPractical(null); }} aria-label="Yopish" title="Yopish (Esc)"><CloseIcon /></button>
+              <button type="button" className="modal-close" onClick={() => { setCreatingPractical(false); setEditingPractical(null); }} aria-label="Yopish" title="Yopish (Esc)"><CloseIcon /></button>
             </div>
             <div className="sch-modal__body">
               <ModalError message={error} />
-              {joiningPractical && (
-                <div className="cell-muted" style={{ marginBottom: 8 }}>
-                  Mavjud mashg‘ulotga qo‘shiladi — vaqt va mashina o‘zgarmaydi. Instruktorni
-                  xohlasangiz o‘zgartirishingiz mumkin — bir mashinada turli instruktorlarning
-                  o‘quvchilari birga bo‘lishi mumkin.
-                </div>
-              )}
               <div className="sch-step-label"><span className="sch-step-num">1</span> Vaqt</div>
               <div className="sch-modal__row">
                 <div>
@@ -2436,7 +2447,6 @@ export default function SchedulesPage() {
                     className="input"
                     type="datetime-local"
                     value={practicalForm.startAt}
-                    disabled={!!joiningPractical}
                     onChange={(e) => {
                       const startAt = e.target.value;
                       setPracticalForm((f) => {
@@ -2462,7 +2472,6 @@ export default function SchedulesPage() {
                     className="input"
                     type="datetime-local"
                     value={practicalForm.endAt}
-                    disabled={!!joiningPractical}
                     onChange={(e) => setPracticalForm((f) => {
                       const endAt = e.target.value;
                       const booked = bookedStudentIdsForSlot(f.startAt, endAt, editingPractical?.id);
@@ -2523,9 +2532,6 @@ export default function SchedulesPage() {
                     onChange={(e) => {
                       const instructorId = e.target.value;
                       setPracticalForm((f) => {
-                        if (joiningPractical)
-                          // Joyga qo‘shishda mashina va vaqt o‘zgarmaydi — faqat instruktor.
-                          return { ...f, instructorId };
                         const next = applyInstructorChoice(f, instructorId);
                         // Instruktor shu vaqtda faqat bitta mashinadagi sessiyada bo‘la oladi — o‘shani qo‘yamiz
                         const onlyVehicle = practicalAvail?.instructors[instructorId]?.practicalOnlyVehicleId;
@@ -2554,12 +2560,12 @@ export default function SchedulesPage() {
                   <select
                     className="select"
                     value={practicalForm.vehicleId}
-                    disabled={!!joiningPractical || !practicalRange || (practicalAvailLoading && !practicalAvail)}
+                    disabled={!practicalRange || (practicalAvailLoading && !practicalAvail)}
                     onChange={(e) => setPracticalForm((f) => ({ ...f, vehicleId: e.target.value }))}
                   >
                     <option value="">{practicalRange ? 'Tanlang' : 'Avval vaqt'}</option>
                     {vehicles
-                      .filter((vehicle) => !!joiningPractical || vehicle.id === practicalForm.vehicleId || practicalVehicleOk(vehicle.id, practicalForm.instructorId))
+                      .filter((vehicle) => vehicle.id === practicalForm.vehicleId || practicalVehicleOk(vehicle.id, practicalForm.instructorId))
                       .map((vehicle) => {
                         const a = practicalAvail?.vehicles[vehicle.id];
                         const suffix = a && a.occupancy > 0
@@ -2575,7 +2581,6 @@ export default function SchedulesPage() {
                 <select
                   className="select"
                   value={practicalForm.practiceAreaId}
-                  disabled={!!joiningPractical}
                   onChange={(e) => setPracticalForm((f) => ({ ...f, practiceAreaId: e.target.value }))}
                 >
                   <option value="">Tanlang</option>
@@ -2613,16 +2618,12 @@ export default function SchedulesPage() {
               </div>
               {(() => {
                 const vAvail = practicalForm.vehicleId ? practicalAvail?.vehicles[practicalForm.vehicleId] : undefined;
-                const seats = joiningPractical
-                  ? sessionFreeSeats(joiningPractical)
-                  : vAvail
-                    ? vAvail.freeSeats
-                    : vehicles.find((v) => v.id === practicalForm.vehicleId)?.studentCapacity;
-                const hint = joiningPractical
-                  ? `${sessionFreeSeats(joiningPractical)} bo‘sh joy`
-                  : vAvail && vAvail.occupancy > 0
-                    ? `mashinada ${vAvail.occupancy} ta o‘quvchi bor, ${vAvail.freeSeats} joy bo‘sh`
-                    : undefined;
+                const seats = vAvail
+                  ? vAvail.freeSeats
+                  : vehicles.find((v) => v.id === practicalForm.vehicleId)?.studentCapacity;
+                const hint = vAvail && vAvail.occupancy > 0
+                  ? `mashinada ${vAvail.occupancy} ta o‘quvchi bor, ${vAvail.freeSeats} joy bo‘sh`
+                  : undefined;
                 return (
                   <StudentMultiSelect
                     value={practicalForm.studentIds}
@@ -2630,8 +2631,7 @@ export default function SchedulesPage() {
                     capacityHint={hint}
                     startAt={practicalForm.startAt}
                     endAt={practicalForm.endAt}
-                    excludeSessionId={editingPractical?.id ?? joiningPractical?.id}
-                    excludeStudentIds={joiningPractical?.students.map((s) => s.id)}
+                    excludeSessionId={editingPractical?.id}
                     onChange={(studentIds) => setPracticalForm((f) => ({ ...f, studentIds }))}
                   />
                 );
@@ -2645,15 +2645,12 @@ export default function SchedulesPage() {
                 || !practicalForm.vehicleId
                 || !practicalForm.practiceAreaId
                 || !practicalForm.startAt
-                || !practicalForm.endAt
-                || (!!joiningPractical && practicalForm.studentIds.length > sessionFreeSeats(joiningPractical))}>
+                || !practicalForm.endAt}>
                 {saving
                   ? 'Saqlanmoqda...'
                   : editingPractical
                     ? 'Saqlash'
-                    : joiningPractical
-                      ? 'Joyga qo‘shish'
-                      : 'Yaratish'}
+                    : 'Yaratish'}
               </button>
             </div>
           </div>

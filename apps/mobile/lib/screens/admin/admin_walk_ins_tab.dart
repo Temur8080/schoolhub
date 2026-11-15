@@ -227,6 +227,7 @@ class AdminWalkInsTabState extends State<AdminWalkInsTab> {
         instructors: list(results[1].data),
         vehicles: list(results[2].data).where((v) => v['status'] == null || v['status'] == 'ACTIVE').toList(),
         areas: list(results[3].data).where((a) => a['isActive'] != false).toList(),
+        canManual: _canDelete,
       ),
     );
     if (saved == null || !mounted) return;
@@ -385,6 +386,7 @@ class _WalkInForm extends StatefulWidget {
     required this.instructors,
     required this.vehicles,
     required this.areas,
+    required this.canManual,
   });
 
   final String orgId;
@@ -394,6 +396,9 @@ class _WalkInForm extends StatefulWidget {
   final List<Map<String, dynamic>> vehicles;
   final List<Map<String, dynamic>> areas;
 
+  /// Direktor/Moderator — davomiylik va summani qo‘lda kiritadi (web bilan bir xil).
+  final bool canManual;
+
   @override
   State<_WalkInForm> createState() => _WalkInFormState();
 }
@@ -401,6 +406,7 @@ class _WalkInForm extends StatefulWidget {
 class _WalkInFormState extends State<_WalkInForm> {
   final _name = TextEditingController();
   final _phone = TextEditingController();
+  final _manualAmount = TextEditingController();
   late String _category;
   String _mode = 'HOURLY';
   int _minutes = 60;
@@ -431,7 +437,17 @@ class _WalkInFormState extends State<_WalkInForm> {
     return v is num ? v : num.tryParse('${v ?? ''}');
   }
 
-  num? get _amount {
+  /// Qo‘lda summa (faqat Direktor/Moderator), bo‘lmasa null.
+  int? get _manual {
+    if (!widget.canManual) return null;
+    final digits = _manualAmount.text.replaceAll(RegExp(r'\D'), '');
+    final n = int.tryParse(digits);
+    return n != null && n > 0 ? n : null;
+  }
+
+  num? get _amount => _manual ?? _autoAmount;
+
+  num? get _autoAmount {
     if (_mode == 'LAP') {
       final r = _rate('lapPrices');
       return r == null ? null : r * _laps;
@@ -476,6 +492,7 @@ class _WalkInFormState extends State<_WalkInForm> {
   void dispose() {
     _name.dispose();
     _phone.dispose();
+    _manualAmount.dispose();
     super.dispose();
   }
 
@@ -506,6 +523,39 @@ class _WalkInFormState extends State<_WalkInForm> {
     final m = _avail?['vehicles'];
     final v = m is Map ? m[id] as Map? : null;
     return v == null || v['freeForWalkIn'] == true;
+  }
+
+  /// Direktor/Moderator: istalgan davomiylik (15–480 daqiqa).
+  Future<void> _pickCustomDuration() async {
+    final l10n = context.l10n;
+    final ctrl = TextEditingController(text: '$_minutes');
+    final value = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.walkInCustomDuration),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          decoration: InputDecoration(
+            suffixText: l10n.walkInMinutes('').trim(),
+            helperText: '15–480',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l10n.cancel)),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, int.tryParse(ctrl.text)),
+            child: Text(l10n.save),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (value == null || !mounted) return;
+    setState(() => _minutes = value.clamp(15, 480));
+    await _loadAvail();
   }
 
   Future<void> _pickDate() async {
@@ -571,6 +621,7 @@ class _WalkInFormState extends State<_WalkInForm> {
             if ((ActiveBranchService.instance.activeBranchId ?? '').isNotEmpty)
               'branchId': ActiveBranchService.instance.activeBranchId,
             'paymentMethod': _payment,
+            if (_manual != null) 'amount': _manual,
           });
     if (!mounted) return;
     if (!res.ok) {
@@ -678,6 +729,17 @@ class _WalkInFormState extends State<_WalkInForm> {
                         _loadAvail();
                       },
                     ),
+                  if (widget.canManual)
+                    ChoiceChip(
+                      avatar: const Icon(Icons.edit_outlined, size: 16),
+                      label: Text(
+                        const [30, 60, 90, 120, 180].contains(_minutes)
+                            ? l10n.walkInCustomDuration
+                            : l10n.walkInMinutes('$_minutes'),
+                      ),
+                      selected: !const [30, 60, 90, 120, 180].contains(_minutes),
+                      onSelected: (_) => _pickCustomDuration(),
+                    ),
                 ],
               ),
             if (_mode == 'LAP')
@@ -768,6 +830,22 @@ class _WalkInFormState extends State<_WalkInForm> {
                 [('CASH', l10n.walkInCash), ('CLICK', 'Click')],
                 _payment,
                 (v) => setState(() => _payment = v),
+              ),
+            ],
+            if (!_editing && widget.canManual) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _manualAmount,
+                keyboardType: TextInputType.number,
+                inputFormatters: [ThousandsSeparatorFormatter()],
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  labelText: l10n.walkInManualAmount,
+                  hintText: _autoAmount != null
+                      ? groupThousands(_autoAmount!.round().toString())
+                      : null,
+                  helperText: l10n.walkInManualAmountHint,
+                ),
               ),
             ],
             const SizedBox(height: 14),

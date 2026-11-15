@@ -1635,6 +1635,9 @@ class AppLocalizations {
   String get walkInAmount => t('walkInAmount');
   String get walkInCheckout => t('walkInCheckout');
   String get adminWalkInLesson => t('adminWalkInLesson');
+  String get walkInCustomDuration => t('walkInCustomDuration');
+  String get walkInManualAmount => t('walkInManualAmount');
+  String get walkInManualAmountHint => t('walkInManualAmountHint');
   String get adminRetrainingHint => t('adminRetrainingHint');
   String get adminGroupOverdue => t('adminGroupOverdue');
   String get adminRetrainingAdd => t('adminRetrainingAdd');

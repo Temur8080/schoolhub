@@ -150,6 +150,13 @@ export class WalkInsService {
         return items.map((row) => this.serialize(row, base));
     }
 
+    /** Narx/summani qo‘lda belgilash huquqi (web `canSetWalkInPrice` bilan bir xil). */
+    static canOverrideAmount(user: JwtPayload) {
+        return user.role === UserRole.DIRECTOR
+            || user.role === UserRole.MODERATOR
+            || user.role === UserRole.SUPER_ADMIN;
+    }
+
     async checkout(organizationId: string, dto: CheckoutWalkInDto, user: JwtPayload) {
         const category = normalizeLicenseCategory(dto.category);
         if (!category) throw new BadRequestException('Kategoriya bo‘sh');
@@ -217,6 +224,11 @@ export class WalkInsService {
         }
 
         const durationMinutes = Math.round(dto.durationMinutes);
+        // Qo‘lda summa — faqat Direktor/Moderator (narx jadvalini chetlab o‘tadi)
+        const manualAmount = dto.amount != null ? Math.round(Number(dto.amount)) : null;
+        if (manualAmount != null && !WalkInsService.canOverrideAmount(user)) {
+            throw new ForbiddenException('Summani qo‘lda faqat direktor yoki moderator kiritishi mumkin');
+        }
         let hourlyRate = 0;
         let lapRate = 0;
         let laps = 0;
@@ -227,20 +239,25 @@ export class WalkInsService {
                 throw new BadRequestException('Krug sonini kiriting');
             }
             lapRate = lapPrices[category] ?? 0;
-            if (!lapRate) {
+            if (manualAmount != null) {
+                // Chekda «laps × narx» to‘g‘ri chiqishi uchun 1 krug narxi summadan
+                lapRate = Math.round(manualAmount / laps);
+            } else if (!lapRate) {
                 throw new BadRequestException(
                     `${category} toifasi uchun 1 krug narxi belgilanmagan (Direktor/Moderator)`,
                 );
             }
-            amount = lapRate * laps;
+            amount = manualAmount ?? lapRate * laps;
         } else {
             hourlyRate = hourlyPrices[category] ?? 0;
-            if (!hourlyRate) {
+            if (manualAmount != null) {
+                hourlyRate = Math.round((manualAmount * 60) / Math.max(durationMinutes, 1));
+            } else if (!hourlyRate) {
                 throw new BadRequestException(
                     `${category} toifasi uchun soatlik narx belgilanmagan (Direktor/Moderator)`,
                 );
             }
-            amount = Math.round((hourlyRate * durationMinutes) / 60);
+            amount = manualAmount ?? Math.round((hourlyRate * durationMinutes) / 60);
         }
         if (amount <= 0) throw new BadRequestException('Summa noto‘g‘ri');
 

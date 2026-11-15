@@ -94,6 +94,14 @@ export class CheckoutWalkInDto {
     @IsOptional()
     @IsIn(['CASH', 'CLICK'])
     paymentMethod?: 'CASH' | 'CLICK';
+
+    @ApiPropertyOptional({ description: 'Qo‘lda summa (so‘m) — faqat Direktor/Moderator. Berilsa narx jadvali o‘rniga ishlatiladi.' })
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    @Min(1000)
+    @Max(100_000_000)
+    amount?: number;
 }
 
 export class UpdateWalkInDto {
