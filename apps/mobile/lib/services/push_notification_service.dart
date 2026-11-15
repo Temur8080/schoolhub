@@ -87,7 +87,11 @@ class PushNotificationService {
       await _local.initialize(
         settings: const InitializationSettings(
           android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-          iOS: DarwinInitializationSettings(),
+          iOS: DarwinInitializationSettings(
+            requestAlertPermission: false,
+            requestBadgePermission: false,
+            requestSoundPermission: false,
+          ),
         ),
         onDidReceiveNotificationResponse: (_) => _handleOpen(),
       );
@@ -127,6 +131,8 @@ class PushNotificationService {
 
   /// Login + PIN'dan keyin chaqiriladi: ruxsat so'raydi va tokenni serverga yuboradi.
   Future<void> registerForCurrentUser() async {
+    // Firebase sozlanmagan bo‘lsa ham lokal dars eslatmalari ishlashi uchun
+    await StudentLessonReminderService.instance.requestPermissions();
     if (!await _ensureInitialized()) return;
     try {
       final settings = await FirebaseMessaging.instance.requestPermission();

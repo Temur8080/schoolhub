@@ -279,9 +279,10 @@ class _LoginScreenState extends State<LoginScreen> {
                             prefixIcon: const Icon(Icons.lock_outline_rounded),
                             suffixIcon: IconButton(
                               icon: Icon(
+                                // Yashirin holatda «ko‘rsatish» belgisi (web bilan bir xil)
                                 _obscure
-                                    ? Icons.visibility_off_rounded
-                                    : Icons.visibility_rounded,
+                                    ? Icons.visibility_rounded
+                                    : Icons.visibility_off_rounded,
                               ),
                               onPressed: () =>
                                   setState(() => _obscure = !_obscure),

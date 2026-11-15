@@ -6,6 +6,7 @@ import '../../theme/app_colors.dart';
 import '../../widgets/list_no.dart';
 import '../../widgets/premium_card.dart';
 import 'admin_widgets.dart';
+import '../../utils/format_text.dart';
 
 class AdminFleetAdminScreen extends StatefulWidget {
   final bool embedded;
@@ -223,7 +224,7 @@ class _AdminFleetAdminScreenState extends State<AdminFleetAdminScreen>
                     _list(
                       _vehicles,
                       l10n.adminVehiclesEmpty,
-                      (v) => v['plateNumber']?.toString() ?? '',
+                      (v) => formatPlate(v['plateNumber']),
                       (v) => '${v['brand'] ?? ''} ${v['model'] ?? ''} · ${v['status'] ?? ''}',
                     ),
                     _list(

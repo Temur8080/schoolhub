@@ -20,7 +20,8 @@ export class ReportsService {
         const [totalStudents, activeStudents, totalGroups, monthlyRevenue, recentEnrollments, passRate, vehiclesActive, gpsOnline, practiceAreas, camerasOnline, camerasTotal, openLeads, todayPractical, todayTheory, polygonVisitsToday, metricsToday, alertsOpen,] = await Promise.all([
             this.prisma.student.count({ where: { organizationId } }),
             this.prisma.student.count({ where: { organizationId, status: { in: ['ENROLLED', 'ACTIVE'] } } }),
-            this.prisma.group.count({ where: { organizationId, isActive: true } }),
+            // Qayta tayyorlash pool'i guruh sifatida sanalmaydi («Guruhlar» sahifasi bilan bir xil)
+            this.prisma.group.count({ where: { organizationId, isActive: true, kind: 'STANDARD' } }),
             this.getMonthlyRevenue(organizationId),
             this.prisma.student.count({
                 where: {
@@ -105,6 +106,137 @@ export class ReportsService {
                 driveDistanceKmToday: Math.round((driveDistanceM / 1000) * 100) / 100,
                 trackedLessonsToday: metricsToday._count,
                 alertsOpen,
+            },
+        };
+    }
+    /**
+     * Dashboard uchun qo'shimcha ma'lumot: daromad dinamikasi, qarzdorlik, bugungi darslar,
+     * oxirgi to'lovlar va "e'tibor talab qiladi" ro'yxati. Bitta so'rovda.
+     */
+    async getDashboardOverview(organizationId: string) {
+        const now = new Date();
+        const today = new Date(now);
+        today.setHours(0, 0, 0, 0);
+        const tomorrow = new Date(today);
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        const months = 6;
+        const monthStarts = Array.from({ length: months + 1 }, (_, i) => new Date(now.getFullYear(), now.getMonth() - months + 1 + i, 1));
+        const gpsOnlineSince = new Date(Date.now() - 15 * 60 * 1000);
+        const orgSchedule = {
+            OR: [
+                { group: { organizationId } },
+                { student: { organizationId } },
+                { instructor: { organizationId } },
+            ],
+        };
+        const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        const [revenueByMonth, prevMonthRevenue, debtRows, pendingPayments, todayLessons, recentPayments, overdueGroups, camerasNeedAuth, staffWithoutRate, gpsDevices, studentsNoGroup,] = await Promise.all([
+            Promise.all(monthStarts.slice(0, months).map((start, i) => this.prisma.payment.aggregate({
+                where: { organizationId, status: 'COMPLETED', paidAt: { gte: start, lt: monthStarts[i + 1] } },
+                _sum: { amount: true },
+                _count: true,
+            }).then((r) => ({ month: monthKey(start), amount: Number(r._sum.amount || 0), count: r._count })))),
+            this.prisma.payment.aggregate({
+                where: {
+                    organizationId,
+                    status: 'COMPLETED',
+                    paidAt: {
+                        gte: new Date(now.getFullYear(), now.getMonth() - 1, 1),
+                        lt: new Date(now.getFullYear(), now.getMonth() - 1, now.getDate() + 1),
+                    },
+                },
+                _sum: { amount: true },
+            }).then((r) => Number(r._sum.amount || 0)),
+            this.prisma.student.findMany({
+                where: { organizationId, status: { in: ['ENROLLED', 'ACTIVE'] } },
+                select: { totalFee: true, paidAmount: true },
+            }),
+            this.prisma.payment.count({ where: { organizationId, status: 'PENDING' } }),
+            this.prisma.schedule.findMany({
+                where: { startAt: { gte: today, lt: tomorrow }, ...orgSchedule },
+                orderBy: { startAt: 'asc' },
+                take: 12,
+                select: {
+                    id: true,
+                    lessonType: true,
+                    title: true,
+                    startAt: true,
+                    endAt: true,
+                    group: { select: { name: true } },
+                    instructor: { select: { firstName: true, lastName: true } },
+                    student: { select: { firstName: true, lastName: true } },
+                    vehicle: { select: { plateNumber: true } },
+                },
+            }),
+            this.prisma.payment.findMany({
+                where: { organizationId, status: 'COMPLETED' },
+                orderBy: { paidAt: 'desc' },
+                take: 6,
+                select: {
+                    id: true,
+                    amount: true,
+                    provider: true,
+                    paidAt: true,
+                    student: { select: { firstName: true, lastName: true } },
+                },
+            }),
+            this.prisma.group.count({ where: { organizationId, isActive: true, kind: 'STANDARD', endDate: { lt: today } } }),
+            this.prisma.securityCamera.count({ where: { organizationId, isActive: true, credentialsSet: false } }),
+            this.prisma.user.count({
+                where: {
+                    organizationId,
+                    isActive: true,
+                    baseSalary: 0,
+                    role: { notIn: ['DIRECTOR', 'SUPER_ADMIN', 'SUPPORT'] },
+                },
+            }),
+            this.prisma.gpsDevice.findMany({
+                where: { organizationId, isActive: true },
+                select: { lastSeenAt: true },
+            }),
+            this.prisma.student.count({ where: { organizationId, status: { in: ['ENROLLED', 'ACTIVE'] }, groupId: null } }),
+        ]);
+        let debtTotal = 0;
+        let debtors = 0;
+        for (const r of debtRows) {
+            const left = Number(r.totalFee) - Number(r.paidAmount);
+            if (left > 0.5) {
+                debtTotal += left;
+                debtors += 1;
+            }
+        }
+        const person = (p?: { firstName: string; lastName: string } | null) => (p ? `${p.lastName} ${p.firstName}`.trim() : null);
+        return {
+            revenueTrend: revenueByMonth,
+            revenuePrevMonthSamePeriod: prevMonthRevenue,
+            debt: { total: Math.round(debtTotal), debtors },
+            pendingPayments,
+            todayLessons: todayLessons.map((l) => ({
+                id: l.id,
+                lessonType: l.lessonType,
+                title: l.title,
+                startAt: l.startAt.toISOString(),
+                endAt: l.endAt.toISOString(),
+                groupName: l.group?.name ?? null,
+                instructorName: person(l.instructor),
+                studentName: person(l.student),
+                vehiclePlate: l.vehicle?.plateNumber ?? null,
+            })),
+            recentPayments: recentPayments.map((p) => ({
+                id: p.id,
+                amount: Number(p.amount),
+                provider: p.provider,
+                paidAt: p.paidAt?.toISOString() ?? null,
+                studentName: person(p.student),
+            })),
+            attention: {
+                overdueGroups,
+                camerasNeedAuth,
+                staffWithoutRate,
+                gpsOffline: gpsDevices.filter((d) => !d.lastSeenAt || d.lastSeenAt < gpsOnlineSince).length,
+                gpsTotal: gpsDevices.length,
+                studentsNoGroup,
+                pendingPayments,
             },
         };
     }

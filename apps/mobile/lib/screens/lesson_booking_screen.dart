@@ -7,6 +7,7 @@ import '../widgets/premium_scaffold.dart';
 import '../widgets/premium_card.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/score_picker.dart';
+import '../utils/format_text.dart';
 
 class LessonBookingScreen extends StatefulWidget {
   const LessonBookingScreen({super.key});
@@ -117,7 +118,7 @@ class _LessonBookingScreenState extends State<LessonBookingScreen> {
     final orgId = _user?['organizationId'];
     if (orgId == null) return;
     final date = _selectedDate.toIso8601String().split('T')[0];
-    final plate = '${vehicle['plateNumber'] ?? ''}';
+    final plate = formatPlate(vehicle['plateNumber']);
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -353,7 +354,7 @@ class _LessonBookingScreenState extends State<LessonBookingScreen> {
                       (item) => item?['id'] == _vehicleId,
                       orElse: () => null,
                     );
-                    final plate = vehicle?['plateNumber'] ?? '';
+                    final plate = formatPlate(vehicle?['plateNumber']);
                     final students = (slot['students'] as List<dynamic>? ?? [])
                         .cast<Map<String, dynamic>>();
                     final names = students
@@ -363,7 +364,7 @@ class _LessonBookingScreenState extends State<LessonBookingScreen> {
                     final free = (slot['freeSeats'] as num?)?.toInt();
                     return Text(
                       [
-                        if ('$plate'.isNotEmpty) l10n.bookingVehicleLabel(plate),
+                        if (plate.isNotEmpty) l10n.bookingVehicleLabel(plate),
                         if (names.isNotEmpty) l10n.bookingOccupied(names),
                         if (free != null) l10n.bookingFreeSeat(free),
                       ].join('\n'),
@@ -545,7 +546,7 @@ class _LessonBookingScreenState extends State<LessonBookingScreen> {
                   final id = vehicle['id'] as String?;
                   final selected = id == _vehicleId;
                   final capacity = (vehicle['studentCapacity'] as num?)?.toInt() ?? 3;
-                  final plate = '${vehicle['plateNumber'] ?? l10n.bookingNoPlate}';
+                  final plate = formatPlate(vehicle['plateNumber']).ifEmpty(l10n.bookingNoPlate);
                   final model = [
                     if (vehicle['brand'] != null) '${vehicle['brand']}',
                     if (vehicle['model'] != null) '${vehicle['model']}',
@@ -801,7 +802,7 @@ class _LessonBookingScreenState extends State<LessonBookingScreen> {
                               padding: const EdgeInsets.only(top: 4),
                               child: Text(
                                 l10n.bookingVehicle(
-                                  '${booking['vehicle']['plateNumber']}',
+                                  formatPlate(booking['vehicle']['plateNumber']),
                                 ),
                                 style: TextStyle(
                                   color: AppColors.textMuted,

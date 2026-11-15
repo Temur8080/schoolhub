@@ -9,6 +9,7 @@ import '../services/role_access.dart';
 import '../theme/app_colors.dart';
 import '../widgets/loading_view.dart';
 import '../widgets/premium_card.dart';
+import '../utils/format_text.dart';
 
 class FleetAlertsScreen extends StatefulWidget {
   final bool embedded;
@@ -286,7 +287,8 @@ class _FleetAlertsScreenState extends State<FleetAlertsScreen> {
                     final a = _alerts[i] as Map<String, dynamic>;
                     final device = a['device'] as Map<String, dynamic>?;
                     final vehicle = device?['vehicle'] as Map<String, dynamic>?;
-                    final plate = vehicle?['plateNumber'] as String?;
+                    final plateRaw = formatPlate(vehicle?['plateNumber']);
+                    final plate = plateRaw.isEmpty ? null : plateRaw;
                     final type = a['alertType'] as String?;
 
                     return PremiumCard(

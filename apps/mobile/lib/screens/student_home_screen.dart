@@ -31,6 +31,7 @@ import 'student_payments_screen.dart';
 import 'student_standing_screen.dart';
 import 'student_test_exam_screen.dart';
 import 'profile/staff_rating_screen.dart';
+import '../utils/format_text.dart';
 
 class StudentHomeScreen extends StatefulWidget {
   final ValueChanged<AppLanguage>? onLanguageChanged;
@@ -350,7 +351,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
     final group = lesson['group'] as Map<String, dynamic>?;
     final parts = <String>[
       if (instructorName.isNotEmpty) instructorName,
-      if (vehicle?['plateNumber'] != null) '${vehicle!['plateNumber']}',
+      if (vehicle?['plateNumber'] != null) formatPlate(vehicle!['plateNumber']),
       if (route?['name'] != null) '${route!['name']}',
       if (group?['name'] != null) '${group!['name']}',
       if (lesson['location'] != null && '${lesson['location']}'.isNotEmpty)

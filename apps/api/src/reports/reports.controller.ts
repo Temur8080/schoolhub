@@ -23,6 +23,14 @@ export class ReportsController {
         const canSeeFinance = hasPermission((user.permissions ?? []) as Permission[], [Permission.REPORTS_VIEW, Permission.PAYMENTS_MANAGE]);
         return canSeeFinance ? data : { ...data, monthlyRevenue: null };
     }
+    @Get('dashboard/overview')
+    @RequirePermissions(Permission.REPORTS_VIEW, Permission.PAYMENTS_MANAGE)
+    @ApiOperation({ summary: 'Dashboard: daromad, qarz, bugungi darslar, e\'tibor talab qiladi' })
+    getDashboardOverview(
+    @Param('organizationId')
+    organizationId: string) {
+        return this.service.getDashboardOverview(organizationId);
+    }
     @Get('enrollment-trend')
     @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.ACCOUNTANT, UserRole.THEORY_TEACHER, UserRole.INSTRUCTOR, UserRole.MECHANIC, UserRole.MARKETOLOG, UserRole.PRACTICE_DESK)
     @ApiOperation({ summary: 'Enrollment trend' })

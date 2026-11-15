@@ -11,6 +11,7 @@ import '../widgets/loading_view.dart';
 import '../widgets/premium_card.dart';
 import '../widgets/premium_scaffold.dart';
 import '../widgets/score_picker.dart';
+import '../utils/format_text.dart';
 
 class StudentLessonsScreen extends StatefulWidget {
   const StudentLessonsScreen({super.key});
@@ -317,7 +318,7 @@ class _StudentLessonsScreenState extends State<StudentLessonsScreen> {
                                   '${instructor['firstName'] ?? ''} ${instructor['lastName'] ?? ''}'
                                       .trim(),
                                 if (vehicle?['plateNumber'] != null)
-                                  '${vehicle!['plateNumber']}',
+                                  formatPlate(vehicle!['plateNumber']),
                                 if (route?['name'] != null) '${route!['name']}',
                                 if (lesson['location'] != null &&
                                     '${lesson['location']}'.isNotEmpty)

@@ -322,7 +322,7 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> {
     };
     if (category == 'FUEL') {
       body['quantityM3'] = quantityM3;
-    } else if (editing && existing?['quantityM3'] != null) {
+    } else if (editing && existing['quantityM3'] != null) {
       body['quantityM3'] = null;
     }
     final branchId = ActiveBranchService.instance.activeBranchId;

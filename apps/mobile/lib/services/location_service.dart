@@ -53,23 +53,38 @@ class LocationService {
 
   static Future<void> _permissionQueue = Future<void>.value();
 
+  /// Foydalanuvchi shu seansda oshkor qilish oynasini rad etdi — fon/avtomatik
+  /// tekshiruvlar oynani qayta-qayta chiqarmasin (har ekranda bezovta qilardi).
+  static bool _disclosureDeclined = false;
+
   /// Foreground location only. Disclosure, then the system dialog with
   /// nothing in between. Background ("always") is not requested.
-  static Future<void> ensurePermission({bool requireFine = true}) {
-    final run = _permissionQueue.then((_) => _ensurePermission(requireFine));
+  /// `interactive: true` — foydalanuvchi o‘zi so‘radi (rad etilgan bo‘lsa ham oyna chiqadi).
+  static Future<void> ensurePermission({
+    bool requireFine = true,
+    bool interactive = false,
+  }) {
+    final run = _permissionQueue.then((_) => _ensurePermission(requireFine, interactive));
     _permissionQueue = run.catchError((_) {});
     return run;
   }
 
-  static Future<void> _ensurePermission(bool requireFine) async {
+  static Future<void> _ensurePermission(bool requireFine, bool interactive) async {
     var permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
-      final agreed = await LocationDisclosure.ask();
-      if (!agreed) {
+      if (_disclosureDeclined && !interactive) {
         throw LocationPermissionException(
           'Joylashuv ruxsati kerak. Ruxsat bering yoki Sozlamalar → Ilovalar → Avtomaktab dan yoqing.',
         );
       }
+      final agreed = await LocationDisclosure.ask();
+      if (!agreed) {
+        _disclosureDeclined = true;
+        throw LocationPermissionException(
+          'Joylashuv ruxsati kerak. Ruxsat bering yoki Sozlamalar → Ilovalar → Avtomaktab dan yoqing.',
+        );
+      }
+      _disclosureDeclined = false;
       // Disclosure route is gone. Next frame, then the system dialog.
       await WidgetsBinding.instance.endOfFrame;
       permission = await Geolocator.requestPermission();

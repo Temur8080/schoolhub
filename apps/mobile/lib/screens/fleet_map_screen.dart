@@ -16,6 +16,7 @@ import '../utils/map_layout.dart';
 import '../widgets/fleet_map_widgets.dart';
 import '../widgets/loading_view.dart';
 import '../widgets/premium_card.dart';
+import '../utils/format_text.dart';
 
 class FleetMapScreen extends StatefulWidget {
   final bool tabMode;
@@ -319,7 +320,7 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    v['plateNumber'] as String? ?? '',
+                    formatPlate(v['plateNumber']),
                     style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
@@ -724,7 +725,7 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
                     else
                       ..._vehicles.take(12).map((raw) {
                         final v = raw as Map<String, dynamic>;
-                        final plate = v['plateNumber'] as String? ?? '—';
+                        final plate = formatPlate(v['plateNumber']).ifEmpty('—');
                         final hasGps = v['hasGps'] as bool? ?? false;
                         final lat = (v['lat'] as num?)?.toDouble();
                         final lng = (v['lng'] as num?)?.toDouble();

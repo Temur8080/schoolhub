@@ -14,6 +14,7 @@ import 'admin_cameras_admin_screen.dart';
 import 'admin_crm_screen.dart';
 import 'admin_fleet_admin_screen.dart';
 import 'admin_groups_screen.dart';
+import 'admin_retraining_screen.dart';
 import 'admin_payments_screen.dart';
 import 'admin_expenses_screen.dart';
 import 'admin_exams_screen.dart';
@@ -115,7 +116,7 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
             subtitle: l10n.adminRetrainingSubtitle,
             icon: Icons.replay_outlined,
             color: AppColors.accent,
-            onTap: () => _open(const AdminGroupsScreen(retraining: true)),
+            onTap: () => _open(const AdminRetrainingScreen()),
           ),
         ],
         _HubItem(

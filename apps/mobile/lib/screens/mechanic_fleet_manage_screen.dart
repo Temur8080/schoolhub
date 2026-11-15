@@ -10,6 +10,7 @@ import '../widgets/premium_card.dart';
 import '../widgets/typed_input_formatters.dart';
 import '../widgets/soft_action_icons.dart';
 import 'admin/admin_widgets.dart';
+import '../utils/format_text.dart';
 
 class MechanicFleetManageScreen extends StatefulWidget {
   final bool embedded;
@@ -205,7 +206,7 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
 
   String _vehicleTitle(Map<String, dynamic> v) {
     final model = '${v['brand'] ?? ''} ${v['model'] ?? ''}'.trim();
-    return model.isEmpty ? (v['plateNumber']?.toString() ?? '—') : model;
+    return model.isEmpty ? formatPlate(v['plateNumber']).ifEmpty('—') : model;
   }
 
   String _statusLabel(AppLocalizations l10n, String? status) {
@@ -597,7 +598,7 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
 
   Future<void> _deleteVehicle(Map<String, dynamic> vehicle) async {
     final l10n = context.l10n;
-    final plate = vehicle['plateNumber']?.toString() ?? '';
+    final plate = formatPlate(vehicle['plateNumber']);
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -703,7 +704,7 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
                         for (final v in _vehicles)
                           DropdownMenuItem(
                             value: v['id']?.toString(),
-                            child: Text(v['plateNumber']?.toString() ?? '—'),
+                            child: Text(formatPlate(v['plateNumber']).ifEmpty('—')),
                           ),
                       ],
                       onChanged: (v) => setLocal(() => vehicleId = v),
@@ -1061,7 +1062,7 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    v['plateNumber']?.toString() ?? '—',
+                                    formatPlate(v['plateNumber']).ifEmpty('—'),
                                     style: TextStyle(
                                       fontWeight: FontWeight.w800,
                                       fontSize: 16,
@@ -1297,7 +1298,7 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
                   for (final v in _vehicles)
                     DropdownMenuItem<String?>(
                       value: v['id']?.toString(),
-                      child: Text(v['plateNumber']?.toString() ?? '—'),
+                      child: Text(formatPlate(v['plateNumber']).ifEmpty('—')),
                     ),
                 ],
                 onChanged: (v) => setState(() => _serviceVehicleId = v),
@@ -1395,7 +1396,7 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
                         const SizedBox(height: 4),
                         Text(
                           [
-                            vehicle?['plateNumber'] ?? '—',
+                            formatPlate(vehicle?['plateNumber']).ifEmpty('—'),
                             ?costText,
                             if (r['liters'] != null)
                               r['fuelPrepaidLotId'] != null

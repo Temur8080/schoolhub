@@ -7,6 +7,7 @@ import '../utils/app_datetime.dart';
 import '../widgets/loading_view.dart';
 import '../widgets/premium_card.dart';
 import 'admin/admin_widgets.dart';
+import '../utils/format_text.dart';
 
 class MechanicDepartureScreen extends StatefulWidget {
   final bool embedded;
@@ -330,7 +331,7 @@ class _MechanicDepartureScreenState extends State<MechanicDepartureScreen> {
         .whereType<Map>()
         .map((e) => Map<String, dynamic>.from(e))
         .toList();
-    final plate = vehicle?['plateNumber']?.toString() ?? '—';
+    final plate = formatPlate(vehicle?['plateNumber']).ifEmpty('—');
 
     return PremiumCard(
       padding: const EdgeInsets.all(14),

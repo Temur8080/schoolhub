@@ -8,15 +8,20 @@ import '../widgets/loading_view.dart';
 import '../widgets/premium_card.dart';
 import '../widgets/soft_action_icons.dart';
 import 'admin/admin_widgets.dart';
+import '../utils/format_text.dart';
 
 class MechanicPracticalScreen extends StatefulWidget {
   final bool embedded;
   final EdgeInsets contentPadding;
 
+  /// «+ Amaliy dars» dan ochilganda forma darhol ochiladi (ikkinchi «+» shart emas).
+  final bool openFormOnStart;
+
   const MechanicPracticalScreen({
     super.key,
     this.embedded = false,
     this.contentPadding = EdgeInsets.zero,
+    this.openFormOnStart = false,
   });
 
   @override
@@ -29,6 +34,7 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
   List<Map<String, dynamic>> _instructors = [];
   List<Map<String, dynamic>> _vehicles = [];
   List<Map<String, dynamic>> _students = [];
+  List<Map<String, dynamic>> _groups = [];
   List<Map<String, dynamic>> _areas = [];
   List<Map<String, dynamic>> _routes = [];
   bool _loading = true;
@@ -38,7 +44,9 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _load().then((_) {
+      if (mounted && widget.openFormOnStart && _error == null) _openForm();
+    });
   }
 
   Future<void> _load() async {
@@ -70,9 +78,13 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
       ),
       AdminOrg.getJson('/app/instructors'),
       AdminOrg.getJson('/app/vehicles'),
-      AdminOrg.getJson('/organizations/$orgId/students?limit=200$amp'),
+      AdminOrg.getJson('/organizations/$orgId/students?limit=500$amp'),
       AdminOrg.getJson('/organizations/$orgId/telematics/practice-areas$bq'),
       AdminOrg.getJson('/organizations/$orgId/telematics/routes'),
+      // Web kabi: avval guruh tanlanadi (oddiy + qayta tayyorlash, faol)
+      AdminOrg.getJson(
+        '/organizations/$orgId/groups${bq.isEmpty ? '?' : '$bq&'}status=active',
+      ),
     ]);
     if (!mounted) return;
     if (!results[0].ok) {
@@ -105,6 +117,10 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
           .map((e) => Map<String, dynamic>.from(e))
           .where((a) => a['isActive'] != false)
           .toList();
+      _groups = AdminOrg.asList(results[6].data)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
       _routes = AdminOrg.asList(results[5].data)
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
@@ -113,6 +129,11 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
       _loading = false;
     });
   }
+
+  String? _groupIdOf(Map<String, dynamic> s) =>
+      s['groupId']?.toString() ?? (s['group'] as Map?)?['id']?.toString();
+
+  String _groupLabel(Map<String, dynamic> g) => g['name']?.toString() ?? '—';
 
   String? _vehicleIdForInstructor(String? instructorId) {
     if (instructorId == null || instructorId.isEmpty) return null;
@@ -309,15 +330,99 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
       return booked;
     }
 
+    // Guruhlar: tahrirda — mavjud o‘quvchilar guruhlari, yangida — birinchi guruh
+    final selectedGroupIds = <String>{
+      for (final s in existingStudents)
+        if (_groupIdOf(s) != null) _groupIdOf(s)!,
+    };
+    if (selectedGroupIds.isEmpty && _groups.isNotEmpty) {
+      final first = _groups.first['id']?.toString();
+      if (first != null) selectedGroupIds.add(first);
+    }
+
     if (selectedStudentIds.isEmpty) {
       final booked = bookedAt(start, end)..addAll(joinOccupiedIds);
       for (final s in _students) {
+        if (!selectedGroupIds.contains(_groupIdOf(s))) continue;
         final id = s['id']?.toString();
         if (id != null && !booked.contains(id)) {
           selectedStudentIds.add(id);
           break;
         }
       }
+    }
+
+    // ── Vaqt bo‘yicha bandlik (web bilan bir xil: GET /bookings/availability) ──
+    final availOrgId = await AdminOrg.orgId();
+    if (!mounted) return;
+    final excludeBookingIds =
+        (!join && session != null) ? _bookingIds(session) : const <String>[];
+    Map<String, dynamic>? avail;
+    var availLoading = false;
+    var availReq = 0;
+    var availStarted = false;
+    String? formError;
+
+    Map? instAvail(String? id) {
+      final m = avail?['instructors'];
+      return (m is Map && id != null) ? m[id] as Map? : null;
+    }
+
+    Map? vehAvail(String? id) {
+      final m = avail?['vehicles'];
+      return (m is Map && id != null) ? m[id] as Map? : null;
+    }
+
+    /// Instruktor shu vaqtda bo‘shmi (yoki faqat shu mashinadagi sessiyada).
+    bool instructorOk(String? id, String? forVehicleId) {
+      if (slotLocked) return true;
+      final a = instAvail(id);
+      if (a == null || a['freeForPractical'] == true) return true;
+      final only = a['practicalOnlyVehicleId']?.toString();
+      return only != null && (forVehicleId == null || forVehicleId == only);
+    }
+
+    bool vehicleOk(String? id, String? forInstructorId) {
+      if (slotLocked) return true;
+      final v = vehAvail(id);
+      if (v != null && v['freeForPractical'] != true) return false;
+      final a = instAvail(forInstructorId);
+      final only = a?['practicalOnlyVehicleId']?.toString();
+      if (a != null && a['freeForPractical'] != true && only != null) {
+        return only == id;
+      }
+      return true;
+    }
+
+    Future<void> loadAvail(
+      BuildContext ctx,
+      void Function(void Function()) setLocal,
+    ) async {
+      if (slotLocked || availOrgId == null || !end.isAfter(start)) return;
+      final req = ++availReq;
+      setLocal(() => availLoading = true);
+      final q = StringBuffer()
+        ..write('startAt=${Uri.encodeComponent(start.toUtc().toIso8601String())}')
+        ..write('&endAt=${Uri.encodeComponent(end.toUtc().toIso8601String())}');
+      if (excludeBookingIds.isNotEmpty) {
+        q.write('&excludeBookingIds=${Uri.encodeComponent(excludeBookingIds.join(','))}');
+      }
+      final res = await AdminOrg.getJson(
+        '/organizations/$availOrgId/bookings/availability?$q',
+      );
+      if (req != availReq || !ctx.mounted) return;
+      setLocal(() {
+        availLoading = false;
+        avail = res.ok && res.data is Map ? Map<String, dynamic>.from(res.data as Map) : null;
+        // Vaqt o‘zgarib, tanlangan instruktor/mashina band bo‘lib qolsa — bo‘shatamiz
+        if (instructorId != null && !instructorOk(instructorId, null)) {
+          instructorId = null;
+        }
+        if (vehicleId != null && !vehicleOk(vehicleId, instructorId)) {
+          vehicleId = null;
+          if (!join) maxSelect = null;
+        }
+      });
     }
 
     Map<String, dynamic>? vehicleOf(String? id) {
@@ -336,7 +441,7 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
       final assigned =
           (v?['assignedInstructor'] as Map?)?['id']?.toString() ??
           v?['assignedInstructorId']?.toString();
-      if (assigned != null && assigned.isNotEmpty) {
+      if (assigned != null && assigned.isNotEmpty && instructorOk(assigned, id)) {
         instructorId = assigned;
       }
       final defaultRoute =
@@ -362,6 +467,7 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -370,11 +476,12 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
         return StatefulBuilder(
           builder: (ctx, setLocal) {
             final bottom = MediaQuery.of(ctx).viewInsets.bottom;
-            final areaRoutes = _routes.where((r) {
-              if (areaId == null) return true;
-              final linked = r['practiceAreaId']?.toString();
-              return linked == null || linked.isEmpty || linked == areaId;
-            }).toList();
+            if (!availStarted) {
+              availStarted = true;
+              WidgetsBinding.instance.addPostFrameCallback(
+                (_) => loadAvail(ctx, setLocal),
+              );
+            }
             return Padding(
               padding: EdgeInsets.fromLTRB(20, 16, 20, bottom + 20),
               child: SingleChildScrollView(
@@ -468,6 +575,7 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
                                 : prevDur,
                           );
                         });
+                        if (ctx.mounted) await loadAvail(ctx, setLocal);
                       },
                       onPickStart: slotLocked
                           ? () {}
@@ -493,6 +601,7 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
                           );
                           end = nextEnd;
                         });
+                        if (ctx.mounted) await loadAvail(ctx, setLocal);
                       },
                       onPickEnd: slotLocked
                           ? () {}
@@ -515,8 +624,25 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
                           }
                           end = next;
                         });
+                        if (ctx.mounted) await loadAvail(ctx, setLocal);
                       },
                     ),
+                    if (!slotLocked) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        availLoading
+                            ? l10n.practicalCheckingAvail
+                            : l10n.practicalTimeFirstHint,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                      if (availLoading) ...[
+                        const SizedBox(height: 6),
+                        const LinearProgressIndicator(minHeight: 2),
+                      ],
+                    ],
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
                       key: ValueKey('vehicle-$vehicleId'),
@@ -524,16 +650,23 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
                       decoration: InputDecoration(
                         labelText: l10n.mechanicVehicle,
                       ),
+                      hint: Text(l10n.practicalSelect),
                       items: [
                         for (final v in _vehicles)
-                          DropdownMenuItem(
-                            value: v['id']?.toString(),
-                            child: Text(
-                              [v['plateNumber'], v['brand'], v['model']]
-                                  .where((e) => (e ?? '').toString().isNotEmpty)
-                                  .join(' '),
-                            ),
-                          ),
+                          () {
+                            final ok = vehicleOk(v['id']?.toString(), instructorId);
+                            final label = [formatPlate(v['plateNumber']), v['brand'], v['model']]
+                                .where((e) => (e ?? '').toString().isNotEmpty)
+                                .join(' ');
+                            return DropdownMenuItem(
+                              value: v['id']?.toString(),
+                              enabled: ok,
+                              child: Text(
+                                ok ? label : '$label · ${l10n.practicalBusy}',
+                                style: ok ? null : TextStyle(color: AppColors.textLight),
+                              ),
+                            );
+                          }(),
                       ],
                       onChanged: slotLocked
                           ? null
@@ -546,12 +679,20 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
                       decoration: InputDecoration(
                         labelText: l10n.mechanicAssignInstructor,
                       ),
+                      hint: Text(l10n.practicalSelect),
                       items: [
                         for (final i in _instructors)
-                          DropdownMenuItem(
-                            value: i['id']?.toString(),
-                            child: Text(_person(i)),
-                          ),
+                          () {
+                            final ok = instructorOk(i['id']?.toString(), null);
+                            return DropdownMenuItem(
+                              value: i['id']?.toString(),
+                              enabled: ok,
+                              child: Text(
+                                ok ? _person(i) : '${_person(i)} · ${l10n.practicalBusy}',
+                                style: ok ? null : TextStyle(color: AppColors.textLight),
+                              ),
+                            );
+                          }(),
                       ],
                       onChanged: slotLocked
                           ? null
@@ -559,7 +700,7 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
                         instructorId = v;
                         areaId ??= _soleAreaId();
                         final assignedVehicle = _vehicleIdForInstructor(v);
-                        if (assignedVehicle != null) {
+                        if (assignedVehicle != null && vehicleOk(assignedVehicle, v)) {
                           applyVehicle(assignedVehicle, setLocal);
                           instructorId = v;
                         } else {
@@ -584,7 +725,8 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
                         ],
                         onChanged: (v) => setLocal(() {
                           areaId = v;
-                          for (final r in areaRoutes) {
+                          routeId = null;
+                          for (final r in _routes) {
                             if (r['practiceAreaId']?.toString() == v) {
                               routeId = r['id']?.toString();
                               break;
@@ -593,28 +735,46 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
                         }),
                       ),
                     ],
-                    if (areaRoutes.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      DropdownButtonFormField<String>(
-                        key: ValueKey('route-$routeId-$areaId'),
-                        initialValue:
-                            routeId != null &&
-                                areaRoutes.any(
-                                  (r) => r['id']?.toString() == routeId,
-                                )
-                            ? routeId
-                            : areaRoutes.first['id']?.toString(),
-                        decoration: InputDecoration(
-                          labelText: l10n.mechanicAssignRoute,
+                    if (_groups.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        l10n.practicalGroupsLabel('${selectedGroupIds.length}'),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.text,
                         ),
-                        items: [
-                          for (final r in areaRoutes)
-                            DropdownMenuItem(
-                              value: r['id']?.toString(),
-                              child: Text(r['name']?.toString() ?? '—'),
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final g in _groups)
+                            FilterChip(
+                              selected: selectedGroupIds.contains(g['id']?.toString()),
+                              label: Text(_groupLabel(g)),
+                              onSelected: (on) {
+                                final gid = g['id']?.toString();
+                                if (gid == null) return;
+                                setLocal(() {
+                                  if (on) {
+                                    selectedGroupIds.add(gid);
+                                  } else {
+                                    selectedGroupIds.remove(gid);
+                                    // Olib tashlangan guruh o‘quvchilari tanlovdan chiqadi
+                                    selectedStudentIds.removeWhere((id) {
+                                      final st = _students.firstWhere(
+                                        (x) => x['id']?.toString() == id,
+                                        orElse: () => const {},
+                                      );
+                                      return st.isNotEmpty && _groupIdOf(st) == gid;
+                                    });
+                                  }
+                                  formError = null;
+                                });
+                              },
                             ),
                         ],
-                        onChanged: (v) => setLocal(() => routeId = v),
                       ),
                     ],
                     const SizedBox(height: 12),
@@ -659,10 +819,20 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
                                 if (id != null && id.isNotEmpty) booked.add(id);
                               }
                             }
+                            if (selectedGroupIds.isEmpty) {
+                              return Text(
+                                l10n.practicalPickGroupFirst,
+                                style: TextStyle(color: AppColors.textMuted),
+                              );
+                            }
                             final visible = _students.where((s) {
                               final id = s['id']?.toString();
                               if (id == null) return false;
                               if (joinOccupiedIds.contains(id)) return false;
+                              if (!selectedGroupIds.contains(_groupIdOf(s)) &&
+                                  !selectedStudentIds.contains(id)) {
+                                return false;
+                              }
                               return selectedStudentIds.contains(id) ||
                                   !booked.contains(id);
                             }).toList();
@@ -708,8 +878,36 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
                       ),
                     ),
                     const SizedBox(height: 16),
+                    if (formError != null) ...[
+                      Text(
+                        formError!,
+                        style: TextStyle(
+                          color: AppColors.danger,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
                     FilledButton(
-                      onPressed: () => Navigator.pop(ctx, true),
+                      onPressed: availLoading
+                          ? null
+                          : () {
+                              String? err;
+                              if (vehicleId == null || instructorId == null) {
+                                err = l10n.practicalPickResources;
+                              } else if (selectedStudentIds.isEmpty) {
+                                err = l10n.practicalNeedStudent;
+                              } else if (_areas.isNotEmpty &&
+                                  (areaId == null || areaId!.isEmpty)) {
+                                err = l10n.mechanicPracticalNeedArea;
+                              }
+                              if (err != null) {
+                                setLocal(() => formError = err);
+                                return;
+                              }
+                              Navigator.pop(ctx, true);
+                            },
                       child: Text(
                         join ? l10n.mechanicPracticalJoin : l10n.save,
                       ),
@@ -777,7 +975,7 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
     final students = AdminOrg.asList(
       s['students'],
     ).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
-    final plate = vehicle?['plateNumber']?.toString() ?? '—';
+    final plate = formatPlate(vehicle?['plateNumber']).ifEmpty('—');
     final free = _sessionFreeSeats(s);
     final occ = s['occupancy'] ?? students.length;
     final cap = s['capacity'] ?? '—';
@@ -850,8 +1048,6 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
               '${l10n.mechanicAssignInstructor}: ${_person(instructor)}',
               l10n.mechanicPracticalOccupancy('$occ', '$cap'),
               if (free > 0) l10n.mechanicPracticalFreeSeats('$free'),
-              if ((s['practiceArea'] as Map?)?['name'] != null)
-                (s['practiceArea'] as Map)['name'],
             ].join(' · '),
             style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
           ),
@@ -892,26 +1088,28 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
         : Column(
             children: [
               if (_error != null) AdminErrorBanner(message: _error!),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        l10n.mechanicPracticalSubtitle,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textMuted,
+              // Alohida sahifada yangilash tugmasi sarlavhada; ichki (embedded) rejimda — shu qatorda
+              if (widget.embedded)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          l10n.mechanicPracticalSubtitle,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textMuted,
+                          ),
                         ),
                       ),
-                    ),
-                    IconButton(
-                      onPressed: _busy ? null : _load,
-                      icon: const Icon(Icons.refresh_rounded),
-                    ),
-                  ],
+                      IconButton(
+                        onPressed: _busy ? null : _load,
+                        icon: const Icon(Icons.refresh_rounded),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
               Expanded(
                 child: _sessions.isEmpty
                     ? AdminEmpty(
@@ -957,6 +1155,12 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
     return AdminPageScaffold(
       title: l10n.mechanicPracticalTitle,
       subtitle: l10n.mechanicPracticalSubtitle,
+      actions: [
+        IconButton(
+          onPressed: _busy ? null : _load,
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ],
       floatingActionButton: fab,
       body: body,
     );

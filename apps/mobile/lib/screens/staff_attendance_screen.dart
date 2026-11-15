@@ -323,7 +323,7 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
         'accuracyMeters': pos.accuracy,
         'isMocked': LocationService.isUntrustedMock(pos),
         'verifyMethod': method,
-        if (photo != null) 'photoBase64': photo,
+        'photoBase64': ?photo,
       });
       if (res.statusCode != 200 && res.statusCode != 201) {
         final body = jsonDecode(res.body);

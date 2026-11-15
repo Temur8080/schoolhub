@@ -9,6 +9,16 @@ String formatUzPhone(String raw) {
   return '$uzPhonePrefix$digits';
 }
 
+/// Ko‘rsatish uchun: +998 90 123 45 67 (O‘zbekiston raqami bo‘lmasa — o‘zgarishsiz).
+String displayUzPhone(String? raw) {
+  final value = (raw ?? '').trim();
+  var digits = value.replaceAll(RegExp(r'\D'), '');
+  if (digits.length == 12 && digits.startsWith('998')) digits = digits.substring(3);
+  if (digits.length != 9) return value;
+  return '+998 ${digits.substring(0, 2)} ${digits.substring(2, 5)} '
+      '${digits.substring(5, 7)} ${digits.substring(7)}';
+}
+
 /// Faqat prefiks qolsa bo‘sh. Saqlashda shuni yuboring.
 String phonePayload(String raw) {
   final formatted = formatUzPhone(raw);

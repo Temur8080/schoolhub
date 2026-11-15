@@ -191,6 +191,13 @@ class RoleAccess {
         ],
       );
 
+  /// Tashqi amaliy (walk-in) — web `canManageWalkIn` bilan bir xil.
+  static bool canManageWalkIn(Map<String, dynamic>? user) => _roleOrPerm(
+        user,
+        permissions: const ['WALK_IN_MANAGE'],
+        defaultRoles: const ['DIRECTOR'],
+      );
+
   static bool canManageCrm(Map<String, dynamic>? user) => _roleOrPerm(
         user,
         permissions: const ['CRM_MANAGE'],

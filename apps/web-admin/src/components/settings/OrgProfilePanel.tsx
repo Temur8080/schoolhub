@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { api } from '@/lib/api';
+import { api, getUser, refreshUserProfile } from '@/lib/api';
 import { SettingsAlert, SettingsCard, SettingsPanel } from '@/components/settings/SettingsCard';
 import { PhoneInput, phonePayload } from '@/components/ui/FormattedInputs';
 
@@ -13,6 +13,9 @@ type OrgProfile = {
   email: string;
   licenseNo: string;
   inn: string;
+  hasDirector?: boolean;
+  directorFirstName?: string;
+  directorLastName?: string;
 };
 
 export function OrgProfilePanel({ orgId }: { orgId: string }) {
@@ -24,6 +27,8 @@ export function OrgProfilePanel({ orgId }: { orgId: string }) {
     email: '',
     licenseNo: '',
     inn: '',
+    directorFirstName: '',
+    directorLastName: '',
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -43,6 +48,8 @@ export function OrgProfilePanel({ orgId }: { orgId: string }) {
         email: data.profile.email,
         licenseNo: data.profile.licenseNo,
         inn: data.profile.inn,
+        directorFirstName: data.profile.directorFirstName ?? '',
+        directorLastName: data.profile.directorLastName ?? '',
       });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Yuklash xatosi');
@@ -76,9 +83,17 @@ export function OrgProfilePanel({ orgId }: { orgId: string }) {
           email: form.email.trim(),
           licenseNo: form.licenseNo.trim(),
           inn: form.inn.trim(),
+          ...(profile?.hasDirector
+            ? {
+              directorFirstName: form.directorFirstName.trim(),
+              directorLastName: form.directorLastName.trim(),
+            }
+            : {}),
         }),
       });
       setProfile(res.profile);
+      // Direktor o‘zi kirgan bo‘lsa — yon menyudagi ism ham yangilansin
+      if (getUser()?.role === 'DIRECTOR') void refreshUserProfile().catch(() => undefined);
       setOk('Tashkilot ma’lumotlari saqlandi');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Xatolik');
@@ -98,7 +113,7 @@ export function OrgProfilePanel({ orgId }: { orgId: string }) {
 
       <SettingsCard
         title="Asosiy ma’lumotlar"
-        description="Tashkilot nomi, aloqa va litsenziya rekvizitlari"
+        description="Tashkilot nomi, direktor, aloqa va litsenziya rekvizitlari"
       >
         <form onSubmit={save} className="settings-form-grid">
           <div>
@@ -116,6 +131,30 @@ export function OrgProfilePanel({ orgId }: { orgId: string }) {
             <input id="org-slug" className="input" value={profile?.slug ?? ''} readOnly disabled />
             <p className="settings-field-hint">To‘lov callback manzili uchun (o‘zgartirilmaydi)</p>
           </div>
+          {profile?.hasDirector ? (
+            <>
+              <div>
+                <label className="field-label" htmlFor="org-director-last">Direktor familiyasi</label>
+                <input
+                  id="org-director-last"
+                  className="input"
+                  required
+                  value={form.directorLastName}
+                  onChange={(e) => setForm((f) => ({ ...f, directorLastName: e.target.value }))}
+                />
+              </div>
+              <div>
+                <label className="field-label" htmlFor="org-director-first">Direktor ismi</label>
+                <input
+                  id="org-director-first"
+                  className="input"
+                  required
+                  value={form.directorFirstName}
+                  onChange={(e) => setForm((f) => ({ ...f, directorFirstName: e.target.value }))}
+                />
+              </div>
+            </>
+          ) : null}
           <div>
             <label className="field-label" htmlFor="org-phone">Telefon</label>
             <PhoneInput

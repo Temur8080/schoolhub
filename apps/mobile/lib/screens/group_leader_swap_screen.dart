@@ -7,6 +7,7 @@ import '../utils/app_datetime.dart';
 import '../widgets/loading_view.dart';
 import '../widgets/premium_card.dart';
 import 'admin/admin_widgets.dart';
+import '../utils/format_text.dart';
 
 /// Guruh rahbari: kelmagan o‘quvchini dars boshlanishidan oldin almashtirish.
 class GroupLeaderSwapScreen extends StatefulWidget {
@@ -299,10 +300,9 @@ class _GroupLeaderSwapScreenState extends State<GroupLeaderSwapScreen> {
                             .whereType<Map>()
                             .map((e) => Map<String, dynamic>.from(e))
                             .toList();
-                        final plate =
-                            (session['vehicle'] as Map?)?['plateNumber']
-                                    ?.toString() ??
-                                '—';
+                        final plate = formatPlate(
+                          (session['vehicle'] as Map?)?['plateNumber'],
+                        ).ifEmpty('—');
                         final instructor = _person(
                           session['instructor'] as Map?,
                         );

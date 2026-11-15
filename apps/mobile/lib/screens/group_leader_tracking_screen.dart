@@ -12,6 +12,7 @@ import '../services/api_client.dart';
 import '../theme/app_colors.dart';
 import '../widgets/fleet_map_widgets.dart';
 import '../widgets/loading_view.dart';
+import '../utils/format_text.dart';
 
 class GroupLeaderTrackingScreen extends StatefulWidget {
   const GroupLeaderTrackingScreen({super.key});
@@ -325,7 +326,7 @@ class _GroupLeaderTrackingScreenState extends State<GroupLeaderTrackingScreen> {
               (vehicleLocation['lat'] as num).toDouble(),
               (vehicleLocation['lng'] as num).toDouble(),
             ),
-            label: vehicle?['plateNumber']?.toString() ?? l10n.vehicle,
+            label: formatPlate(vehicle?['plateNumber']).ifEmpty(l10n.vehicle),
             color: AppColors.accent,
             icon: Icons.directions_car_rounded,
             night: night,
@@ -682,7 +683,7 @@ class _GroupLeaderTrackingScreenState extends State<GroupLeaderTrackingScreen> {
                                                     '${instructor['firstName'] ?? ''} ${instructor['lastName'] ?? ''}'
                                                         .trim(),
                                                     if (vehicle != null)
-                                                      '${vehicle['plateNumber']}',
+                                                      formatPlate(vehicle['plateNumber']),
                                                   ]
                                                   .where((e) => e.isNotEmpty)
                                                   .join(' · '),

@@ -88,7 +88,6 @@ class StaffLocationService {
   static double? _lastPostedLat;
   static double? _lastPostedLng;
   static bool _posting = false;
-  static bool _permissionOk = false;
   static bool _trackingRequired = true;
 
   static ForegroundTaskOptions get _taskOptions => ForegroundTaskOptions(
@@ -166,7 +165,7 @@ class StaffLocationService {
     return requireAndStart();
   }
 
-  static Future<StaffGpsReadyStatus> requireAndStart() async {
+  static Future<StaffGpsReadyStatus> requireAndStart({bool interactive = false}) async {
     if (kIsWeb) return StaffGpsReadyStatus.ready;
 
     final token = await ApiClient.getToken();
@@ -186,16 +185,13 @@ class StaffLocationService {
     }
 
     try {
-      await LocationService.ensurePermission(requireFine: true);
-      _permissionOk = true;
+      await LocationService.ensurePermission(requireFine: true, interactive: interactive);
     } on LocationPermissionException catch (e) {
-      _permissionOk = false;
       if (e.message.contains('bloklangan')) {
         return StaffGpsReadyStatus.permissionForever;
       }
       return StaffGpsReadyStatus.permissionDenied;
     } catch (_) {
-      _permissionOk = false;
       return StaffGpsReadyStatus.permissionDenied;
     }
 
@@ -261,7 +257,6 @@ class StaffLocationService {
     if (permission == LocationPermission.deniedForever) {
       return StaffGpsReadyStatus.permissionForever;
     }
-    _permissionOk = true;
 
     final running = await isRunning();
     if (running) {
@@ -443,7 +438,6 @@ class StaffLocationService {
         'Joylashuv ruxsati kerak. Sozlamalardan Avtomaktab uchun GPS ni yoqing.',
       );
     }
-    _permissionOk = true;
   }
 
   static Future<void> _startPositionStream() async {
@@ -502,8 +496,15 @@ class StaffLocationService {
     try {
       final token = await ApiClient.getToken();
       if (token == null) return;
+      // Fon ping'i hech qachon ruxsat oynasini chiqarmaydi — aks holda u
+      // foydalanuvchi ishlayotgan forma ustidan chiqib, uni yopib yuborardi.
+      final permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        return;
+      }
       final pos = await LocationService.tryGetCurrentPosition(
-        skipPermissionCheck: _permissionOk,
+        skipPermissionCheck: true,
       );
       if (pos == null || LocationService.isUntrustedMock(pos)) return;
       await _postPosition(pos, force: false);

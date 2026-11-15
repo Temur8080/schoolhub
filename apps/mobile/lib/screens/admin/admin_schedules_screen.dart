@@ -8,7 +8,9 @@ import '../../theme/app_colors.dart';
 import '../../widgets/list_no.dart';
 import '../../widgets/premium_card.dart';
 import '../mechanic_practical_screen.dart';
+import 'admin_walk_ins_tab.dart';
 import 'admin_widgets.dart';
+import '../../utils/format_text.dart';
 
 class AdminSchedulesScreen extends StatefulWidget {
   const AdminSchedulesScreen({super.key});
@@ -18,8 +20,10 @@ class AdminSchedulesScreen extends StatefulWidget {
 }
 
 class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabs;
+    with TickerProviderStateMixin {
+  late TabController _tabs;
+  final _walkInKey = GlobalKey<AdminWalkInsTabState>();
+  bool _canWalkIn = false;
   List<Map<String, dynamic>> _practical = [];
   List<Map<String, dynamic>> _instructors = [];
   List<Map<String, dynamic>> _vehicles = [];
@@ -48,8 +52,6 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
     _load(silent: true);
   }
 
-  List<Map<String, dynamic>> _students = [];
-
   Future<void> _load({bool silent = false}) async {
     if (!silent) {
       setState(() {
@@ -62,6 +64,16 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
     _user = await AdminOrg.user();
     final orgId = await AdminOrg.orgId();
     if (!mounted) return;
+    // «Tashqi» tabi faqat ruxsati borlarga (web `canManageWalkIn`)
+    final canWalkIn = RoleAccess.canManageWalkIn(_user);
+    if (canWalkIn != _canWalkIn) {
+      final old = _tabs;
+      setState(() {
+        _canWalkIn = canWalkIn;
+        _tabs = TabController(length: canWalkIn ? 3 : 2, vsync: this);
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    }
     if (orgId == null) {
       setState(() {
         _loading = false;
@@ -72,12 +84,16 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
     final bq = AdminOrg.branchQuery();
     final amp = AdminOrg.branchQuery(leadingAmp: true);
     final now = DateTime.now();
-    final from = DateTime(now.year, now.month, now.day)
-        .subtract(const Duration(days: 1))
-        .toIso8601String();
-    final to = DateTime(now.year, now.month, now.day)
-        .add(const Duration(days: 14))
-        .toIso8601String();
+    final from = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).subtract(const Duration(days: 1)).toIso8601String();
+    final to = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).add(const Duration(days: 14)).toIso8601String();
     final results = await Future.wait([
       AdminOrg.getJson(
         '/organizations/$orgId/bookings/practical?from=$from&to=$to$amp',
@@ -88,7 +104,6 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
         // Oddiy + qayta tayyorlash guruhlari (nazariy/amaliy)
         '/organizations/$orgId/groups${bq.isEmpty ? '?' : '$bq&'}status=active',
       ),
-      AdminOrg.getJson('/organizations/$orgId/students?limit=100$amp'),
     ]);
     if (!mounted) return;
     if (!results[0].ok) {
@@ -99,35 +114,39 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
       return;
     }
     setState(() {
-      _practical = AdminOrg.asList(results[0].data)
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
-      _instructors = AdminOrg.asList(results[1].data)
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
-      _vehicles = AdminOrg.asList(results[2].data)
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
-      _groups = AdminOrg.asList(results[3].data)
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
-      _students = AdminOrg.asList(results[4].data)
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
+      _practical = AdminOrg.asList(
+        results[0].data,
+      ).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      _instructors = AdminOrg.asList(
+        results[1].data,
+      ).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      _vehicles = AdminOrg.asList(
+        results[2].data,
+      ).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      _groups = AdminOrg.asList(
+        results[3].data,
+      ).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
       _loading = false;
     });
+  }
+
+  /// «+ → Tashqi amaliy»: «Tashqi» tabiga o‘tib, checkout formasini ochadi.
+  Future<void> _createWalkIn() async {
+    if (!_canWalkIn) return;
+    _tabs.animateTo(1);
+    for (var i = 0; i < 20 && _walkInKey.currentState == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    await _walkInKey.currentState?.openForm();
   }
 
   Future<void> _createPractical() async {
     // To‘liq qo‘shish/tahrirlash/bekor — mexanik amaliy ekrani
     if (!mounted) return;
     await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const MechanicPracticalScreen()),
+      MaterialPageRoute(
+        builder: (_) => const MechanicPracticalScreen(openFormOnStart: true),
+      ),
     );
     if (mounted) await _load();
   }
@@ -149,9 +168,9 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
     final l10n = context.l10n;
     final ids = _bookingIds(session);
     if (ids.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.adminGenericError)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.adminGenericError)));
       return;
     }
     final ok = await showDialog<bool>(
@@ -185,25 +204,28 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
       );
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(l10n.mechanicDeleted)),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(l10n.mechanicDeleted)));
     await _load();
   }
 
   Future<void> _createTheory() async {
     final l10n = context.l10n;
     if (_groups.isEmpty || _instructors.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.adminGroupTeacherMissing)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.adminGroupTeacherMissing)));
       return;
     }
     String? groupId = _groups.first['id']?.toString();
     String? instructorId = _instructors.first['id']?.toString();
     final title = TextEditingController(text: l10n.adminTheoryLesson);
     final startCtrl = TextEditingController(
-      text: DateTime.now().add(const Duration(hours: 1)).toIso8601String().substring(0, 16),
+      text: DateTime.now()
+          .add(const Duration(hours: 1))
+          .toIso8601String()
+          .substring(0, 16),
     );
     final ok = await showDialog<bool>(
       context: context,
@@ -214,7 +236,10 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                TextField(controller: title, decoration: InputDecoration(labelText: l10n.adminTitleLabel)),
+                TextField(
+                  controller: title,
+                  decoration: InputDecoration(labelText: l10n.adminTitleLabel),
+                ),
                 DropdownButtonFormField<String>(
                   initialValue: groupId,
                   decoration: InputDecoration(labelText: l10n.groups),
@@ -238,18 +263,29 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
                     for (final i in _instructors)
                       DropdownMenuItem(
                         value: i['id']?.toString(),
-                        child: Text('${i['lastName'] ?? ''} ${i['firstName'] ?? ''}'),
+                        child: Text(
+                          '${i['lastName'] ?? ''} ${i['firstName'] ?? ''}',
+                        ),
                       ),
                   ],
                   onChanged: (v) => setLocal(() => instructorId = v),
                 ),
-                TextField(controller: startCtrl, decoration: InputDecoration(labelText: l10n.adminStartLabel)),
+                TextField(
+                  controller: startCtrl,
+                  decoration: InputDecoration(labelText: l10n.adminStartLabel),
+                ),
               ],
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.adminCreate)),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(l10n.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(l10n.adminCreate),
+            ),
           ],
         ),
       ),
@@ -268,10 +304,14 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
     });
     if (!mounted) return;
     if (!res.ok) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.error ?? l10n.adminGenericError)));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(res.error ?? l10n.adminGenericError)),
+      );
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.adminTheoryCreated)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(l10n.adminTheoryCreated)));
   }
 
   String _fmt(String? iso) {
@@ -297,10 +337,9 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
 
   Future<void> _openPracticalSession(Map<String, dynamic> session) async {
     final l10n = context.l10n;
-    final students = AdminOrg.asList(session['students'])
-        .whereType<Map>()
-        .map((e) => Map<String, dynamic>.from(e))
-        .toList();
+    final students = AdminOrg.asList(
+      session['students'],
+    ).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
     final canSwap = _canSwapSession(session);
     final canCancel = RoleAccess.canManageSchedule(_user);
     await showModalBottomSheet<void>(
@@ -328,19 +367,26 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${_person(session['instructor'] as Map?)} · ${(session['vehicle'] as Map?)?['plateNumber'] ?? '—'}',
+                  '${_person(session['instructor'] as Map?)} · ${formatPlate((session['vehicle'] as Map?)?['plateNumber']).ifEmpty('—')}',
                   style: TextStyle(color: AppColors.textMuted, fontSize: 13),
                 ),
                 if (canSwap) ...[
                   const SizedBox(height: 8),
                   Text(
                     l10n.groupLeaderSwapCard,
-                    style: TextStyle(color: AppColors.accent, fontSize: 12, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      color: AppColors.accent,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ],
                 const SizedBox(height: 14),
                 if (students.isEmpty)
-                  Text(l10n.adminPracticalEmpty, style: TextStyle(color: AppColors.textMuted))
+                  Text(
+                    l10n.adminPracticalEmpty,
+                    style: TextStyle(color: AppColors.textMuted),
+                  )
                 else
                   ConstrainedBox(
                     constraints: BoxConstraints(
@@ -352,9 +398,13 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
                       separatorBuilder: (_, _) => const SizedBox(height: 8),
                       itemBuilder: (_, i) {
                         final st = students[i];
-                        final group = (st['group'] as Map?)?['name']?.toString();
+                        final group = (st['group'] as Map?)?['name']
+                            ?.toString();
                         return PremiumCard(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
                           child: Row(
                             children: [
                               Expanded(
@@ -383,7 +433,10 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
                                 TextButton(
                                   onPressed: () async {
                                     Navigator.pop(ctx);
-                                    await _swapStudent(session: session, student: st);
+                                    await _swapStudent(
+                                      session: session,
+                                      student: st,
+                                    );
                                   },
                                   child: Text(l10n.groupLeaderSwapAction),
                                 ),
@@ -421,12 +474,12 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
   }) async {
     final l10n = context.l10n;
     final orgId = await AdminOrg.orgId();
-    if (orgId == null) return;
+    if (orgId == null || !mounted) return;
     final bookingId = student['bookingId']?.toString();
     if (bookingId == null || bookingId.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.adminGenericError)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.adminGenericError)));
       return;
     }
     final day = (session['startAt']?.toString() ?? '').split('T').first;
@@ -444,10 +497,9 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
     final data = res.data is Map
         ? Map<String, dynamic>.from(res.data as Map)
         : <String, dynamic>{};
-    final candidates = AdminOrg.asList(data['swapCandidates'])
-        .whereType<Map>()
-        .map((e) => Map<String, dynamic>.from(e))
-        .toList();
+    final candidates = AdminOrg.asList(
+      data['swapCandidates'],
+    ).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
     final sessionStudentIds = AdminOrg.asList(session['students'])
         .whereType<Map>()
         .map((e) => e['id']?.toString())
@@ -459,9 +511,9 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
       return true;
     }).toList();
     if (allOptions.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.groupLeaderNoSwapCandidates)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.groupLeaderNoSwapCandidates)));
       return;
     }
 
@@ -472,7 +524,9 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
       final gid = g?['id']?.toString();
       final gname = g?['name']?.toString();
       if (gid == null || gid.isEmpty || !seenGroups.add(gid)) continue;
-      groupChoices.add(MapEntry(gid, (gname == null || gname.isEmpty) ? gid : gname));
+      groupChoices.add(
+        MapEntry(gid, (gname == null || gname.isEmpty) ? gid : gname),
+      );
     }
     groupChoices.sort((a, b) => a.value.compareTo(b.value));
 
@@ -537,7 +591,9 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
                     ),
                     const SizedBox(height: 6),
                     DropdownButtonFormField<String>(
-                      value: filterGroupId.isEmpty ? null : filterGroupId,
+                      initialValue: filterGroupId.isEmpty
+                          ? null
+                          : filterGroupId,
                       decoration: const InputDecoration(
                         isDense: true,
                         border: OutlineInputBorder(),
@@ -578,13 +634,12 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
                             itemBuilder: (_, i) {
                               final c = options[i];
                               final id = c['id']?.toString();
-                              final g =
-                                  (c['group'] as Map?)?['name']?.toString();
+                              final g = (c['group'] as Map?)?['name']
+                                  ?.toString();
                               return RadioListTile<String>(
                                 value: id ?? '',
                                 groupValue: selected,
-                                onChanged: (v) =>
-                                    setLocal(() => selected = v),
+                                onChanged: (v) => setLocal(() => selected = v),
                                 title: Text(_person(c)),
                                 subtitle: g == null || g.isEmpty
                                     ? null
@@ -620,9 +675,9 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
       );
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(l10n.groupLeaderSwapDone)),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(l10n.groupLeaderSwapDone)));
     await _load();
   }
 
@@ -632,7 +687,7 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
     final canManage = RoleAccess.canManageSchedule(_user);
     return AdminPageScaffold(
       title: l10n.adminScheduleTitle,
-      floatingActionButton: canManage
+      floatingActionButton: canManage || _canWalkIn
           ? FloatingActionButton(
               onPressed: () async {
                 final choice = await showModalBottomSheet<String>(
@@ -641,23 +696,32 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        ListTile(
-                          leading: const Icon(Icons.directions_car),
-                          title: Text(l10n.adminPracticalLesson),
-                          subtitle: Text(l10n.mechanicPracticalAdd),
-                          onTap: () => Navigator.pop(ctx, 'practical'),
-                        ),
-                        ListTile(
-                          leading: const Icon(Icons.menu_book),
-                          title: Text(l10n.adminTheoryLesson),
-                          onTap: () => Navigator.pop(ctx, 'theory'),
-                        ),
+                        if (canManage)
+                          ListTile(
+                            leading: const Icon(Icons.directions_car),
+                            title: Text(l10n.adminPracticalLesson),
+                            subtitle: Text(l10n.mechanicPracticalAdd),
+                            onTap: () => Navigator.pop(ctx, 'practical'),
+                          ),
+                        if (canManage)
+                          ListTile(
+                            leading: const Icon(Icons.menu_book),
+                            title: Text(l10n.adminTheoryLesson),
+                            onTap: () => Navigator.pop(ctx, 'theory'),
+                          ),
+                        if (_canWalkIn)
+                          ListTile(
+                            leading: const Icon(Icons.point_of_sale_outlined),
+                            title: Text(l10n.adminWalkInLesson),
+                            onTap: () => Navigator.pop(ctx, 'walkin'),
+                          ),
                       ],
                     ),
                   ),
                 );
                 if (choice == 'practical') await _createPractical();
                 if (choice == 'theory') await _createTheory();
+                if (choice == 'walkin') await _createWalkIn();
               },
               child: const Icon(Icons.add),
             )
@@ -670,6 +734,7 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
             unselectedLabelColor: AppColors.textMuted,
             tabs: [
               Tab(text: l10n.adminTabPractical),
+              if (_canWalkIn) Tab(text: l10n.adminTabWalkIn),
               Tab(text: l10n.adminTabInfo),
             ],
           ),
@@ -696,108 +761,97 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
                                       separatorBuilder: (_, _) =>
                                           const SizedBox(height: 8),
                                       itemBuilder: (_, i) {
-                                  final s = _practical[i];
-                                  final instructor = s['instructor'] as Map?;
-                                  final vehicle = s['vehicle'] as Map?;
-                                  final tracking = s['tracking'] as Map?;
-                                  final canSwap = _canSwapSession(s);
-                                  return PremiumCard(
-                                    padding: const EdgeInsets.all(14),
-                                    onTap: () => _openPracticalSession(s),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            ListNo(i + 1),
-                                            Expanded(
-                                              child: Text(
-                                                _fmt(s['startAt']?.toString()),
-                                                style: TextStyle(
-                                                  fontWeight: FontWeight.w800,
-                                                  color: AppColors.text,
-                                                ),
-                                              ),
-                                            ),
-                                            if (canManage)
-                                              IconButton(
-                                                tooltip: l10n.deleteAction,
-                                                icon: Icon(
-                                                  Icons.delete_outline_rounded,
-                                                  color: AppColors.danger,
-                                                  size: 22,
-                                                ),
-                                                onPressed: () =>
-                                                    _cancelPractical(s),
-                                              )
-                                            else
-                                              Icon(
-                                                Icons.chevron_right_rounded,
-                                                color: AppColors.textLight,
-                                                size: 20,
-                                              ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          '${instructor?['lastName'] ?? ''} ${instructor?['firstName'] ?? ''} · ${vehicle?['plateNumber'] ?? '—'}',
-                                          style: TextStyle(
-                                            fontSize: 12.5,
-                                            color: AppColors.textMuted,
-                                          ),
-                                        ),
-                                        Text(
-                                          l10n.adminOccupancy(
-                                            '${s['occupancy'] ?? 0}',
-                                            '${s['capacity'] ?? 1}',
-                                          ),
-                                          style: TextStyle(
-                                            fontSize: 12.5,
-                                            color: AppColors.textMuted,
-                                          ),
-                                        ),
-                                        if (canSwap) ...[
-                                          const SizedBox(height: 6),
-                                          Text(
-                                            l10n.groupLeaderSwapAction,
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w700,
-                                              color: AppColors.accent,
-                                            ),
-                                          ),
-                                        ],
-                                        if (tracking != null) ...[
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            tracking['reached'] == true
-                                                ? l10n.adminPolygonReached(
-                                                    tracking['areaName']
-                                                            ?.toString() ??
-                                                        l10n
-                                                            .adminPolygonReachedDefault,
-                                                    '${tracking['totalKm'] ?? 0}',
-                                                  )
-                                                : l10n.adminPolygonNotReached(
-                                                    '${tracking['totalKm'] ?? 0}',
+                                        final s = _practical[i];
+                                        final instructor =
+                                            s['instructor'] as Map?;
+                                        final vehicle = s['vehicle'] as Map?;
+                                        final canSwap = _canSwapSession(s);
+                                        return PremiumCard(
+                                          padding: const EdgeInsets.all(14),
+                                          onTap: () => _openPracticalSession(s),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
+                                                children: [
+                                                  ListNo(i + 1),
+                                                  Expanded(
+                                                    child: Text(
+                                                      _fmt(
+                                                        s['startAt']
+                                                            ?.toString(),
+                                                      ),
+                                                      style: TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                        color: AppColors.text,
+                                                      ),
+                                                    ),
                                                   ),
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              color: AppColors.accent,
-                                              fontWeight: FontWeight.w700,
-                                            ),
+                                                  if (canManage)
+                                                    IconButton(
+                                                      tooltip:
+                                                          l10n.deleteAction,
+                                                      icon: Icon(
+                                                        Icons
+                                                            .delete_outline_rounded,
+                                                        color: AppColors.danger,
+                                                        size: 22,
+                                                      ),
+                                                      onPressed: () =>
+                                                          _cancelPractical(s),
+                                                    )
+                                                  else
+                                                    Icon(
+                                                      Icons
+                                                          .chevron_right_rounded,
+                                                      color:
+                                                          AppColors.textLight,
+                                                      size: 20,
+                                                    ),
+                                                ],
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                '${instructor?['lastName'] ?? ''} ${instructor?['firstName'] ?? ''} · ${formatPlate(vehicle?['plateNumber']).ifEmpty('—')}',
+                                                style: TextStyle(
+                                                  fontSize: 12.5,
+                                                  color: AppColors.textMuted,
+                                                ),
+                                              ),
+                                              Text(
+                                                l10n.adminOccupancy(
+                                                  '${s['occupancy'] ?? 0}',
+                                                  '${s['capacity'] ?? 1}',
+                                                ),
+                                                style: TextStyle(
+                                                  fontSize: 12.5,
+                                                  color: AppColors.textMuted,
+                                                ),
+                                              ),
+                                              if (canSwap) ...[
+                                                const SizedBox(height: 6),
+                                                Text(
+                                                  l10n.groupLeaderSwapAction,
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: AppColors.accent,
+                                                  ),
+                                                ),
+                                              ],
+                                            ],
                                           ),
-                                        ],
-                                      ],
-                                    ),
-                                  );
+                                        );
                                       },
                                     ),
                                   ),
                           ),
                         ],
                       ),
+                      if (_canWalkIn)
+                        AdminWalkInsTab(key: _walkInKey, user: _user),
                       ListView(
                         padding: const EdgeInsets.all(16),
                         children: [

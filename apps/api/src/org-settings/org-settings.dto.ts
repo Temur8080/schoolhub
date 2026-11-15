@@ -134,6 +134,18 @@ export class UpdateOrgSettingsDto {
     @MaxLength(20)
     inn?: string;
 
+    @ApiPropertyOptional({ description: 'Direktor ismi (DIRECTOR foydalanuvchisi)' })
+    @IsOptional()
+    @IsString()
+    @MaxLength(100)
+    directorFirstName?: string;
+
+    @ApiPropertyOptional({ description: 'Direktor familiyasi (DIRECTOR foydalanuvchisi)' })
+    @IsOptional()
+    @IsString()
+    @MaxLength(100)
+    directorLastName?: string;
+
     @ApiPropertyOptional()
     @IsOptional()
     @IsString()

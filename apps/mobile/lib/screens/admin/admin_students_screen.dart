@@ -12,8 +12,14 @@ import '../../widgets/list_no.dart';
 import '../../widgets/premium_card.dart';
 import '../../widgets/typed_input_formatters.dart';
 import '../../widgets/soft_action_icons.dart';
+import 'admin_student_history_screen.dart';
 import 'admin_student_payment_sheet.dart';
 import 'admin_widgets.dart';
+
+String _money(dynamic v) {
+  final n = v is num ? v : num.tryParse('${v ?? 0}') ?? 0;
+  return groupThousands(n.round().toString());
+}
 
 int _byLastName(Map a, Map b) {
   final last = (a['lastName'] ?? '')
@@ -171,8 +177,16 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                TextField(controller: first, decoration: InputDecoration(labelText: l10n.adminFirstName)),
-                TextField(controller: last, decoration: InputDecoration(labelText: l10n.adminLastName)),
+                TextField(
+                  controller: last,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: InputDecoration(labelText: l10n.adminLastName),
+                ),
+                TextField(
+                  controller: first,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: InputDecoration(labelText: l10n.adminFirstName),
+                ),
                 TextField(
                   controller: phone,
                   decoration: InputDecoration(labelText: '${l10n.adminPhone} (${l10n.optional})'),
@@ -182,7 +196,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                 if (canAssignReferrer) ...[
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String?>(
-                    value: referredByUserId,
+                    initialValue: referredByUserId,
                     decoration: InputDecoration(
                       labelText: '${l10n.adminReferredBy} (${l10n.optional})',
                     ),
@@ -291,9 +305,15 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                                   ListNo(i + 1),
                                   Expanded(
                                     child: InkWell(
-                                      onTap: _canMutate
-                                          ? () => _showForm(existing: s)
-                                          : null,
+                                      // Web kabi: o‘quvchi ustiga bosilganda dars tarixi
+                                      onTap: () => Navigator.of(context).push(
+                                        MaterialPageRoute(
+                                          builder: (_) => AdminStudentHistoryScreen(
+                                            studentId: s['id'].toString(),
+                                            studentName: name,
+                                          ),
+                                        ),
+                                      ),
                                       child: Column(
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
@@ -307,7 +327,11 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                                           ),
                                           const SizedBox(height: 2),
                                           Text(
-                                            '${s['phone'] ?? ''} · ${s['status'] ?? ''}',
+                                            [
+                                              if ((s['phone'] ?? '').toString().isNotEmpty)
+                                                displayUzPhone(s['phone'].toString()),
+                                              l10n.studentStatusLabel(s['status']?.toString()),
+                                            ].join(' · '),
                                             style: TextStyle(
                                               fontSize: 12.5,
                                               color: AppColors.textMuted,
@@ -324,7 +348,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                                             ),
                                           if (paid != null || total != null)
                                             Text(
-                                              '${paid ?? 0} / ${total ?? 0} so‘m',
+                                              '${_money(paid)} / ${_money(total)} so‘m',
                                               style: TextStyle(
                                                 fontSize: 12,
                                                 color: AppColors.textMuted,

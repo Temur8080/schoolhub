@@ -35,3 +35,23 @@ String _formatToken(String token) {
       })
       .join('-');
 }
+
+/// Avtomobil davlat raqami (web `formatPlate` bilan bir xil):
+/// 01A123BC → «01 A 123 BC», 01123ABC → «01 123 ABC», 01123AB → «01 123 AB».
+String formatPlate(dynamic raw) {
+  final value = (raw ?? '').toString().trim();
+  if (value.isEmpty) return '';
+  final s = value.toUpperCase().replaceAll(RegExp(r'[\s-]+'), '');
+  var m = RegExp(r'^(\d{2})(\d{3})([A-Z]{3})$').firstMatch(s);
+  if (m != null) return '${m[1]} ${m[2]} ${m[3]}';
+  m = RegExp(r'^(\d{2})([A-Z])(\d{3})([A-Z]{2})$').firstMatch(s);
+  if (m != null) return '${m[1]} ${m[2]} ${m[3]} ${m[4]}';
+  m = RegExp(r'^(\d{2})(\d{3,4})([A-Z]{2})$').firstMatch(s);
+  if (m != null) return '${m[1]} ${m[2]} ${m[3]}';
+  return value.replaceAll(RegExp(r'\s+'), ' ').toUpperCase();
+}
+
+extension EmptyFallback on String {
+  /// Bo‘sh bo‘lsa — [fallback].
+  String ifEmpty(String fallback) => isEmpty ? fallback : this;
+}

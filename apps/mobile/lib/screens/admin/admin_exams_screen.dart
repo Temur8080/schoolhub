@@ -24,7 +24,7 @@ class _AdminExamsScreenState extends State<AdminExamsScreen> {
   String? _error;
   String _examType = '';
   String _status = '';
-  String _groupId = '';
+  final String _groupId = '';
   late DateTime _month;
 
   static const _types = <String, String>{
@@ -207,7 +207,7 @@ class _AdminExamsScreenState extends State<AdminExamsScreen> {
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
-                    value: groupId.isEmpty ? '' : groupId,
+                    initialValue: groupId.isEmpty ? '' : groupId,
                     decoration: InputDecoration(
                       labelText: l10n.notifyStudentsGroup,
                       isDense: true,
@@ -367,7 +367,7 @@ class _AdminExamsScreenState extends State<AdminExamsScreen> {
     final orgId = await AdminOrg.orgId();
     if (orgId == null) return;
     final id = row['id']?.toString();
-    if (id == null) return;
+    if (id == null || !mounted) return;
 
     var status = 'PASSED';
     final scoreCtrl = TextEditingController(
@@ -409,7 +409,7 @@ class _AdminExamsScreenState extends State<AdminExamsScreen> {
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
-                    value: status,
+                    initialValue: status,
                     decoration: InputDecoration(
                       labelText: l10n.adminExamsResult,
                       border: const OutlineInputBorder(),

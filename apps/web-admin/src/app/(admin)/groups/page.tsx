@@ -67,6 +67,18 @@ function personName(p?: PersonRef | null) {
     return formatPersonName(`${p.firstName} ${p.lastName}`.trim());
 }
 
+/** Tugash sanasi o‘tgan, lekin guruh hali yopilmagan. */
+function isGroupOverdue(g: { isActive?: boolean; endDate?: string | null }) {
+    return g.isActive !== false && !!g.endDate
+        && new Date(g.endDate).getTime() < new Date().setHours(0, 0, 0, 0);
+}
+
+/** Ro‘yxat tartibi: faol → muddati o‘tgan → tugatilgan. */
+function groupSortRank(g: { isActive?: boolean; endDate?: string | null }) {
+    if (g.isActive === false) return 2;
+    return isGroupOverdue(g) ? 1 : 0;
+}
+
 export default function GroupsPage() {
     const user = getUser();
     const orgId = user?.organizationId;
@@ -155,7 +167,9 @@ export default function GroupsPage() {
                 .join(' ')
                 .toLowerCase();
             return hay.includes(q);
-        });
+        })
+            // Barqaror saralash — har toifa ichida server tartibi saqlanadi
+            .sort((a, b) => groupSortRank(a) - groupSortRank(b));
     }, [groups, query, categoryFilter, statusFilter]);
 
     function clearFilters() {
@@ -392,8 +406,7 @@ export default function GroupsPage() {
                                 ? Math.round((g._count.students / g.maxStudents) * 100)
                                 : 0;
                             const isActive = g.isActive !== false;
-                            const isOverdue =
-                                isActive && !!g.endDate && new Date(g.endDate).getTime() < new Date().setHours(0, 0, 0, 0);
+                            const isOverdue = isGroupOverdue(g);
                             return (
                                 <tr key={g.id}>
                                     <td>

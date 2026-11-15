@@ -438,7 +438,7 @@ export default function ExpensesPage() {
           </>
         )}
       >
-        <div className="page-head__stats">
+        <div className="page-head__stats page-head__stats--row">
           <div className="page-head__stat">
             <strong>{formatSom(summary?.totalAmount ?? 0)} so‘m</strong>
             <span>{isFullMonth ? 'Oy jami' : 'Davr jami'} · {summary?.totalCount ?? 0} ta</span>

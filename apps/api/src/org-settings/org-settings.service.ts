@@ -243,7 +243,31 @@ export class OrgSettingsService {
             select: this.orgSelect,
         });
         if (!org) throw new NotFoundException('Tashkilot topilmadi');
-        return this.buildResponse(org);
+        return this.withDirector(this.buildResponse(org), await this.findDirector(organizationId));
+    }
+
+    /** Tashkilot direktori — eng birinchi yaratilgan faol DIRECTOR hisobi. */
+    private findDirector(organizationId: string) {
+        return this.prisma.user.findFirst({
+            where: { organizationId, role: UserRole.DIRECTOR, isActive: true },
+            orderBy: { createdAt: 'asc' },
+            select: { id: true, firstName: true, lastName: true },
+        });
+    }
+
+    private withDirector<T extends { profile: Record<string, unknown> }>(
+        res: T,
+        director: { firstName: string; lastName: string } | null,
+    ) {
+        return {
+            ...res,
+            profile: {
+                ...res.profile,
+                hasDirector: !!director,
+                directorFirstName: director?.firstName ?? '',
+                directorLastName: director?.lastName ?? '',
+            },
+        };
     }
 
     /** Payroll hisob uchun (auth ichida chaqiriladi) */
@@ -460,15 +484,41 @@ export class OrgSettingsService {
             }
         }
 
-        if (Object.keys(data).length === 0) {
+        let director = await this.findDirector(organizationId);
+        const directorData: { firstName?: string; lastName?: string } = {};
+        if (dto.directorFirstName !== undefined) {
+            const v = dto.directorFirstName.trim();
+            if (!v) throw new BadRequestException('Direktor ismi bo‘sh bo‘lmasligi kerak');
+            directorData.firstName = v;
+        }
+        if (dto.directorLastName !== undefined) {
+            const v = dto.directorLastName.trim();
+            if (!v) throw new BadRequestException('Direktor familiyasi bo‘sh bo‘lmasligi kerak');
+            directorData.lastName = v;
+        }
+        const hasDirectorChange = Object.keys(directorData).length > 0;
+        if (hasDirectorChange && !director) {
+            throw new BadRequestException('Tashkilotda direktor hisobi topilmadi');
+        }
+
+        if (Object.keys(data).length === 0 && !hasDirectorChange) {
             throw new BadRequestException('Yangilash uchun maydon yo‘q');
         }
-        const org = await this.prisma.organization.update({
-            where: { id: organizationId },
-            data: data as never,
-            select: this.orgSelect,
-        });
-        return this.buildResponse(org);
+        if (hasDirectorChange && director) {
+            director = await this.prisma.user.update({
+                where: { id: director.id },
+                data: directorData,
+                select: { id: true, firstName: true, lastName: true },
+            });
+        }
+        const org = Object.keys(data).length
+            ? await this.prisma.organization.update({
+                where: { id: organizationId },
+                data: data as never,
+                select: this.orgSelect,
+            })
+            : existing;
+        return this.withDirector(this.buildResponse(org), director);
     }
 
     async applyPayrollDefaults(organizationId: string, user: JwtPayload) {

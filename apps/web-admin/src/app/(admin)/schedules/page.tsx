@@ -73,8 +73,12 @@ interface Group {
     kind?: string;
 }
 
+const RETRAINING_POOL_NAME = 'Qayta tayyorlash';
 function groupScheduleLabel(g: Group) {
-    return g.kind === 'RETRAINING' ? `${g.name} · Qayta tayyorlash` : g.name;
+    if (g.kind !== 'RETRAINING')
+        return g.name;
+    // Guruhsiz qayta tayyorlash o‘quvchilari avtomatik «Qayta tayyorlash» pool guruhida
+    return g.name === RETRAINING_POOL_NAME ? g.name : `${g.name} · ${RETRAINING_POOL_NAME}`;
 }
 interface StaffOption {
     id: string;
@@ -98,15 +102,6 @@ interface PracticeAreaOption {
     id: string;
     name: string;
     isActive?: boolean;
-}
-interface ApproachOption {
-    key: string;
-    routeId?: string;
-    label: string;
-    distanceM: number | null;
-    durationSec: number | null;
-    waypoints: Array<{ lat: number; lng: number }>;
-    source: 'existing' | 'osrm' | 'via';
 }
 interface StudentOption {
     id: string;
@@ -333,25 +328,11 @@ const emptyPractical = {
     startAt: '',
     endAt: '',
 };
-const emptyMonthly = {
-    studentIds: [] as string[],
-    instructorId: '',
-    vehicleId: '',
-    practiceAreaId: '',
-    routeIds: [] as string[],
-    year: new Date().getFullYear(),
-    month: new Date().getMonth() + 1,
-    days: [] as number[],
-    startTime: '09:00',
-};
 function daysInMonth(year: number, month: number) {
     return new Date(year, month, 0).getDate();
 }
 function toggleId(list: string[], id: string) {
     return list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
-}
-function toggleDay(list: number[], day: number) {
-    return list.includes(day) ? list.filter((item) => item !== day) : [...list, day].sort((a, b) => a - b);
 }
 function instructorAssignedVehicleId(vehicles: VehicleOption[], instructorId: string) {
     if (!instructorId)
@@ -418,8 +399,6 @@ export default function SchedulesPage() {
     const [teachers, setTeachers] = useState<StaffOption[]>([]);
     const [vehicles, setVehicles] = useState<VehicleOption[]>([]);
     const [practiceAreas, setPracticeAreas] = useState<PracticeAreaOption[]>([]);
-    const [approaches, setApproaches] = useState<ApproachOption[]>([]);
-    const [approachesLoading, setApproachesLoading] = useState(false);
     const [students, setStudents] = useState<StudentOption[]>([]);
     const [tab, setTab] = useState<'theory' | 'practical' | 'walkin'>(
         isPracticeDesk && canWalkIn ? 'walkin' : 'practical',
@@ -433,7 +412,6 @@ export default function SchedulesPage() {
     const [creatingTheory, setCreatingTheory] = useState(false);
     const [creatingPractical, setCreatingPractical] = useState(false);
     const [joiningPractical, setJoiningPractical] = useState<PracticalSession | null>(null);
-    const [creatingMonthly, setCreatingMonthly] = useState(false);
     const [creatingWalkIn, setCreatingWalkIn] = useState(false);
     const [editingWalkIn, setEditingWalkIn] = useState<WalkInItem | null>(null);
     const [walkInForm, setWalkInForm] = useState(emptyWalkIn);
@@ -452,12 +430,10 @@ export default function SchedulesPage() {
     const [swapLoading, setSwapLoading] = useState(false);
     const [theoryForm, setTheoryForm] = useState(emptyTheory);
     const [practicalForm, setPracticalForm] = useState(emptyPractical);
-    const [monthlyForm, setMonthlyForm] = useState(emptyMonthly);
     const [editing, setEditing] = useState<Schedule | null>(null);
     const [form, setForm] = useState({ title: '', startAt: '', endAt: '', location: '' });
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
-    const [planResult, setPlanResult] = useState('');
     // Vaqt tanlangandan keyin shu oraliqda bo‘sh instruktor/mashinalar
     const [practicalAvail, setPracticalAvail] = useState<ResourceAvailability | null>(null);
     const [practicalAvailLoading, setPracticalAvailLoading] = useState(false);
@@ -603,7 +579,6 @@ export default function SchedulesPage() {
             return '';
         return `${formatTimeShort(c.startAt)}–${formatTimeShort(c.endAt)}${c.kind === 'WALK_IN' ? ' (tashqi)' : ''}`;
     }
-    const monthDayCount = useMemo(() => daysInMonth(monthlyForm.year, monthlyForm.month), [monthlyForm.year, monthlyForm.month]);
     const filterDayCount = useMemo(() => daysInMonth(filterYear, filterMonth), [filterYear, filterMonth]);
     const filterYearOptions = useMemo(() => {
         const y = new Date().getFullYear();
@@ -683,64 +658,12 @@ export default function SchedulesPage() {
             .then((items) => setPracticeAreas(items.filter((a) => a.isActive !== false)))
             .catch(() => setPracticeAreas([]));
     }
-    async function loadApproaches(practiceAreaId: string, vehicleId?: string): Promise<ApproachOption[]> {
-        if (!orgId || !practiceAreaId) {
-            setApproaches([]);
-            return [];
-        }
-        setApproachesLoading(true);
-        try {
-            const params = new URLSearchParams();
-            if (vehicleId)
-                params.set('vehicleId', vehicleId);
-            const q = params.toString() ? `?${params}` : '';
-            const res = await api<{ approaches: ApproachOption[] }>(
-                `/organizations/${orgId}/telematics/practice-areas/${practiceAreaId}/approaches${q}`,
-            );
-            const list = res.approaches ?? [];
-            setApproaches(list);
-            return list;
-        }
-        catch (e) {
-            setApproaches([]);
-            setError(e instanceof Error ? e.message : 'Yo‘nalishlar yuklanmadi');
-            return [] as ApproachOption[];
-        }
-        finally {
-            setApproachesLoading(false);
-        }
-    }
-    async function resolveRouteId(
-        practiceAreaId: string,
-        approachKey: string,
-        existingRouteId?: string,
-        approachOverride?: ApproachOption,
-    ) {
-        if (!orgId)
-            throw new Error('Tashkilot topilmadi');
-        if (existingRouteId)
-            return existingRouteId;
-        const approach = approachOverride ?? approaches.find((a) => a.key === approachKey);
-        if (approach?.routeId)
-            return approach.routeId;
-        if (!approach)
-            throw new Error('Yo‘nalish tanlang');
-        const created = await api<{ id: string }>(`/organizations/${orgId}/telematics/practice-areas/approaches`, {
-            method: 'POST',
-            body: JSON.stringify({
-                practiceAreaId,
-                label: approach.label,
-                waypoints: approach.waypoints,
-            }),
-        });
-        return created.id;
-    }
     function loadStudents(groupId: string) {
         if (!orgId || !groupId) {
             setStudents([]);
             return;
         }
-        const params = new URLSearchParams({ groupId, limit: '100' });
+        const params = new URLSearchParams({ groupId, limit: '500' });
         if (activeBranchId)
             params.set('branchId', activeBranchId);
         api<{
@@ -757,7 +680,7 @@ export default function SchedulesPage() {
             return;
         }
         Promise.all(groupIds.map((groupId) => {
-            const params = new URLSearchParams({ groupId, limit: '100' });
+            const params = new URLSearchParams({ groupId, limit: '500' });
             if (activeBranchId)
                 params.set('branchId', activeBranchId);
             return api<{ data: StudentOption[] }>(`/organizations/${orgId}/students?${params}`)
@@ -842,7 +765,7 @@ export default function SchedulesPage() {
         .join(', ');
     const showGroupCol = !selectedGroup;
     const theoryStaff = [...teachers, ...instructors.filter((i) => !teachers.some((t) => t.id === i.id))];
-    const selectedVehicle = vehicles.find((v) => v.id === practicalForm.vehicleId || v.id === monthlyForm.vehicleId);
+    const selectedVehicle = vehicles.find((v) => v.id === practicalForm.vehicleId);
     function applyInstructorChoice<T extends {
         instructorId: string;
         vehicleId: string;
@@ -1082,7 +1005,6 @@ export default function SchedulesPage() {
             ...emptyPractical,
             practiceAreaId: solePracticeAreaId(practiceAreas),
         });
-        setApproaches([]);
         applyPracticalGroups(selectedGroup ? [selectedGroup] : (groups[0] ? [groups[0].id] : []));
         setError('');
     }
@@ -1111,20 +1033,6 @@ export default function SchedulesPage() {
             startAt: toLocalInput(session.startAt),
             endAt: toLocalInput(session.endAt || session.startAt),
         });
-    }
-    function openCreateMonthly() {
-        const now = new Date();
-        setCreatingMonthly(true);
-        setMonthlyForm({
-            ...emptyMonthly,
-            year: now.getFullYear(),
-            month: now.getMonth() + 1,
-            practiceAreaId: solePracticeAreaId(practiceAreas),
-        });
-        setApproaches([]);
-        setPlanResult('');
-        applyCreateGroup(pickCreateGroupId());
-        setError('');
     }
     function openEdit(s: Schedule) {
         setEditing(s);
@@ -1365,73 +1273,6 @@ export default function SchedulesPage() {
             setSwapLoading(false);
         }
     }
-    async function saveMonthly() {
-        if (!orgId)
-            return;
-        if (!createGroupId) {
-            setError('Guruh tanlang');
-            return;
-        }
-        setSaving(true);
-        setError('');
-        setPlanResult('');
-        try {
-            if (!monthlyForm.practiceAreaId)
-                throw new Error('Poligon tanlang');
-            let routeIds = monthlyForm.routeIds.filter(Boolean);
-            if (!routeIds.length) {
-                if (!monthlyForm.practiceAreaId)
-                    throw new Error('Poligon tanlang');
-                const list = approaches.length
-                    ? approaches
-                    : await loadApproaches(monthlyForm.practiceAreaId, monthlyForm.vehicleId);
-                const first = list[0];
-                if (!first)
-                    throw new Error('Yo‘nalish topilmadi');
-                const routeId = await resolveRouteId(
-                    monthlyForm.practiceAreaId,
-                    first.key,
-                    first.routeId,
-                    first,
-                );
-                routeIds = [routeId];
-            }
-            const result = await api<{
-                createdDays: number;
-                createdBookings: number;
-                skipped: Array<{
-                    day: number;
-                    reason: string;
-                }>;
-            }>(`/organizations/${orgId}/bookings/monthly-plan`, {
-                method: 'POST',
-                body: JSON.stringify({
-                    studentIds: monthlyForm.studentIds,
-                    instructorId: monthlyForm.instructorId,
-                    vehicleId: monthlyForm.vehicleId,
-                    practiceAreaId: monthlyForm.practiceAreaId,
-                    routeIds,
-                    year: monthlyForm.year,
-                    month: monthlyForm.month,
-                    days: monthlyForm.days,
-                    startTime: monthlyForm.startTime,
-                }),
-            });
-            setPlanResult(`${result.createdDays} kun · ${result.createdBookings} bandlov yaratildi`
-                + (result.skipped.length
-                    ? `. O‘tkazib yuborildi: ${result.skipped.map((s) => `${s.day} (${s.reason})`).join(', ')}`
-                    : ''));
-            loadPractical(selectedGroup || undefined);
-            loadOptions();
-            setTab('practical');
-        }
-        catch (e) {
-            setError(e instanceof Error ? e.message : 'Xatolik');
-        }
-        finally {
-            setSaving(false);
-        }
-    }
     async function saveEdit() {
         if (!editing)
             return;
@@ -1661,9 +1502,6 @@ export default function SchedulesPage() {
                 )}
                 {!isPracticeDesk && (
                   <>
-                    <button type="button" className="modal-close" onClick={openCreateMonthly} disabled={!groups.length}>
-                      + Oylik grafik
-                    </button>
                     <button type="button" className="btn btn-secondary btn-sm" onClick={openCreateTheory} disabled={!groups.length}>
                       + Nazariy dars
                     </button>
@@ -1678,7 +1516,7 @@ export default function SchedulesPage() {
         </div>
       </div>
       <PageBody>
-        {error && !creatingTheory && !creatingPractical && !creatingMonthly && !creatingWalkIn && !editing && !editingPractical && !swapTarget && (
+        {error && !creatingTheory && !creatingPractical && !creatingWalkIn && !editing && !editingPractical && !swapTarget && (
           <div className="alert alert-error">{error}</div>
         )}
 
@@ -1826,8 +1664,6 @@ export default function SchedulesPage() {
                 {showGroupCol && <th>Guruh</th>}
                 <th>Instruktor</th>
                 <th>Avtomobil</th>
-                <th>Marshrut</th>
-                <th>Poligon</th>
                 <th>Bandlik</th>
                 <th>O&apos;quvchilar</th>
                 <th>Qo&apos;shgan</th>
@@ -1879,24 +1715,6 @@ export default function SchedulesPage() {
                         </span>
                       </div>
                     ) : <span className="cell-muted">—</span>}
-                  </td>
-                  <td>{session.route?.name ?? <span className="cell-muted">—</span>}</td>
-                  <td>
-                    {session.practiceArea?.name || session.tracking?.areaName ? (
-                      <div className="sch-stack">
-                        <span className="cell-primary">
-                          {session.practiceArea?.name ?? session.tracking?.areaName}
-                        </span>
-                        {session.tracking?.reached ? (
-                          <span className="cell-muted">
-                            {session.tracking.insideNow ? 'Hozir poligonda' : 'Yetib borgan'}
-                            {session.tracking.dwellMinutes ? ` · ${session.tracking.dwellMinutes} daq` : ''}
-                          </span>
-                        ) : null}
-                      </div>
-                    ) : (
-                      <span className="cell-muted">—</span>
-                    )}
                   </td>
                   <td>
                     {(() => {
@@ -1983,7 +1801,7 @@ export default function SchedulesPage() {
               );
               })}
               {!practical.length && (
-                <tr><td colSpan={(canManage ? 11 : 10) + (showGroupCol ? 1 : 0)} className="empty empty--state">
+                <tr><td colSpan={(canManage ? 9 : 8) + (showGroupCol ? 1 : 0)} className="empty empty--state">
                   Amaliy mashg‘ulotlar yo‘q
                 </td></tr>
               )}
@@ -2836,177 +2654,6 @@ export default function SchedulesPage() {
                     : joiningPractical
                       ? 'Joyga qo‘shish'
                       : 'Yaratish'}
-              </button>
-            </div>
-          </div>
-        </div>)}
-
-      {canManage && creatingMonthly && (<div className="modal-overlay" onClick={() => setCreatingMonthly(false)} role="presentation">
-          <div className="modal-panel form-modal sch-modal sch-modal--wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-            <div className="modal-header">
-              <div>
-                <h2 className="sch-modal__title">Oylik amaliy grafik</h2>
-                <div className="cell-muted">{createGroupName || 'Guruh tanlang'}</div>
-              </div>
-              <button type="button" className="modal-close" onClick={() => setCreatingMonthly(false)} aria-label="Yopish" title="Yopish (Esc)"><CloseIcon /></button>
-            </div>
-            <div className="sch-modal__body sch-modal__body--scroll">
-              {error && <div className="alert alert-error">{error}</div>}
-              {planResult && <div className="alert alert-success">{planResult}</div>}
-              <div>
-                <label className="field-label">Guruh</label>
-                <select
-                  className="select"
-                  value={createGroupId}
-                  onChange={(e) => {
-                    applyCreateGroup(e.target.value);
-                    setMonthlyForm((f) => ({ ...f, studentIds: [] }));
-                  }}
-                >
-                  <option value="">Tanlang</option>
-                  {groups.map((g) => <option key={g.id} value={g.id}>{groupScheduleLabel(g)}</option>)}
-                </select>
-              </div>
-              <StudentMultiSelect
-                value={monthlyForm.studentIds}
-                capacity={vehicles.find((v) => v.id === monthlyForm.vehicleId)?.studentCapacity}
-                onChange={(studentIds) => setMonthlyForm((f) => ({ ...f, studentIds }))}
-              />
-              <div className="sch-modal__row">
-                <div>
-                  <label className="field-label">Instruktor</label>
-                  <select className="select" value={monthlyForm.instructorId} onChange={(e) => {
-                    const instructorId = e.target.value;
-                    setMonthlyForm((f) => {
-                      const next = applyInstructorChoice(f, instructorId);
-                      if (next.practiceAreaId)
-                        void loadApproaches(next.practiceAreaId, next.vehicleId || undefined);
-                      return next;
-                    });
-                  }}>
-                    <option value="">Tanlang</option>
-                    {instructors.map((person) => (<option key={person.id} value={person.id}>{formatPersonDisplay(person)}</option>))}
-                  </select>
-                </div>
-                <div>
-                  <label className="field-label">Avtomobil</label>
-                  <select className="select" value={monthlyForm.vehicleId} onChange={(e) => setMonthlyForm((f) => ({ ...f, vehicleId: e.target.value }))}>
-                    <option value="">Tanlang</option>
-                    {vehicles.map((vehicle) => (<option key={vehicle.id} value={vehicle.id}>{formatPlate(vehicle.plateNumber)}</option>))}
-                  </select>
-                </div>
-              </div>
-              <div>
-                <label className="field-label">Poligon</label>
-                <select
-                  className="select"
-                  value={monthlyForm.practiceAreaId}
-                  onChange={async (e) => {
-                    const practiceAreaId = e.target.value;
-                    setMonthlyForm((f) => ({ ...f, practiceAreaId, routeIds: [] }));
-                    if (practiceAreaId) {
-                      await loadApproaches(practiceAreaId, monthlyForm.vehicleId || undefined);
-                    }
-                    else {
-                      setApproaches([]);
-                    }
-                  }}
-                >
-                  <option value="">Tanlang</option>
-                  {practiceAreas.map((area) => (
-                    <option key={area.id} value={area.id}>{area.name}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="field-label">Yo‘nalishlar (kunlar bo‘yicha navbat)</label>
-                <div className="sch-route-picks">
-                  {approachesLoading && <span className="cell-muted">Yo‘nalishlar yuklanmoqda...</span>}
-                  {!approachesLoading && approaches.map((approach) => {
-                    const checked = monthlyForm.routeIds.includes(approach.routeId || approach.key);
-                    return (
-                      <label key={approach.key} className={`sch-route-pick${checked ? ' is-on' : ''}`}>
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={async () => {
-                            if (!monthlyForm.practiceAreaId)
-                              return;
-                            try {
-                              const routeId = await resolveRouteId(
-                                monthlyForm.practiceAreaId,
-                                approach.key,
-                                approach.routeId,
-                                approach,
-                              );
-                              setMonthlyForm((f) => ({
-                                ...f,
-                                routeIds: toggleId(f.routeIds, routeId),
-                              }));
-                            }
-                            catch (err) {
-                              setError(err instanceof Error ? err.message : 'Yo‘nalish saqlanmadi');
-                            }
-                          }}
-                        />
-                        {approach.label}
-                        {approach.distanceM != null ? ` · ${Math.round(approach.distanceM / 100) / 10} km` : ''}
-                      </label>
-                    );
-                  })}
-                  {!approachesLoading && !approaches.length && monthlyForm.practiceAreaId && (
-                    <span className="cell-muted">Yo‘nalish topilmadi</span>
-                  )}
-                  {!monthlyForm.practiceAreaId && (
-                    <span className="cell-muted">Avval poligon tanlang</span>
-                  )}
-                </div>
-                <div className="cell-muted" style={{ marginTop: 6 }}>
-                  Tanlanmasa — birinchi yo‘nalish avtomatik olinadi. Oxiri doim poligonda.
-                </div>
-              </div>
-              <div className="sch-modal__row sch-modal__row--3">
-                <div>
-                  <label className="field-label">Yil</label>
-                  <input className="input" type="number" value={monthlyForm.year} onChange={(e) => setMonthlyForm((f) => ({ ...f, year: Number(e.target.value), days: [] }))}/>
-                </div>
-                <div>
-                  <label className="field-label">Oy</label>
-                  <select className="select" value={monthlyForm.month} onChange={(e) => setMonthlyForm((f) => ({ ...f, month: Number(e.target.value), days: [] }))}>
-                    {MONTH_LABELS.map((label, i) => (<option key={label} value={i + 1}>{label}</option>))}
-                  </select>
-                </div>
-                <div>
-                  <label className="field-label">Vaqt</label>
-                  <input className="input" type="time" value={monthlyForm.startTime} onChange={(e) => setMonthlyForm((f) => ({ ...f, startTime: e.target.value }))}/>
-                </div>
-              </div>
-              <div>
-                <label className="field-label">Kunlar · {monthlyForm.days.length} tanlandi</label>
-                <div className="sch-days">
-                  {Array.from({ length: monthDayCount }, (_, i) => i + 1).map((day) => {
-                const active = monthlyForm.days.includes(day);
-                return (<button key={day} type="button" className={`sch-day${active ? ' is-on' : ''}`} onClick={() => setMonthlyForm((f) => ({ ...f, days: toggleDay(f.days, day) }))}>
-                        {String(day).padStart(2, '0')}
-                      </button>);
-            })}
-                </div>
-              </div>
-              {selectedVehicle && (
-                <div className="cell-muted">
-                  Joy: {monthlyForm.studentIds.length} / {selectedVehicle.studentCapacity ?? '—'}
-                </div>
-              )}
-            </div>
-            <div className="form-modal__footer">
-              <button type="button" className="btn btn-primary" style={{ width: '100%' }} onClick={saveMonthly} disabled={saving
-                || !createGroupId
-                || !monthlyForm.studentIds.length
-                || !monthlyForm.instructorId
-                || !monthlyForm.vehicleId
-                || !monthlyForm.practiceAreaId
-                || !monthlyForm.days.length}>
-                {saving ? 'Yaratilmoqda...' : 'Oylik grafikni yaratish'}
               </button>
             </div>
           </div>

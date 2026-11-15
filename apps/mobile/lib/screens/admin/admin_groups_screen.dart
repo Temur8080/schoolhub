@@ -11,16 +11,14 @@ import 'admin_widgets.dart';
 
 class AdminGroupsScreen extends StatefulWidget {
   /// `intake == true` — Guruh yig‘ish (yaratish + tasdiqlash).
-  /// `retraining == true` — Qayta tayyorlash (RETRAINING guruhlar).
   /// aks holda — tasdiqlangan Guruhlar katalogi.
+  /// Qayta tayyorlash guruhsiz — `AdminRetrainingScreen`.
   const AdminGroupsScreen({
     super.key,
     this.intake = false,
-    this.retraining = false,
   });
 
   final bool intake;
-  final bool retraining;
 
   @override
   State<AdminGroupsScreen> createState() => _AdminGroupsScreenState();
@@ -52,7 +50,7 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
 
   bool get _canManage => RoleAccess.canMutateGroups(_user);
   bool get _canSendContract => RoleAccess.canSendContract(_user);
-  bool get _isCatalog => !widget.intake && !widget.retraining;
+  bool get _isCatalog => !widget.intake;
 
   Future<void> _load({bool silent = false}) async {
     if (!silent) {
@@ -74,12 +72,8 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
       return;
     }
     final bq = AdminOrg.branchQuery();
-    final status = widget.retraining
-        ? 'open'
-        : (widget.intake ? 'forming' : 'confirmed');
-    final kind = widget.retraining
-        ? 'RETRAINING'
-        : 'STANDARD';
+    final status = widget.intake ? 'forming' : 'confirmed';
+    const kind = 'STANDARD';
     final sep = bq.isEmpty ? '?' : '&';
     final path = bq.isEmpty
         ? '/organizations/$orgId/groups?status=$status&kind=$kind'
@@ -96,9 +90,25 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
     setState(() {
       _items = AdminOrg.asList(
         res.data,
-      ).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      ).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+        // Faol → muddati o‘tgan → tugatilgan (web bilan bir xil; barqaror)
+        ..sort((a, b) => _sortRank(a).compareTo(_sortRank(b)));
       _loading = false;
     });
+  }
+
+  /// Tugash sanasi o‘tgan, lekin hali yopilmagan guruh.
+  bool _isOverdue(Map<String, dynamic> g) {
+    if (g['isActive'] == false) return false;
+    final end = DateTime.tryParse(g['endDate']?.toString() ?? '');
+    if (end == null) return false;
+    final now = DateTime.now();
+    return end.toLocal().isBefore(DateTime(now.year, now.month, now.day));
+  }
+
+  int _sortRank(Map<String, dynamic> g) {
+    if (g['isActive'] == false) return 2;
+    return _isOverdue(g) ? 1 : 0;
   }
 
   String _fmtDate(dynamic raw) {
@@ -116,12 +126,12 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
       isScrollControlled: true,
       showDragHandle: true,
       useSafeArea: true,
-      builder: (_) => _NewGroupSheet(kind: widget.retraining ? 'RETRAINING' : 'STANDARD'),
+      builder: (_) => const _NewGroupSheet(),
     );
     if (created == true && mounted) await _load();
   }
 
-  bool get _isIntakeMode => widget.intake || widget.retraining;
+  bool get _isIntakeMode => widget.intake;
 
   Future<void> _complete(Map<String, dynamic> group) async {
     final l10n = context.l10n;
@@ -244,14 +254,10 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return AdminPageScaffold(
-      title: widget.retraining
-          ? l10n.adminRetraining
-          : (widget.intake ? l10n.adminGroupIntake : l10n.groups),
-      subtitle: widget.retraining
-          ? l10n.adminRetrainingSubtitle
-          : (widget.intake
-              ? l10n.adminGroupIntakeSubtitle
-              : l10n.adminItemCount('${_items.length}')),
+      title: widget.intake ? l10n.adminGroupIntake : l10n.groups,
+      subtitle: widget.intake
+          ? l10n.adminGroupIntakeSubtitle
+          : l10n.adminItemCount('${_items.length}'),
       floatingActionButton: _isIntakeMode && _canManage
           ? FloatingActionButton(
               onPressed: _create,
@@ -266,11 +272,9 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
                 Expanded(
                   child: _items.isEmpty
                       ? AdminEmpty(
-                          message: widget.retraining
-                              ? l10n.adminRetrainingEmpty
-                              : (widget.intake
-                                  ? l10n.adminGroupIntakeEmpty
-                                  : l10n.adminGroupsEmpty),
+                          message: widget.intake
+                              ? l10n.adminGroupIntakeEmpty
+                              : l10n.adminGroupsEmpty,
                           onRetry: _load,
                         )
                       : RefreshIndicator(
@@ -376,27 +380,25 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
                                         color: AppColors.textMuted,
                                       ),
                                     ),
+                                    if (_isCatalog && _isOverdue(g))
+                                      Text(
+                                        l10n.adminGroupOverdue,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          color: AppColors.warning,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
                                     if (_isIntakeMode && isForming)
                                       Text(
                                         countNum > 0
                                             ? l10n.adminGroupConfirmWaiting
-                                            : (widget.retraining
-                                                ? l10n.adminRetrainingEmptyHint
-                                                : l10n.adminGroupIntakeEmptyHint),
+                                            : l10n.adminGroupIntakeEmptyHint,
                                         style: TextStyle(
                                           fontSize: 12.5,
                                           color: countNum > 0
                                               ? AppColors.warning
                                               : AppColors.textMuted,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    if (widget.retraining && !isForming)
-                                      Text(
-                                        l10n.adminRetrainingActive,
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          color: AppColors.success,
                                           fontWeight: FontWeight.w600,
                                         ),
                                       ),
@@ -414,9 +416,7 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
 }
 
 class _NewGroupSheet extends StatefulWidget {
-  const _NewGroupSheet({this.kind = 'STANDARD'});
-
-  final String kind;
+  const _NewGroupSheet();
 
   @override
   State<_NewGroupSheet> createState() => _NewGroupSheetState();
@@ -525,7 +525,7 @@ class _NewGroupSheetState extends State<_NewGroupSheet> {
       'maxStudents': int.tryParse(_maxStudents.text.trim()) ?? 24,
       'startDate': _start.text,
       'endDate': _end.text,
-      'kind': widget.kind,
+      'kind': 'STANDARD',
       if (_leaderId.isNotEmpty) 'leaderId': _leaderId,
       if (_theoryTeacherId.isNotEmpty) 'theoryTeacherId': _theoryTeacherId,
       if (_instructorIds.isNotEmpty) 'instructorIds': _instructorIds.toList(),

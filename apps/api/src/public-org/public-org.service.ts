@@ -132,7 +132,7 @@ export class PublicOrgService {
                     role: { in: [UserRole.INSTRUCTOR, UserRole.THEORY_TEACHER] },
                 },
             }),
-            this.prisma.group.count({ where: { organizationId: org.id, isActive: true } }),
+            this.prisma.group.count({ where: { organizationId: org.id, isActive: true, kind: 'STANDARD' } }),
             this.prisma.student.groupBy({
                 by: ['status'],
                 where: { organizationId: org.id },

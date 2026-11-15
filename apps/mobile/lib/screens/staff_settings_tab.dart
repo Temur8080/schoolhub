@@ -135,7 +135,7 @@ class _StaffSettingsTabState extends State<StaffSettingsTab> {
         });
         return;
       }
-      final status = await StaffLocationService.requireAndStart();
+      final status = await StaffLocationService.requireAndStart(interactive: true);
       if (!mounted) return;
       final running = await StaffLocationService.isRunning();
       setState(() {

@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
-import '../l10n/l10n.dart';
 import '../theme/app_colors.dart';
 import '../utils/format_text.dart';
 import 'premium_card.dart';

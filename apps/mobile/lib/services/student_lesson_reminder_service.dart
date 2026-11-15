@@ -28,10 +28,12 @@ class StudentLessonReminderService {
     }
 
     const android = AndroidInitializationSettings('@mipmap/ic_launcher');
+    // Ruxsat bu yerda so‘ralmaydi — ilova ochilganda (login'dan oldin) dialog
+    // chiqib qolardi. Ruxsat login + PIN'dan keyin `requestPermissions()` orqali.
     const ios = DarwinInitializationSettings(
-      requestAlertPermission: true,
-      requestBadgePermission: true,
-      requestSoundPermission: true,
+      requestAlertPermission: false,
+      requestBadgePermission: false,
+      requestSoundPermission: false,
     );
     await _plugin.initialize(
       settings: const InitializationSettings(android: android, iOS: ios),
@@ -40,7 +42,6 @@ class StudentLessonReminderService {
     if (!kIsWeb && Platform.isAndroid) {
       final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin>();
-      await androidPlugin?.requestNotificationsPermission();
       await androidPlugin?.createNotificationChannel(
         const AndroidNotificationChannel(
           _channelId,
@@ -52,6 +53,21 @@ class StudentLessonReminderService {
     }
 
     _ready = true;
+  }
+
+  /// Bildirishnoma ruxsatini so‘raydi (login'dan keyin chaqiriladi).
+  Future<void> requestPermissions() async {
+    await init();
+    if (kIsWeb || !_ready) return;
+    if (Platform.isAndroid) {
+      await _plugin
+          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+          ?.requestNotificationsPermission();
+    } else if (Platform.isIOS) {
+      await _plugin
+          .resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>()
+          ?.requestPermissions(alert: true, badge: true, sound: true);
+    }
   }
 
   Future<void> syncFromLessons(List<Map<String, dynamic>> lessons) async {

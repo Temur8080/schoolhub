@@ -1,9 +1,13 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../l10n/l10n.dart';
 import '../../services/admin_org.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/app_datetime.dart';
+import '../../utils/format_text.dart';
 import '../../widgets/premium_card.dart';
 import '../../widgets/typed_input_formatters.dart';
 
@@ -63,7 +67,7 @@ class _StudentPaymentSheetState extends State<_StudentPaymentSheet> {
   String get _studentId => widget.student['id']?.toString() ?? '';
 
   String get _name =>
-      '${widget.student['firstName'] ?? ''} ${widget.student['lastName'] ?? ''}'
+      '${widget.student['lastName'] ?? ''} ${widget.student['firstName'] ?? ''}'
           .trim();
 
   Future<void> _load() async {
@@ -155,7 +159,89 @@ class _StudentPaymentSheetState extends State<_StudentPaymentSheet> {
 
   String _formatSom(Object? n) {
     final v = (n is num) ? n.toDouble() : double.tryParse('$n') ?? 0;
-    return '${v.round()} so‘m';
+    final sign = v < 0 ? '−' : '';
+    return '$sign${groupThousands(v.abs().round().toString()).ifEmpty('0')} so‘m';
+  }
+
+  /// `data:image/png;base64,...` → bayt (backend tayyor QR rasm qaytaradi).
+  Uint8List? _qrBytes(Object? dataUrl) {
+    final s = dataUrl?.toString() ?? '';
+    final i = s.indexOf('base64,');
+    if (i < 0) return null;
+    try {
+      return base64Decode(s.substring(i + 7));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Widget _qrCard(Map<String, dynamic>? student) {
+    final l10n = context.l10n;
+    final payUrl = student?['payUrl']?.toString() ?? '';
+    final bytes = _qrBytes(student?['qrDataUrl']);
+    if (payUrl.isEmpty || bytes == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: PremiumCard(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Image.memory(
+                bytes,
+                width: 120,
+                height: 120,
+                filterQuality: FilterQuality.none,
+                gaplessPlayback: true,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.adminPaymentQrTitle,
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    l10n.adminPaymentQrHint,
+                    style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    payUrl,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11, color: AppColors.textLight),
+                  ),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: payUrl));
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(l10n.adminPaymentLinkCopied)),
+                      );
+                    },
+                    icon: const Icon(Icons.copy_rounded, size: 16),
+                    label: Text(l10n.adminPaymentCopyLink),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   String _formatWhen(Object? iso) {
@@ -282,6 +368,7 @@ class _StudentPaymentSheetState extends State<_StudentPaymentSheet> {
                       ),
                     ],
                   ),
+                  _qrCard(student),
                   const SizedBox(height: 12),
                   PremiumCard(
                     child: Column(

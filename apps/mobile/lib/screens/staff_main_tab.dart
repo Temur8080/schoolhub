@@ -27,6 +27,7 @@ import 'admin/admin_staff_attendance_screen.dart';
 import 'admin/admin_widgets.dart';
 import 'cameras_screen.dart';
 import 'mechanic_work_hub.dart';
+import '../utils/format_text.dart';
 
 class StaffMainTab extends StatefulWidget {
   final bool isInstructor;
@@ -858,7 +859,8 @@ class _StaffMainTabState extends State<StaffMainTab> {
         .cast<dynamic>();
     final students = (drive?['students'] as List<dynamic>? ?? const [])
         .cast<dynamic>();
-    final plate = vehicle?['plateNumber'] as String?;
+    final plateRaw = formatPlate(vehicle?['plateNumber']);
+    final plate = plateRaw.isEmpty ? null : plateRaw;
     final currentKmh = (speed?['currentKmh'] as num?)?.toDouble();
     final speedingCount = (speed?['speedingCount'] as num?)?.toInt() ?? 0;
     final limitKmh = (speed?['limitKmh'] as num?)?.toDouble() ?? 80;
@@ -1834,7 +1836,7 @@ class _StaffMainTabState extends State<StaffMainTab> {
                             '${ins?['lastName'] ?? ''} ${ins?['firstName'] ?? ''}'
                                 .trim(),
                             if (veh?['plateNumber'] != null)
-                              veh!['plateNumber'].toString(),
+                              formatPlate(veh!['plateNumber']),
                           ],
                         ].where((e) => e.isNotEmpty).toList();
 
