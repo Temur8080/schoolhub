@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { isGroupFinished } from '../common/student-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateScheduleDto, UpdateScheduleDto } from './schedules.dto';
 import { BranchScopeService } from '../common/branch-scope.service';
@@ -17,7 +18,7 @@ export class SchedulesService {
             return null;
         const group = await this.prisma.group.findUnique({
             where: { id: groupId },
-            select: { id: true, branchId: true, organizationId: true },
+            select: { id: true, branchId: true, organizationId: true, isActive: true, endDate: true, name: true },
         });
         if (!group)
             throw new NotFoundException('Guruh topilmadi');
@@ -28,6 +29,11 @@ export class SchedulesService {
         const group = await this.resolveGroupBranch(dto.groupId);
         if (group) {
             this.branchScope.assertBranchAccess(user, group.branchId);
+            if (isGroupFinished(group)) {
+                throw new BadRequestException(
+                    `«${group.name}» guruhining o‘qish muddati tugagan — yangi dars qo‘yib bo‘lmaydi. O‘quvchilarni «Qayta tayyorlash»ga o‘tkazing.`,
+                );
+            }
         }
         const branchId = dto.branchId ?? group?.branchId ?? undefined;
         if (branchId) {
@@ -153,6 +159,15 @@ export class SchedulesService {
         this.assertCanManage(user);
         const existing = await this.findOne(id, user);
         this.branchScope.assertBranchAccess(user, existing.branchId ?? existing.group?.branchId);
+        const nextGroupId = (dto as { groupId?: string | null }).groupId;
+        if (nextGroupId && nextGroupId !== existing.groupId) {
+            const group = await this.resolveGroupBranch(nextGroupId);
+            if (group && isGroupFinished(group)) {
+                throw new BadRequestException(
+                    `«${group.name}» guruhining o‘qish muddati tugagan — darsni unga o‘tkazib bo‘lmaydi.`,
+                );
+            }
+        }
         return this.prisma.schedule.update({ where: { id }, data: dto });
     }
     async remove(id: string, user: JwtPayload) {

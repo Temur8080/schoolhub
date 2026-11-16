@@ -11,6 +11,7 @@ import '../mechanic_practical_screen.dart';
 import 'admin_walk_ins_tab.dart';
 import 'admin_widgets.dart';
 import '../../utils/format_text.dart';
+import '../../utils/group_utils.dart';
 
 class AdminSchedulesScreen extends StatefulWidget {
   const AdminSchedulesScreen({super.key});
@@ -123,9 +124,12 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
       _vehicles = AdminOrg.asList(
         results[2].data,
       ).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
-      _groups = AdminOrg.asList(
-        results[3].data,
-      ).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      // Nazariy darsga faqat o‘qishi davom etayotgan guruhlar
+      _groups = AdminOrg.asList(results[3].data)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .where((g) => !isGroupFinished(g))
+          .toList();
       _loading = false;
     });
   }

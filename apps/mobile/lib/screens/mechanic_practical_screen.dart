@@ -9,6 +9,7 @@ import '../widgets/premium_card.dart';
 import '../widgets/soft_action_icons.dart';
 import 'admin/admin_widgets.dart';
 import '../utils/format_text.dart';
+import '../utils/group_utils.dart';
 
 class MechanicPracticalScreen extends StatefulWidget {
   final bool embedded;
@@ -117,9 +118,18 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
           .map((e) => Map<String, dynamic>.from(e))
           .where((a) => a['isActive'] != false)
           .toList();
-      _groups = AdminOrg.asList(results[6].data)
+      // O‘qishi tugagan guruh va uning o‘quvchilari darsga qo‘yilmaydi
+      final allGroups = AdminOrg.asList(results[6].data)
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+      final finishedIds = {
+        for (final g in allGroups)
+          if (isGroupFinished(g)) g['id']?.toString(),
+      };
+      _groups = allGroups.where((g) => !isGroupFinished(g)).toList();
+      _students = _students
+          .where((s) => !finishedIds.contains(_groupIdOf(s)))
           .toList();
       _routes = AdminOrg.asList(results[5].data)
           .whereType<Map>()

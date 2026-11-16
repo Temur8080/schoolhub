@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { StudentStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { tashkentDayBounds } from './geo.util';
@@ -17,6 +17,40 @@ export function isGroupFinished(group: {
     if (!group.endDate)
         return false;
     return now.getTime() > tashkentDayBounds(group.endDate).end.getTime();
+}
+
+/** O‘qishi tugagan o‘quvchi: guruhi tugagan yoki holati «Tugatgan». */
+export function isStudyFinished(student: {
+    status: StudentStatus | string;
+    group?: { isActive: boolean; endDate?: Date | null } | null;
+}): boolean {
+    return student.status === StudentStatus.GRADUATED || isGroupFinished(student.group);
+}
+
+/**
+ * Tugagan guruh o‘quvchisini nazariy/amaliy darsga qo‘yib bo‘lmaydi —
+ * avval Direktor/Moderator uni «Qayta tayyorlash»ga o‘tkazishi kerak.
+ */
+export async function assertStudentsCanBeScheduled(prisma: PrismaService, studentIds: string[]) {
+    const ids = [...new Set(studentIds.filter(Boolean))];
+    if (!ids.length)
+        return;
+    const rows = await prisma.student.findMany({
+        where: { id: { in: ids } },
+        select: {
+            firstName: true,
+            lastName: true,
+            status: true,
+            group: { select: { isActive: true, endDate: true } },
+        },
+    });
+    const blocked = rows.filter(isStudyFinished);
+    if (!blocked.length)
+        return;
+    const names = blocked.map((s) => `${s.lastName} ${s.firstName}`.trim()).join(', ');
+    throw new BadRequestException(
+        `${names}: o‘qish muddati tugagan. Darsga qo‘yish uchun avval «Qayta tayyorlash»ga o‘tkazing (direktor yoki moderator).`,
+    );
 }
 
 @Injectable()

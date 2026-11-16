@@ -72,6 +72,21 @@ interface Group {
     id: string;
     name: string;
     kind?: string;
+    isActive?: boolean;
+    endDate?: string | null;
+}
+
+/** Guruh o‘qishi tugaganmi (yopilgan yoki tugash kuni o‘tgan, Toshkent vaqti). API `isGroupFinished` bilan bir xil. */
+function isGroupFinished(g: Pick<Group, 'isActive' | 'endDate'>, now = new Date()) {
+    if (g.isActive === false) return true;
+    if (!g.endDate) return false;
+    const end = new Date(g.endDate);
+    if (Number.isNaN(end.getTime())) return false;
+    // Tugash kunining oxiri (UTC+5)
+    const TZ = 5 * 60 * 60 * 1000;
+    const local = new Date(end.getTime() + TZ);
+    const dayEndUtc = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), 23, 59, 59, 999) - TZ;
+    return now.getTime() > dayEndUtc;
 }
 
 const RETRAINING_POOL_NAME = 'Qayta tayyorlash';
@@ -109,6 +124,13 @@ interface StudentOption {
     firstName: string;
     lastName: string;
     phone: string;
+    status?: string;
+}
+
+/** Darsga qo‘yib bo‘lmaydigan o‘quvchi holatlari */
+const NOT_SCHEDULABLE_STATUSES = new Set(['GRADUATED', 'DROPPED', 'SUSPENDED']);
+function isSchedulableStudent(s: StudentOption) {
+    return !s.status || !NOT_SCHEDULABLE_STATUSES.has(s.status);
 }
 interface SwapCandidate extends StudentOption {
     group?: {
@@ -431,6 +453,8 @@ export default function SchedulesPage() {
     const isPracticeDesk = user?.role === 'PRACTICE_DESK';
     const { activeBranchId, branchQuery, createBranchId, } = useBranchContext();
     const [groups, setGroups] = useState<Group[]>([]);
+    /** Yangi dars qo‘yish mumkin bo‘lgan guruhlar — o‘qishi tugaganlar chiqmaydi */
+    const schedulableGroups = useMemo(() => groups.filter((g) => !isGroupFinished(g)), [groups]);
     const [schedules, setSchedules] = useState<Schedule[]>([]);
     const [practical, setPractical] = useState<PracticalSession[]>([]);
     const [walkIns, setWalkIns] = useState<WalkInItem[]>([]);
@@ -722,7 +746,7 @@ export default function SchedulesPage() {
         api<{
             data: StudentOption[];
         }>(`/organizations/${orgId}/students?${params}`)
-            .then((res) => setStudents(res.data ?? []))
+            .then((res) => setStudents((res.data ?? []).filter(isSchedulableStudent)))
             .catch(console.error);
     }
     function loadStudentsForGroups(groupIds: string[], keepStudentIds?: string[]) {
@@ -744,7 +768,7 @@ export default function SchedulesPage() {
             const merged: StudentOption[] = [];
             for (const list of lists) {
                 for (const student of list) {
-                    if (seen.has(student.id))
+                    if (seen.has(student.id) || !isSchedulableStudent(student))
                         continue;
                     seen.add(student.id);
                     merged.push(student);
@@ -840,9 +864,9 @@ export default function SchedulesPage() {
     }
 
     function pickCreateGroupId() {
-        if (selectedGroup)
+        if (selectedGroup && schedulableGroups.some((g) => g.id === selectedGroup))
             return selectedGroup;
-        return groups[0]?.id ?? '';
+        return schedulableGroups[0]?.id ?? '';
     }
     function applyCreateGroup(groupId: string) {
         setCreateGroupId(groupId);
@@ -1060,7 +1084,8 @@ export default function SchedulesPage() {
             ...emptyPractical,
             practiceAreaId: solePracticeAreaId(practiceAreas),
         });
-        applyPracticalGroups(selectedGroup ? [selectedGroup] : (groups[0] ? [groups[0].id] : []));
+        const defaultGroup = pickCreateGroupId();
+        applyPracticalGroups(defaultGroup ? [defaultGroup] : []);
         setError('');
     }
     function sessionFreeSeats(session: PracticalSession) {
@@ -1430,7 +1455,7 @@ export default function SchedulesPage() {
               aria-label="Guruh"
             >
               <option value="">Barcha guruhlar</option>
-              {groups.map((g) => <option key={g.id} value={g.id}>{groupScheduleLabel(g)}</option>)}
+              {groups.map((g) => <option key={g.id} value={g.id}>{groupScheduleLabel(g)}{isGroupFinished(g) ? ' · tugagan' : ''}</option>)}
             </select>
             <select
               className="select students-filter-select"
@@ -1534,10 +1559,10 @@ export default function SchedulesPage() {
                 )}
                 {!isPracticeDesk && (
                   <>
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={openCreateTheory} disabled={!groups.length}>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={openCreateTheory} disabled={!schedulableGroups.length}>
                       + Nazariy dars
                     </button>
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={openCreatePractical} disabled={!groups.length}>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={openCreatePractical} disabled={!schedulableGroups.length}>
                       + Amaliy dars
                     </button>
                   </>
@@ -2369,7 +2394,7 @@ export default function SchedulesPage() {
                   onChange={(e) => applyCreateGroup(e.target.value)}
                 >
                   <option value="">Tanlang</option>
-                  {groups.map((g) => <option key={g.id} value={g.id}>{groupScheduleLabel(g)}</option>)}
+                  {schedulableGroups.map((g) => <option key={g.id} value={g.id}>{groupScheduleLabel(g)}</option>)}
                 </select>
               </div>
               <div>
@@ -2600,7 +2625,7 @@ export default function SchedulesPage() {
                   Guruhlar · {createGroupIds.length} tanlandi
                 </label>
                 <div className="sch-checklist">
-                  {groups.map((g) => {
+                  {schedulableGroups.map((g) => {
                     const checked = createGroupIds.includes(g.id);
                     return (
                       <label key={g.id} className={`sch-checklist__item${checked ? ' is-checked' : ''}`}>
@@ -2613,7 +2638,7 @@ export default function SchedulesPage() {
                       </label>
                     );
                   })}
-                  {!groups.length && <div className="cell-muted">Guruh yo‘q</div>}
+                  {!schedulableGroups.length && <div className="cell-muted">O‘qishi davom etayotgan guruh yo‘q</div>}
                 </div>
               </div>
               {(() => {

@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
+import { assertStudentsCanBeScheduled } from '../common/student-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { InAppNotificationsService } from '../notifications/in-app-notifications.service';
 import { ResourceAccessService } from '../common/resource-access.service';
@@ -975,6 +976,7 @@ export class BookingsService {
             }
         }
         await this.access.assertBookingStudent(user, dto.studentId);
+        await assertStudentsCanBeScheduled(this.prisma, [dto.studentId]);
         const startAt = this.floorToMinute(new Date(dto.startAt));
         const endAt = this.floorToMinute(new Date(dto.endAt));
         if (!Number.isFinite(startAt.getTime()) ||
@@ -1227,6 +1229,7 @@ export class BookingsService {
                 `Bu mashinaga maksimal ${vehicle.studentCapacity} o‘quvchi. Hozir ${occupiedIds.size} ta band, bo‘sh joy: ${free}`,
             );
         }
+        await assertStudentsCanBeScheduled(this.prisma, toAdd);
         if (!toAdd.length) {
             return {
                 created: 0,
@@ -1411,6 +1414,7 @@ export class BookingsService {
             .filter((b) => !uniqueStudentIds.includes(b.studentId))
             .map((b) => b.id);
         const addStudentIds = uniqueStudentIds.filter((id) => !keepByStudent.has(id));
+        await assertStudentsCanBeScheduled(this.prisma, addStudentIds);
 
         if (removeIds.length) {
             await this.deletePracticalSession(organizationId, removeIds, user);
@@ -2323,6 +2327,7 @@ export class BookingsService {
         });
         if (!newStudent)
             throw new NotFoundException('O‘quvchi topilmadi, faol emas yoki boshqa guruhda');
+        await assertStudentsCanBeScheduled(this.prisma, [newStudent.id]);
 
         if (params.requireSameGroup && booking.student.groupId && newStudent.groupId !== booking.student.groupId) {
             throw new BadRequestException('Faqat shu guruhdagi o‘quvchini qo‘yish mumkin');
