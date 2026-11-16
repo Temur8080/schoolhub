@@ -826,7 +826,9 @@ export default function StudentsPage() {
             ) : filtered.map((s, i) => (<tr key={s.id}>
                 <td className="col-no">{(studentsPage - 1) * (groupFilter && groupFilter !== '__none__' ? 100 : 50) + i + 1}</td>
                 <td>
-                  <PersonCell name={formatPersonDisplay(s) || 'Ism kiritilmagan'}/>
+                  <Link href={`/students/${s.id}`} className="sc-name-link" title="O‘quvchi kartasi">
+                    <PersonCell name={formatPersonDisplay(s) || 'Ism kiritilmagan'}/>
+                  </Link>
                 </td>
                 <td>
                   <div className="category-cell">

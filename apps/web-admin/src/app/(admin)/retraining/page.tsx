@@ -264,7 +264,11 @@ export default function RetrainingPage() {
                             return (
                                 <tr key={s.id}>
                                     <td className="col-no">{i + 1}</td>
-                                    <td className="cell-primary">{fullName(s)}</td>
+                                    <td>
+                                        <Link href={`/students/${s.id}`} className="cell-primary sc-name-link" title="O‘quvchi kartasi">
+                                            {fullName(s)}
+                                        </Link>
+                                    </td>
                                     <td className="cell-muted">{s.phone ? formatPhone(s.phone) : '—'}</td>
                                     <td><span className="badge badge-blue">{s.category}</span></td>
                                     <td>

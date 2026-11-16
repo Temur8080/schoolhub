@@ -69,6 +69,31 @@ export class StudentsController {
             limit: Number(limit) || 20,
         });
     }
+    @Get(':id/profile')
+    @Roles(
+        UserRole.DIRECTOR,
+        UserRole.MODERATOR,
+        UserRole.REGISTRAR,
+        UserRole.GROUP_LEADER,
+        UserRole.THEORY_TEACHER,
+        UserRole.INSTRUCTOR,
+        UserRole.MECHANIC,
+        UserRole.MARKETOLOG,
+        UserRole.SUPER_ADMIN,
+    )
+    @RequirePermissions(
+        Permission.STUDENTS_MANAGE,
+        Permission.SCHEDULE_MANAGE,
+        Permission.SCHEDULE_VIEW,
+    )
+    @ApiOperation({ summary: 'O‘quvchi kartasi — yig‘ma ma’lumot' })
+    profile(
+    @Param('id')
+    id: string,
+    @CurrentUser()
+    user: JwtPayload) {
+        return this.service.getProfile(id, user);
+    }
     @Get(':id')
     @Roles(
         UserRole.DIRECTOR,

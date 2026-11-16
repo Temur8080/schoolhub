@@ -51,7 +51,8 @@ function formatWhen(iso: string) {
   return formatDateTime(d);
 }
 
-export function StudentAttendanceHistoryModal({ studentId, studentName, onClose }: Props) {
+/** Dars tarixi (modal va o‘quvchi kartasi «Davomat» tabi uchun umumiy). */
+export function StudentAttendanceHistory({ studentId }: { studentId: string }) {
   const [month, setMonth] = useState(localMonthValue);
   const [lessonType, setLessonType] = useState<LessonTypeFilter>('');
   const [data, setData] = useState<HistoryData | null>(null);
@@ -98,12 +99,7 @@ export function StudentAttendanceHistoryModal({ studentId, studentName, onClose 
   const summary = data?.summary;
 
   return (
-    <Modal
-      title="Dars tarixi"
-      subtitle={studentName}
-      onClose={onClose}
-      size="xl"
-    >
+    <>
       <div className="students-filters" style={{ marginBottom: 16 }}>
         <select className="select" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Oy">
           {months.map((m) => (
@@ -181,6 +177,19 @@ export function StudentAttendanceHistoryModal({ studentId, studentName, onClose 
           </table>
         </div>
       )}
+    </>
+  );
+}
+
+export function StudentAttendanceHistoryModal({ studentId, studentName, onClose }: Props) {
+  return (
+    <Modal
+      title="Dars tarixi"
+      subtitle={studentName}
+      onClose={onClose}
+      size="xl"
+    >
+      <StudentAttendanceHistory studentId={studentId} />
     </Modal>
   );
 }

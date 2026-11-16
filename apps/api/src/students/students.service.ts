@@ -10,7 +10,7 @@ import { JwtPayload } from '../common/current-user.decorator';
 import { InAppNotificationsService } from '../notifications/in-app-notifications.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ContractsService } from '../contracts/contracts.service';
-import { isGroupFinished } from '../common/student-access.service';
+import { isGroupFinished, isStudyFinished } from '../common/student-access.service';
 import { v4 as uuidv4 } from 'uuid';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -977,7 +977,14 @@ export class StudentsService {
         const student = await this.prisma.student.findUnique({
             where: { id },
             include: {
-                group: { include: { theoryTeacher: true, instructors: { include: { instructor: true } } } },
+                group: {
+                    include: {
+                        theoryTeacher: { select: { id: true, firstName: true, lastName: true, phone: true } },
+                        instructors: {
+                            include: { instructor: { select: { id: true, firstName: true, lastName: true, phone: true } } },
+                        },
+                    },
+                },
                 ...(canSeeReferrer
                     ? {
                         referredBy: {
@@ -1055,6 +1062,191 @@ export class StudentsService {
         }
         return student;
     }
+    /**
+     * O‘quvchi kartasi uchun yig‘ma ma’lumot (web/mobil «O‘quvchi kartasi»).
+     * Kirish huquqi `findOne` dagi bilan bir xil tekshiriladi.
+     */
+    async getProfile(id: string, user: JwtPayload) {
+        await this.findOne(id, user);
+        const person = { select: { id: true, firstName: true, lastName: true, phone: true } } as const;
+        const student = await this.prisma.student.findUnique({
+            where: { id },
+            select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                middleName: true,
+                phone: true,
+                pinfl: true,
+                birthDate: true,
+                address: true,
+                category: true,
+                status: true,
+                enrolledAt: true,
+                graduatedAt: true,
+                createdAt: true,
+                totalFee: true,
+                paidAmount: true,
+                disciplineScore: true,
+                notes: true,
+                preferredTransmission: true,
+                branch: { select: { id: true, name: true } },
+                user: { select: { login: true } },
+                group: {
+                    select: {
+                        id: true,
+                        name: true,
+                        category: true,
+                        kind: true,
+                        startDate: true,
+                        endDate: true,
+                        isActive: true,
+                        theoryTeacher: person,
+                        leader: person,
+                        instructors: { select: { instructor: person } },
+                    },
+                },
+                documents: {
+                    select: { id: true, type: true, fileName: true, mimeType: true, uploadedAt: true },
+                    orderBy: { uploadedAt: 'desc' },
+                },
+                contracts: {
+                    select: { id: true, number: true, status: true, signedAt: true, createdAt: true },
+                    orderBy: { createdAt: 'desc' },
+                    take: 1,
+                },
+                examResults: {
+                    select: {
+                        id: true,
+                        examType: true,
+                        status: true,
+                        score: true,
+                        passed: true,
+                        protocolNo: true,
+                        examinedAt: true,
+                        notes: true,
+                    },
+                    orderBy: { examinedAt: 'desc' },
+                },
+                disciplineEvents: {
+                    select: { id: true, type: true, points: true, reason: true, createdAt: true, revokedAt: true },
+                    orderBy: { createdAt: 'desc' },
+                    take: 30,
+                },
+            },
+        });
+        if (!student)
+            throw new NotFoundException('O‘quvchi topilmadi');
+
+        const now = new Date();
+        const groupId = student.group?.id;
+        const [theorySchedules, attendanceByStatus, bookings] = await Promise.all([
+            groupId
+                ? this.prisma.schedule.findMany({
+                    where: { groupId, lessonType: LessonType.THEORY },
+                    select: { startAt: true, endAt: true },
+                    orderBy: { startAt: 'desc' },
+                    take: 120,
+                })
+                : Promise.resolve([] as Array<{ startAt: Date; endAt: Date }>),
+            this.prisma.attendance.groupBy({
+                by: ['status'],
+                where: { studentId: id, schedule: { lessonType: LessonType.THEORY } },
+                _count: { _all: true },
+            }),
+            this.prisma.lessonBooking.findMany({
+                where: { studentId: id },
+                select: { startAt: true, endAt: true, status: true },
+                orderBy: { startAt: 'desc' },
+                take: 200,
+            }),
+        ]);
+
+        const attendance = { PRESENT: 0, ABSENT: 0, LATE: 0, EXCUSED: 0 } as Record<string, number>;
+        for (const row of attendanceByStatus)
+            attendance[row.status] = row._count._all;
+        const theoryPast = theorySchedules.filter((s) => s.startAt < now).length;
+        const attended = attendance.PRESENT + attendance.LATE;
+        const practical = {
+            total: bookings.filter((b) => b.status !== 'CANCELLED').length,
+            completed: bookings.filter((b) => b.status === 'COMPLETED').length,
+            upcoming: bookings.filter((b) => b.status !== 'CANCELLED' && b.status !== 'COMPLETED' && b.startAt >= now).length,
+            cancelled: bookings.filter((b) => b.status === 'CANCELLED').length,
+        };
+
+        const totalFee = Number(student.totalFee) || 0;
+        const paid = Number(student.paidAmount) || 0;
+        const { user: account, contracts, ...rest } = student;
+        return {
+            student: {
+                ...rest,
+                totalFee,
+                paidAmount: paid,
+                login: account?.login ?? null,
+                group: undefined,
+                documents: undefined,
+                examResults: undefined,
+                disciplineEvents: undefined,
+            },
+            group: student.group
+                ? {
+                    ...student.group,
+                    instructors: student.group.instructors.map((i) => i.instructor),
+                }
+                : null,
+            schedule: {
+                theory: StudentsService.weeklyPattern(theorySchedules),
+                practical: StudentsService.weeklyPattern(
+                    bookings.filter((b) => b.status !== 'CANCELLED'),
+                ),
+            },
+            finance: { totalFee, paid, debt: Math.max(0, totalFee - paid) },
+            contract: contracts[0] ?? null,
+            documents: student.documents,
+            exams: student.examResults,
+            stats: {
+                theory: {
+                    lessonsHeld: theoryPast,
+                    marked: attendance.PRESENT + attendance.ABSENT + attendance.LATE + attendance.EXCUSED,
+                    present: attendance.PRESENT,
+                    late: attendance.LATE,
+                    absent: attendance.ABSENT,
+                    excused: attendance.EXCUSED,
+                    rate: theoryPast > 0 ? Math.round((attended / theoryPast) * 100) : 0,
+                },
+                practical,
+            },
+            discipline: {
+                score: student.disciplineScore,
+                events: student.disciplineEvents,
+            },
+            /** O‘qishi tugagan — darsga qo‘yib bo‘lmaydi, avval qayta tayyorlashga o‘tkaziladi */
+            studyFinished: student.group?.kind !== 'RETRAINING' && isStudyFinished(student),
+        };
+    }
+
+    /** Darslardan haftalik naqsh: hafta kunlari (1=Du…7=Ya) va eng ko‘p uchragan vaqt (Toshkent). */
+    private static weeklyPattern(rows: Array<{ startAt: Date; endAt: Date }>) {
+        if (!rows.length)
+            return null;
+        const TZ_MS = 5 * 60 * 60 * 1000;
+        const days = new Set<number>();
+        const slots = new Map<string, number>();
+        const hm = (d: Date) => {
+            const t = new Date(d.getTime() + TZ_MS);
+            return `${String(t.getUTCHours()).padStart(2, '0')}:${String(t.getUTCMinutes()).padStart(2, '0')}`;
+        };
+        for (const r of rows) {
+            const local = new Date(r.startAt.getTime() + TZ_MS);
+            days.add(local.getUTCDay() === 0 ? 7 : local.getUTCDay());
+            const key = `${hm(r.startAt)}-${hm(r.endAt)}`;
+            slots.set(key, (slots.get(key) ?? 0) + 1);
+        }
+        const [top] = [...slots.entries()].sort((a, b) => b[1] - a[1]);
+        const [startTime, endTime] = top[0].split('-');
+        return { days: [...days].sort((a, b) => a - b), startTime, endTime };
+    }
+
     async update(id: string, dto: UpdateStudentDto, user: JwtPayload) {
         await this.assertManagedStudent(user, id);
         const existing = await this.prisma.student.findUnique({

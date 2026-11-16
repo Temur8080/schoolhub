@@ -11174,3 +11174,17 @@ body:has(.org-card-page) {
     print-color-adjust: exact;
   }
 }
+
+/* O‘quvchi ismi → o‘quvchi kartasi */
+.sc-name-link {
+  display: inline-block;
+  color: inherit;
+  text-decoration: none;
+}
+
+.sc-name-link:hover .cell-primary,
+.sc-name-link.cell-primary:hover {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
