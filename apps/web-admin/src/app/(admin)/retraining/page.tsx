@@ -8,6 +8,8 @@ import { FormRow, FormSection, Modal } from '@/components/ui/Modal';
 import { LicenseCategorySelect } from '@/components/LicenseCategorySelect';
 import { MoneyInput, PhoneInput, phonePayload } from '@/components/ui/FormattedInputs';
 import { RowActions } from '@/components/ui/RowActions';
+import { StudentPaymentModal } from '@/components/StudentPaymentModal';
+import { StudentAttendanceHistoryModal } from '@/components/StudentAttendanceHistoryModal';
 import { formatPersonName } from '@/lib/format-text';
 import { formatDate, formatMoney, formatPhone } from '@/lib/format';
 import {
@@ -60,6 +62,10 @@ export default function RetrainingPage() {
     const [adding, setAdding] = useState(false);
     const [form, setForm] = useState(() => emptyStudentForm());
     const [saving, setSaving] = useState(false);
+    /** Tahrirlanayotgan o‘quvchi (null — yangi qo‘shish). */
+    const [editing, setEditing] = useState<RetrainingStudent | null>(null);
+    const [paymentStudent, setPaymentStudent] = useState<RetrainingStudent | null>(null);
+    const [historyStudent, setHistoryStudent] = useState<RetrainingStudent | null>(null);
 
     function load() {
         if (!orgId) return;
@@ -95,9 +101,29 @@ export default function RetrainingPage() {
     const hasActiveFilters = Boolean(query.trim() || categoryFilter);
 
     function openAdd() {
+        setEditing(null);
         setForm(emptyStudentForm(categoryFilter || 'B'));
         setError('');
         setAdding(true);
+    }
+
+    function openEdit(s: RetrainingStudent) {
+        setEditing(s);
+        setForm({
+            firstName: s.firstName ?? '',
+            lastName: s.lastName ?? '',
+            phone: s.phone ?? '',
+            category: s.category || 'B',
+            totalFee: Number(s.totalFee) ? String(Math.round(Number(s.totalFee))) : '',
+            paidAmount: '',
+        });
+        setError('');
+        setAdding(true);
+    }
+
+    function closeForm() {
+        setAdding(false);
+        setEditing(null);
     }
 
     async function saveStudent() {
@@ -109,6 +135,24 @@ export default function RetrainingPage() {
         setSaving(true);
         setError('');
         try {
+            if (editing) {
+                // To‘langan summa to‘lovlar orqali yuritiladi — bu yerda faqat shaxs va kurs narxi
+                await api(`/organizations/${orgId}/students/${editing.id}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify({
+                        firstName: form.firstName.trim(),
+                        lastName: form.lastName.trim(),
+                        phone: phonePayload(form.phone) || undefined,
+                        category: form.category,
+                        ...(form.totalFee.trim() !== ''
+                            ? { totalFee: Number(form.totalFee.replace(/\s/g, '')) }
+                            : {}),
+                    }),
+                });
+                closeForm();
+                load();
+                return;
+            }
             await api(`/organizations/${orgId}/retraining/students`, {
                 method: 'POST',
                 body: JSON.stringify({
@@ -125,10 +169,10 @@ export default function RetrainingPage() {
                         : {}),
                 }),
             });
-            setAdding(false);
+            closeForm();
             load();
         } catch (e) {
-            setError(e instanceof Error ? e.message : 'O‘quvchi qo‘shilmadi');
+            setError(e instanceof Error ? e.message : (editing ? 'Saqlanmadi' : 'O‘quvchi qo‘shilmadi'));
         } finally {
             setSaving(false);
         }
@@ -241,9 +285,14 @@ export default function RetrainingPage() {
                                     {canManage && (
                                         <td className="col-actions">
                                             <RowActions
-                                                showEdit={false}
+                                                showPayment
+                                                onPayment={() => setPaymentStudent(s)}
+                                                showHistory
+                                                historyTitle="Dars tarixi"
+                                                onHistory={() => setHistoryStudent(s)}
+                                                onEdit={() => openEdit(s)}
                                                 onDelete={() => removeStudent(s)}
-                                                deleteTitle="Chiqarish"
+                                                deleteTitle="O‘chirish"
                                                 confirmMessage={`${fullName(s)}ni qayta tayyorlashdan chiqarasizmi?\n\nO‘quvchi «chiqarilgan» holatiga o‘tadi.`}
                                             />
                                         </td>
@@ -268,13 +317,15 @@ export default function RetrainingPage() {
 
             {adding && (
                 <Modal
-                    title="O‘quvchi qo‘shish"
-                    subtitle="Qayta tayyorlash · guruh kerak emas, amaliy darsga darhol yozish mumkin"
-                    onClose={() => setAdding(false)}
+                    title={editing ? 'O‘quvchini tahrirlash' : 'O‘quvchi qo‘shish'}
+                    subtitle={editing
+                        ? `${fullName(editing)} · qayta tayyorlash`
+                        : 'Qayta tayyorlash · guruh kerak emas, amaliy darsga darhol yozish mumkin'}
+                    onClose={closeForm}
                     closeDisabled={saving}
                     footer={(
                         <>
-                            <button type="button" className="btn btn-secondary" onClick={() => setAdding(false)} disabled={saving}>
+                            <button type="button" className="btn btn-secondary" onClick={closeForm} disabled={saving}>
                                 Bekor
                             </button>
                             <button
@@ -283,7 +334,7 @@ export default function RetrainingPage() {
                                 disabled={saving || !form.firstName.trim() || !form.lastName.trim()}
                                 onClick={() => void saveStudent()}
                             >
-                                {saving ? 'Saqlanmoqda...' : 'Qo‘shish'}
+                                {saving ? 'Saqlanmoqda...' : editing ? 'Saqlash' : 'Qo‘shish'}
                             </button>
                         </>
                     )}
@@ -314,7 +365,7 @@ export default function RetrainingPage() {
                                     setForm((f) => {
                                         const next = { ...f, category };
                                         const price = getLicenseCategoryPrice(category);
-                                        if (price != null) next.totalFee = String(price);
+                                        if (price != null && !editing) next.totalFee = String(price);
                                         return next;
                                     });
                                 }}
@@ -329,17 +380,36 @@ export default function RetrainingPage() {
                                     placeholder="Masalan: 1 500 000"
                                 />
                             </div>
-                            <div>
-                                <label className="field-label">To‘langan (so‘m)</label>
-                                <MoneyInput
-                                    value={form.paidAmount}
-                                    onChange={(paidAmount) => setForm((f) => ({ ...f, paidAmount }))}
-                                    placeholder="0"
-                                />
-                            </div>
+                            {!editing && (
+                                <div>
+                                    <label className="field-label">To‘langan (so‘m)</label>
+                                    <MoneyInput
+                                        value={form.paidAmount}
+                                        onChange={(paidAmount) => setForm((f) => ({ ...f, paidAmount }))}
+                                        placeholder="0"
+                                    />
+                                </div>
+                            )}
                         </FormRow>
                     </FormSection>
                 </Modal>
+            )}
+            {paymentStudent && orgId && (
+                <StudentPaymentModal
+                    orgId={orgId}
+                    studentId={paymentStudent.id}
+                    studentName={fullName(paymentStudent)}
+                    onClose={() => setPaymentStudent(null)}
+                    onChanged={load}
+                />
+            )}
+
+            {historyStudent && (
+                <StudentAttendanceHistoryModal
+                    studentId={historyStudent.id}
+                    studentName={fullName(historyStudent)}
+                    onClose={() => setHistoryStudent(null)}
+                />
             )}
         </PageShell>
     );
