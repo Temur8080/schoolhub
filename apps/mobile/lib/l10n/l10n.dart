@@ -162,6 +162,9 @@ class AppLocalizations {
   String get appUpdateLatest => t('appUpdateLatest');
   String get appUpdateOpenStore => t('appUpdateOpenStore');
   String get appUpdateFailed => t('appUpdateFailed');
+  String get appUpdateNow => t('appUpdateNow');
+  String get appUpdateRequiredTitle => t('appUpdateRequiredTitle');
+  String get appUpdateRequiredBody => t('appUpdateRequiredBody');
   String get staff => t('staff');
   String get languageChanged => t('languageChanged');
 
@@ -1185,6 +1188,9 @@ class AppLocalizations {
   String get mechanicPracticalArea => t('mechanicPracticalArea');
   String get mechanicPracticalEmpty => t('mechanicPracticalEmpty');
   String get mechanicPracticalNeedData => t('mechanicPracticalNeedData');
+  String get practicalCreateClosedTitle => t('practicalCreateClosedTitle');
+  String practicalCreateClosed(String time) =>
+      tr('practicalCreateClosed', {'time': time});
   String get mechanicPracticalNeedArea => t('mechanicPracticalNeedArea');
   String get mechanicPracticalDeleteTitle => t('mechanicPracticalDeleteTitle');
   String get mechanicPracticalDeleteBody => t('mechanicPracticalDeleteBody');

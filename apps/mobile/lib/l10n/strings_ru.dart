@@ -123,6 +123,9 @@ const stringsRu = <String, String>{
   'appUpdateLatest': 'У вас последняя версия',
   'appUpdateOpenStore': 'Обновить в магазине',
   'appUpdateFailed': 'Не удалось открыть магазин',
+  'appUpdateNow': 'Обновить',
+  'appUpdateRequiredTitle': 'Требуется обновление',
+  'appUpdateRequiredBody': 'Эта версия приложения устарела. Установите новую версию, чтобы продолжить.',
   'staff': 'Сотрудник',
   'languageChanged': 'Язык',
 
@@ -899,6 +902,8 @@ const stringsRu = <String, String>{
   'mechanicPracticalArea': 'Полигон',
   'mechanicPracticalEmpty': 'Ближайших практических занятий нет',
   'mechanicPracticalNeedData': 'Инструктор, машина или ученик не найдены',
+  'practicalCreateClosedTitle': 'Время добавления истекло',
+  'practicalCreateClosed': 'После {time} добавлять практические занятия нельзя',
   'mechanicPracticalNeedArea': 'Выберите полигон',
   'practicalPickGroupFirst': 'Сначала выберите группу',
   'practicalGroupsLabel': 'Группы · выбрано {n}',

@@ -176,6 +176,24 @@ export class BookingsController {
     user: JwtPayload) {
         return this.service.createBooking(organizationId, dto, user);
     }
+    @Get('organizations/:organizationId/bookings/practical/create-window')
+    @Roles(
+        UserRole.MECHANIC,
+        UserRole.DIRECTOR,
+        UserRole.MODERATOR,
+        UserRole.INSTRUCTOR,
+        UserRole.REGISTRAR,
+        UserRole.GROUP_LEADER,
+    )
+    @RequirePermissions(Permission.SCHEDULE_MANAGE)
+    @ApiOperation({ summary: 'Amaliy dars qo‘shish vaqt chegarasi (ochiqmi / yopiqmi)' })
+    getPracticalCreateWindow(
+    @Param('organizationId')
+    organizationId: string, 
+    @CurrentUser()
+    user: JwtPayload) {
+        return this.service.getPracticalCreateWindow(organizationId, user);
+    }
     @Post('organizations/:organizationId/bookings/session')
     @Roles(
         UserRole.MECHANIC,

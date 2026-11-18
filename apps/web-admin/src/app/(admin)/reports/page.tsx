@@ -16,6 +16,7 @@ type TabId =
   | 'overview'
   | 'students'
   | 'finance'
+  | 'walkins'
   | 'lessons'
   | 'practice'
   | 'gps'
@@ -64,6 +65,38 @@ interface FullReport {
       description: string | null;
       studentName: string;
       studentPhone: string;
+    }>;
+  };
+  walkIns: {
+    summary: {
+      totalAmount: number;
+      paidCount: number;
+      averageCheck: number;
+      totalMinutes: number;
+      totalLaps: number;
+      pendingCount: number;
+      pendingAmount: number;
+      cancelledCount: number;
+    };
+    byMethod: Array<{ method: string; count: number; amount: number }>;
+    byBilling: Array<{ mode: string; count: number; amount: number }>;
+    byCategory: Array<{ category: string; count: number; amount: number }>;
+    byInstructor: Array<{ name: string; count: number; amount: number; minutes: number }>;
+    rows: Array<{
+      id: string;
+      receiptNumber: string;
+      date: string;
+      customerName: string;
+      customerPhone: string | null;
+      category: string;
+      billingMode: string;
+      durationMinutes: number;
+      laps: number;
+      amount: number;
+      paymentMethod: string;
+      status: string;
+      instructorName: string;
+      vehiclePlate: string | null;
     }>;
   };
   lessons: {
@@ -170,12 +203,24 @@ const TABS: Array<{ id: TabId; label: string }> = [
   { id: 'overview', label: 'Umumiy' },
   { id: 'students', label: "O'quvchilar" },
   { id: 'finance', label: 'Moliya' },
+  { id: 'walkins', label: 'Tashqi amaliy' },
   { id: 'lessons', label: 'Darslar' },
   { id: 'practice', label: 'Poligon' },
   { id: 'gps', label: 'GPS' },
   { id: 'instructors', label: 'Instruktorlar' },
   { id: 'crm', label: 'CRM' },
 ];
+
+const WALK_IN_STATUS_LABELS: Record<string, string> = {
+  PENDING_PAYMENT: 'To‘lov kutilmoqda',
+  PAID: 'To‘langan',
+  IN_PROGRESS: 'Jarayonda',
+  COMPLETED: 'Yakunlangan',
+  CANCELLED: 'Bekor qilingan',
+};
+const WALK_IN_BILLING_LABELS: Record<string, string> = { HOURLY: 'Soatbay', LAP: 'Krug bo‘yicha' };
+const walkInStatus = (v: string) => WALK_IN_STATUS_LABELS[v] ?? v;
+const walkInBilling = (v: string) => WALK_IN_BILLING_LABELS[v] ?? v;
 
 const STATUS_COLORS = ['#2563eb', '#059669', '#d97706', '#0d9488', '#0284c7', '#ea580c', '#64748b'];
 
@@ -251,6 +296,27 @@ export default function ReportsPage() {
             statusLabel(p.provider),
             statusLabel(p.status),
             p.description,
+          ]),
+        );
+        break;
+      case 'walkins':
+        downloadCsv(
+          `tashqi_amaliy_${stamp}`,
+          ['Sana', 'Chek №', 'Mijoz', 'Telefon', 'Toifa', 'Hisoblash', 'Daqiqa', 'Krug', 'Summa', "To'lov turi", 'Holat', 'Instruktor', 'Mashina'],
+          data.walkIns.rows.map((w) => [
+            formatDateTime(w.date),
+            w.receiptNumber,
+            w.customerName,
+            w.customerPhone,
+            w.category,
+            walkInBilling(w.billingMode),
+            w.durationMinutes,
+            w.laps,
+            w.amount,
+            statusLabel(w.paymentMethod),
+            walkInStatus(w.status),
+            w.instructorName,
+            w.vehiclePlate,
           ]),
         );
         break;
@@ -541,6 +607,116 @@ export default function ReportsPage() {
                 `${formatSom(p.amount)} so'm`,
                 statusLabel(p.provider),
                 p.description ?? '—',
+              ])}
+            />
+          </div>
+        </div>
+      )}
+
+      {data && tab === 'walkins' && (
+        <div className="rpt-stack">
+          <section className="rpt-kpi-row rpt-kpi-row--4">
+            <div className="rpt-kpi">
+              <span className="rpt-kpi__label">Tushum</span>
+              <strong className="rpt-kpi__value">{formatSom(data.walkIns.summary.totalAmount)} so&apos;m</strong>
+              <span className="rpt-kpi__hint">{data.walkIns.summary.paidCount} ta chek</span>
+            </div>
+            <div className="rpt-kpi">
+              <span className="rpt-kpi__label">O‘rtacha chek</span>
+              <strong className="rpt-kpi__value">{formatSom(data.walkIns.summary.averageCheck)} so&apos;m</strong>
+            </div>
+            <div className="rpt-kpi">
+              <span className="rpt-kpi__label">Vaqt / krug</span>
+              <strong className="rpt-kpi__value">
+                {Math.round((data.walkIns.summary.totalMinutes / 60) * 10) / 10} soat
+              </strong>
+              <span className="rpt-kpi__hint">{data.walkIns.summary.totalLaps} krug</span>
+            </div>
+            <div className="rpt-kpi">
+              <span className="rpt-kpi__label">To‘lov kutilmoqda / bekor</span>
+              <strong className="rpt-kpi__value">
+                {data.walkIns.summary.pendingCount} / {data.walkIns.summary.cancelledCount}
+              </strong>
+              <span className="rpt-kpi__hint">{formatSom(data.walkIns.summary.pendingAmount)} so&apos;m kutilmoqda</span>
+            </div>
+          </section>
+          <section className="rpt-grid rpt-grid--2">
+            <div className="card rpt-panel">
+              <div className="rpt-panel__head">
+                <div>
+                  <h2>To‘lov turi bo‘yicha</h2>
+                  <p>Naqd va Click</p>
+                </div>
+              </div>
+              <ReportTable
+                empty="Davrda to‘langan chek yo‘q"
+                headers={['Turi', 'Cheklar', 'Summa']}
+                rows={data.walkIns.byMethod.map((m) => [statusLabel(m.method), m.count, `${formatSom(m.amount)} so'm`])}
+              />
+            </div>
+            <div className="card rpt-panel">
+              <div className="rpt-panel__head">
+                <div>
+                  <h2>Hisoblash turi bo‘yicha</h2>
+                  <p>Soatbay va krug</p>
+                </div>
+              </div>
+              <ReportTable
+                empty="Davrda to‘langan chek yo‘q"
+                headers={['Turi', 'Cheklar', 'Summa']}
+                rows={data.walkIns.byBilling.map((b) => [walkInBilling(b.mode), b.count, `${formatSom(b.amount)} so'm`])}
+              />
+            </div>
+          </section>
+          <section className="rpt-grid rpt-grid--2">
+            <div className="card rpt-panel">
+              <div className="rpt-panel__head">
+                <div>
+                  <h2>Instruktorlar bo‘yicha</h2>
+                  <p>Tashqi amaliy tushumi</p>
+                </div>
+              </div>
+              <ReportTable
+                empty="Ma’lumot yo‘q"
+                headers={['Instruktor', 'Cheklar', 'Daqiqa', 'Summa']}
+                rows={data.walkIns.byInstructor.map((i) => [i.name, i.count, i.minutes, `${formatSom(i.amount)} so'm`])}
+              />
+            </div>
+            <div className="card rpt-panel">
+              <div className="rpt-panel__head">
+                <div>
+                  <h2>Toifa bo‘yicha</h2>
+                  <p>Haydovchilik toifalari</p>
+                </div>
+              </div>
+              <ReportTable
+                empty="Ma’lumot yo‘q"
+                headers={['Toifa', 'Cheklar', 'Summa']}
+                rows={data.walkIns.byCategory.map((c) => [c.category, c.count, `${formatSom(c.amount)} so'm`])}
+              />
+            </div>
+          </section>
+          <div className="card rpt-panel">
+            <div className="rpt-panel__head">
+              <div>
+                <h2>Tashqi amaliy cheklari</h2>
+                <p>Davr ichidagi barcha yozuvlar (bekor qilingan va to‘lov kutilayotganlar tushumga kirmaydi)</p>
+              </div>
+            </div>
+            <ReportTable
+              empty="Davrda tashqi amaliy yo‘q"
+              headers={['Sana', 'Chek №', 'Mijoz', 'Toifa', 'Hisoblash', 'Summa', 'Turi', 'Holat', 'Instruktor', 'Mashina']}
+              rows={data.walkIns.rows.map((w) => [
+                formatDateTime(w.date),
+                w.receiptNumber,
+                w.customerName,
+                w.category,
+                w.billingMode === 'LAP' ? `${w.laps} krug` : `${w.durationMinutes} daq`,
+                `${formatSom(w.amount)} so'm`,
+                statusLabel(w.paymentMethod),
+                walkInStatus(w.status),
+                w.instructorName,
+                w.vehiclePlate ?? '—',
               ])}
             />
           </div>

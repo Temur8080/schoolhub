@@ -8,6 +8,7 @@ import { CreateBookingDto, CreateMonthlyPlanDto, CreatePracticalSessionDto, Prac
 import { AppNotificationType, Prisma, UserRole, StudentStatus, VehicleEventType } from '@prisma/client';
 import { canOrganizePracticalSchedule, canManageWalkIn, Permission, hasPermission } from '@avtomaktab/shared';
 import { JwtPayload } from '../common/current-user.decorator';
+import { isPracticalCreateClosed, practicalCreateClosedMessage, tashkentParts } from '../common/geo.util';
 import { v4 as uuidv4 } from 'uuid';
 import { assertLessonReviewWindow, lessonReviewState } from '../common/lesson-review.util';
 @Injectable()
@@ -1158,6 +1159,32 @@ export class BookingsService {
         }, { isolationLevel: 'Serializable' });
         return booking;
     }
+    /** Tashkilot sozlamasidagi amaliy dars qo‘shish chegarasi (HH:mm) — null bo‘lsa cheklov yo‘q. */
+    private async getPracticalCreateDeadline(organizationId: string): Promise<string | null> {
+        const org = await this.prisma.organization.findUnique({
+            where: { id: organizationId },
+            select: { practicalCreateDeadline: true },
+        });
+        return org?.practicalCreateDeadline ?? null;
+    }
+    /** Hamma uchun: chegaradan keyin yangi amaliy dars qo‘shib bo‘lmaydi. */
+    private async assertPracticalCreateOpen(organizationId: string) {
+        const deadline = await this.getPracticalCreateDeadline(organizationId);
+        if (deadline && isPracticalCreateClosed(deadline)) {
+            throw new BadRequestException(practicalCreateClosedMessage(deadline));
+        }
+    }
+    /** Mijoz «+ Amaliy dars» bosilganda shuni so‘raydi (server vaqti — Toshkent). */
+    async getPracticalCreateWindow(organizationId: string, user: JwtPayload) {
+        this.access.assertOrgAccess(user, organizationId);
+        const deadline = await this.getPracticalCreateDeadline(organizationId);
+        const p = tashkentParts();
+        return {
+            deadline,
+            closed: isPracticalCreateClosed(deadline),
+            nowTashkent: `${String(p.hour).padStart(2, '0')}:${String(p.minute).padStart(2, '0')}`,
+        };
+    }
     async createPracticalSession(organizationId: string, dto: CreatePracticalSessionDto, user: JwtPayload, options?: {
         skipAvailability?: boolean;
     }) {
@@ -1165,6 +1192,7 @@ export class BookingsService {
         if (!this.canOrganizePractical(user)) {
             throw new ForbiddenException('Amaliy darsni faqat jadval tashkilotchilari yaratishi mumkin');
         }
+        await this.assertPracticalCreateOpen(organizationId);
         const uniqueStudentIds = [...new Set(dto.studentIds)];
         const startAt = this.floorToMinute(new Date(dto.startAt));
         const endAt = this.floorToMinute(

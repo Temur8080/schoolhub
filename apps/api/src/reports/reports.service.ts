@@ -733,6 +733,8 @@ export class ReportsService {
             }),
         ]);
 
+        const walkIns = await this.getWalkInsReport(organizationId, from, to);
+
         const driveDistanceM = metrics.reduce((s, m) => s + m.totalDistanceM, 0);
         const inAreaM = visits.reduce((s, v) => s + v.inAreaDistanceM, 0);
         const dwellSec = visits.reduce((s, v) => s + v.dwellSeconds, 0);
@@ -859,10 +861,108 @@ export class ReportsService {
                     createdAt: l.createdAt.toISOString(),
                 })),
             },
+            walkIns,
             enrollmentTrend: trend,
             instructors,
             workload,
             gps,
+        };
+    }
+
+    /**
+     * «Tashqi amaliy» (walk-in) hisoboti — alohida bo‘lim.
+     * Tushum: to‘langan (PAID / IN_PROGRESS / COMPLETED) cheklar, davr — to‘lov sanasi bo‘yicha.
+     * Bekor qilingan va to‘lov kutilayotganlar tushumga kirmaydi, faqat sonida ko‘rsatiladi.
+     */
+    private async getWalkInsReport(organizationId: string, from: Date, to: Date) {
+        const rows = await this.prisma.practicalWalkIn.findMany({
+            where: {
+                organizationId,
+                OR: [
+                    { paidAt: { gte: from, lte: to } },
+                    { paidAt: null, createdAt: { gte: from, lte: to } },
+                ],
+            },
+            select: {
+                id: true,
+                receiptNumber: true,
+                customerName: true,
+                customerPhone: true,
+                category: true,
+                billingMode: true,
+                durationMinutes: true,
+                laps: true,
+                amount: true,
+                paymentMethod: true,
+                status: true,
+                paidAt: true,
+                createdAt: true,
+                instructor: { select: { id: true, firstName: true, lastName: true } },
+                vehicle: { select: { plateNumber: true } },
+            },
+            orderBy: [{ paidAt: 'desc' }, { createdAt: 'desc' }],
+        });
+        const isRevenue = (r: { status: string; paidAt: Date | null }) =>
+            r.paidAt != null && ['PAID', 'IN_PROGRESS', 'COMPLETED'].includes(r.status);
+        const paid = rows.filter(isRevenue);
+        const sum = (list: typeof rows) => list.reduce((acc, r) => acc + Number(r.amount), 0);
+        const totalAmount = sum(paid);
+        const group = <K extends string>(keyOf: (r: (typeof rows)[number]) => K) => {
+            const map = new Map<K, { count: number; amount: number }>();
+            for (const r of paid) {
+                const k = keyOf(r);
+                const cur = map.get(k) ?? { count: 0, amount: 0 };
+                cur.count += 1;
+                cur.amount += Number(r.amount);
+                map.set(k, cur);
+            }
+            return map;
+        };
+        const byMethod = Array.from(group((r) => r.paymentMethod)).map(([method, v]) => ({ method, ...v }));
+        const byBilling = Array.from(group((r) => r.billingMode)).map(([mode, v]) => ({ mode, ...v }));
+        const byCategory = Array.from(group((r) => r.category || '—'))
+            .map(([category, v]) => ({ category, ...v }))
+            .sort((a, b) => b.amount - a.amount);
+        const instrMap = new Map<string, { name: string; count: number; amount: number; minutes: number }>();
+        for (const r of paid) {
+            const name = `${r.instructor.firstName} ${r.instructor.lastName}`.trim();
+            const cur = instrMap.get(r.instructor.id) ?? { name, count: 0, amount: 0, minutes: 0 };
+            cur.count += 1;
+            cur.amount += Number(r.amount);
+            cur.minutes += r.durationMinutes;
+            instrMap.set(r.instructor.id, cur);
+        }
+        return {
+            summary: {
+                totalAmount,
+                paidCount: paid.length,
+                averageCheck: paid.length ? Math.round(totalAmount / paid.length) : 0,
+                totalMinutes: paid.reduce((acc, r) => acc + r.durationMinutes, 0),
+                totalLaps: paid.reduce((acc, r) => acc + r.laps, 0),
+                pendingCount: rows.filter((r) => r.status === 'PENDING_PAYMENT').length,
+                pendingAmount: sum(rows.filter((r) => r.status === 'PENDING_PAYMENT')),
+                cancelledCount: rows.filter((r) => r.status === 'CANCELLED').length,
+            },
+            byMethod,
+            byBilling,
+            byCategory,
+            byInstructor: Array.from(instrMap.values()).sort((a, b) => b.amount - a.amount),
+            rows: rows.slice(0, 500).map((r) => ({
+                id: r.id,
+                receiptNumber: r.receiptNumber,
+                date: (r.paidAt ?? r.createdAt).toISOString(),
+                customerName: r.customerName,
+                customerPhone: r.customerPhone,
+                category: r.category,
+                billingMode: r.billingMode,
+                durationMinutes: r.durationMinutes,
+                laps: r.laps,
+                amount: Number(r.amount),
+                paymentMethod: r.paymentMethod,
+                status: r.status,
+                instructorName: `${r.instructor.firstName} ${r.instructor.lastName}`.trim(),
+                vehiclePlate: r.vehicle?.plateNumber ?? null,
+            })),
         };
     }
 }

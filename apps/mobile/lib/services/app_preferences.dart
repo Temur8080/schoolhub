@@ -129,6 +129,19 @@ class AppPreferences {
     await prefs.setBool(_notifyTasksKey, v);
   }
 
+  static const _updateBannerDismissedKey = 'update_banner_dismissed_build';
+
+  /// Foydalanuvchi yopib qo‘ygan eng oxirgi build raqami (0 = hali yopilmagan).
+  static Future<int> updateBannerDismissedBuild() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(_updateBannerDismissedKey) ?? 0;
+  }
+
+  static Future<void> setUpdateBannerDismissedBuild(int build) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_updateBannerDismissedKey, build);
+  }
+
   static Future<bool> staffBgGpsEnabled() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getBool(_staffBgGpsKey) ?? true;

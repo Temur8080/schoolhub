@@ -123,6 +123,9 @@ const stringsUz = <String, String>{
   'appUpdateLatest': 'Sizda eng yangi versiya',
   'appUpdateOpenStore': 'Do‘kondan yangilash',
   'appUpdateFailed': 'Do‘konni ochib bo‘lmadi',
+  'appUpdateNow': 'Yangilash',
+  'appUpdateRequiredTitle': 'Ilovani yangilash shart',
+  'appUpdateRequiredBody': 'Ilovaning bu versiyasi eskirgan. Davom etish uchun yangi versiyani o‘rnating.',
   'staff': 'Hodim',
   'languageChanged': 'Til',
 
@@ -902,6 +905,8 @@ const stringsUz = <String, String>{
   'mechanicPracticalArea': 'Poligon',
   'mechanicPracticalEmpty': 'Yaqin kunlarda amaliy mashg‘ulot yo‘q',
   'mechanicPracticalNeedData': 'Instruktor, mashina yoki o‘quvchi topilmadi',
+  'practicalCreateClosedTitle': 'Qo‘shish vaqti tugagan',
+  'practicalCreateClosed': '{time} dan keyin amaliy mashg‘ulot qo‘shish mumkin emas',
   'mechanicPracticalNeedArea': 'Amaliy mashg‘ulot uchun poligon tanlang',
   'practicalPickGroupFirst': 'Avval guruhni tanlang',
   'practicalGroupsLabel': 'Guruhlar · {n} tanlandi',

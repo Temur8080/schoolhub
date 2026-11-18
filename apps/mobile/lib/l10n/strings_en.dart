@@ -123,6 +123,9 @@ const stringsEn = <String, String>{
   'appUpdateLatest': 'You have the latest version',
   'appUpdateOpenStore': 'Update from store',
   'appUpdateFailed': 'Could not open the store',
+  'appUpdateNow': 'Update',
+  'appUpdateRequiredTitle': 'Update required',
+  'appUpdateRequiredBody': 'This version of the app is outdated. Install the new version to continue.',
   'staff': 'Staff',
   'languageChanged': 'Language',
 
@@ -897,6 +900,8 @@ const stringsEn = <String, String>{
   'mechanicPracticalArea': 'Practice area',
   'mechanicPracticalEmpty': 'No practical lessons in the coming days',
   'mechanicPracticalNeedData': 'Instructor, vehicle or student not found',
+  'practicalCreateClosedTitle': 'Adding time is over',
+  'practicalCreateClosed': 'Practical lessons cannot be added after {time}',
   'mechanicPracticalNeedArea': 'Select a practice area',
   'practicalPickGroupFirst': 'Select a group first',
   'practicalGroupsLabel': 'Groups · {n} selected',

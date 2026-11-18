@@ -1077,7 +1077,33 @@ export default function SchedulesPage() {
         applyCreateGroup(pickCreateGroupId());
         setError('');
     }
-    function openCreatePractical() {
+    /**
+     * Sozlamalardagi vaqt chegarasi o‘tgan bo‘lsa — bildirishnoma ko‘rsatadi va true qaytaradi.
+     * Tarmoq xatosida forma ochiladi (baribir server ham tekshiradi).
+     */
+    async function practicalCreateClosedNotice(): Promise<boolean> {
+        if (!orgId)
+            return false;
+        try {
+            const w = await api<{ closed: boolean; deadline: string | null }>(`/organizations/${orgId}/bookings/practical/create-window`);
+            if (!w.closed || !w.deadline)
+                return false;
+            await confirmDialog({
+                title: 'Qo‘shish vaqti tugagan',
+                message: `${w.deadline} dan keyin amaliy mashg‘ulot qo‘shish mumkin emas.`,
+                confirmLabel: 'Tushunarli',
+                cancelLabel: 'Yopish',
+                danger: false,
+            });
+            return true;
+        }
+        catch {
+            return false;
+        }
+    }
+    async function openCreatePractical() {
+        if (await practicalCreateClosedNotice())
+            return;
         setEditingPractical(null);
         setCreatingPractical(true);
         setPracticalForm({
@@ -1562,7 +1588,7 @@ export default function SchedulesPage() {
                     <button type="button" className="btn btn-secondary btn-sm" onClick={openCreateTheory} disabled={!schedulableGroups.length}>
                       + Nazariy dars
                     </button>
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={openCreatePractical} disabled={!schedulableGroups.length}>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => void openCreatePractical()} disabled={!schedulableGroups.length}>
                       + Amaliy dars
                     </button>
                   </>

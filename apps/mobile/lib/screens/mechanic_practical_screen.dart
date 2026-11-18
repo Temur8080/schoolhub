@@ -255,10 +255,45 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
     return n < 0 ? 0 : n;
   }
 
+  /// Sozlamalardagi vaqt chegarasi o‘tgan bo‘lsa — bildirishnoma ko‘rsatadi, true qaytaradi.
+  /// Tarmoq xatosida forma ochiladi (server baribir tekshiradi).
+  Future<bool> _practicalCreateClosedNotice() async {
+    final orgId = await AdminOrg.orgId();
+    if (orgId == null) return false;
+    final res = await AdminOrg.getJson(
+      '/organizations/$orgId/bookings/practical/create-window',
+    );
+    final data = res.data;
+    if (!res.ok || data is! Map || data['closed'] != true) return false;
+    final deadline = (data['deadline'] ?? '').toString();
+    if (deadline.isEmpty) return false;
+    if (!mounted) return true;
+    final l10n = context.l10n;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.practicalCreateClosedTitle),
+        content: Text(l10n.practicalCreateClosed(deadline)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(l10n.ok),
+          ),
+        ],
+      ),
+    );
+    return true;
+  }
+
   Future<void> _openForm({
     Map<String, dynamic>? session,
     bool join = false,
   }) async {
+    // Yangi amaliy dars qo‘shish (tahrirlash / qo‘shilish emas) — vaqt chegarasi
+    if (session == null && !join && await _practicalCreateClosedNotice()) {
+      return;
+    }
+    if (!mounted) return;
     final l10n = context.l10n;
     if (_vehicles.isEmpty || _instructors.isEmpty || _students.isEmpty) {
       _snack(l10n.mechanicPracticalNeedData, error: true);

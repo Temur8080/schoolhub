@@ -25,6 +25,7 @@ import 'screens/staff_shell_screen.dart';
 import 'screens/staff_onboarding_screen.dart';
 import 'screens/pending_approval_screen.dart';
 import 'widgets/loading_view.dart';
+import 'widgets/app_update_gate.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -327,7 +328,10 @@ class _AvtomaktabAppState extends State<AvtomaktabApp> {
                 : Brightness.dark,
             systemNavigationBarContrastEnforced: false,
           ),
-          child: child ?? const SizedBox.shrink(),
+          child: AppUpdateGate(
+            showBanner: !_booting && _loggedIn && _pinUnlocked,
+            child: child ?? const SizedBox.shrink(),
+          ),
         );
       },
       home: _booting ? const SplashView() : _authHome(),

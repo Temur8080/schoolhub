@@ -3,6 +3,7 @@ import { StaffSalaryPeriod, UserRole } from '@prisma/client';
 import { STAFF_ROLES } from '@avtomaktab/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { JwtPayload } from '../common/current-user.decorator';
+import { PRACTICAL_DEADLINE_RE } from '../common/geo.util';
 import { SalaryCalcConfigDto, SalaryPolicyDto, UpdateOrgSettingsDto } from './org-settings.dto';
 
 const SETTINGS_ROLES = [UserRole.DIRECTOR, UserRole.MODERATOR] as UserRole[];
@@ -164,6 +165,7 @@ export class OrgSettingsService {
         salaryPolicy: true,
         salaryPolicyEmployeeOverrides: true,
         terminalTimezoneOffsetHours: true,
+        practicalCreateDeadline: true,
     } as const;
 
     private buildResponse(org: {
@@ -190,6 +192,7 @@ export class OrgSettingsService {
         salaryPolicy: unknown;
         salaryPolicyEmployeeOverrides: unknown;
         terminalTimezoneOffsetHours: number;
+        practicalCreateDeadline: string | null;
     }) {
         const payrollDefaults = this.mapPayrollDefaults(org);
         const salaryCalcDefaultConfig = this.normalizeCalcConfig(
@@ -233,6 +236,7 @@ export class OrgSettingsService {
             salaryPolicy,
             salaryPolicyEmployeeOverrides: this.normalizeOverrides(org.salaryPolicyEmployeeOverrides),
             terminalTimezoneOffsetHours: this.asInt(org.terminalTimezoneOffsetHours, 5, -12, 14),
+            practicalCreateDeadline: org.practicalCreateDeadline ?? null,
         };
     }
 
@@ -379,6 +383,13 @@ export class OrgSettingsService {
         }
         if (dto.overtimeBonusEnabled !== undefined) {
             data.overtimeBonusEnabled = dto.overtimeBonusEnabled;
+        }
+        if (dto.practicalCreateDeadline !== undefined) {
+            const v = dto.practicalCreateDeadline.trim();
+            if (v && !PRACTICAL_DEADLINE_RE.test(v)) {
+                throw new BadRequestException('Vaqt HH:mm ko‘rinishida bo‘lishi kerak (masalan 14:00)');
+            }
+            data.practicalCreateDeadline = v || null;
         }
         if (dto.terminalTimezoneOffsetHours !== undefined) {
             data.terminalTimezoneOffsetHours = this.asInt(dto.terminalTimezoneOffsetHours, 5, -12, 14);

@@ -397,6 +397,8 @@ model Organization {
   salaryPolicyEmployeeOverrides Json              @default("{}")
   /// Terminal / davomat event vaqti UTC offset (soat), masalan 5 = UTC+5
   terminalTimezoneOffsetHours   Int               @default(5)
+  /// Amaliy mashg‘ulot qo‘shish oxirgi vaqti (HH:mm, Toshkent). NULL = cheklov yo‘q.
+  practicalCreateDeadline       String?           @default("14:00")
 
   telegramBotToken    String?
   telegramBotUsername String?
