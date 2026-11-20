@@ -23,6 +23,8 @@ export type OrgPaynetCreds = {
     username: string;
     password: string;
     serviceId: number | null;
+    /** Paynet ilovasini ochadigan havola (masalan https://app.paynet.uz/?m=55243) */
+    appUrl: string | null;
 };
 
 type RpcBody = {
@@ -77,7 +79,21 @@ export class PaynetPaymentService {
         if (!username || !password) return null;
         const sid = await this.settings.resolve('PAYNET_SERVICE_ID', ctx);
         const serviceId = sid && /^\d+$/.test(sid.trim()) ? Number(sid.trim()) : null;
-        return { organizationId: org.id, slug: org.slug, username, password, serviceId };
+        const appUrl = PaynetPaymentService.safeAppUrl(await this.settings.resolve('PAYNET_APP_URL', ctx));
+        return { organizationId: org.id, slug: org.slug, username, password, serviceId, appUrl };
+    }
+
+    /** Faqat https://*.paynet.uz havolalarini qabul qilamiz (boshqa saytga yo'naltirib bo'lmasin) */
+    static safeAppUrl(raw: string | null | undefined): string | null {
+        if (!raw?.trim()) return null;
+        try {
+            const u = new URL(raw.trim());
+            if (u.protocol !== 'https:') return null;
+            if (u.hostname !== 'paynet.uz' && !u.hostname.endsWith('.paynet.uz')) return null;
+            return u.toString();
+        } catch {
+            return null;
+        }
     }
 
     private checkBasicAuth(authHeader: string | undefined, creds: OrgPaynetCreds): boolean {

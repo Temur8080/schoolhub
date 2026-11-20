@@ -98,6 +98,7 @@ export class PublicPayService {
             clickEnabled: Boolean(click),
             paynetEnabled: Boolean(paynetCreds),
             paynetClientId,
+            paynetAppUrl: paynetCreds?.appUrl ?? null,
             organization: {
                 name: student.organization.name,
                 slug: student.organization.slug,

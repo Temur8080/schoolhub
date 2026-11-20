@@ -13,6 +13,7 @@ type StudentPayInfo = {
   clickEnabled: boolean;
   paynetEnabled: boolean;
   paynetClientId: string | null;
+  paynetAppUrl?: string | null;
   organization: { name: string; primaryColor?: string | null };
 };
 
@@ -68,6 +69,26 @@ export default function StudentPublicPayPage() {
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState('');
   const [showPaynet, setShowPaynet] = useState(false);
+  const [paynetCopied, setPaynetCopied] = useState(false);
+
+  const copyPaynetId = useCallback(async (id: string) => {
+    try {
+      await navigator.clipboard.writeText(id);
+      setPaynetCopied(true);
+    } catch {
+      setPaynetCopied(false);
+    }
+  }, []);
+
+  const openPaynet = useCallback(() => {
+    if (!info?.paynetClientId) return;
+    setShowPaynet(true);
+    void copyPaynetId(info.paynetClientId);
+    if (info.paynetAppUrl) {
+      // app.paynet.uz telefonda Paynet ilovasini ochadi (o'rnatilmagan bo'lsa — do'konga yuboradi)
+      window.location.href = info.paynetAppUrl;
+    }
+  }, [info, copyPaynetId]);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -210,7 +231,7 @@ export default function StudentPublicPayPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setShowPaynet((v) => !v)}
+                    onClick={openPaynet}
                     disabled={!info.paynetEnabled || !info.paynetClientId}
                     title={info.paynetEnabled ? 'Paynet orqali to‘lash' : 'Paynet hozircha sozlanmagan'}
                     style={providerButton(PROVIDER_BRANDS.PAYNET.color, !info.paynetEnabled || !info.paynetClientId)}
@@ -234,6 +255,40 @@ export default function StudentPublicPayPage() {
                       Paynet terminali yoki ilovasida quyidagi raqamni kiriting:
                     </p>
                     <div style={paynetIdBox}>{info.paynetClientId}</div>
+                    <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={() => void copyPaynetId(info.paynetClientId!)}
+                        style={{
+                          border: `1px solid ${PROVIDER_BRANDS.PAYNET.color}`,
+                          background: '#fff',
+                          color: PROVIDER_BRANDS.PAYNET.color,
+                          borderRadius: 8,
+                          padding: '8px 12px',
+                          fontSize: 13,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {paynetCopied ? 'Nusxalandi ✓' : 'Raqamni nusxalash'}
+                      </button>
+                      {info.paynetAppUrl ? (
+                        <a
+                          href={info.paynetAppUrl}
+                          style={{
+                            background: PROVIDER_BRANDS.PAYNET.color,
+                            color: '#fff',
+                            borderRadius: 8,
+                            padding: '8px 12px',
+                            fontSize: 13,
+                            fontWeight: 600,
+                            textDecoration: 'none',
+                          }}
+                        >
+                          Paynet ilovasini ochish
+                        </a>
+                      ) : null}
+                    </div>
                     <p style={{ margin: '8px 0 0', fontSize: 12, color: '#64748b' }}>
                       To‘lov summasini Paynet’da o‘zingiz kiritasiz.
                     </p>

@@ -128,6 +128,13 @@ export const PLATFORM_SETTING_DEFS: SettingDef[] = [
         scopes: ['ORGANIZATION'],
     },
     {
+        key: 'PAYNET_APP_URL',
+        label: 'Ilova havolasi',
+        group: 'pay_paynet',
+        hint: "To'lov sahifasidagi Paynet tugmasi ochadigan havola, masalan https://app.paynet.uz/?m=55243",
+        scopes: ['ORGANIZATION'],
+    },
+    {
         key: 'UZUM_TERMINAL_ID',
         label: 'Terminal ID',
         group: 'pay_uzum',
