@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useParams } from 'next/navigation';
 import { PROVIDER_BRANDS, ProviderLogo } from '@/lib/payment-providers';
 
@@ -80,15 +80,31 @@ export default function StudentPublicPayPage() {
     }
   }, []);
 
+  // app.paynet.uz havolasi: m — merchant, c — лицевой счёт (o'quvchi raqami), a — summa (so'm)
+  const paynetLink = useMemo(() => {
+    if (!info?.paynetAppUrl) return null;
+    try {
+      const u = new URL(info.paynetAppUrl);
+      const client = (info.paynetClientId || '').replace(/\D/g, '');
+      if (client) u.searchParams.set('c', client);
+      const n = Math.round(Number(amount));
+      if (Number.isFinite(n) && n > 0) u.searchParams.set('a', String(n));
+      else u.searchParams.delete('a');
+      return u.toString();
+    } catch {
+      return info.paynetAppUrl;
+    }
+  }, [info, amount]);
+
   const openPaynet = useCallback(() => {
     if (!info?.paynetClientId) return;
     setShowPaynet(true);
     void copyPaynetId(info.paynetClientId);
-    if (info.paynetAppUrl) {
+    if (paynetLink) {
       // app.paynet.uz telefonda Paynet ilovasini ochadi (o'rnatilmagan bo'lsa — do'konga yuboradi)
-      window.location.href = info.paynetAppUrl;
+      window.location.href = paynetLink;
     }
-  }, [info, copyPaynetId]);
+  }, [info, paynetLink, copyPaynetId]);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -272,9 +288,9 @@ export default function StudentPublicPayPage() {
                       >
                         {paynetCopied ? 'Nusxalandi ✓' : 'Raqamni nusxalash'}
                       </button>
-                      {info.paynetAppUrl ? (
+                      {paynetLink ? (
                         <a
-                          href={info.paynetAppUrl}
+                          href={paynetLink}
                           style={{
                             background: PROVIDER_BRANDS.PAYNET.color,
                             color: '#fff',
