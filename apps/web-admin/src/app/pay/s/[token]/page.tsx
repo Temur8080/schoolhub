@@ -240,10 +240,10 @@ export default function StudentPublicPayPage() {
                     title={info.clickEnabled ? 'Click orqali to‘lash' : 'Click hozircha sozlanmagan'}
                     style={providerButton(PROVIDER_BRANDS.CLICK.color, paying || !info.canPay)}
                   >
-                    <ProviderLogo provider="CLICK" height={30} style={{ background: 'transparent', padding: 0 }} />
-                    <span style={providerButtonHint}>
-                      {!info.clickEnabled ? 'sozlanmagan' : paying ? 'ochilmoqda…' : 'orqali to‘lash'}
-                    </span>
+                    <ProviderLogo provider="CLICK" height={30} inverted />
+                    {!info.clickEnabled || paying ? (
+                      <span style={providerButtonHint}>{!info.clickEnabled ? 'sozlanmagan' : 'ochilmoqda…'}</span>
+                    ) : null}
                   </button>
                   <button
                     type="button"
@@ -252,8 +252,8 @@ export default function StudentPublicPayPage() {
                     title={info.paynetEnabled ? 'Paynet orqali to‘lash' : 'Paynet hozircha sozlanmagan'}
                     style={providerButton(PROVIDER_BRANDS.PAYNET.color, !info.paynetEnabled || !info.paynetClientId)}
                   >
-                    <ProviderLogo provider="PAYNET" height={30} style={{ background: 'transparent', padding: 0 }} />
-                    <span style={providerButtonHint}>{info.paynetEnabled ? 'orqali to‘lash' : 'sozlanmagan'}</span>
+                    <ProviderLogo provider="PAYNET" height={30} inverted />
+                    {!info.paynetEnabled ? <span style={providerButtonHint}>sozlanmagan</span> : null}
                   </button>
                 </div>
 

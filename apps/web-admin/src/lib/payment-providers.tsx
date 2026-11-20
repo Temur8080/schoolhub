@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactElement } from 'react';
 
 /**
  * To'lov provayderlarining yagona ko'rinishi (nom + brend rangi).
@@ -65,14 +65,53 @@ export function ProviderBadge({ provider, style }: { provider: string | null | u
   );
 }
 
-/** Logo o'rnidagi belgi: brend rangidagi fon, oq so'z belgisi */
+/** Doira shaklidagi brend belgisi (logo ikonkasi). `inverted` — rangli fon ustida oq doira. */
+export function ProviderMark({
+  provider,
+  size = 24,
+  inverted = false,
+}: {
+  provider: string;
+  size?: number;
+  inverted?: boolean;
+}) {
+  const key = String(provider || '').toUpperCase();
+  const b = providerBrand(provider);
+  const bg = inverted ? '#fff' : b.color;
+  const fg = inverted ? b.color : '#fff';
+  let inner: ReactElement;
+  if (key === 'CLICK') {
+    // Click: doira ichida halqa
+    inner = <circle cx="12" cy="12" r="5.5" fill="none" stroke={fg} strokeWidth="3.2" />;
+  } else if (key === 'PAYNET') {
+    // Paynet: doira ichida to'liq nuqta (paynet wordmark'idagi nuqta kabi)
+    inner = <circle cx="12" cy="12" r="5.5" fill={fg} />;
+  } else {
+    inner = (
+      <text x="12" y="16.2" textAnchor="middle" fontSize="12" fontWeight="800" fill={fg} fontFamily="system-ui, sans-serif">
+        {b.label.charAt(0).toUpperCase()}
+      </text>
+    );
+  }
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" style={{ flex: '0 0 auto', display: 'block' }}>
+      <circle cx="12" cy="12" r="12" fill={bg} />
+      {inner}
+    </svg>
+  );
+}
+
+/** Logo: brend belgisi + bosh harf bilan yozilgan nom (masalan, ● Click). */
 export function ProviderLogo({
   provider,
   height = 36,
+  inverted = false,
   style,
 }: {
   provider: string;
   height?: number;
+  /** Rangli tugma ustida: oq belgi va oq matn */
+  inverted?: boolean;
   style?: CSSProperties;
 }) {
   const b = providerBrand(provider);
@@ -82,20 +121,19 @@ export function ProviderLogo({
       style={{
         display: 'inline-flex',
         alignItems: 'center',
-        justifyContent: 'center',
+        gap: Math.round(height * 0.3),
         height,
-        padding: `0 ${Math.round(height * 0.5)}px`,
-        borderRadius: Math.round(height * 0.3),
-        background: b.color,
-        color: '#fff',
+        color: inverted ? '#fff' : b.color,
         fontWeight: 800,
-        fontSize: Math.round(height * 0.5),
-        letterSpacing: 0.3,
+        fontSize: Math.round(height * 0.62),
+        letterSpacing: 0.2,
         fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif',
+        lineHeight: 1,
         ...style,
       }}
     >
-      {b.wordmark}
+      <ProviderMark provider={provider} size={Math.round(height * 0.85)} inverted={inverted} />
+      {b.label}
     </span>
   );
 }
