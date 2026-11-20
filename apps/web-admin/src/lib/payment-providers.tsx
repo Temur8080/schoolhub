@@ -1,4 +1,5 @@
-import type { CSSProperties, ReactElement } from 'react';
+import type { CSSProperties } from 'react';
+import { OFFICIAL_LOGOS } from './provider-logos';
 
 /**
  * To'lov provayderlarining yagona ko'rinishi (nom + brend rangi).
@@ -65,43 +66,10 @@ export function ProviderBadge({ provider, style }: { provider: string | null | u
   );
 }
 
-/** Doira shaklidagi brend belgisi (logo ikonkasi). `inverted` — rangli fon ustida oq doira. */
-export function ProviderMark({
-  provider,
-  size = 24,
-  inverted = false,
-}: {
-  provider: string;
-  size?: number;
-  inverted?: boolean;
-}) {
-  const key = String(provider || '').toUpperCase();
-  const b = providerBrand(provider);
-  const bg = inverted ? '#fff' : b.color;
-  const fg = inverted ? b.color : '#fff';
-  let inner: ReactElement;
-  if (key === 'CLICK') {
-    // Click: doira ichida halqa
-    inner = <circle cx="12" cy="12" r="5.5" fill="none" stroke={fg} strokeWidth="3.2" />;
-  } else if (key === 'PAYNET') {
-    // Paynet: doira ichida to'liq nuqta (paynet wordmark'idagi nuqta kabi)
-    inner = <circle cx="12" cy="12" r="5.5" fill={fg} />;
-  } else {
-    inner = (
-      <text x="12" y="16.2" textAnchor="middle" fontSize="12" fontWeight="800" fill={fg} fontFamily="system-ui, sans-serif">
-        {b.label.charAt(0).toUpperCase()}
-      </text>
-    );
-  }
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" style={{ flex: '0 0 auto', display: 'block' }}>
-      <circle cx="12" cy="12" r="12" fill={bg} />
-      {inner}
-    </svg>
-  );
-}
-
-/** Logo: brend belgisi + bosh harf bilan yozilgan nom (masalan, ● Click). */
+/**
+ * Provayder logotipi. Click va Paynet uchun rasmiy logotip (provider-logos.ts),
+ * qolganlari uchun nom. `inverted` — rangli tugma ustida: logotip to'liq oq rangda.
+ */
 export function ProviderLogo({
   provider,
   height = 36,
@@ -110,29 +78,49 @@ export function ProviderLogo({
 }: {
   provider: string;
   height?: number;
-  /** Rangli tugma ustida: oq belgi va oq matn */
   inverted?: boolean;
   style?: CSSProperties;
 }) {
   const b = providerBrand(provider);
+  const logo = OFFICIAL_LOGOS[String(provider || '').toUpperCase()];
+  if (logo) {
+    const [, , vw, vh] = logo.viewBox.split(' ').map(Number);
+    return (
+      <svg
+        role="img"
+        aria-label={b.label}
+        height={height}
+        width={Math.round((height * vw) / vh)}
+        viewBox={logo.viewBox}
+        style={{ display: 'block', flex: '0 0 auto', ...style }}
+      >
+        {logo.paths.map((p, i) => (
+          <path
+            key={i}
+            d={p.d}
+            fill={inverted ? '#fff' : p.mark ? logo.markColor : logo.textColor}
+            fillRule={p.evenOdd ? 'evenodd' : undefined}
+            clipRule={p.evenOdd ? 'evenodd' : undefined}
+          />
+        ))}
+      </svg>
+    );
+  }
   return (
     <span
       aria-label={b.label}
       style={{
         display: 'inline-flex',
         alignItems: 'center',
-        gap: Math.round(height * 0.3),
         height,
         color: inverted ? '#fff' : b.color,
         fontWeight: 800,
         fontSize: Math.round(height * 0.62),
-        letterSpacing: 0.2,
         fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif',
         lineHeight: 1,
         ...style,
       }}
     >
-      <ProviderMark provider={provider} size={Math.round(height * 0.85)} inverted={inverted} />
       {b.label}
     </span>
   );

@@ -240,7 +240,7 @@ export default function StudentPublicPayPage() {
                     title={info.clickEnabled ? 'Click orqali to‘lash' : 'Click hozircha sozlanmagan'}
                     style={providerButton(PROVIDER_BRANDS.CLICK.color, paying || !info.canPay)}
                   >
-                    <ProviderLogo provider="CLICK" height={30} inverted />
+                    <ProviderLogo provider="CLICK" height={26} inverted />
                     {!info.clickEnabled || paying ? (
                       <span style={providerButtonHint}>{!info.clickEnabled ? 'sozlanmagan' : 'ochilmoqda…'}</span>
                     ) : null}
@@ -252,7 +252,7 @@ export default function StudentPublicPayPage() {
                     title={info.paynetEnabled ? 'Paynet orqali to‘lash' : 'Paynet hozircha sozlanmagan'}
                     style={providerButton(PROVIDER_BRANDS.PAYNET.color, !info.paynetEnabled || !info.paynetClientId)}
                   >
-                    <ProviderLogo provider="PAYNET" height={30} inverted />
+                    <ProviderLogo provider="PAYNET" height={26} inverted />
                     {!info.paynetEnabled ? <span style={providerButtonHint}>sozlanmagan</span> : null}
                   </button>
                 </div>
