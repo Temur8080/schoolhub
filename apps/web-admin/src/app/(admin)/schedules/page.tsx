@@ -298,7 +298,7 @@ const emptyWalkIn = {
     vehicleId: '',
     practiceAreaId: '',
     startAt: '',
-    paymentMethod: 'CASH' as 'CASH' | 'CLICK' | 'PAYNET',
+    paymentMethod: 'CASH' as 'CASH' | 'CLICK',
     /** Qo‘lda summa (faqat Direktor/Moderator); bo‘sh — narx jadvalidan */
     manualAmount: '',
 };
@@ -917,7 +917,7 @@ export default function SchedulesPage() {
             vehicleId: w.vehicle?.id || '',
             practiceAreaId: w.schedule?.practiceAreaId || '',
             startAt: toLocalInput(w.schedule?.startAt || w.paidAt || undefined),
-            paymentMethod: w.paymentMethod || 'CASH',
+            paymentMethod: w.paymentMethod === 'CLICK' ? 'CLICK' : 'CASH',
         });
     }
     async function saveWalkInPrice(unit: 'hourly' | 'lap') {
@@ -2079,22 +2079,10 @@ export default function SchedulesPage() {
                     >
                       Click (QR)
                     </button>
-                    <button
-                      type="button"
-                      className={walkInForm.paymentMethod === 'PAYNET' ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm'}
-                      onClick={() => setWalkInForm((f) => ({ ...f, paymentMethod: 'PAYNET' }))}
-                    >
-                      Paynet
-                    </button>
                   </div>
                   {walkInForm.paymentMethod === 'CLICK' ? (
                     <div className="cell-muted" style={{ marginTop: 6, fontSize: 12 }}>
-                      Chekdagi QR orqali mijoz Click dan to‘laydi
-                    </div>
-                  ) : null}
-                  {walkInForm.paymentMethod === 'PAYNET' ? (
-                    <div className="cell-muted" style={{ marginTop: 6, fontSize: 12 }}>
-                      Mijoz Paynet orqali to‘lagan — chek darhol “to‘langan” bo‘ladi
+                      Chekdagi QR orqali mijoz Click yoki Paynet bilan to‘laydi
                     </div>
                   ) : null}
                 </div>

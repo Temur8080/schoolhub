@@ -91,12 +91,12 @@ export class CheckoutWalkInDto {
     notes?: string;
 
     @ApiPropertyOptional({
-        enum: ['CASH', 'CLICK', 'PAYNET'],
-        description: 'CASH = naqd (darhol to‘langan), PAYNET = Paynet orqali (darhol to‘langan), CLICK = QR orqali to‘lov',
+        enum: ['CASH', 'CLICK'],
+        description: 'CASH = naqd (darhol to‘langan), CLICK = QR orqali to‘lov (QR sahifada Click yoki Paynet)',
     })
     @IsOptional()
-    @IsIn(['CASH', 'CLICK', 'PAYNET'])
-    paymentMethod?: 'CASH' | 'CLICK' | 'PAYNET';
+    @IsIn(['CASH', 'CLICK'])
+    paymentMethod?: 'CASH' | 'CLICK';
 
     @ApiPropertyOptional({ description: 'Qo‘lda summa (so‘m) — faqat Direktor/Moderator. Berilsa narx jadvali o‘rniga ishlatiladi.' })
     @IsOptional()

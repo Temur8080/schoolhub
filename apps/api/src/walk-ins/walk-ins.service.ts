@@ -261,12 +261,9 @@ export class WalkInsService {
         }
         if (amount <= 0) throw new BadRequestException('Summa noto‘g‘ri');
 
+        // Chek yaratishda faqat Naqd yoki Click. Paynet faqat QR to‘lov sahifasida (public-pay) ishlaydi.
         const paymentMethod =
-            dto.paymentMethod === 'CLICK'
-                ? WalkInPaymentMethod.CLICK
-                : dto.paymentMethod === 'PAYNET'
-                  ? WalkInPaymentMethod.PAYNET
-                  : WalkInPaymentMethod.CASH;
+            dto.paymentMethod === 'CLICK' ? WalkInPaymentMethod.CLICK : WalkInPaymentMethod.CASH;
 
         const startAt = dto.startAt ? new Date(dto.startAt) : new Date();
         if (Number.isNaN(startAt.getTime())) throw new BadRequestException('startAt noto‘g‘ri');
