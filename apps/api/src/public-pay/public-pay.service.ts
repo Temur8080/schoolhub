@@ -199,11 +199,13 @@ export class PublicPayService {
             throw new NotFoundException('Chek topilmadi');
         }
         const click = await this.click.resolveOrg(walkIn.organization.slug);
+        const paynetCreds = await this.paynet.resolveOrg(walkIn.organization.slug);
         const amount = Math.round(Number(walkIn.amount));
-        const canPay =
-            walkIn.status === PracticalWalkInStatus.PENDING_PAYMENT &&
-            walkIn.paymentMethod === 'CLICK' &&
-            Boolean(click);
+        // To'lanmagan chek QR orqali Click yoki Paynet bilan to'lanadi
+        const payable =
+            walkIn.status === PracticalWalkInStatus.PENDING_PAYMENT && walkIn.paymentMethod === 'CLICK';
+        const canPay = payable && Boolean(click);
+        const canPayPaynet = payable && Boolean(paynetCreds);
         const base = await this.publicBaseUrl();
         return {
             kind: 'walkIn' as const,
@@ -218,6 +220,11 @@ export class PublicPayService {
             paymentMethod: walkIn.paymentMethod,
             canPay,
             clickEnabled: Boolean(click),
+            canPayPaynet,
+            paynetEnabled: Boolean(paynetCreds),
+            // Paynet'da mijoz ID sifatida chek raqamining raqamlari kiritiladi (WI-2026-00001 → 202600001)
+            paynetClientId: PaynetPaymentService.walkInClientId(walkIn.receiptNumber),
+            paynetAppUrl: paynetCreds?.appUrl ?? null,
             organization: {
                 name: walkIn.organization.name,
                 slug: walkIn.organization.slug,
@@ -280,25 +287,32 @@ export class PublicPayService {
             };
         }
 
-        if (walkIn.payment && walkIn.payment.status === PaymentStatus.PENDING) {
-            await this.prisma.payment.update({
-                where: { id: walkIn.payment.id },
-                data: { status: PaymentStatus.FAILED },
-            });
-        }
-
+        const description = `Tashqi amaliy ${walkIn.receiptNumber} — ${walkIn.customerName}`;
         let payment;
         try {
-            payment = await this.prisma.payment.create({
-                data: {
-                    organizationId: walkIn.organizationId,
-                    walkInId: walkIn.id,
-                    amount,
-                    provider: PaymentProvider.CLICK,
-                    description: `Tashqi amaliy ${walkIn.receiptNumber} — ${walkIn.customerName}`,
-                    status: PaymentStatus.PENDING,
-                },
-            });
+            // Payment.walkInId unikal: avvalgi urinishdan (FAILED/REFUNDED/boshqa summa) qolgan yozuv qayta ishlatiladi
+            payment = walkIn.payment
+                ? await this.prisma.payment.update({
+                      where: { id: walkIn.payment.id },
+                      data: {
+                          amount,
+                          provider: PaymentProvider.CLICK,
+                          description,
+                          status: PaymentStatus.PENDING,
+                          externalId: null,
+                          paidAt: null,
+                      },
+                  })
+                : await this.prisma.payment.create({
+                      data: {
+                          organizationId: walkIn.organizationId,
+                          walkInId: walkIn.id,
+                          amount,
+                          provider: PaymentProvider.CLICK,
+                          description,
+                          status: PaymentStatus.PENDING,
+                      },
+                  });
         } catch (e) {
             if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
                 const existing = await this.prisma.payment.findUnique({

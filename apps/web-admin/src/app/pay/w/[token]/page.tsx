@@ -1,8 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useParams } from 'next/navigation';
-import { PROVIDER_BRANDS } from '@/lib/payment-providers';
+import { PROVIDER_BRANDS, ProviderLogo } from '@/lib/payment-providers';
 
 type WalkInPayInfo = {
   customerName: string;
@@ -13,7 +13,41 @@ type WalkInPayInfo = {
   paidAt: string | null;
   canPay: boolean;
   clickEnabled: boolean;
+  canPayPaynet: boolean;
+  paynetEnabled: boolean;
+  paynetClientId: string | null;
+  paynetAppUrl?: string | null;
   organization: { name: string; primaryColor?: string | null };
+};
+
+function providerButton(color: string, disabled: boolean): CSSProperties {
+  return {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    minHeight: 64,
+    border: 0,
+    borderRadius: 12,
+    padding: '10px 12px',
+    background: color,
+    color: '#fff',
+    cursor: disabled ? 'not-allowed' : 'pointer',
+    opacity: disabled ? 0.45 : 1,
+  };
+}
+const providerButtonHint: CSSProperties = { fontSize: 12, fontWeight: 600, opacity: 0.9 };
+const paynetIdBox: CSSProperties = {
+  fontFamily: 'ui-monospace, Menlo, monospace',
+  fontSize: 20,
+  fontWeight: 700,
+  letterSpacing: 1,
+  background: '#fff',
+  borderRadius: 10,
+  padding: '12px 14px',
+  textAlign: 'center',
+  color: '#0f172a',
 };
 
 function apiBase() {
@@ -36,6 +70,43 @@ export default function WalkInPublicPayPage() {
   const [loading, setLoading] = useState(true);
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState('');
+  const [showPaynet, setShowPaynet] = useState(false);
+  const [paynetCopied, setPaynetCopied] = useState(false);
+
+  const copyPaynetId = useCallback(async (id: string) => {
+    try {
+      await navigator.clipboard.writeText(id);
+      setPaynetCopied(true);
+    } catch {
+      setPaynetCopied(false);
+    }
+  }, []);
+
+  // app.paynet.uz havolasi: m — merchant, c — mijoz ID (chek raqami), a — summa (so'm)
+  const paynetLink = useMemo(() => {
+    if (!info?.paynetAppUrl) return null;
+    try {
+      const u = new URL(info.paynetAppUrl);
+      const client = (info.paynetClientId || '').replace(/\D/g, '');
+      if (client) u.searchParams.set('c', client);
+      const n = Math.round(Number(info.amount));
+      if (Number.isFinite(n) && n > 0) u.searchParams.set('a', String(n));
+      else u.searchParams.delete('a');
+      return u.toString();
+    } catch {
+      return info.paynetAppUrl;
+    }
+  }, [info]);
+
+  const openPaynet = useCallback(() => {
+    if (!info?.paynetClientId) return;
+    setShowPaynet(true);
+    void copyPaynetId(info.paynetClientId);
+    if (paynetLink) {
+      // app.paynet.uz telefonda Paynet ilovasini ochadi (o'rnatilmagan bo'lsa — do'konga yuboradi)
+      window.location.href = paynetLink;
+    }
+  }, [info, paynetLink, copyPaynetId]);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -59,6 +130,23 @@ export default function WalkInPublicPayPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Paynet'da to'langach sahifa o'zi "To'lov qabul qilindi" holatiga o'tadi (jim yangilash)
+  const pending = info?.canPayPaynet ?? false;
+  useEffect(() => {
+    if (!showPaynet || !pending || !token) return;
+    const timer = window.setInterval(async () => {
+      try {
+        const res = await fetch(`${apiBase()}/public/pay/walk-in/${encodeURIComponent(token)}`, {
+          cache: 'no-store',
+        });
+        if (res.ok) setInfo((await res.json()) as WalkInPayInfo);
+      } catch {
+        /* keyingi urinishda qayta */
+      }
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [showPaynet, pending, token]);
 
   async function pay() {
     if (!token) return;
@@ -132,35 +220,96 @@ export default function WalkInPublicPayPage() {
               <strong>{formatSom(info.amount)}</strong>
             </div>
 
-            {info.canPay ? (
+            {info.canPay || info.canPayPaynet ? (
               <>
                 {error ? <p style={{ color: '#b91c1c', fontSize: 13, margin: '0 0 12px' }}>{error}</p> : null}
-                <button
-                  type="button"
-                  onClick={() => void pay()}
-                  disabled={paying}
-                  style={{
-                    width: '100%',
-                    border: 0,
-                    borderRadius: 10,
-                    padding: '14px 16px',
-                    background: PROVIDER_BRANDS.CLICK.color,
-                    color: '#fff',
-                    fontSize: 16,
-                    fontWeight: 600,
-                    cursor: paying ? 'wait' : 'pointer',
-                    opacity: paying ? 0.75 : 1,
-                  }}
-                >
-                  {paying ? 'Click ochilmoqda…' : 'Click orqali to‘lash'}
-                </button>
+
+                <p style={{ margin: '0 0 10px', color: '#475569', fontSize: 14 }}>To‘lov usulini tanlang:</p>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <button
+                    type="button"
+                    onClick={() => void pay()}
+                    disabled={paying || !info.canPay}
+                    title={info.clickEnabled ? 'Click orqali to‘lash' : 'Click hozircha sozlanmagan'}
+                    style={providerButton(PROVIDER_BRANDS.CLICK.color, paying || !info.canPay)}
+                  >
+                    <ProviderLogo provider="CLICK" height={26} inverted />
+                    {!info.clickEnabled || paying ? (
+                      <span style={providerButtonHint}>{!info.clickEnabled ? 'sozlanmagan' : 'ochilmoqda…'}</span>
+                    ) : null}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openPaynet}
+                    disabled={!info.canPayPaynet || !info.paynetClientId}
+                    title={info.paynetEnabled ? 'Paynet orqali to‘lash' : 'Paynet hozircha sozlanmagan'}
+                    style={providerButton(PROVIDER_BRANDS.PAYNET.color, !info.canPayPaynet || !info.paynetClientId)}
+                  >
+                    <ProviderLogo provider="PAYNET" height={26} inverted />
+                    {!info.paynetEnabled ? <span style={providerButtonHint}>sozlanmagan</span> : null}
+                  </button>
+                </div>
+
+                {showPaynet && info.canPayPaynet && info.paynetClientId ? (
+                  <div
+                    style={{
+                      marginTop: 14,
+                      border: `1px solid ${PROVIDER_BRANDS.PAYNET.color}`,
+                      background: PROVIDER_BRANDS.PAYNET.soft,
+                      borderRadius: 12,
+                      padding: 14,
+                    }}
+                  >
+                    <p style={{ margin: '0 0 8px', fontSize: 14, color: '#334155' }}>
+                      Paynet terminali yoki ilovasida quyidagi raqamni kiriting:
+                    </p>
+                    <div style={paynetIdBox}>{info.paynetClientId}</div>
+                    <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={() => void copyPaynetId(info.paynetClientId!)}
+                        style={{
+                          border: `1px solid ${PROVIDER_BRANDS.PAYNET.color}`,
+                          background: '#fff',
+                          color: PROVIDER_BRANDS.PAYNET.color,
+                          borderRadius: 8,
+                          padding: '8px 12px',
+                          fontSize: 13,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {paynetCopied ? 'Nusxalandi ✓' : 'Raqamni nusxalash'}
+                      </button>
+                      {paynetLink ? (
+                        <a
+                          href={paynetLink}
+                          style={{
+                            background: PROVIDER_BRANDS.PAYNET.color,
+                            color: '#fff',
+                            borderRadius: 8,
+                            padding: '8px 12px',
+                            fontSize: 13,
+                            fontWeight: 600,
+                            textDecoration: 'none',
+                          }}
+                        >
+                          Paynet ilovasini ochish
+                        </a>
+                      ) : null}
+                    </div>
+                    <p style={{ margin: '8px 0 0', fontSize: 12, color: '#64748b' }}>
+                      Summa {formatSom(info.amount)} bo‘lishi kerak — boshqa summa qabul qilinmaydi.
+                    </p>
+                  </div>
+                ) : null}
               </>
             ) : (
               <p style={{ margin: 0, color: '#15803d', fontSize: 15, textAlign: 'center' }}>
                 {info.status === 'PAID' || info.paidAt
                   ? 'To‘lov qabul qilindi. Rahmat!'
-                  : !info.clickEnabled
-                    ? 'Click sozlanmagan. Maktabga murojaat qiling.'
+                  : !info.clickEnabled && !info.paynetEnabled
+                    ? 'Onlayn to‘lov sozlanmagan. Maktabga murojaat qiling.'
                     : 'Bu chek bo‘yicha onlayn to‘lov mavjud emas.'}
               </p>
             )}

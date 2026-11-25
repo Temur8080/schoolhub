@@ -387,6 +387,16 @@ export class ClickPaymentService {
                     error_note: 'Already completed',
                 };
             }
+            if (clickTxn.payment.status === PaymentStatus.COMPLETED) {
+                // Boshqa usul (masalan Paynet) bilan allaqachon to'langan: ikkinchi marta yozmaymiz
+                return {
+                    click_trans_id: clickTxn.clickTransId,
+                    merchant_trans_id: clickTxn.paymentId,
+                    merchant_confirm_id: clickTxn.id,
+                    error: -4,
+                    error_note: 'Already paid',
+                };
+            }
             if (params.error !== 0) {
                 await tx.paymentClickTxn.update({
                     where: { id: clickTxn.id },
