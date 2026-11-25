@@ -90,10 +90,13 @@ export class CheckoutWalkInDto {
     @MaxLength(500)
     notes?: string;
 
-    @ApiPropertyOptional({ enum: ['CASH', 'CLICK'], description: 'CASH = darhol to‘langan, CLICK = QR orqali to‘lov' })
+    @ApiPropertyOptional({
+        enum: ['CASH', 'CLICK', 'PAYNET'],
+        description: 'CASH = naqd (darhol to‘langan), PAYNET = Paynet orqali (darhol to‘langan), CLICK = QR orqali to‘lov',
+    })
     @IsOptional()
-    @IsIn(['CASH', 'CLICK'])
-    paymentMethod?: 'CASH' | 'CLICK';
+    @IsIn(['CASH', 'CLICK', 'PAYNET'])
+    paymentMethod?: 'CASH' | 'CLICK' | 'PAYNET';
 
     @ApiPropertyOptional({ description: 'Qo‘lda summa (so‘m) — faqat Direktor/Moderator. Berilsa narx jadvali o‘rniga ishlatiladi.' })
     @IsOptional()

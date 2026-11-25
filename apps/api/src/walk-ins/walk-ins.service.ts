@@ -262,7 +262,11 @@ export class WalkInsService {
         if (amount <= 0) throw new BadRequestException('Summa noto‘g‘ri');
 
         const paymentMethod =
-            dto.paymentMethod === 'CLICK' ? WalkInPaymentMethod.CLICK : WalkInPaymentMethod.CASH;
+            dto.paymentMethod === 'CLICK'
+                ? WalkInPaymentMethod.CLICK
+                : dto.paymentMethod === 'PAYNET'
+                  ? WalkInPaymentMethod.PAYNET
+                  : WalkInPaymentMethod.CASH;
 
         const startAt = dto.startAt ? new Date(dto.startAt) : new Date();
         if (Number.isNaN(startAt.getTime())) throw new BadRequestException('startAt noto‘g‘ri');
@@ -798,12 +802,15 @@ export class WalkInsService {
                   color: { dark: '#111111', light: '#ffffff' },
               })
             : '';
+        // To‘lov usuli chekda ko‘rinadi: naqd / Click / Paynet
         const payLabel =
             w.paymentMethod === WalkInPaymentMethod.CLICK
                 ? isPending
                     ? 'Jami (Click — to‘lanmagan)'
                     : 'Jami (Click)'
-                : 'Jami (naqd)';
+                : w.paymentMethod === WalkInPaymentMethod.PAYNET
+                  ? 'Jami (Paynet)'
+                  : 'Jami (naqd)';
         const qrCaption = isPending
             ? 'Click orqali to‘lash uchun skanerlang'
             : 'Chek / to‘lov sahifasi';

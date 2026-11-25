@@ -348,7 +348,11 @@ class AdminWalkInsTabState extends State<AdminWalkInsTab> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${_money(w['amount'])} so‘m · ${w['paymentMethod'] == 'CLICK' ? 'Click' : l10n.walkInCash}',
+                  '${_money(w['amount'])} so‘m · ${switch (w['paymentMethod']) {
+                    'CLICK' => 'Click',
+                    'PAYNET' => 'Paynet',
+                    _ => l10n.walkInCash,
+                  }}',
                   style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.text),
                 ),
               ],
@@ -477,7 +481,8 @@ class _WalkInFormState extends State<_WalkInForm> {
       _instructorId = (e['instructor'] as Map?)?['id']?.toString();
       _vehicleId = (e['vehicle'] as Map?)?['id']?.toString();
       _areaId = (e['schedule'] as Map?)?['practiceAreaId']?.toString();
-      _payment = e['paymentMethod']?.toString() == 'CLICK' ? 'CLICK' : 'CASH';
+      final method = e['paymentMethod']?.toString();
+      _payment = (method == 'CLICK' || method == 'PAYNET') ? method! : 'CASH';
       _start = AppDateTime.tryParseLocal((e['schedule'] as Map?)?['startAt']?.toString()) ?? DateTime.now();
     } else {
       _phone.text = formatUzPhone('');
@@ -827,7 +832,7 @@ class _WalkInFormState extends State<_WalkInForm> {
             if (!_editing) ...[
               const SizedBox(height: 12),
               _segment<String>(
-                [('CASH', l10n.walkInCash), ('CLICK', 'Click')],
+                [('CASH', l10n.walkInCash), ('CLICK', 'Click'), ('PAYNET', 'Paynet')],
                 _payment,
                 (v) => setState(() => _payment = v),
               ),

@@ -36,6 +36,7 @@ enum PracticalWalkInStatus {
 enum WalkInPaymentMethod {
   CASH
   CLICK
+  PAYNET
 }
 
 /// Tashqi amaliy hisoblash: soat yoki poligon krugi

@@ -266,7 +266,7 @@ interface WalkInItem {
     amount: number;
     receiptNumber: string;
     paidAt: string | null;
-    paymentMethod?: 'CASH' | 'CLICK';
+    paymentMethod?: 'CASH' | 'CLICK' | 'PAYNET';
     payUrl?: string;
     status: string;
     instructor?: { id: string; firstName: string; lastName: string };
@@ -298,7 +298,7 @@ const emptyWalkIn = {
     vehicleId: '',
     practiceAreaId: '',
     startAt: '',
-    paymentMethod: 'CASH' as 'CASH' | 'CLICK',
+    paymentMethod: 'CASH' as 'CASH' | 'CLICK' | 'PAYNET',
     /** Qo‘lda summa (faqat Direktor/Moderator); bo‘sh — narx jadvalidan */
     manualAmount: '',
 };
@@ -1654,7 +1654,9 @@ export default function SchedulesPage() {
                         ? `${w.laps} × ${moneyUz(w.lapRate)}`
                         : w.paymentMethod === 'CLICK'
                           ? 'Click'
-                          : 'Naqd'}
+                          : w.paymentMethod === 'PAYNET'
+                            ? 'Paynet'
+                            : 'Naqd'}
                     </div>
                   </td>
                   <td>
@@ -2077,10 +2079,22 @@ export default function SchedulesPage() {
                     >
                       Click (QR)
                     </button>
+                    <button
+                      type="button"
+                      className={walkInForm.paymentMethod === 'PAYNET' ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm'}
+                      onClick={() => setWalkInForm((f) => ({ ...f, paymentMethod: 'PAYNET' }))}
+                    >
+                      Paynet
+                    </button>
                   </div>
                   {walkInForm.paymentMethod === 'CLICK' ? (
                     <div className="cell-muted" style={{ marginTop: 6, fontSize: 12 }}>
                       Chekdagi QR orqali mijoz Click dan to‘laydi
+                    </div>
+                  ) : null}
+                  {walkInForm.paymentMethod === 'PAYNET' ? (
+                    <div className="cell-muted" style={{ marginTop: 6, fontSize: 12 }}>
+                      Mijoz Paynet orqali to‘lagan — chek darhol “to‘langan” bo‘ladi
                     </div>
                   ) : null}
                 </div>
