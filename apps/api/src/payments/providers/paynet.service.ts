@@ -65,6 +65,7 @@ type PaynetWalkIn = {
     amount: Prisma.Decimal;
     receiptNumber: string;
     customerName: string;
+    customerPhone: string | null;
 };
 
 const UUID_RE =/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -174,7 +175,7 @@ export class PaynetPaymentService {
             status: '0',
             timestamp: this.ts(new Date()),
             fields: payee.kind === 'walkIn'
-                ? this.walkInFields(payee.walkIn)
+                ? this.walkInFields(payee.walkIns[0])
                 : await this.studentFields(payee.student),
         };
     }
@@ -196,11 +197,20 @@ export class PaynetPaymentService {
         });
         if (existing) throw new PaynetError(PAYNET_ERR.TRN_EXISTS, 'Transaction already exists');
 
-        const payee = await this.findPayee(creds, params.fields);
-        if (payee.kind === 'walkIn') {
-            return this.performWalkInTransaction(creds, payee.walkIn, trnId, serviceId, amountTiyin, trnTime);
+        // Avval to'lanmagan tashqi amaliy chek: shu telefonda summasi aynan mos keladigan (eng eski) chek.
+        // Telefon o'quvchiga ham tegishli bo'lsa ham, summa chek summasiga teng bo'lsa to'lov chekka yoziladi;
+        // aks holda o'quvchi hisobiga tushadi.
+        const walkIns = await this.findWalkIns(creds, params.fields);
+        const walkIn = walkIns.find((w) => Math.round(Number(w.amount) * 100) === amountTiyin);
+        if (walkIn) {
+            return this.performWalkInTransaction(creds, walkIn, trnId, serviceId, amountTiyin, trnTime);
         }
-        const student = payee.student;
+        const student = await this.findStudentOrNull(creds, params.fields);
+        if (!student) {
+            // Telefonda kutilayotgan chek bor, lekin summa mos emas
+            if (walkIns.length > 0) throw new PaynetError(PAYNET_ERR.INVALID_AMOUNT, 'Invalid amount');
+            throw new PaynetError(PAYNET_ERR.CLIENT_NOT_FOUND, 'Client not found');
+        }
         const amountSom = new Prisma.Decimal(amountTiyin).div(100);
 
         try {
@@ -463,48 +473,59 @@ export class PaynetPaymentService {
         return values;
     }
 
-    /** Avval o'quvchi (telefon/ID), topilmasa to'lanmagan tashqi amaliy chek (chek raqami) */
+    /**
+     * Avval o'quvchi (telefon/ID), topilmasa to'lanmagan tashqi amaliy chek (mijoz telefoni).
+     * Eslatma: telefon o'quvchiga ham tegishli bo'lsa, to'lov o'quvchi hisobiga tushadi (o'quvchi ustun).
+     */
     private async findPayee(
         creds: OrgPaynetCreds,
         fields: unknown,
     ): Promise<
         | { kind: 'student'; student: Student }
-        | { kind: 'walkIn'; walkIn: PaynetWalkIn }
+        | { kind: 'walkIn'; walkIns: PaynetWalkIn[] }
     > {
         const student = await this.findStudentOrNull(creds, fields);
         if (student) return { kind: 'student', student };
-        const walkIn = await this.findWalkIn(creds, fields);
-        if (walkIn) return { kind: 'walkIn', walkIn };
+        const walkIns = await this.findWalkIns(creds, fields);
+        if (walkIns.length > 0) return { kind: 'walkIn', walkIns };
         throw new PaynetError(PAYNET_ERR.CLIENT_NOT_FOUND, 'Client not found');
     }
 
-    /** Faqat hali to'lanmagan (PENDING_PAYMENT) chek topiladi: to'langan chek uchun Paynet "mijoz topilmadi" deydi */
-    private async findWalkIn(creds: OrgPaynetCreds, fields: unknown): Promise<PaynetWalkIn | null> {
+    /**
+     * Paynet mijoz ID — 12 xonali telefon (998XXXXXXXXX). Shu telefondagi hali to'lanmagan
+     * (PENDING_PAYMENT) cheklar eskisidan boshlab qaytariladi. To'langan chek uchun "mijoz topilmadi".
+     * Telefon bazada turli ko'rinishda bo'lishi mumkin (+998.., 90 123 ..), shuning uchun normallashtirib solishtiriladi.
+     */
+    private async findWalkIns(creds: OrgPaynetCreds, fields: unknown): Promise<PaynetWalkIn[]> {
+        const wanted = new Set<string>();
         for (const value of this.fieldValues(fields)) {
-            const receiptNumber = PaynetPaymentService.walkInReceiptFromClientId(value);
-            if (!receiptNumber) continue;
-            const walkIn = await this.prisma.practicalWalkIn.findFirst({
-                where: {
-                    organizationId: creds.organizationId,
-                    receiptNumber,
-                    status: PracticalWalkInStatus.PENDING_PAYMENT,
-                },
-                select: { id: true, amount: true, receiptNumber: true, customerName: true },
-            });
-            if (walkIn) return walkIn;
+            const id = PaynetPaymentService.walkInClientId(value);
+            if (id) wanted.add(id);
         }
-        return null;
+        if (wanted.size === 0) return [];
+        const pending = await this.prisma.practicalWalkIn.findMany({
+            where: {
+                organizationId: creds.organizationId,
+                status: PracticalWalkInStatus.PENDING_PAYMENT,
+                customerPhone: { not: null },
+            },
+            orderBy: { createdAt: 'asc' },
+            select: { id: true, amount: true, receiptNumber: true, customerName: true, customerPhone: true },
+        });
+        return pending.filter((w) => {
+            const id = PaynetPaymentService.walkInClientId(w.customerPhone);
+            return id !== null && wanted.has(id);
+        });
     }
 
-    /** Chek raqamidan Paynet mijoz ID (faqat raqamlar): "WI-2026-00001" → "202600001" */
-    static walkInClientId(receiptNumber: string): string {
-        return receiptNumber.replace(/\D/g, '');
-    }
-
-    /** Teskari: "202600001" → "WI-2026-00001" (yil 4 raqam, qolgani — tartib raqami) */
-    static walkInReceiptFromClientId(value: string): string | null {
-        const m = /^(\d{4})(\d{5,})$/.exec(value.replace(/\D/g, ''));
-        return m ? `WI-${m[1]}-${m[2]}` : null;
+    /** Telefondan Paynet mijoz ID (12 raqam): "+998 33 240 80 80" → "998332408080"; noto'g'ri bo'lsa null */
+    static walkInClientId(phone: string | null | undefined): string | null {
+        if (!phone) return null;
+        try {
+            return normalizePhone(phone).replace(/\D/g, '');
+        } catch {
+            return null;
+        }
     }
 
     private walkInFields(w: PaynetWalkIn, paid = false) {

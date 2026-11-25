@@ -184,6 +184,7 @@ export class PublicPayService {
                 paymentMethod: true,
                 paidAt: true,
                 category: true,
+                customerPhone: true,
                 payToken: true,
                 organization: {
                     select: {
@@ -205,7 +206,8 @@ export class PublicPayService {
         const payable =
             walkIn.status === PracticalWalkInStatus.PENDING_PAYMENT && walkIn.paymentMethod === 'CLICK';
         const canPay = payable && Boolean(click);
-        const canPayPaynet = payable && Boolean(paynetCreds);
+        const paynetClientId = PaynetPaymentService.walkInClientId(walkIn.customerPhone);
+        const canPayPaynet = payable && Boolean(paynetCreds) && Boolean(paynetClientId);
         const base = await this.publicBaseUrl();
         return {
             kind: 'walkIn' as const,
@@ -222,8 +224,8 @@ export class PublicPayService {
             clickEnabled: Boolean(click),
             canPayPaynet,
             paynetEnabled: Boolean(paynetCreds),
-            // Paynet'da mijoz ID sifatida chek raqamining raqamlari kiritiladi (WI-2026-00001 → 202600001)
-            paynetClientId: PaynetPaymentService.walkInClientId(walkIn.receiptNumber),
+            // Paynet mijoz ID — 12 xonali telefon (998XXXXXXXXX); telefon yo'q/noto'g'ri bo'lsa Paynet o'chiq
+            paynetClientId,
             paynetAppUrl: paynetCreds?.appUrl ?? null,
             organization: {
                 name: walkIn.organization.name,

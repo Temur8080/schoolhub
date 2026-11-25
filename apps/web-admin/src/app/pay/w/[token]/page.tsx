@@ -246,7 +246,11 @@ export default function WalkInPublicPayPage() {
                     style={providerButton(PROVIDER_BRANDS.PAYNET.color, !info.canPayPaynet || !info.paynetClientId)}
                   >
                     <ProviderLogo provider="PAYNET" height={26} inverted />
-                    {!info.paynetEnabled ? <span style={providerButtonHint}>sozlanmagan</span> : null}
+                    {!info.paynetEnabled ? (
+                      <span style={providerButtonHint}>sozlanmagan</span>
+                    ) : !info.paynetClientId ? (
+                      <span style={providerButtonHint}>chekda telefon yo‘q</span>
+                    ) : null}
                   </button>
                 </div>
 
@@ -261,7 +265,7 @@ export default function WalkInPublicPayPage() {
                     }}
                   >
                     <p style={{ margin: '0 0 8px', fontSize: 14, color: '#334155' }}>
-                      Paynet terminali yoki ilovasida quyidagi raqamni kiriting:
+                      Paynet terminali yoki ilovasida chekdagi telefon raqamini kiriting:
                     </p>
                     <div style={paynetIdBox}>{info.paynetClientId}</div>
                     <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>

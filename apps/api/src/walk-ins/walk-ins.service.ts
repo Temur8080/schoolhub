@@ -5,12 +5,26 @@ import {
     NotFoundException,
 } from '@nestjs/common';
 import { LessonType, PracticalWalkInStatus, Prisma, UserRole, WalkInBillingMode, WalkInPaymentMethod } from '@prisma/client';
-import { normalizeLicenseCategory } from '@avtomaktab/shared';
+import { normalizeLicenseCategory, normalizePhone } from '@avtomaktab/shared';
 import { toDataURL as qrToDataUrl } from 'qrcode';
 import { PrismaService } from '../prisma/prisma.service';
 import { PlatformSettingsService } from '../platform/platform-settings.service';
 import { JwtPayload } from '../common/current-user.decorator';
 import { CheckoutWalkInDto, SetWalkInHourlyPriceDto, UpdateWalkInDto } from './walk-ins.dto';
+
+/**
+ * Mijoz telefoni: bo'sh bo'lsa null, aks holda +998XXXXXXXXX (12 raqam) ko'rinishida saqlanadi.
+ * Paynet mijozni shu 12 xonali telefon bo'yicha topadi, shuning uchun noto'g'ri raqam qabul qilinmaydi.
+ */
+function normalizeCustomerPhone(raw: string | null | undefined): string | null {
+    const trimmed = raw?.trim();
+    if (!trimmed) return null;
+    try {
+        return normalizePhone(trimmed);
+    } catch {
+        throw new BadRequestException('Telefon raqami noto‘g‘ri. Format: +998901234567 (12 ta raqam)');
+    }
+}
 
 function parseHourlyPrices(raw: unknown): Record<string, number> {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
@@ -56,6 +70,34 @@ const WALK_IN_INCLUDE = {
 @Injectable()
 export class WalkInsService {
     constructor(private prisma: PrismaService, private settings: PlatformSettingsService) {}
+
+    /**
+     * Telefon o‘quvchiga tegishli bo‘lsa — rad etiladi: Paynet telefon bo‘yicha o‘quvchini topadi,
+     * to‘lov esa tashqi amaliy chekiga emas, o‘quvchi hisobiga tushib ketardi.
+     * Istisno: shu telefon bilan tashqi amaliyda oldin ro‘yxatga olingan bo‘lsa, qayta kiritish mumkin.
+     */
+    private async assertPhoneNotStudent(organizationId: string, phone: string | null) {
+        if (!phone) return;
+        const student = await this.prisma.student.findFirst({
+            where: { organizationId, phone },
+            select: { firstName: true, lastName: true, middleName: true },
+        });
+        if (!student) return;
+        const digits = phone.replace(/\D/g, ''); // 998XXXXXXXXX
+        const local = digits.slice(3); // XXXXXXXXX (bazada qisqa ko‘rinishda ham bo‘lishi mumkin)
+        const prior = await this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`
+            SELECT 1 AS n FROM "PracticalWalkIn"
+            WHERE "organizationId" = ${organizationId}
+              AND regexp_replace(coalesce("customerPhone", ''), '[^0-9]', '', 'g') IN (${digits}, ${local})
+            LIMIT 1`);
+        if (prior.length > 0) return;
+        const fullName = [student.lastName, student.firstName, student.middleName].filter(Boolean).join(' ');
+        throw new BadRequestException(
+            `Bu telefon raqami (${phone}) o‘quvchiga tegishli: ${fullName}. ` +
+                'Tashqi amaliyga o‘quvchining raqamini kiritib bo‘lmaydi — boshqa raqam kiriting. ' +
+                '(Faqat shu raqam bilan tashqi amaliyda oldin ro‘yxatga olingan bo‘lsa, qayta kiritish mumkin.)',
+        );
+    }
 
     private async publicBaseUrl() {
         return ((await this.settings.get('APP_PUBLIC_URL')) || '').replace(/\/$/, '');
@@ -270,7 +312,8 @@ export class WalkInsService {
         const endAt = new Date(startAt.getTime() + durationMinutes * 60_000);
 
         const customerName = dto.customerName.trim();
-        const customerPhone = dto.customerPhone?.trim() || null;
+        const customerPhone = normalizeCustomerPhone(dto.customerPhone);
+        await this.assertPhoneNotStudent(organizationId, customerPhone);
         const title = billingMode === WalkInBillingMode.LAP
             ? `Tashqi amaliy · ${category} · ${laps} krug · ${customerName}`
             : `Tashqi amaliy · ${category} · ${customerName}`;
@@ -489,7 +532,8 @@ export class WalkInsService {
         const customerName = dto.customerName?.trim() || existing.customerName;
         const customerPhone = dto.customerPhone === undefined
             ? existing.customerPhone
-            : dto.customerPhone?.trim() || null;
+            : normalizeCustomerPhone(dto.customerPhone);
+        if (dto.customerPhone !== undefined) await this.assertPhoneNotStudent(organizationId, customerPhone);
         const title = existing.billingMode === WalkInBillingMode.LAP
             ? `Tashqi amaliy · ${existing.category} · ${existing.laps} krug · ${customerName}`
             : `Tashqi amaliy · ${existing.category} · ${customerName}`;
