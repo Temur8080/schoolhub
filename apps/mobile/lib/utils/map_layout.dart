@@ -2,10 +2,12 @@ import 'dart:math' as math;
 
 import 'package:latlong2/latlong.dart';
 
+/// Belgilar o‘lchami: ko‘cha darajasida (zoom ≥ 13) to‘liq, uzoqlashganda
+/// 0.8 gacha kichrayadi. Ilgari teskari edi (yaqinlashganda 0.48 gacha).
 double mapPinScale(double zoom) {
-  if (zoom <= 12) return 1;
-  if (zoom >= 17) return 0.48;
-  return 1 - (zoom - 12) * 0.104;
+  if (zoom >= 13) return 1;
+  if (zoom <= 10) return 0.8;
+  return 0.8 + (zoom - 10) * (0.2 / 3);
 }
 
 double _metersPerPixel(double lat, double zoom) {

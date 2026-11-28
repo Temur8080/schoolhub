@@ -618,7 +618,12 @@ export class TelematicsService {
             heading = prevHeading;
         }
         else if (heading != null && prevHeading != null) {
-            heading = lerpHeading(prevHeading, heading, 0.45);
+            // Kichik GPS shovqinini silliqlaymiz, lekin haqiqiy burilishda yangi
+            // yo‘nalishni darhol olamiz — aks holda belgi burilishdan orqada qoladi.
+            // Vizual silliqlikni mijoz (web/mobil) animatsiyasi beradi.
+            const diff = Math.abs(((heading - prevHeading + 540) % 360) - 180);
+            if (diff < 12)
+                heading = lerpHeading(prevHeading, heading, 0.5);
         }
         if (heading != null)
             this.lastHeadingByDevice.set(device.id, heading);

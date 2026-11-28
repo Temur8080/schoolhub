@@ -1735,6 +1735,14 @@ class AppLocalizations {
   String get fleetMapZoomIn => t('fleetMapZoomIn');
   String get fleetMapZoomOut => t('fleetMapZoomOut');
   String get fleetMapShowRoute => t('fleetMapShowRoute');
+  String get fleetMapSearchHint => t('fleetMapSearchHint');
+  String get fleetMapNoResults => t('fleetMapNoResults');
+  String get fleetMapNoVehicles => t('fleetMapNoVehicles');
+  String get fleetMapPauseTracking => t('fleetMapPauseTracking');
+  String get fleetMapResumeTracking => t('fleetMapResumeTracking');
+  String get fleetMapCall => t('fleetMapCall');
+  String get fleetMapNoSignal => t('fleetMapNoSignal');
+  String fleetMapClusterLabel(int n) => tr('fleetMapClusterLabel', {'n': '$n'});
   String get unsupportedRoleTitle => t('unsupportedRoleTitle');
   String get unsupportedRoleWebOnly => t('unsupportedRoleWebOnly');
   String unsupportedRoleWebOnlyNamed(String role) => tr('unsupportedRoleWebOnlyNamed', {'role': role});

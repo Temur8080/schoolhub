@@ -64,56 +64,88 @@ function carSvg(color: string, size = 24) {
     <path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"/>
   </svg>`;
 }
+/**
+ * Odam belgisi: oq hoshiyali avatar + pastga qaragan uchli pin.
+ * Anchor — pin uchi (aniq joylashuv nuqtasi); ism uchning ostida ixcham yorliqda.
+ */
+function personPinHtml(kind: 'staff' | 'student', color: string, name: string, look: MarkerLook | undefined, photoUrl: string | undefined, opacity: number, badge?: string) {
+    const short = escapeHtml(clipLabel(name.trim().split(/\s+/)[0] ?? name, 9));
+    return `<div class="map-person-marker map-${kind}-marker${lookClass(look)}" style="--pin:${color};opacity:${opacity}">
+      <div class="map-person-marker__pin">
+        <div class="map-person-marker__avatar">${photoOrSvg(photoUrl, personSvg(color, 22), 34)}</div>
+        ${badge ? `<span class="map-person-marker__badge">${escapeHtml(badge)}</span>` : ''}
+      </div>
+      <div class="map-person-marker__tip"></div>
+      ${short ? `<span class="map-person-marker__label">${short}</span>` : ''}
+    </div>`;
+}
 export function staffMapIcon(name: string, _roleLabel: string, approximate = false, look?: MarkerLook, photoUrl?: string) {
-    const short = escapeHtml(clipLabel(name.trim().split(/\s+/)[0] ?? name, 8));
     const opacity = approximate && !look?.selected ? 0.75 : 1;
     return L.divIcon({
         className: MARKER_CLASS,
-        html: `<div class="map-staff-marker${lookClass(look)}" style="opacity:${opacity}">
-      <div class="map-staff-marker__pin">${photoOrSvg(photoUrl, personSvg('#7C3AED', 26), 36)}</div>
-      <div class="map-staff-marker__meta">
-        <span class="map-staff-marker__label">${short}</span>
-      </div>
-    </div>`,
-        iconSize: [72, 54],
-        iconAnchor: [36, 27],
+        html: personPinHtml('staff', approximate ? '#94a3b8' : '#7C3AED', name, look, photoUrl, opacity),
+        iconSize: [72, 70],
+        // Pin uchi: avatar (40) + uch (7) = 47px.
+        iconAnchor: [36, 47],
     });
 }
 export function studentMapIcon(name: string, _subtitle: string, approximate = false, inLesson = false, look?: MarkerLook, photoUrl?: string) {
-    const short = escapeHtml(clipLabel(name.trim().split(/\s+/)[0] ?? name, 8));
     const opacity = approximate && !look?.selected ? 0.7 : 1;
     const color = approximate ? '#94a3b8' : inLesson ? '#0D9488' : '#0891B2';
     return L.divIcon({
         className: MARKER_CLASS,
-        html: `<div class="map-student-marker${lookClass(look)}" style="opacity:${opacity}">
-      <div class="map-student-marker__pin" style="border-color:${color}">${photoOrSvg(photoUrl, personSvg(color, 24), 32)}</div>
-      <div class="map-student-marker__meta">
-        <span class="map-student-marker__label" style="color:${color}">${short}</span>
-      </div>
-    </div>`,
-        iconSize: [72, 52],
-        iconAnchor: [36, 26],
+        html: personPinHtml('student', color, name, look, photoUrl, opacity),
+        iconSize: [72, 70],
+        iconAnchor: [36, 47],
     });
 }
-export function vehicleMapIcon(heading = 0, plate: string, offline = false, speedKmh: number | null = null, look?: MarkerLook) {
-    const color = offline ? '#94a3b8' : '#16A34A';
-    const moving = !offline && speedKmh != null && speedKmh >= 1;
-    const speedText = !offline && speedKmh != null
-        ? `${Math.round(speedKmh)} km`
-        : '';
-    const speedClass = moving ? 'is-moving' : offline ? 'is-offline' : 'is-idle';
-    const plateSafe = escapeHtml(clipLabel(plate, 9));
+
+/** Tepadan ko‘rinadigan avtomobil (old tomoni yuqorida = shimol). */
+function carTopSvg(body: string, shade: string) {
+    return `<svg class="map-car__svg" width="22" height="38" viewBox="0 0 28 48" aria-hidden="true">
+      <rect x="2.5" y="2" width="23" height="44" rx="9" fill="${body}" stroke="#fff" stroke-width="2.4"/>
+      <rect x="6" y="3.6" width="4.2" height="2.2" rx="1.1" fill="#fef9c3"/>
+      <rect x="17.8" y="3.6" width="4.2" height="2.2" rx="1.1" fill="#fef9c3"/>
+      <path d="M6.6 14.5 Q14 10.5 21.4 14.5 L19.8 20.5 H8.2 Z" fill="#0f172a" opacity="0.82"/>
+      <rect x="8" y="21.5" width="12" height="11" rx="2.6" fill="${shade}"/>
+      <path d="M8.4 35 H19.6 L20.8 39.6 Q14 42 7.2 39.6 Z" fill="#0f172a" opacity="0.7"/>
+    </svg>`;
+}
+
+export type VehicleMarkerState = 'moving' | 'idle' | 'offline';
+
+export function vehicleState(offline: boolean, speedKmh: number | null): VehicleMarkerState {
+    if (offline)
+        return 'offline';
+    return speedKmh != null && speedKmh >= 3 ? 'moving' : 'idle';
+}
+
+/**
+ * Mashina belgisi. Faqat `.map-car__rot` aylanadi (yo‘nalish), yorliq esa
+ * doim tik turadi. Burchakni keyin DOM orqali silliq o‘zgartirish mumkin —
+ * belgini qayta qurmasdan (CSS transition ishlaydi).
+ */
+export function vehicleMapIcon(heading: number | null = 0, plate: string, offline = false, speedKmh: number | null = null, look?: MarkerLook) {
+    const state = vehicleState(offline, speedKmh);
+    const body = state === 'offline' ? '#94a3b8' : '#16A34A';
+    const shade = state === 'offline' ? '#64748b' : '#15803d';
+    const plateSafe = escapeHtml(clipLabel(plate, 12));
+    const speedText = state === 'moving' && speedKmh != null ? `${Math.round(speedKmh)} km/soat` : '';
+    const angle = heading ?? 0;
     return L.divIcon({
         className: MARKER_CLASS,
-        html: `<div class="map-vehicle-marker${lookClass(look)}" style="opacity:${offline && !look?.selected ? 0.7 : 1}">
-      <div class="map-vehicle-marker__pin" style="transform:rotate(${heading}deg)">${carSvg(color, 24)}</div>
-      <div class="map-vehicle-marker__meta">
-        <span class="map-vehicle-marker__label" style="color:${color}">${plateSafe}</span>
-        ${speedText ? `<span class="map-vehicle-marker__speed ${speedClass}">${speedText}</span>` : ''}
+        html: `<div class="map-vehicle-marker map-car is-${state}${heading == null ? ' no-heading' : ''}${lookClass(look)}">
+      <div class="map-car__stage">
+        <div class="map-car__rot" style="transform:rotate(${angle}deg)">
+          <span class="map-car__beam"></span>
+          ${carTopSvg(body, shade)}
+        </div>
       </div>
+      <span class="map-car__label">${plateSafe}<b>${speedText}</b></span>
     </div>`,
-        iconSize: [72, 56],
-        iconAnchor: [36, 28],
+        iconSize: [88, 76],
+        // Mashina markazi = aniq joylashuv.
+        iconAnchor: [44, 26],
     });
 }
 export function clusterMapIcon(count: number, kind: 'staff' | 'student' | 'vehicle' | 'mixed') {

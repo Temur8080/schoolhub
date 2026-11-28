@@ -4,7 +4,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { api, getUser, getToken, getApiUrl } from '@/lib/api';
 import { fitMapToPoints, HAZORASP_CENTER } from '@/lib/map-region';
-import { staffMapIcon, studentMapIcon, vehicleMapIcon, fuelMapIcon, officeMapIcon, speedToKmh, clusterMapIcon } from '@/lib/map-markers';
+import { staffMapIcon, studentMapIcon, vehicleMapIcon, vehicleState, fuelMapIcon, officeMapIcon, speedToKmh, clusterMapIcon } from '@/lib/map-markers';
 import { mapPinScale, spiderfyPoints } from '@/lib/map-layout';
 import { ROUTE_LINE, resolveRoadGeometry } from '@/lib/route-map';
 import { type MapLayerKind, type MapTheme } from '@/lib/map-tiles';
@@ -120,7 +120,96 @@ type MapSelection = {
     id: string;
 } | null;
 const GROUP_ALL = '*';
-const SELECTION_MS = 5000;
+
+/* ── Mashina harakati: silliq siljish va burilish ─────────────────────────── */
+type CarMotion = {
+    /** “Ochilgan” burchak (360 dan oshishi mumkin) — CSS eng qisqa yo‘ldan aylansin. */
+    angle: number | null;
+    raf: number | null;
+    target: L.LatLng | null;
+    lastAt: number;
+    /** Haqiqiy yangilanishlar orasidagi o‘rtacha vaqt (ms). */
+    interval: number;
+    /** Joriy siljish qachon tugaydi (performance.now). */
+    endsAt: number;
+};
+const prefersReducedMotion = () => typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+function unwrapAngle(prev: number | null, next: number) {
+    if (prev == null)
+        return next;
+    const delta = ((((next - prev) % 360) + 540) % 360) - 180;
+    return prev + delta;
+}
+function bearingDeg(a: L.LatLng, b: L.LatLng) {
+    const toRad = (d: number) => (d * Math.PI) / 180;
+    const dLng = toRad(b.lng - a.lng);
+    const y = Math.sin(dLng) * Math.cos(toRad(b.lat));
+    const x = Math.cos(toRad(a.lat)) * Math.sin(toRad(b.lat)) - Math.sin(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.cos(dLng);
+    return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+/**
+ * Belgini yangi nuqtaga sakratmasdan surish. Davomiylik — yangilanishlar
+ * orasidagi vaqtga yaqin, shunda mashina to‘xtab-yurmasdan uzluksiz harakatlanadi.
+ */
+function glideMarker(marker: L.Marker, motion: CarMotion, to: L.LatLngExpression) {
+    const target = L.latLng(to);
+    if (motion.target && motion.target.equals(target, 1e-7))
+        return;
+    const from = marker.getLatLng();
+    motion.target = target;
+    if (motion.raf != null)
+        cancelAnimationFrame(motion.raf);
+    motion.raf = null;
+    const now = performance.now();
+    const gap = motion.lastAt ? now - motion.lastAt : 0;
+    const dist = from.distanceTo(target);
+    if (prefersReducedMotion() || dist < 0.5 || dist > 600 || !marker.getElement()) {
+        motion.lastAt = now;
+        marker.setLatLng(target);
+        return;
+    }
+    let duration: number;
+    if (gap >= 700) {
+        // Haqiqiy yangi nuqta: intervalni o‘rtachalab, keyingi nuqtagacha uzluksiz suramiz.
+        motion.interval = motion.interval ? motion.interval * 0.6 + gap * 0.4 : gap;
+        motion.lastAt = now;
+        duration = Math.min(Math.max(motion.interval * 0.95, 400), 2500);
+    }
+    else {
+        // Tez kelgan tuzatish (masalan, yo‘lga “yopishtirilgan” nuqta): sur’atni
+        // buzmasdan, joriy siljishning qolgan vaqtida yangi nishonga buramiz.
+        duration = Math.max(motion.endsAt - now, 300);
+    }
+    motion.endsAt = now + duration;
+    const t0 = now;
+    const step = (t: number) => {
+        const k = Math.min(1, (t - t0) / duration);
+        marker.setLatLng([from.lat + (target.lat - from.lat) * k, from.lng + (target.lng - from.lng) * k]);
+        motion.raf = k < 1 ? requestAnimationFrame(step) : null;
+    };
+    motion.raf = requestAnimationFrame(step);
+}
+/** Faqat ichki `.map-car__rot` aylanadi — CSS transition silliq buradi. */
+function applyCarHeading(marker: L.Marker, motion: CarMotion, heading: number | null) {
+    if (heading == null || !Number.isFinite(heading))
+        return;
+    motion.angle = unwrapAngle(motion.angle, heading);
+    const el = marker.getElement()?.querySelector<HTMLElement>('.map-car__rot');
+    if (el)
+        el.style.transform = `rotate(${motion.angle}deg)`;
+}
+/** Holat va tezlik yorlig‘ini belgini qayta qurmasdan yangilash. */
+function syncCarDom(marker: L.Marker, state: string, speedText: string) {
+    const root = marker.getElement()?.querySelector<HTMLElement>('.map-car');
+    if (!root)
+        return;
+    root.classList.remove('is-moving', 'is-idle', 'is-offline');
+    root.classList.add(`is-${state}`);
+    const b = root.querySelector('.map-car__label b');
+    if (b && b.textContent !== speedText)
+        b.textContent = speedText;
+}
 interface GpsFleetMapProps {
     height?: number | string;
     branchId?: string;
@@ -155,6 +244,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
     const staffMarkersRef = useRef<Map<string, L.Marker>>(new Map());
     const studentMarkersRef = useRef<Map<string, L.Marker>>(new Map());
     const vehicleTrailsRef = useRef<Map<string, L.Polyline>>(new Map());
+    const carMotionRef = useRef<Map<string, CarMotion>>(new Map());
     const clusterLayerRef = useRef<L.LayerGroup | null>(null);
     const zoomRef = useRef(14);
     const [vehicles, setVehicles] = useState<GpsVehicle[]>([]);
@@ -167,11 +257,13 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
     const [live, setLive] = useState(true);
     const [lastUpdate, setLastUpdate] = useState('');
     const [mapLayer, setMapLayer] = useState<MapLayerKind>('standard');
+    const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
+    const [reloadKey, setReloadKey] = useState(0);
+    const [query, setQuery] = useState('');
     const mapTheme: MapTheme = 'light';
     const selectedRef = useRef<MapSelection>(null);
     const focusSelectionRef = useRef<(kind: MapSelectionKind, id: string, lat: number | null | undefined, lng: number | null | undefined) => void>(() => { });
     const focusGroupRef = useRef<(kind: MapSelectionKind) => void>(() => { });
-    const clearSelectionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const initialFitDoneRef = useRef(false);
     const vehiclesRef = useRef<GpsVehicle[]>([]);
     const staffRef = useRef<GpsStaff[]>([]);
@@ -209,24 +301,21 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
     const onlineCount = vehicles.filter((v) => v.hasGps && !v.isApproximate).length;
     const studentsLiveCount = students.filter((s) => s.hasLiveGps && !s.isApproximate).length;
     // Hech bo‘lmasa bitta qurilmadan signal kelyaptimi — "jonli" yashil nuqtasi faqat shunda.
-    const anySignal = onlineCount > 0 || studentsLiveCount > 0 || staff.length > 0;
+    const staffLiveCount = staff.filter((s) => s.hasLiveGps && !s.isApproximate).length;
+    const anySignal = onlineCount > 0 || studentsLiveCount > 0 || staffLiveCount > 0;
     const mapHeight = fill || compact ? '100%' : height;
     selectedRef.current = selected;
-    const armSelectionClear = () => {
-        if (clearSelectionTimerRef.current) {
-            clearTimeout(clearSelectionTimerRef.current);
-        }
-        clearSelectionTimerRef.current = setTimeout(() => {
-            setSelected(null);
-            clearSelectionTimerRef.current = null;
-        }, SELECTION_MS);
-    };
+    // Tanlov foydalanuvchi o‘zi bekor qilmaguncha saqlanadi (xarita bo‘sh joyi yoki Esc).
     focusSelectionRef.current = (kind, id, lat, lng) => {
+        const cur = selectedRef.current;
+        if (cur && cur.kind === kind && cur.id === id) {
+            setSelected(null);
+            return;
+        }
         setSelected({ kind, id });
         if (lat != null && lng != null && Number.isFinite(lat) && Number.isFinite(lng)) {
             mapRef.current?.setView([lat, lng], 16, { animate: true });
         }
-        armSelectionClear();
     };
     focusGroupRef.current = (kind) => {
         setSelected({ kind, id: GROUP_ALL });
@@ -250,12 +339,14 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
                 fitMapToPoints(map, pts, { maxZoom: 16, singleZoom: 15, padding: [56, 56] });
             }
         }
-        armSelectionClear();
     };
-    useEffect(() => () => {
-        if (clearSelectionTimerRef.current) {
-            clearTimeout(clearSelectionTimerRef.current);
-        }
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape')
+                setSelected(null);
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
     }, []);
     const markerLook = (kind: MapSelectionKind, id: string) => {
         const sel = selectedRef.current;
@@ -398,12 +489,18 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
                 lat: number;
                 lng: number;
             } => !!v.hasGps && !v.isApproximate && v.lat != null && v.lng != null);
+        // Jonli mashinada o‘tirgan xodim alohida belgi bo‘lib mashina ustiga
+        // tushmasin — u mashina izohida ko‘rsatiladi.
+        const insideCar = (s: GpsStaff & { lat: number; lng: number }) => liveVehicles.some((v) => ((s.vehicleId != null && s.vehicleId === v.vehicleId) ||
+            (s.vehiclePlate != null && s.vehiclePlate === v.plateNumber)) &&
+            L.latLng(s.lat, s.lng).distanceTo([v.lat, v.lng]) < 60);
         const liveStaff = studentsOnly
             ? []
             : staffList.filter((s): s is GpsStaff & {
                 lat: number;
                 lng: number;
-            } => !!s.hasLiveGps && !s.isApproximate && s.lat != null && s.lng != null);
+            } => !!s.hasLiveGps && !s.isApproximate && s.lat != null && s.lng != null)
+                .filter((s) => !insideCar(s));
         const liveStudents = studentList.filter((s): s is GpsStudent & {
             lat: number;
             lng: number;
@@ -451,20 +548,54 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
                 const v = item.vehicle;
                 shownVehicles.add(v.vehicleId);
                 const look = markerLook('vehicle', v.vehicleId);
-                const heading = Math.round(v.heading ?? 0);
-                const iconKey = `${heading}|${v.plateNumber}|${v.hasGps}|${speedToKmh(v.speed)}|${look.selected}|${look.dimmed}`;
-                const icon = vehicleMapIcon(v.heading ?? 0, v.plateNumber, !v.hasGps, speedToKmh(v.speed), look);
+                const kmh = speedToKmh(v.speed);
+                const state = vehicleState(!v.hasGps, kmh);
+                const speedText = state === 'moving' && kmh != null ? `${kmh} km/soat` : '';
+                // Yo‘nalish/tezlik iconKey’ga kirmaydi: ular DOM orqali silliq yangilanadi.
+                const iconKey = `${v.plateNumber}|${v.hasGps}|${look.selected}|${look.dimmed}`;
+                let motion = carMotionRef.current.get(v.vehicleId);
+                if (!motion) {
+                    motion = { angle: null, raf: null, target: null, lastAt: 0, interval: 0, endsAt: 0 };
+                    carMotionRef.current.set(v.vehicleId, motion);
+                }
                 const existing = vehicleMarkersRef.current.get(v.vehicleId);
+                const target = L.latLng(item.lat, item.lng);
+                // Server yo‘nalish bermasa — oxirgi siljishdan hisoblaymiz (≥ 8 m).
+                let heading = v.heading ?? null;
+                if (heading == null && existing) {
+                    const prev = motion.target ?? existing.getLatLng();
+                    if (prev.distanceTo(target) >= 8)
+                        heading = bearingDeg(prev, target);
+                }
                 const z = look.selected ? 7000 : 1000;
                 if (existing) {
-                    existing.setLatLng([item.lat, item.lng]);
-                    setIconIfChanged(existing, icon, iconKey);
+                    const prevKey = (existing as L.Marker & { _iconKey?: string })._iconKey;
+                    if (prevKey !== iconKey) {
+                        existing.setIcon(vehicleMapIcon(motion.angle ?? heading, formatPlate(v.plateNumber), !v.hasGps, kmh, look));
+                        (existing as L.Marker & { _iconKey?: string })._iconKey = iconKey;
+                    }
+                    applyCarHeading(existing, motion, heading);
+                    syncCarDom(existing, state, speedText);
+                    glideMarker(existing, motion, target);
                     existing.setZIndexOffset(z);
                 }
                 else {
-                    const m = L.marker([item.lat, item.lng], { icon, zIndexOffset: z }).addTo(map);
+                    motion.angle = heading;
+                    motion.target = target;
+                    motion.lastAt = performance.now();
+                    const m = L.marker(target, { icon: vehicleMapIcon(heading, formatPlate(v.plateNumber), !v.hasGps, kmh, look), zIndexOffset: z, alt: formatPlate(v.plateNumber) })
+                        .bindTooltip(() => {
+                            const cur = vehiclesRef.current.find((x) => x.vehicleId === v.vehicleId) ?? v;
+                            const who = cur.instructor ? ` · ${cur.instructor.firstName} ${cur.instructor.lastName}` : '';
+                            const sp = speedToKmh(cur.speed);
+                            return `${formatPlate(cur.plateNumber)}${who}${sp != null && sp >= 3 ? ` · ${sp} km/soat` : ''}`;
+                        }, { direction: 'top', offset: [0, -24] })
+                        .addTo(map);
                     (m as L.Marker & { _iconKey?: string })._iconKey = iconKey;
-                    m.on('click', () => focusSelectionRef.current('vehicle', v.vehicleId, v.lat, v.lng));
+                    m.on('click', () => {
+                        const at = m.getLatLng();
+                        focusSelectionRef.current('vehicle', v.vehicleId, at.lat, at.lng);
+                    });
                     vehicleMarkersRef.current.set(v.vehicleId, m);
                 }
                 continue;
@@ -522,6 +653,10 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
             if (!shownVehicles.has(id)) {
                 marker.remove();
                 vehicleMarkersRef.current.delete(id);
+                const motion = carMotionRef.current.get(id);
+                if (motion?.raf != null)
+                    cancelAnimationFrame(motion.raf);
+                carMotionRef.current.delete(id);
             }
         }
         for (const [id, marker] of staffMarkersRef.current) {
@@ -612,7 +747,9 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
     useEffect(() => {
         if (!containerRef.current || mapRef.current)
             return;
-        const map = L.map(containerRef.current, { zoomControl: false, attributionControl: false });
+        const map = L.map(containerRef.current, { zoomControl: false, attributionControl: true });
+        map.attributionControl.setPrefix(false);
+        map.on('click', () => setSelected(null));
         basemapRef.current = syncMapBasemap(map, basemapRef.current, 'standard', 'light');
         map.setView([HAZORASP_CENTER.lat, HAZORASP_CENTER.lng], 14, { animate: false });
         trailsLayerRef.current = L.layerGroup().addTo(map);
@@ -648,6 +785,11 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
             staffMarkersRef.current.clear();
             studentMarkersRef.current.clear();
             vehicleTrailsRef.current.clear();
+            for (const motion of carMotionRef.current.values()) {
+                if (motion.raf != null)
+                    cancelAnimationFrame(motion.raf);
+            }
+            carMotionRef.current.clear();
         };
     }, []);
     useEffect(() => {
@@ -679,7 +821,9 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
         if (!user?.organizationId)
             return;
         const orgId = user.organizationId;
-        const loadFull = () => {
+        const loadFull = (initial = false) => {
+            if (initial)
+                setLoadState('loading');
             const q = branchId ? `?branchId=${encodeURIComponent(branchId)}` : '';
             Promise.all([
                 api<{
@@ -711,6 +855,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
                 setPracticeAreas(!studentsOnly ? (data.practiceAreas ?? []) : []);
                 setOffice(officeLoc);
                 setLastUpdate(data.updatedAt);
+                setLoadState('ready');
                 updateMapMarkers(nextVehicles, nextStaff, nextStudents);
                 if (showFuel && !studentsOnly)
                     drawFuelLocations(data.fuelLocations ?? []);
@@ -739,9 +884,13 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
                         mapRef.current.setView([HAZORASP_CENTER.lat, HAZORASP_CENTER.lng], 14, { animate: false });
                 }
             })
-                .catch(console.error);
+                .catch((err) => {
+                console.error(err);
+                // Fon sinxronlashdagi xato mavjud ma’lumotni yashirmasin.
+                setLoadState((prev) => (prev === 'ready' ? prev : 'error'));
+            });
         };
-        loadFull();
+        loadFull(true);
         const reconcile = window.setInterval(loadFull, 20000);
         const token = getToken();
         let source: EventSource | null = null;
@@ -819,6 +968,9 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
                             else {
                                 return prev;
                             }
+                            // Ref’ni darhol yangilaymiz: shu tikda kelgan xodim hodisasi
+                            // eski (render bo‘lmagan) pozitsiyani qayta chizmasin.
+                            vehiclesRef.current = next;
                             updateMapMarkers(next, staffRef.current, studentsRef.current);
                             return next;
                         });
@@ -837,6 +989,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
                                         : s.source,
                                 }
                                 : s);
+                            staffRef.current = next;
                             updateMapMarkers(vehiclesRef.current, next, studentsRef.current);
                             return next;
                         });
@@ -870,6 +1023,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
         showStudents,
         studentsOnly,
         vehicleIds,
+        reloadKey,
     ]);
     const handleZoom = (delta: number) => {
         const map = mapRef.current;
@@ -910,6 +1064,13 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
             map.setView([HAZORASP_CENTER.lat, HAZORASP_CENTER.lng], 14, { animate: false });
     };
     const shellFill = fill || compact;
+    const q = query.trim().toLowerCase();
+    const has = (...parts: Array<string | null | undefined>) => !q || parts.filter(Boolean).join(' ').toLowerCase().includes(q);
+    const shownVehicleList = vehicles.filter((v) => has(v.plateNumber, formatPlate(v.plateNumber), v.brand, v.model, v.instructor?.firstName, v.instructor?.lastName));
+    const shownStaffList = staff.filter((s) => has(s.firstName, s.lastName, s.roleLabel, s.phone, s.vehiclePlate));
+    const shownStudentList = students.filter((s) => has(s.firstName, s.lastName, s.phone, s.group?.name));
+    const shownFuelList = fuelLocations.filter((f) => has(f.name, f.address));
+    const nothingFound = !!q && shownVehicleList.length + shownStaffList.length + shownStudentList.length + shownFuelList.length === 0;
     return (<div className={shellFill ? 'fleet-map-fill' : undefined}>
       {!compact && (<div className="fleet-map-status">
           <span className="fleet-map-status__dot" style={{ background: live && anySignal ? '#16A34A' : live ? '#f59e0b' : '#94a3b8', boxShadow: live && anySignal ? '0 0 8px #16A34A' : 'none' }}/>
@@ -919,7 +1080,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
           {lastUpdate && (<span className="fleet-map-status__meta">
               · {formatTime(lastUpdate)}
               {!studentsOnly ? ` · ${onlineCount}/${vehicles.length} mashina` : ''}
-              {showStaff && !studentsOnly ? ` · ${staff.length} xodim` : ''}
+              {showStaff && !studentsOnly ? ` · ${staffLiveCount}/${staff.length} xodim` : ''}
               {showStudents ? ` · ${studentsLiveCount}/${students.length} o‘quvchi` : ''}
               {showFuel && !studentsOnly ? ` · ${fuelLocations.length} yoqilg'i` : ''}
             </span>)}
@@ -939,18 +1100,24 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
 
           <div className="fleet-map-shell">
             <div ref={containerRef} className="fleet-map-shell__canvas" style={shellFill ? undefined : { height: mapHeight }}/>
+            {loadState !== 'ready' && (<div className="fleet-map-state" role={loadState === 'error' ? 'alert' : 'status'}>
+                {loadState === 'loading' ? (<span>Xarita ma’lumotlari yuklanmoqda…</span>) : (<>
+                    <span>Xarita ma’lumotlarini yuklab bo‘lmadi. Internetni tekshirib, qayta urinib ko‘ring.</span>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={() => setReloadKey((k) => k + 1)}>Qayta urinish</button>
+                  </>)}
+              </div>)}
             <MapLayerToolbar layer={mapLayer} onLayerChange={setMapLayer} onZoomIn={() => handleZoom(1)} onZoomOut={() => handleZoom(-1)} onLocate={handleLocate} live={live} onToggleLive={() => setLive((v) => !v)}/>
-            {!compact && (<div className="fleet-map-legend fleet-map-legend--overlay fleet-map-legend--pill">
+            {!compact && (<div className="fleet-map-legend fleet-map-legend--overlay fleet-map-legend--pill" aria-label="Xarita belgilari">
               {!studentsOnly && office && (
                 <span className="fleet-map-legend__chip"><i className="fleet-map-legend__dot" style={{ background: '#1d4ed8' }} /> Ofis</span>
               )}
               {!studentsOnly && practiceAreas.length > 0 && (
                 <span className="fleet-map-legend__chip"><i className="fleet-map-legend__dot" style={{ background: '#14b8a6' }} /> Poligon</span>
               )}
-              {!studentsOnly && <span className="fleet-map-legend__chip">🚗 Mashina</span>}
-              {!studentsOnly && showStaff && <span className="fleet-map-legend__chip">👤 Xodim</span>}
-              {showStudents && <span className="fleet-map-legend__chip">🎓 O‘quvchi</span>}
-              {!studentsOnly && showFuel && <span className="fleet-map-legend__chip">⛽ Yoqilg&apos;i</span>}
+              {!studentsOnly && <span className="fleet-map-legend__chip"><i className="fleet-map-legend__dot" style={{ background: '#16A34A' }} /> Mashina</span>}
+              {!studentsOnly && showStaff && <span className="fleet-map-legend__chip"><i className="fleet-map-legend__dot" style={{ background: '#7C3AED' }} /> Xodim</span>}
+              {showStudents && <span className="fleet-map-legend__chip"><i className="fleet-map-legend__dot" style={{ background: '#0891B2' }} /> O‘quvchi</span>}
+              {!studentsOnly && showFuel && <span className="fleet-map-legend__chip"><i className="fleet-map-legend__dot" style={{ background: '#f59e0b' }} /> Yoqilg&apos;i</span>}
               {!studentsOnly && showRoutes && (
                 <span className="fleet-map-legend__chip">
                   <i className="fleet-map-legend__line" style={{ background: ROUTE_LINE.active }} /> Yo‘nalish
@@ -961,22 +1128,26 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
         </div>
 
         {!compact && (<div className="card card-pad fleet-map-side" style={fill ? undefined : { maxHeight: mapHeight, minHeight: 520 }}>
-          {!studentsOnly && office && (<>
-            <div className="fleet-map-section-title">Ofis</div>
+          <div className="fleet-map-search">
+            <input type="search" className="input fleet-map-search__input" placeholder="Mashina, xodim yoki o‘quvchi" aria-label="Xaritadan qidirish" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setQuery(''); }}/>
+          </div>
+          {nothingFound && (<div className="fleet-map-empty">Hech narsa topilmadi</div>)}
+          {!studentsOnly && office && !q && (<>
+            <div className="fleet-map-section-title fleet-map-section-title--static">Ofis</div>
             <button
               type="button"
               className="fleet-map-list-item"
               onClick={() => mapRef.current?.setView([office.locationLat, office.locationLng], 16, { animate: true })}
             >
               <div style={{ fontWeight: 600, fontSize: 13 }}>{office.locationName || 'Ofis'}</div>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                {office.locationLat.toFixed(5)}, {office.locationLng.toFixed(5)}
+              <div className="fleet-map-list-item__meta">
+                Davomat radiusi · {Math.max(office.radiusMeters || 10, 20)} m
               </div>
             </button>
           </>)}
 
-          {!studentsOnly && practiceAreas.length > 0 && (<>
-            <div className="fleet-map-section-title" style={{ marginTop: office ? 12 : 0 }}>
+          {!studentsOnly && practiceAreas.length > 0 && !q && (<>
+            <div className="fleet-map-section-title fleet-map-section-title--static" style={{ marginTop: office ? 12 : 0 }}>
               Poligonlar ({practiceAreas.length})
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 16 }}>
@@ -984,8 +1155,6 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
                   const ring = area.polygon ?? [];
                   if (ring.length < 3)
                       return null;
-                  const lat = ring.reduce((s, p) => s + p.lat, 0) / ring.length;
-                  const lng = ring.reduce((s, p) => s + p.lng, 0) / ring.length;
                   return (
                     <button
                       key={area.id}
@@ -997,16 +1166,14 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
                       }}
                     >
                       <div style={{ fontWeight: 600, fontSize: 13 }}><span className="list-no">{i + 1}</span>{area.name}</div>
-                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                        {lat.toFixed(5)}, {lng.toFixed(5)}
-                      </div>
+                      <div className="fleet-map-list-item__meta">Xaritada ko‘rsatish</div>
                     </button>
                   );
               })}
             </div>
           </>)}
 
-          {!studentsOnly && (<>
+          {!studentsOnly && (!q || shownVehicleList.length > 0) && (<>
           <button
             type="button"
             className={`fleet-map-section-title${selected?.kind === 'vehicle' && selected.id === GROUP_ALL ? ' is-active' : ''}`}
@@ -1016,35 +1183,21 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
             <span className="fleet-map-section-title__meta">· {onlineCount} GPS</span>
           </button>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 16 }}>
-            {vehicles.map((v, i) => {
+            {vehicles.length === 0 && (<div className="fleet-map-empty">Mashinalar yo‘q</div>)}
+            {shownVehicleList.map((v, i) => {
                 const kmh = speedToKmh(v.speed);
                 const active = selected?.kind === 'vehicle' && (selected.id === GROUP_ALL || selected.id === v.vehicleId);
-                return (<button key={v.vehicleId} type="button" className={`fleet-map-list-item${active ? ' is-selected' : ''}`} onClick={() => focusSelectionRef.current('vehicle', v.vehicleId, v.lat, v.lng)}>
+                return (<button key={v.vehicleId} type="button" aria-pressed={active} className={`fleet-map-list-item${active ? ' is-selected' : ''}`} onClick={() => focusSelectionRef.current('vehicle', v.vehicleId, v.lat, v.lng)}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <strong style={{ fontSize: 13 }}><span className="list-no">{i + 1}</span>{formatPlate(v.plateNumber)}</strong>
-                  <span style={{
-                        fontSize: 9,
-                        fontWeight: 700,
-                        padding: '2px 5px',
-                        borderRadius: 4,
-                        background: !v.hasGps
-                            ? '#F1F5F9'
-                            : v.trackingSource === 'phone'
-                                ? '#DBEAFE'
-                                : '#DCFCE7',
-                        color: !v.hasGps
-                            ? '#94a3b8'
-                            : v.trackingSource === 'phone'
-                                ? '#2563EB'
-                                : '#16A34A',
-                    }}>
+                  <span className={`fleet-map-badge fleet-map-badge--${!v.hasGps ? 'off' : v.trackingSource === 'phone' ? 'phone' : 'gps'}`}>
                     {!v.hasGps ? 'OFF' : v.trackingSource === 'phone' ? 'TEL' : 'GPS'}
                   </span>
                 </div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: kmh != null && kmh >= 1 ? '#b45309' : 'var(--text-muted)', marginTop: 2 }}>
+                <div style={{ fontSize: 12, fontWeight: 600, color: kmh != null && kmh >= 1 ? '#b45309' : 'var(--text-muted)', marginTop: 2 }}>
                   {v.hasGps ? (kmh != null ? `${kmh} km/soat` : '0 km/soat') : 'GPS yo‘q'}
                 </div>
-                {v.instructor && (<div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                {v.instructor && (<div className="fleet-map-list-item__meta">
                     {v.instructor.firstName} {v.instructor.lastName}
                   </div>)}
               </button>);
@@ -1052,7 +1205,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
           </div>
             </>)}
 
-          {showFuel && !studentsOnly && fuelLocations.length > 0 && (<>
+          {showFuel && !studentsOnly && shownFuelList.length > 0 && (<>
               <button
                 type="button"
                 className={`fleet-map-section-title${selected?.kind === 'fuel' && selected.id === GROUP_ALL ? ' is-active' : ''}`}
@@ -1061,17 +1214,17 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
                 Yoqilg&apos;i ({fuelLocations.length})
               </button>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 16 }}>
-                {fuelLocations.map((f, i) => {
+                {shownFuelList.map((f, i) => {
                     const active = selected?.kind === 'fuel' && (selected.id === GROUP_ALL || selected.id === f.id);
-                    return (<button key={f.id} type="button" className={`fleet-map-list-item fleet-map-list-item--fuel${active ? ' is-selected' : ''}`} onClick={() => focusSelectionRef.current('fuel', f.id, f.lat, f.lng)}>
-                    <div style={{ fontWeight: 600, fontSize: 13 }}><span className="list-no">{i + 1}</span>⛽ {f.name}</div>
-                    {f.address && <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{f.address}</div>}
+                    return (<button key={f.id} type="button" aria-pressed={active} className={`fleet-map-list-item fleet-map-list-item--fuel${active ? ' is-selected' : ''}`} onClick={() => focusSelectionRef.current('fuel', f.id, f.lat, f.lng)}>
+                    <div style={{ fontWeight: 600, fontSize: 13 }}><span className="list-no">{i + 1}</span>{f.name}</div>
+                    {f.address && <div className="fleet-map-list-item__meta">{f.address}</div>}
                   </button>);
                 })}
               </div>
             </>)}
 
-          {showStaff && !studentsOnly && (<>
+          {showStaff && !studentsOnly && (!q || shownStaffList.length > 0) && (<>
           <button
             type="button"
             className={`fleet-map-section-title${selected?.kind === 'staff' && selected.id === GROUP_ALL ? ' is-active' : ''}`}
@@ -1083,30 +1236,30 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
             </span>
           </button>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 16 }}>
-            {staff.map((s, i) => {
+            {shownStaffList.map((s, i) => {
                     const liveLabel = s.source === 'mobile' && s.hasLiveGps
                         ? 'Mobil GPS · jonli'
                         : s.source === 'vehicle' && s.hasLiveGps
                             ? `Mashina GPS${s.vehiclePlate ? ` · ${s.vehiclePlate}` : ''}`
                             : 'GPS yo‘q';
                     const liveColor = s.hasLiveGps && !s.isApproximate
-                        ? (s.source === 'mobile' ? '#16A34A' : '#2563eb')
-                        : '#94a3b8';
+                        ? (s.source === 'mobile' ? '#15803D' : '#1D4ED8')
+                        : 'var(--text-muted)';
                     const active = selected?.kind === 'staff' && (selected.id === GROUP_ALL || selected.id === s.staffId);
-                    return (<button key={s.staffId} type="button" className={`fleet-map-list-item fleet-map-list-item--muted${active ? ' is-selected' : ''}`} onClick={() => focusSelectionRef.current('staff', s.staffId, s.lat, s.lng)}>
+                    return (<button key={s.staffId} type="button" aria-pressed={active} className={`fleet-map-list-item fleet-map-list-item--muted${active ? ' is-selected' : ''}`} onClick={() => focusSelectionRef.current('staff', s.staffId, s.lat, s.lng)}>
                   <div style={{ fontWeight: 600, fontSize: 13 }}>
                     <span className="list-no">{i + 1}</span>{s.firstName} {s.lastName}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
-                    <span style={{ fontSize: 11, color: '#7C3AED' }}>{s.roleLabel}</span>
-                    <span style={{ fontSize: 11, color: liveColor }}>· {liveLabel}</span>
+                    <span style={{ fontSize: 12, color: '#6D28D9' }}>{s.roleLabel}</span>
+                    <span style={{ fontSize: 12, color: liveColor }}>· {liveLabel}</span>
                   </div>
                 </button>);
                 })}
           </div>
             </>)}
 
-          {showStudents && (<>
+          {showStudents && (!q || shownStudentList.length > 0) && (<>
           <button
             type="button"
             className={`fleet-map-section-title${selected?.kind === 'student' && selected.id === GROUP_ALL ? ' is-active' : ''}`}
@@ -1118,25 +1271,25 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
             </span>
           </button>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {students.length === 0 && (<div style={{ fontSize: 12, color: 'var(--text-muted)' }}>O‘quvchilar topilmadi</div>)}
-            {students.map((s, i) => {
+            {students.length === 0 && (<div className="fleet-map-empty">O‘quvchilar topilmadi</div>)}
+            {shownStudentList.map((s, i) => {
                     const liveLabel = s.hasLiveGps && !s.isApproximate
                         ? (s.inLesson ? 'Darsda · GPS jonli' : 'Mobil GPS · jonli')
                         : 'GPS yo‘q';
                     const liveColor = s.hasLiveGps && !s.isApproximate
-                        ? '#0D9488'
-                        : '#94a3b8';
+                        ? '#0F766E'
+                        : 'var(--text-muted)';
                     const active = selected?.kind === 'student' && (selected.id === GROUP_ALL || selected.id === s.studentId);
-                    return (<button key={s.studentId} type="button" className={`fleet-map-list-item${s.inLesson ? ' fleet-map-list-item--lesson' : ' fleet-map-list-item--muted'}${active ? ' is-selected' : ''}`} onClick={() => focusSelectionRef.current('student', s.studentId, s.lat, s.lng)}>
+                    return (<button key={s.studentId} type="button" aria-pressed={active} className={`fleet-map-list-item${s.inLesson ? ' fleet-map-list-item--lesson' : ' fleet-map-list-item--muted'}${active ? ' is-selected' : ''}`} onClick={() => focusSelectionRef.current('student', s.studentId, s.lat, s.lng)}>
                   <div style={{ fontWeight: 600, fontSize: 13 }}>
                     <span className="list-no">{i + 1}</span>{s.firstName} {s.lastName}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
-                    <span style={{ fontSize: 11, color: '#0E7490' }}>
+                    <span style={{ fontSize: 12, color: '#0E7490' }}>
                       {formatGroupName(s.group?.name) || 'Guruhsiz'}
                       {s.inLesson ? ' · darsda' : ''}
                     </span>
-                    <span style={{ fontSize: 11, color: liveColor }}>· {liveLabel}</span>
+                    <span style={{ fontSize: 12, color: liveColor }}>· {liveLabel}</span>
                   </div>
                 </button>);
                 })}

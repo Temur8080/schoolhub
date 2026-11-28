@@ -1,9 +1,14 @@
+/**
+ * Belgilar o‘lchami: ko‘cha darajasida (zoom ≥ 13) to‘liq o‘lcham, shahar/viloyat
+ * ko‘rinishida biroz kichrayadi (0.8 gacha) — tiqilinch bo‘lmasin. Ilgari teskari
+ * edi: yaqinlashganda belgilar 0.48 gacha kichrayib, yozuvlar o‘qilmay qolardi.
+ */
 export function mapPinScale(zoom: number): number {
-    if (zoom <= 12)
+    if (zoom >= 13)
         return 1;
-    if (zoom >= 17)
-        return 0.48;
-    return Math.round((1 - (zoom - 12) * 0.104) * 100) / 100;
+    if (zoom <= 10)
+        return 0.8;
+    return Math.round((0.8 + (zoom - 10) * (0.2 / 3)) * 100) / 100;
 }
 
 export type MapPoint = { lat: number; lng: number };

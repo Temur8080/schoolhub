@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../constants/map_region.dart';
 import '../l10n/l10n.dart';
@@ -13,6 +13,7 @@ import '../services/osrm_service.dart';
 import '../services/sse_client.dart';
 import '../theme/app_colors.dart';
 import '../utils/map_layout.dart';
+import '../widgets/fleet_live_markers.dart';
 import '../widgets/fleet_map_widgets.dart';
 import '../widgets/loading_view.dart';
 import '../widgets/premium_card.dart';
@@ -58,10 +59,27 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
   Timer? _sseDebounce;
   Timer? _zoomDebounce;
   final Map<String, String> _photoUrls = {};
+  final _searchCtrl = TextEditingController();
+  final _searchFocus = FocusNode();
+
+  /// Qidiruv fokusda (klaviatura ochiq) bo‘lsa, pastdagi ichki tab paneli
+  /// natijalarni yopmasligi uchun ro‘yxat ostida joy qoldiriladi.
+  /// MediaQuery o‘rniga fokus ishlatiladi: u faqat foydalanuvchi harakatida
+  /// o‘zgaradi va xaritaning birinchi yuklanishiga ta’sir qilmaydi.
+  bool _searchFocused = false;
+  final _sheetController = DraggableScrollableController();
+  String _query = '';
+
+  /// Xodim rangi — pin, legend, ro‘yxat va varaqda bir xil bo‘lsin.
+  Color get _staffColor => AppColors.accent;
 
   @override
   void initState() {
     super.initState();
+    _searchFocus.addListener(() {
+      if (!mounted || _searchFocused == _searchFocus.hasFocus) return;
+      setState(() => _searchFocused = _searchFocus.hasFocus);
+    });
     _init();
   }
 
@@ -85,6 +103,9 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
     _zoomDebounce?.cancel();
     _sseSub?.cancel();
     _sse.dispose();
+    _searchCtrl.dispose();
+    _searchFocus.dispose();
+    _sheetController.dispose();
     super.dispose();
   }
 
@@ -152,6 +173,17 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
       _vehicles = _vehicles.map((raw) {
         final v = Map<String, dynamic>.from(raw as Map);
         if (v['vehicleId'] == vehicleId) {
+          final prevLat = (v['lat'] as num?)?.toDouble();
+          final prevLng = (v['lng'] as num?)?.toDouble();
+          if (payload['heading'] == null &&
+              prevLat != null &&
+              prevLng != null) {
+            final from = LatLng(prevLat, prevLng);
+            final to = LatLng(lat, lng);
+            if (const Distance().as(LengthUnit.Meter, from, to) >= 8) {
+              v['heading'] = bearingBetween(from, to);
+            }
+          }
           v['lat'] = lat;
           v['lng'] = lng;
           v['hasGps'] = true;
@@ -297,225 +329,337 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
         : l10n.fleetGpsActive;
     final inst = v['instructor'] as Map<String, dynamic>?;
     final route = v['route'] as Map<String, dynamic>?;
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        margin: const EdgeInsets.all(16),
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(20),
+    final brandModel = [v['brand'], v['model']].whereType<String>().join(' ');
+    _showDetailSheet(
+      icon: Icons.directions_car_rounded,
+      color: hasGps ? AppColors.success : AppColors.textMuted,
+      title: formatPlate(v['plateNumber']).ifEmpty('—'),
+      subtitle: brandModel.isEmpty ? null : brandModel,
+      badge: approx ? l10n.fleetMapNoGps : null,
+      rows: [
+        ('GPS', gpsLabel),
+        (
+          l10n.fleetMapLastSignal,
+          _formatLastSeen(l10n, v['lastSeenAt'] as String?),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.directions_car_rounded,
-                  color: hasGps ? AppColors.success : AppColors.textMuted,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    formatPlate(v['plateNumber']),
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                if (approx)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.textMuted.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      l10n.fleetMapNoGps,
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            if (v['brand'] != null || v['model'] != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  [v['brand'], v['model']].whereType<String>().join(' '),
-                  style: TextStyle(color: AppColors.textMuted, fontSize: 13),
-                ),
-              ),
-            const SizedBox(height: 12),
-            _sheetRow('GPS', gpsLabel),
-            _sheetRow(
-              l10n.fleetMapLastSignal,
-              _formatLastSeen(l10n, v['lastSeenAt'] as String?),
-            ),
-            if (v['speed'] != null)
-              _sheetRow(
-                l10n.fleetMapSpeed,
-                l10n.fleetMapSpeedValue(((v['speed'] as num) * 3.6).round()),
-              ),
-            if (inst != null)
-              _sheetRow(l10n.staff, '${inst['firstName']} ${inst['lastName']}'),
-            if (route != null)
-              _sheetRow(l10n.fleetRoute, route['name'] as String? ?? '—'),
-          ],
-        ),
-      ),
+        if (v['speed'] != null)
+          (
+            l10n.fleetMapSpeed,
+            l10n.fleetMapSpeedValue(((v['speed'] as num) * 3.6).round()),
+          ),
+        if (inst != null)
+          (l10n.staff, '${inst['firstName']} ${inst['lastName']}'),
+        if (route != null) (l10n.fleetRoute, route['name'] as String? ?? '—'),
+      ],
+      phone: inst?['phone'] as String?,
     );
   }
 
   void _showStaffSheet(Map<String, dynamic> s) {
     final l10n = context.l10n;
     final approx = s['isApproximate'] as bool? ?? false;
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        margin: const EdgeInsets.all(16),
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(20),
+    final name = '${s['firstName'] ?? ''} ${s['lastName'] ?? ''}'.trim();
+    _showDetailSheet(
+      icon: Icons.person_rounded,
+      color: _staffColor,
+      title: name.isEmpty ? l10n.staff : name,
+      subtitle: s['roleLabel'] as String?,
+      badge: approx ? l10n.fleetMapNoGps : null,
+      rows: [
+        if (s['phone'] != null) (l10n.fleetPhone, s['phone'] as String),
+        if (s['vehiclePlate'] != null)
+          (l10n.vehicle, formatPlate(s['vehiclePlate'])),
+        if (s['studentName'] != null)
+          (l10n.student, s['studentName'] as String),
+        (
+          l10n.fleetMapSource,
+          l10n.fleetMapSourceLabel(s['source'] as String? ?? ''),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.person_outline, color: Color(0xFF2563EB)),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    '${s['firstName'] ?? ''} ${s['lastName'] ?? ''}'.trim(),
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                if (approx)
-                  Text(
-                    l10n.fleetMapNoGps,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textMuted,
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            _sheetRow(l10n.fleetMapPosition, s['roleLabel'] as String? ?? '—'),
-            if (s['phone'] != null)
-              _sheetRow(l10n.fleetPhone, s['phone'] as String),
-            if (s['vehiclePlate'] != null)
-              _sheetRow(l10n.vehicle, s['vehiclePlate'] as String),
-            if (s['studentName'] != null)
-              _sheetRow(l10n.student, s['studentName'] as String),
-            _sheetRow(
-              l10n.fleetMapSource,
-              l10n.fleetMapSourceLabel(s['source'] as String? ?? ''),
-            ),
-            _sheetRow(
-              l10n.fleetMapLastSignal,
-              _formatLastSeen(
-                l10n,
-                s['recordedAt'] as String? ?? s['lastSeenAt'] as String?,
-              ),
-            ),
-          ],
+        (
+          l10n.fleetMapLastSignal,
+          _formatLastSeen(
+            l10n,
+            s['recordedAt'] as String? ?? s['lastSeenAt'] as String?,
+          ),
         ),
-      ),
+      ],
+      phone: s['phone'] as String?,
     );
   }
 
   void _showStudentSheet(Map<String, dynamic> s) {
     final l10n = context.l10n;
     final group = s['group'] as Map<String, dynamic>?;
+    final name = '${s['firstName'] ?? ''} ${s['lastName'] ?? ''}'.trim();
+    _showDetailSheet(
+      icon: Icons.school_rounded,
+      color: AppColors.sky,
+      title: name.isEmpty ? l10n.students : name,
+      subtitle: group?['name'] as String?,
+      badge: (s['inLesson'] as bool?) == true ? l10n.inLesson : null,
+      badgeColor: AppColors.sky,
+      rows: [
+        if (s['phone'] != null) (l10n.fleetPhone, s['phone'] as String),
+        (
+          l10n.fleetMapSource,
+          l10n.fleetMapSourceLabel(s['source'] as String? ?? ''),
+        ),
+        (
+          l10n.fleetMapLastSignal,
+          _formatLastSeen(l10n, s['recordedAt'] as String?),
+        ),
+      ],
+      phone: s['phone'] as String?,
+    );
+  }
+
+  /// Bitta umumiy detal varag‘i: grabber, sarlavha, qatorlar va (bo‘lsa)
+  /// qo‘ng‘iroq tugmasi. Matnlar tizim shrift o‘lchamiga moslashadi.
+  void _showDetailSheet({
+    required IconData icon,
+    required Color color,
+    required String title,
+    String? subtitle,
+    String? badge,
+    Color? badgeColor,
+    required List<(String, String)> rows,
+    String? phone,
+  }) {
+    final l10n = context.l10n;
+    final cleanPhone = phone?.replaceAll(RegExp(r'[^0-9+]'), '') ?? '';
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        margin: const EdgeInsets.all(16),
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+      isScrollControlled: true,
+      builder: (ctx) {
+        final bottomSafe = MediaQuery.of(ctx).padding.bottom;
+        return SafeArea(
+          top: false,
+          child: Container(
+            margin: EdgeInsets.fromLTRB(12, 0, 12, bottomSafe > 0 ? 4 : 12),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.school_rounded, color: AppColors.sky),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    '${s['firstName'] ?? ''} ${s['lastName'] ?? ''}'.trim(),
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 5,
+                    margin: const EdgeInsets.only(bottom: 14),
+                    decoration: BoxDecoration(
+                      color: AppColors.textMuted.withValues(alpha: 0.35),
+                      borderRadius: BorderRadius.circular(3),
                     ),
                   ),
                 ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: 0.14),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(icon, color: color, size: 24),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.text,
+                            ),
+                          ),
+                          if (subtitle != null && subtitle.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text(
+                                subtitle,
+                                style: TextStyle(
+                                  color: AppColors.textMuted,
+                                  fontSize: 15,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (badge != null) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: (badgeColor ?? AppColors.textMuted).withValues(
+                            alpha: 0.12,
+                          ),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          badge,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: badgeColor ?? AppColors.textMuted,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 16),
+                for (final r in rows)
+                  if (r.$2.trim().isNotEmpty) _sheetRow(r.$1, r.$2),
+                if (cleanPhone.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(48),
+                      ),
+                      onPressed: () {
+                        launchUrl(Uri.parse('tel:$cleanPhone'));
+                      },
+                      icon: const Icon(Icons.call_rounded),
+                      label: Text(l10n.fleetMapCall),
+                    ),
+                  ),
+                ],
               ],
             ),
-            const SizedBox(height: 12),
-            if (group != null)
-              _sheetRow(l10n.students, group['name'] as String? ?? '—'),
-            if (s['phone'] != null)
-              _sheetRow(l10n.fleetPhone, s['phone'] as String),
-            _sheetRow(
-              l10n.fleetMapSource,
-              l10n.fleetMapSourceLabel(s['source'] as String? ?? ''),
-            ),
-            _sheetRow(
-              l10n.fleetMapLastSignal,
-              _formatLastSeen(l10n, s['recordedAt'] as String?),
-            ),
-            if ((s['inLesson'] as bool?) == true)
-              _sheetRow(l10n.fleetMapPosition, l10n.inLesson),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
   Widget _sheetRow(String label, String value) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 90,
+          Expanded(
+            flex: 2,
             child: Text(
               label,
-              style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+              style: TextStyle(fontSize: 15, color: AppColors.textMuted),
             ),
           ),
+          const SizedBox(width: 12),
           Expanded(
+            flex: 3,
             child: Text(
               value,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: AppColors.text,
+              ),
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// Hech bo‘lmasa bitta obyektdan haqiqiy (taxminiy emas) GPS signal bormi.
+  bool get _anySignal {
+    bool live(dynamic raw, String flag) {
+      final m = raw as Map;
+      return (m[flag] as bool? ?? false) &&
+          (m['isApproximate'] as bool?) != true;
+    }
+
+    return _vehicles.any((v) => live(v, 'hasGps')) ||
+        _staff.any((s) => live(s, 'hasLiveGps')) ||
+        _students.any((s) => live(s, 'hasLiveGps'));
+  }
+
+  bool _matchesQuery(dynamic raw) {
+    if (_query.isEmpty) return true;
+    final m = raw as Map;
+    final group = m['group'];
+    final hay = [
+      m['plateNumber'],
+      formatPlate(m['plateNumber']),
+      m['firstName'],
+      m['lastName'],
+      m['roleLabel'],
+      m['phone'],
+      m['vehiclePlate'],
+      if (group is Map) group['name'],
+      m['brand'],
+      m['model'],
+      if (m['instructor'] is Map) ...[
+        (m['instructor'] as Map)['firstName'],
+        (m['instructor'] as Map)['lastName'],
+      ],
+    ].whereType<Object>().join(' ').toLowerCase();
+    return hay.contains(_query);
+  }
+
+  void _expandSheet() {
+    if (!_sheetController.isAttached) return;
+    if (_sheetController.size < 0.6) {
+      _sheetController.animateTo(
+        0.6,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  void _focusItem(
+    Map<String, dynamic> item,
+    void Function(Map<String, dynamic>) showSheet,
+  ) {
+    FocusScope.of(context).unfocus();
+    final point = _latLngOf(item);
+    if (point != null) _withMap((c) => c.move(point, 16));
+    showSheet(item);
+  }
+
+  /// Tez tugmalar: tanlangan guruhni xaritada ko‘rsatadi.
+  void _focusGroup(String kind) {
+    final source = switch (kind) {
+      'vehicle' => _mapVehicles,
+      'staff' => _staff.where((s) => (s['isApproximate'] as bool?) != true),
+      'student' => _liveStudents,
+      _ => _fuelLocations,
+    };
+    final points = source
+        .map((e) => _latLngOf(Map<String, dynamic>.from(e as Map)))
+        .whereType<LatLng>()
+        .toList();
+    if (points.isEmpty) return;
+    if (points.length == 1) {
+      _withMap((c) => c.move(points.first, 16));
+      return;
+    }
+    _withMap(
+      (c) => c.fitCamera(
+        CameraFit.bounds(
+          bounds: LatLngBounds.fromPoints(points),
+          padding: const EdgeInsets.fromLTRB(48, 80, 48, 240),
+          maxZoom: 17,
+        ),
       ),
     );
   }
@@ -580,322 +724,323 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
 
     if (widget.tabMode) {
       final night = FleetMapStyle.isNight(context);
+      final muted = night ? Colors.white70 : AppColors.textMuted;
+      final strong = night ? Colors.white : AppColors.text;
+      final vehicles = _vehicles.where(_matchesQuery).toList();
+      final staff = _staff.where(_matchesQuery).toList();
+      final students = _sheetStudents.where(_matchesQuery).toList();
+      final searching = _query.isNotEmpty;
+      final nothingFound =
+          searching && vehicles.isEmpty && staff.isEmpty && students.isEmpty;
+
+      Widget sectionTitle(String text) => Padding(
+        padding: const EdgeInsets.only(top: 12, bottom: 2),
+        child: Semantics(
+          header: true,
+          child: Text(
+            text,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: muted,
+            ),
+          ),
+        ),
+      );
+
+      Widget row({
+        required IconData icon,
+        required Color color,
+        required String title,
+        required String subtitle,
+        required VoidCallback onTap,
+      }) {
+        return ListTile(
+          contentPadding: EdgeInsets.zero,
+          minVerticalPadding: 8,
+          leading: CircleAvatar(
+            backgroundColor: color.withValues(alpha: night ? 0.22 : 0.14),
+            child: Icon(icon, color: color, size: 20),
+          ),
+          title: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              color: strong,
+            ),
+          ),
+          subtitle: Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 13, color: muted),
+          ),
+          trailing: Icon(Icons.chevron_right_rounded, color: muted),
+          onTap: onTap,
+        );
+      }
+
       return Stack(
         children: [
           Positioned.fill(child: _buildMap(fullscreen: true)),
           DraggableScrollableSheet(
+            controller: _sheetController,
             initialChildSize: 0.26,
             minChildSize: 0.14,
-            maxChildSize: 0.72,
+            maxChildSize: 0.86,
             builder: (context, scrollController) {
               return MapGlassPanel(
                 borderRadius: const BorderRadius.vertical(
                   top: Radius.circular(22),
                 ),
-                child: ListView(
-                  controller: scrollController,
-                  padding: EdgeInsets.fromLTRB(
-                    16,
-                    8,
-                    16,
-                    widget.bottomInset + 12,
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    bottom: _searchFocused ? widget.bottomInset : 0,
                   ),
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 36,
-                        height: 4,
-                        margin: const EdgeInsets.only(bottom: 12),
-                        decoration: BoxDecoration(
-                          color: night
-                              ? Colors.white24
-                              : Colors.black.withValues(alpha: 0.18),
-                          borderRadius: BorderRadius.circular(4),
+                  child: ListView(
+                    controller: scrollController,
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      8,
+                      16,
+                      widget.bottomInset + 12,
+                    ),
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 36,
+                          height: 5,
+                          margin: const EdgeInsets.only(bottom: 12),
+                          decoration: BoxDecoration(
+                            color: night
+                                ? Colors.white38
+                                : Colors.black.withValues(alpha: 0.22),
+                            borderRadius: BorderRadius.circular(3),
+                          ),
                         ),
                       ),
-                    ),
-
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: night
-                            ? Colors.white.withValues(alpha: 0.08)
-                            : Colors.black.withValues(alpha: 0.05),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Row(
+                      // Status + haqiqiy qidiruv maydoni + kuzatuv tugmasi.
+                      Row(
                         children: [
-                          Icon(
-                            Icons.search_rounded,
-                            size: 20,
-                            color: night ? Colors.white54 : AppColors.textMuted,
+                          _LiveDot(
+                            live: _live && _anySignal,
+                            waiting: _live && !_anySignal,
                           ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              _live
-                                  ? l10n.fleetMapLiveTitle
-                                  : l10n.fleetMapPausedTitle,
+                              !_live
+                                  ? l10n.fleetMapTrackingPaused
+                                  : !_anySignal
+                                  ? l10n.fleetMapNoSignal
+                                  : (_lastUpdate != null
+                                        ? l10n.fleetMapLiveAt(
+                                            _formatLastSeen(l10n, _lastUpdate),
+                                          )
+                                        : l10n.fleetMapLiveActive),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 15,
+                                fontSize: 13,
                                 fontWeight: FontWeight.w600,
-                                color: night ? Colors.white : AppColors.text,
+                                color: !_live
+                                    ? muted
+                                    : _anySignal
+                                    ? AppColors.success
+                                    : AppColors.warning,
                               ),
                             ),
                           ),
-                          GestureDetector(
-                            onTap: () => _setLive(!_live),
-                            child: Icon(
+                          IconButton(
+                            tooltip: _live
+                                ? l10n.fleetMapPauseTracking
+                                : l10n.fleetMapResumeTracking,
+                            onPressed: () => _setLive(!_live),
+                            icon: Icon(
                               _live
                                   ? Icons.pause_circle_filled_rounded
                                   : Icons.play_circle_filled_rounded,
                               color: _live
                                   ? AppColors.success
                                   : FleetMapStyle.mapBlue(context),
-                              size: 26,
+                              size: 30,
                             ),
                           ),
                         ],
                       ),
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      l10n.fleetMapQuick,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.6,
-                        color: night ? Colors.white54 : AppColors.textMuted,
+                      TextField(
+                        controller: _searchCtrl,
+                        focusNode: _searchFocus,
+                        onTap: _expandSheet,
+                        onChanged: (v) =>
+                            setState(() => _query = v.trim().toLowerCase()),
+                        textInputAction: TextInputAction.search,
+                        style: TextStyle(fontSize: 16, color: strong),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          hintText: l10n.fleetMapSearchHint,
+                          hintStyle: TextStyle(color: muted),
+                          prefixIcon: Icon(Icons.search_rounded, color: muted),
+                          suffixIcon: searching
+                              ? IconButton(
+                                  tooltip: MaterialLocalizations.of(
+                                    context,
+                                  ).deleteButtonTooltip,
+                                  icon: Icon(
+                                    Icons.cancel_rounded,
+                                    color: muted,
+                                  ),
+                                  onPressed: () {
+                                    _searchCtrl.clear();
+                                    setState(() => _query = '');
+                                  },
+                                )
+                              : null,
+                          filled: true,
+                          fillColor: night
+                              ? Colors.white.withValues(alpha: 0.10)
+                              : Colors.black.withValues(alpha: 0.05),
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 12,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide.none,
+                          ),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
-                      children: [
-                        _SheetPlace(
-                          icon: Icons.directions_car_rounded,
-                          label: l10n.vehicle,
-                          count: _mapVehicles.length,
-                          color: AppColors.success,
-                        ),
-                        _SheetPlace(
-                          icon: Icons.person_rounded,
-                          label: l10n.staff,
-                          count: _staff.length,
-                          color: FleetMapStyle.mapBlue(context),
-                        ),
-                        _SheetPlace(
-                          icon: Icons.school_rounded,
-                          label: l10n.students,
-                          count: _students.length,
-                          color: AppColors.sky,
-                        ),
-                        _SheetPlace(
-                          icon: Icons.local_gas_station_rounded,
-                          label: l10n.fleetMapFuel,
-                          count: _fuelLocations.length,
-                          color: AppColors.warning,
+                      if (!searching) ...[
+                        const SizedBox(height: 14),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceAround,
+                          children: [
+                            _SheetPlace(
+                              icon: Icons.directions_car_rounded,
+                              label: l10n.vehicle,
+                              count: _mapVehicles.length,
+                              color: AppColors.success,
+                              onTap: () => _focusGroup('vehicle'),
+                            ),
+                            _SheetPlace(
+                              icon: Icons.person_rounded,
+                              label: l10n.staff,
+                              count: _staff.length,
+                              color: _staffColor,
+                              onTap: () => _focusGroup('staff'),
+                            ),
+                            _SheetPlace(
+                              icon: Icons.school_rounded,
+                              label: l10n.students,
+                              count: _students.length,
+                              color: AppColors.sky,
+                              onTap: () => _focusGroup('student'),
+                            ),
+                            _SheetPlace(
+                              icon: Icons.local_gas_station_rounded,
+                              label: l10n.fleetMapFuel,
+                              count: _fuelLocations.length,
+                              color: AppColors.warning,
+                              onTap: () => _focusGroup('fuel'),
+                            ),
+                          ],
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      l10n.fleetMapVehiclesSection,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.6,
-                        color: night ? Colors.white54 : AppColors.textMuted,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    if (_mapVehicles.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Text(
-                          l10n.fleetMapNoGps,
-                          style: TextStyle(
-                            color: night ? Colors.white54 : AppColors.textMuted,
+                      if (nothingFound)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 24),
+                          child: Center(
+                            child: Text(
+                              l10n.fleetMapNoResults,
+                              style: TextStyle(fontSize: 15, color: muted),
+                            ),
                           ),
                         ),
-                      )
-                    else
-                      ..._vehicles.take(12).map((raw) {
-                        final v = raw as Map<String, dynamic>;
-                        final plate = formatPlate(v['plateNumber']).ifEmpty('—');
-                        final hasGps = v['hasGps'] as bool? ?? false;
-                        final lat = (v['lat'] as num?)?.toDouble();
-                        final lng = (v['lng'] as num?)?.toDouble();
-                        return ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: CircleAvatar(
-                            backgroundColor: hasGps
-                                ? AppColors.successSoft
-                                : AppColors.primarySoft,
-                            child: Icon(
-                              Icons.directions_car_rounded,
-                              color: hasGps
-                                  ? AppColors.success
-                                  : AppColors.textMuted,
-                              size: 20,
+                      if (!searching || vehicles.isNotEmpty) ...[
+                        sectionTitle(l10n.fleetMapVehiclesSection),
+                        if (vehicles.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            child: Text(
+                              l10n.fleetMapNoVehicles,
+                              style: TextStyle(fontSize: 15, color: muted),
                             ),
                           ),
-                          title: Text(
-                            plate,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: night ? Colors.white : AppColors.text,
-                            ),
+                        for (final raw in vehicles)
+                          Builder(
+                            builder: (_) {
+                              final v = raw as Map<String, dynamic>;
+                              final hasGps = v['hasGps'] as bool? ?? false;
+                              return row(
+                                icon: Icons.directions_car_rounded,
+                                color: hasGps
+                                    ? AppColors.success
+                                    : AppColors.textMuted,
+                                title: formatPlate(
+                                  v['plateNumber'],
+                                ).ifEmpty('—'),
+                                subtitle: hasGps
+                                    ? _formatLastSeen(
+                                        l10n,
+                                        v['lastSeenAt'] as String?,
+                                      )
+                                    : l10n.fleetMapGpsOff,
+                                onTap: () => _focusItem(v, _showVehicleSheet),
+                              );
+                            },
                           ),
-                          subtitle: Text(
-                            hasGps
-                                ? _formatLastSeen(
-                                    l10n,
-                                    v['lastSeenAt'] as String?,
-                                  )
-                                : l10n.fleetMapGpsOff,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: night
-                                  ? Colors.white54
-                                  : AppColors.textMuted,
-                            ),
+                      ],
+                      if (staff.isNotEmpty) ...[
+                        sectionTitle(l10n.fleetMapStaffSection),
+                        for (final raw in staff)
+                          Builder(
+                            builder: (_) {
+                              final s = raw as Map<String, dynamic>;
+                              final name =
+                                  '${s['firstName'] ?? ''} ${s['lastName'] ?? ''}'
+                                      .trim();
+                              return row(
+                                icon: Icons.person_rounded,
+                                color: _staffColor,
+                                title: name.isEmpty ? l10n.staff : name,
+                                subtitle: s['roleLabel'] as String? ?? '',
+                                onTap: () => _focusItem(s, _showStaffSheet),
+                              );
+                            },
                           ),
-                          trailing: Icon(
-                            Icons.chevron_right_rounded,
-                            color: night ? Colors.white38 : AppColors.textLight,
+                      ],
+                      if (students.isNotEmpty) ...[
+                        sectionTitle(l10n.fleetMapStudentsSection),
+                        for (final raw in students)
+                          Builder(
+                            builder: (_) {
+                              final s = raw as Map<String, dynamic>;
+                              final name =
+                                  '${s['firstName'] ?? ''} ${s['lastName'] ?? ''}'
+                                      .trim();
+                              final group = s['group'] as Map<String, dynamic>?;
+                              final live =
+                                  (s['hasLiveGps'] as bool? ?? false) &&
+                                  (s['isApproximate'] as bool?) != true;
+                              return row(
+                                icon: Icons.school_rounded,
+                                color: AppColors.sky,
+                                title: name.isEmpty ? l10n.students : name,
+                                subtitle: [
+                                  if (group?['name'] != null) group!['name'],
+                                  live
+                                      ? l10n.fleetMapPhoneGps
+                                      : l10n.fleetMapNoGps,
+                                ].whereType<String>().join(' · '),
+                                onTap: () => _focusItem(s, _showStudentSheet),
+                              );
+                            },
                           ),
-                          onTap: () {
-                            if (lat != null && lng != null) {
-                              _withMap((c) => c.move(LatLng(lat, lng), 16));
-                            }
-                            _showVehicleSheet(v);
-                          },
-                        );
-                      }),
-                    if (_staff.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        l10n.fleetMapStaffSection,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.6,
-                          color: night ? Colors.white54 : AppColors.textMuted,
-                        ),
-                      ),
-                      ..._staff.take(8).map((raw) {
-                        final s = raw as Map<String, dynamic>;
-                        final name =
-                            '${s['firstName'] ?? ''} ${s['lastName'] ?? ''}'
-                                .trim();
-                        return ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: CircleAvatar(
-                            backgroundColor: AppColors.accentSoft,
-                            child: Icon(
-                              Icons.person_rounded,
-                              color: FleetMapStyle.mapBlue(context),
-                              size: 20,
-                            ),
-                          ),
-                          title: Text(
-                            name.isEmpty ? l10n.staff : name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              color: night ? Colors.white : AppColors.text,
-                            ),
-                          ),
-                          subtitle: Text(
-                            s['roleLabel'] as String? ?? '',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: night
-                                  ? Colors.white54
-                                  : AppColors.textMuted,
-                            ),
-                          ),
-                          onTap: () {
-                            final lat = (s['lat'] as num?)?.toDouble();
-                            final lng = (s['lng'] as num?)?.toDouble();
-                            if (lat != null && lng != null) {
-                              _withMap((c) => c.move(LatLng(lat, lng), 16));
-                            }
-                            _showStaffSheet(s);
-                          },
-                        );
-                      }),
+                      ],
                     ],
-                    if (_students.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        l10n.fleetMapStudentsSection,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.6,
-                          color: night ? Colors.white54 : AppColors.textMuted,
-                        ),
-                      ),
-                      ..._sheetStudents.take(12).map((raw) {
-                        final s = raw as Map<String, dynamic>;
-                        final name =
-                            '${s['firstName'] ?? ''} ${s['lastName'] ?? ''}'
-                                .trim();
-                        final group = s['group'] as Map<String, dynamic>?;
-                        final live =
-                            (s['hasLiveGps'] as bool? ?? false) &&
-                            (s['isApproximate'] as bool?) != true;
-                        return ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: CircleAvatar(
-                            backgroundColor: AppColors.sky.withValues(
-                              alpha: 0.15,
-                            ),
-                            child: Icon(
-                              Icons.school_rounded,
-                              color: AppColors.sky,
-                              size: 20,
-                            ),
-                          ),
-                          title: Text(
-                            name.isEmpty ? l10n.students : name,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              color: night ? Colors.white : AppColors.text,
-                            ),
-                          ),
-                          subtitle: Text(
-                            [
-                              if (group?['name'] != null) group!['name'],
-                              live ? l10n.fleetMapPhoneGps : l10n.fleetMapNoGps,
-                            ].whereType<String>().join(' · '),
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: night
-                                  ? Colors.white54
-                                  : AppColors.textMuted,
-                            ),
-                          ),
-                          onTap: () {
-                            final lat = (s['lat'] as num?)?.toDouble();
-                            final lng = (s['lng'] as num?)?.toDouble();
-                            if (lat != null && lng != null) {
-                              _withMap((c) => c.move(LatLng(lat, lng), 16));
-                            }
-                            _showStudentSheet(s);
-                          },
-                        );
-                      }),
-                    ],
-                  ],
+                  ),
                 ),
               );
             },
@@ -992,8 +1137,10 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
               color: _live ? AppColors.success : AppColors.accent,
               size: 28,
             ),
+            tooltip: _live
+                ? l10n.fleetMapPauseTracking
+                : l10n.fleetMapResumeTracking,
             onPressed: () => _setLive(!_live),
-            padding: EdgeInsets.zero,
           ),
         ],
       ),
@@ -1039,16 +1186,19 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
       );
       return;
     }
-    if (points.length == 1) {
-      _withMap((c) => c.move(points.first, 16));
-      return;
-    }
+    // Tab rejimida pastki panel xaritaning ~30% ini yopadi — obyektlar uning
+    // tagida qolmasin. (Callback ichida o‘qiladi: build’ga bog‘liqlik yo‘q.)
+    final bottomPad = widget.tabMode
+        ? MediaQuery.sizeOf(context).height * 0.3 + 24
+        : 48.0;
     _withMap(
       (c) => c.fitCamera(
         CameraFit.bounds(
-          bounds: LatLngBounds.fromPoints(points),
-          padding: const EdgeInsets.fromLTRB(48, 80, 48, 200),
-          maxZoom: 17,
+          bounds: LatLngBounds.fromPoints(
+            points.length == 1 ? [points.first, points.first] : points,
+          ),
+          padding: EdgeInsets.fromLTRB(48, 80, 48, bottomPad),
+          maxZoom: 16,
         ),
       ),
     );
@@ -1284,19 +1434,38 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
     return _photoUrls[path];
   }
 
+  /// Jonli mashinada (60 m ichida) o‘tirgan xodim — alohida belgi chizilmaydi,
+  /// u mashina varag‘ida ko‘rinadi.
+  bool _staffInsideLiveCar(Map<String, dynamic> s, List<dynamic> liveCars) {
+    final sp = _latLngOf(s);
+    if (sp == null) return false;
+    for (final raw in liveCars) {
+      final v = raw as Map<String, dynamic>;
+      final sameCar =
+          (s['vehicleId'] != null && s['vehicleId'] == v['vehicleId']) ||
+          (s['vehiclePlate'] != null && s['vehiclePlate'] == v['plateNumber']);
+      if (!sameCar) continue;
+      final vp = _latLngOf(v);
+      if (vp != null && const Distance().as(LengthUnit.Meter, sp, vp) < 60) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   List<Widget> _buildLiveMarkers() {
     final scale = mapPinScale(_zoom);
-    final box = (56 + 24 * scale).clamp(40, 80).toDouble();
+    final liveCars = _mapVehicles
+        .where(
+          (v) =>
+              (v['hasGps'] as bool? ?? false) &&
+              (v['isApproximate'] as bool?) != true,
+        )
+        .toList();
     final items = <Map<String, dynamic>>[
-      ..._mapVehicles
-          .where(
-            (v) =>
-                (v['hasGps'] as bool? ?? false) &&
-                (v['isApproximate'] as bool?) != true,
-          )
-          .map(
-            (v) => {...Map<String, dynamic>.from(v as Map), 'kind': 'vehicle'},
-          ),
+      ...liveCars.map(
+        (v) => {...Map<String, dynamic>.from(v as Map), 'kind': 'vehicle'},
+      ),
       ..._staff
           .where(
             (s) =>
@@ -1305,9 +1474,9 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
                 s['lat'] != null &&
                 s['lng'] != null,
           )
-          .map(
-            (s) => {...Map<String, dynamic>.from(s as Map), 'kind': 'staff'},
-          ),
+          .map((s) => Map<String, dynamic>.from(s as Map))
+          .where((s) => !_staffInsideLiveCar(s, liveCars))
+          .map((s) => {...s, 'kind': 'staff'}),
       ..._liveStudents.map(
         (s) => {...Map<String, dynamic>.from(s as Map), 'kind': 'student'},
       ),
@@ -1321,24 +1490,31 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
       ),
       _zoom,
     );
-    return [
-      MarkerLayer(
-        markers: laid.map((entry) {
-          if (entry.isCluster) {
-            return Marker(
-              point: entry.point,
-              width: 40,
-              height: 40,
-              alignment: Alignment.center,
+
+    final cars = <GlidingCar>[];
+    final markers = <Marker>[];
+    for (final entry in laid) {
+      if (entry.isCluster) {
+        markers.add(
+          Marker(
+            point: entry.point,
+            width: 40,
+            height: 40,
+            alignment: Alignment.center,
+            child: Semantics(
+              button: true,
+              label: context.l10n.fleetMapClusterLabel(entry.clusterCount ?? 0),
+              excludeSemantics: true,
               child: GestureDetector(
                 onTap: () => _withMap(
                   (c) => c.move(entry.point, (_zoom + 2).clamp(9, 17)),
                 ),
                 child: Container(
                   alignment: Alignment.center,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFF0F172A),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0F172A),
                     shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 2),
                   ),
                   child: Text(
                     '${entry.clusterCount}',
@@ -1350,64 +1526,72 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
                   ),
                 ),
               ),
-            );
-          }
-          final item = entry.item;
-          final kind = item['kind'] as String;
-          if (kind == 'vehicle') {
-            final heading = (item['heading'] as num?)?.toDouble() ?? 0;
-            return Marker(
-              point: entry.point,
-              width: box,
-              height: box,
-              alignment: Alignment.center,
-              child: GestureDetector(
-                onTap: () => _showVehicleSheet(item),
-                child: Transform.rotate(
-                  angle: heading * math.pi / 180,
-                  child: FleetVehiclePin(
-                    hasGps: item['hasGps'] as bool? ?? true,
-                    onRoute: true,
-                    scale: scale,
-                  ),
-                ),
+            ),
+          ),
+        );
+        continue;
+      }
+      final item = entry.item;
+      final kind = item['kind'] as String;
+      if (kind == 'vehicle') {
+        final speedMs = (item['speed'] as num?)?.toDouble();
+        final kmh = speedMs == null ? null : speedMs * 3.6;
+        final plate = formatPlate(item['plateNumber']);
+        cars.add(
+          GlidingCar(
+            id: item['vehicleId'] as String? ?? plate,
+            target: entry.point,
+            semanticsLabel: plate,
+            onTap: () => _showVehicleSheet(item),
+            child: FleetCarMarker(
+              heading: (item['heading'] as num?)?.toDouble(),
+              plate: plate,
+              speedKmh: kmh,
+              state: fleetCarState(
+                hasGps: item['hasGps'] as bool? ?? true,
+                speedKmh: kmh,
               ),
-            );
-          }
-          if (kind == 'staff') {
-            return Marker(
-              point: entry.point,
-              width: box + 8,
-              height: box + 8,
-              alignment: Alignment.center,
-              child: GestureDetector(
-                onTap: () => _showStaffSheet(item),
-                child: FleetStaffPin(
-                  name: item['firstName'] as String? ?? '',
-                  role: item['roleLabel'] as String? ?? '',
-                  approximate: item['isApproximate'] as bool? ?? false,
-                  photoUrl: _photoFor(item),
-                  scale: scale,
-                ),
-              ),
-            );
-          }
-          return Marker(
-            point: entry.point,
-            width: box + 8,
-            height: box + 8,
-            alignment: Alignment.center,
+              scale: scale,
+            ),
+          ),
+        );
+        continue;
+      }
+      final isStaff = kind == 'staff';
+      markers.add(
+        Marker(
+          point: entry.point,
+          width: FleetPersonPin.width,
+          height: FleetPersonPin.height,
+          // Pin uchi markazda — aynan joylashuv nuqtasida.
+          alignment: Alignment.center,
+          child: Semantics(
+            button: true,
+            label: isStaff
+                ? '${item['firstName'] ?? ''} ${item['lastName'] ?? ''}, ${item['roleLabel'] ?? ''}'
+                : '${item['firstName'] ?? ''} ${item['lastName'] ?? ''}',
+            excludeSemantics: true,
             child: GestureDetector(
-              onTap: () => _showStudentSheet(item),
-              child: FleetStudentPin(
+              onTap: () =>
+                  isStaff ? _showStaffSheet(item) : _showStudentSheet(item),
+              child: FleetPersonPin(
                 name: item['firstName'] as String? ?? '',
+                color: isStaff ? _staffColor : AppColors.sky,
+                fallbackIcon: isStaff
+                    ? Icons.person_rounded
+                    : Icons.school_rounded,
                 photoUrl: _photoFor(item),
                 scale: scale,
+                opacity: (item['isApproximate'] as bool? ?? false) ? 0.7 : 1,
               ),
             ),
-          );
-        }).toList(),
-      ),
+          ),
+        ),
+      );
+    }
+    return [
+      if (markers.isNotEmpty) MarkerLayer(markers: markers),
+      if (cars.isNotEmpty) GlidingCarLayer(cars: cars),
     ];
   }
 
@@ -1468,45 +1652,88 @@ class _SheetPlace extends StatelessWidget {
   final String label;
   final int count;
   final Color color;
+  final VoidCallback onTap;
 
   const _SheetPlace({
     required this.icon,
     required this.label,
     required this.count,
     required this.color,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final night = FleetMapStyle.isNight(context);
-    return Column(
-      children: [
-        Container(
-          width: 52,
-          height: 52,
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: night ? 0.22 : 0.14),
-            shape: BoxShape.circle,
+    return Expanded(
+      child: Semantics(
+        button: true,
+        label: '$label, $count',
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: count == 0 ? null : onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(
+              children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: night ? 0.22 : 0.14),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(icon, color: color, size: 24),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: night ? Colors.white : AppColors.text,
+                  ),
+                ),
+                Text(
+                  '$count',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: night ? Colors.white70 : AppColors.textMuted,
+                  ),
+                ),
+              ],
+            ),
           ),
-          child: Icon(icon, color: color, size: 24),
         ),
-        const SizedBox(height: 6),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            color: night ? Colors.white70 : AppColors.text,
-          ),
-        ),
-        Text(
-          '$count',
-          style: TextStyle(
-            fontSize: 11,
-            color: night ? Colors.white38 : AppColors.textMuted,
-          ),
-        ),
-      ],
+      ),
+    );
+  }
+}
+
+class _LiveDot extends StatelessWidget {
+  final bool live;
+  final bool waiting;
+
+  const _LiveDot({required this.live, this.waiting = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 8,
+      height: 8,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: live
+            ? AppColors.success
+            : waiting
+            ? AppColors.warning
+            : AppColors.textLight,
+      ),
     );
   }
 }

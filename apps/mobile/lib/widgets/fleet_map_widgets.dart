@@ -71,11 +71,26 @@ abstract final class FleetMapStyle {
   ) {
     return ColorFiltered(
       colorFilter: const ColorFilter.matrix(<double>[
-
-        1.15, 0.05, 0.08, 0, 12,
-        0.04, 1.18, 0.10, 0, 16,
-        0.06, 0.08, 1.32, 0, 28,
-        0, 0, 0, 1, 0,
+        1.15,
+        0.05,
+        0.08,
+        0,
+        12,
+        0.04,
+        1.18,
+        0.10,
+        0,
+        16,
+        0.06,
+        0.08,
+        1.32,
+        0,
+        28,
+        0,
+        0,
+        0,
+        1,
+        0,
       ]),
       child: tileWidget,
     );
@@ -144,15 +159,11 @@ abstract final class FleetMapStyle {
   }
 
   static Color routeCasingFor(BuildContext context) {
-    return isNight(context)
-        ? Colors.white.withValues(alpha: 0.2)
-        : routeCasing;
+    return isNight(context) ? Colors.white.withValues(alpha: 0.2) : routeCasing;
   }
 
   static Color routeMutedFor(BuildContext context) {
-    return isNight(context)
-        ? Colors.white.withValues(alpha: 0.35)
-        : routeMuted;
+    return isNight(context) ? Colors.white.withValues(alpha: 0.35) : routeMuted;
   }
 
   static MapOptions mapOptions({
@@ -277,8 +288,8 @@ class FleetBottomTabBar extends StatelessWidget {
                               color: selected == i
                                   ? FleetMapStyle.mapBlue(context)
                                   : (night
-                                      ? Colors.white54
-                                      : AppColors.textMuted),
+                                        ? Colors.white54
+                                        : AppColors.textMuted),
                             ),
                             if (badges != null &&
                                 i < badges!.length &&
@@ -299,7 +310,7 @@ class FleetBottomTabBar extends StatelessWidget {
                                     badges![i] > 9 ? '9+' : '${badges![i]}',
                                     style: const TextStyle(
                                       color: Colors.white,
-                                      fontSize: 9,
+                                      fontSize: 10,
                                       fontWeight: FontWeight.w800,
                                     ),
                                   ),
@@ -308,17 +319,22 @@ class FleetBottomTabBar extends StatelessWidget {
                           ],
                         ),
                         const SizedBox(height: 3),
-                        Text(
-                          items[i].label,
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight:
-                                selected == i ? FontWeight.w700 : FontWeight.w500,
-                            color: selected == i
-                                ? FleetMapStyle.mapBlue(context)
-                                : (night
-                                    ? Colors.white54
-                                    : AppColors.textMuted),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            items[i].label,
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: selected == i
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: selected == i
+                                  ? FleetMapStyle.mapBlue(context)
+                                  : (night
+                                        ? Colors.white54
+                                        : AppColors.textMuted),
+                            ),
                           ),
                         ),
                       ],
@@ -470,8 +486,8 @@ class _FleetMapFrameState extends State<FleetMapFrame> {
     final double bottomPad = widget.controlsBottomInset > 0
         ? widget.controlsBottomInset
         : (widget.fullscreen
-            ? MediaQuery.of(context).padding.bottom + 16
-            : 16.0);
+              ? MediaQuery.of(context).padding.bottom + 16
+              : 16.0);
 
     final map = Stack(
       children: [
@@ -575,7 +591,7 @@ class _AppleMapControls extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           _MapControlButton(
-            icon: Icons.directions_car_filled_rounded,
+            icon: mapType.icon,
             tooltip: l10n.fleetMapTooltipMap(mapType.localizedLabel(l10n)),
             color: iconColor,
             onTap: onMapType,
@@ -744,14 +760,14 @@ class _MapControlButton extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(14),
         child: SizedBox(
-          width: 40,
-          height: 40,
+          width: 44,
+          height: 44,
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 180),
             child: Icon(
               icon,
               key: iconKey,
-              size: 20,
+              size: 22,
               color: color ?? AppColors.textMuted,
             ),
           ),
@@ -759,7 +775,11 @@ class _MapControlButton extends StatelessWidget {
       ),
     );
     if (tooltip == null) return button;
-    return Tooltip(message: tooltip!, preferBelow: false, child: button);
+    return Semantics(
+      button: true,
+      label: tooltip,
+      child: Tooltip(message: tooltip!, preferBelow: false, child: button),
+    );
   }
 }
 
@@ -831,225 +851,6 @@ class _HeadingConePainter extends CustomPainter {
       oldDelegate.color != color;
 }
 
-class FleetVehiclePin extends StatelessWidget {
-  final bool hasGps;
-  final bool onRoute;
-  final double scale;
-
-  const FleetVehiclePin({
-    super.key,
-    required this.hasGps,
-    required this.onRoute,
-    this.scale = 1,
-  });
-
-  Color get _statusColor {
-    if (!hasGps) {
-      return AppColors.textLight;
-    }
-    return onRoute ? AppColors.success : AppColors.danger;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Transform.scale(
-      scale: scale,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          if (hasGps)
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: _statusColor.withValues(alpha: 0.16),
-              ),
-            ),
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              shape: BoxShape.circle,
-              border: Border.all(color: _statusColor, width: 2.5),
-              boxShadow: [
-                BoxShadow(
-                  color: _statusColor.withValues(alpha: 0.22),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Icon(Icons.navigation_rounded, color: _statusColor, size: 18),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class FleetStaffPin extends StatelessWidget {
-  final String name;
-  final String role;
-  final bool approximate;
-  final String? photoUrl;
-  final double scale;
-
-  const FleetStaffPin({
-    super.key,
-    required this.name,
-    required this.role,
-    this.approximate = false,
-    this.photoUrl,
-    this.scale = 1,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final short = name.trim();
-    final label = short.length > 8 ? '${short.substring(0, 7)}…' : short;
-    return Opacity(
-      opacity: approximate ? 0.7 : 1,
-      child: Transform.scale(
-        scale: scale,
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _MapFacePin(
-                photoUrl: photoUrl,
-                color: AppColors.accent,
-                fallback: Icon(
-                  Icons.person_rounded,
-                  color: AppColors.accent,
-                  size: 18,
-                ),
-              ),
-              if (label.isNotEmpty) ...[
-                const SizedBox(height: 2),
-                SizedBox(
-                  width: 56,
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: AppColors.accent,
-                      fontSize: 8,
-                      fontWeight: FontWeight.w800,
-                      height: 1.1,
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class FleetStudentPin extends StatelessWidget {
-  final String name;
-  final String? photoUrl;
-  final double scale;
-
-  const FleetStudentPin({
-    super.key,
-    required this.name,
-    this.photoUrl,
-    this.scale = 1,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final short = name.trim();
-    final label = short.length > 8 ? '${short.substring(0, 7)}…' : short;
-    return Transform.scale(
-      scale: scale,
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _MapFacePin(
-              photoUrl: photoUrl,
-              color: AppColors.sky,
-              fallback: Icon(
-                Icons.school_rounded,
-                color: AppColors.sky,
-                size: 16,
-              ),
-            ),
-            if (label.isNotEmpty) ...[
-              const SizedBox(height: 2),
-              SizedBox(
-                width: 56,
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: AppColors.sky,
-                    fontSize: 8,
-                    fontWeight: FontWeight.w800,
-                    height: 1.1,
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MapFacePin extends StatelessWidget {
-  final String? photoUrl;
-  final Color color;
-  final Widget fallback;
-
-  const _MapFacePin({
-    required this.photoUrl,
-    required this.color,
-    required this.fallback,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 34,
-      height: 34,
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        shape: BoxShape.circle,
-        border: Border.all(color: color, width: 2.5),
-        boxShadow: [
-          BoxShadow(
-            color: color.withValues(alpha: 0.22),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: photoUrl == null || photoUrl!.isEmpty
-          ? fallback
-          : Image.network(
-              photoUrl!,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => fallback,
-            ),
-    );
-  }
-}
-
 class FleetFuelPin extends StatelessWidget {
   final String name;
 
@@ -1083,27 +884,27 @@ class FleetFuelPin extends StatelessWidget {
               size: 18,
             ),
           ),
-        if (name.isNotEmpty) ...[
-          const SizedBox(height: 3),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            decoration: BoxDecoration(
-              color: AppColors.warning,
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Text(
-              name,
-              style: TextStyle(
-                color: AppColors.onColor(AppColors.warning),
-                fontSize: 9,
-                fontWeight: FontWeight.w700,
+          if (name.isNotEmpty) ...[
+            const SizedBox(height: 3),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: AppColors.warning,
+                borderRadius: BorderRadius.circular(6),
               ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              child: Text(
+                name,
+                style: TextStyle(
+                  color: AppColors.onColor(AppColors.warning),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
-          ),
+          ],
         ],
-      ],
       ),
     );
   }
@@ -1120,12 +921,7 @@ List<Polyline> fleetRoutePolylines({
   final casing = casingColor ?? AppColors.border;
   final muted = mutedColor ?? AppColors.textLight.withValues(alpha: 0.55);
   final polylines = <Polyline>[
-    Polyline(
-      points: road,
-      color: casing,
-      strokeWidth: 5,
-      borderStrokeWidth: 0,
-    ),
+    Polyline(points: road, color: casing, strokeWidth: 5, borderStrokeWidth: 0),
     Polyline(points: road, color: muted, strokeWidth: 3, borderStrokeWidth: 0),
     Polyline(
       points: road,
