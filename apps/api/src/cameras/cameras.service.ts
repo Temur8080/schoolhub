@@ -797,7 +797,6 @@ export class CamerasService {
         const vendor = dto.vendor ?? camera.vendor;
         const port = dto.port ?? camera.port ?? 554;
         const channel = dto.channel ?? camera.channel ?? 1;
-        const passwordEnc = encryptCameraPassword(dto.password, this.cryptoSecret());
         const rtspUrl = buildRtspUrl({
             vendor,
             ipAddress: camera.ipAddress,
@@ -806,6 +805,9 @@ export class CamerasService {
             password: dto.password,
             channel,
         });
+        // Noto‘g‘ri login/parol saqlanmasin: avval kamera agenti orqali tekshiramiz.
+        await this.verifyCredentialsViaAgent(camera.agentId, rtspUrl);
+        const passwordEnc = encryptCameraPassword(dto.password, this.cryptoSecret());
         return this.prisma.securityCamera.update({
             where: { id: cameraId },
             data: {
@@ -818,6 +820,58 @@ export class CamerasService {
                 rtspUrl,
             },
         });
+    }
+    /**
+     * Kamera login/parolini agent PC orqali tekshiradi (server kameraga to‘g‘ridan-to‘g‘ri yetmaydi).
+     * Tasdiqlanmasa BadRequest tashlaydi — noto‘g‘ri parol bazaga yozilmaydi.
+     */
+    private async verifyCredentialsViaAgent(agentId: string | null, rtspUrl: string): Promise<void> {
+        if (!agentId) {
+            throw new BadRequestException('Kamera PC agentga biriktirilmagan — parolni tekshirib bo‘lmadi');
+        }
+        const agent = await this.prisma.cameraAgent.findUnique({
+            where: { id: agentId },
+            select: { wgIp: true, streamPort: true, publicUrl: true },
+        });
+        const bases = [
+            agent?.wgIp ? agentPublicUrl(agent.wgIp, agent.streamPort || 9191) : null,
+            agent?.publicUrl?.replace(/\/$/, '') || null,
+        ].filter((v): v is string => Boolean(v));
+        let result: string | null = null;
+        for (const base of [...new Set(bases)]) {
+            try {
+                const res = await fetch(`${base}/api/verify-credentials`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ rtspUrl }),
+                    signal: AbortSignal.timeout(20000),
+                });
+                if (!res.ok)
+                    continue;
+                const data = (await res.json().catch(() => ({}))) as { result?: string };
+                if (data.result) {
+                    result = data.result;
+                    break;
+                }
+            }
+            catch {
+                // keyingi manzilni sinaymiz
+            }
+        }
+        switch (result) {
+            case 'ok':
+                return;
+            case 'auth_failed':
+                throw new BadRequestException('Login yoki parol noto‘g‘ri — kamera rad etdi');
+            case 'locked':
+                throw new BadRequestException('Kamera vaqtincha bloklangan (ko‘p noto‘g‘ri urinish). 30 daqiqadan keyin qayta urinib ko‘ring');
+            case 'stream_not_found':
+                throw new BadRequestException('Login va parol to‘g‘ri, lekin video oqimi topilmadi — kamera turini yoki kanalni tekshiring');
+            case 'unreachable':
+                throw new BadRequestException('Kamera bilan bog‘lanib bo‘lmadi — parol tekshirilmadi va saqlanmadi');
+            default:
+                throw new BadRequestException('PC agent javob bermadi (o‘chiq yoki eski versiya) — parol tekshirilmadi va saqlanmadi');
+        }
     }
     async listRooms(organizationId: string, user: JwtPayload, branchId?: string) {
         this.access.assertOrgAccess(user, organizationId);

@@ -198,6 +198,8 @@ export default function CamerasPage() {
     const [credCamera, setCredCamera] = useState<CameraItem | null>(null);
     const [expandedCamera, setExpandedCamera] = useState<CameraItem | null>(null);
     const [credForm, setCredForm] = useState({ username: 'admin', password: '', vendor: 'HIKVISION', channel: 1 });
+    const [credError, setCredError] = useState<string | null>(null);
+    const [credSaving, setCredSaving] = useState(false);
     const [discovering, setDiscovering] = useState(false);
     const [discoverMsg, setDiscoverMsg] = useState<string | null>(null);
     const load = useCallback(async () => {
@@ -256,14 +258,25 @@ export default function CamerasPage() {
         }
     };
     const saveCredentials = async () => {
-        if (!orgId || !credCamera || !credForm.password)
+        if (!orgId || !credCamera || !credForm.password || credSaving)
             return;
-        await api(`/organizations/${orgId}/cameras/${credCamera.id}/credentials`, {
-            method: 'PATCH',
-            body: JSON.stringify(credForm),
-        });
-        setCredCamera(null);
-        await load();
+        setCredSaving(true);
+        setCredError(null);
+        try {
+            // Server parolni kamera orqali tekshiradi; noto‘g‘ri bo‘lsa saqlamaydi va xato qaytaradi.
+            await api(`/organizations/${orgId}/cameras/${credCamera.id}/credentials`, {
+                method: 'PATCH',
+                body: JSON.stringify(credForm),
+            });
+            setCredCamera(null);
+            await load();
+        }
+        catch (e) {
+            setCredError(e instanceof Error ? e.message : 'Parol saqlanmadi');
+        }
+        finally {
+            setCredSaving(false);
+        }
     };
     const runSsdpDiscover = async () => {
         if (!orgId || discovering)
@@ -407,6 +420,7 @@ export default function CamerasPage() {
                   {canManage && (<td>
                       <button type="button" className="btn btn-secondary" style={{ fontSize: 12, padding: '6px 12px' }} onClick={() => {
                         setCredCamera(c);
+                        setCredError(null);
                         setCredForm({
                             username: 'admin',
                             password: '',
@@ -555,11 +569,12 @@ export default function CamerasPage() {
           footer={(
             <>
               <button type="button" className="btn btn-secondary" onClick={() => setCredCamera(null)}>Bekor</button>
-              <button type="button" className="btn btn-primary" onClick={saveCredentials} disabled={!credForm.password}>Saqlash</button>
+              <button type="button" className="btn btn-primary" onClick={saveCredentials} disabled={!credForm.password || credSaving}>{credSaving ? 'Tekshirilmoqda…' : 'Saqlash'}</button>
             </>
           )}
         >
           <FormSection title="Kirish">
+            {credError && (<div className="alert alert-error" role="alert">{credError}</div>)}
             <div>
               <label className="field-label">Login</label>
               <input className="input" value={credForm.username} onChange={(e) => setCredForm({ ...credForm, username: e.target.value })}/>
