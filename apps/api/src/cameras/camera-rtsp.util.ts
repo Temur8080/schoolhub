@@ -14,7 +14,8 @@ export function buildRtspUrl(opts: {
     const channel = opts.channel ?? 1;
     switch (opts.vendor) {
         case CameraVendor.HIKVISION:
-            return `rtsp://${user}:${pass}@${ip}:${port}/Streaming/Channels/${100 + channel}01`;
+            // Hikvision: kanal N asosiy oqimi = N*100+1 (1-kanal → 101, 2-kanal → 201).
+            return `rtsp://${user}:${pass}@${ip}:${port}/Streaming/Channels/${channel * 100 + 1}`;
         case CameraVendor.DAHUA:
             return `rtsp://${user}:${pass}@${ip}:${port}/cam/realmonitor?channel=${channel}&subtype=0`;
         case CameraVendor.ONVIF:
