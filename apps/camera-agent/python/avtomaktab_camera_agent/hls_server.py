@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ipaddress
 import json
 import re
 import socket
@@ -8,7 +9,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote
+from urllib.parse import unquote, urlparse
 
 
 def get_lan_ip() -> str:
@@ -26,10 +27,70 @@ def _safe_external_id(external_id: str) -> str:
     return re.sub(r"[^a-zA-Z0-9._-]", "_", external_id)
 
 
+# Parol tekshiruvini faqat shu manzillardan qabul qilamiz (VPS hub WireGuard IP + lokal).
+DEFAULT_VERIFY_CALLERS = ("10.66.0.1", "127.0.0.1")
+
+
+def verify_rtsp_credentials(rtsp_url: str, cfg: dict[str, Any]) -> str:
+    """Kameraga RTSP orqali ulanib login/parolni tekshiradi.
+
+    Natija: "ok" | "auth_failed" | "locked" | "stream_not_found" | "unreachable".
+    URL va ffprobe xabari (ichida parol bor) hech qayerga yozilmaydi.
+    """
+    ffmpeg = cfg.get("ffmpegPath") or "ffmpeg"
+    ffprobe = cfg.get("ffprobePath") or re.sub(r"ffmpeg(\.exe)?$", r"ffprobe\1", ffmpeg)
+    try:
+        out = subprocess.run(
+            [
+                ffprobe,
+                "-v",
+                "error",
+                "-rtsp_transport",
+                "tcp",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "stream=codec_name",
+                "-of",
+                "csv=p=0",
+                rtsp_url,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=int(cfg.get("verifyTimeoutSec", 12)),
+        )
+    except subprocess.TimeoutExpired:
+        return "unreachable"
+    except Exception:
+        return "unreachable"
+    err = out.stderr or ""
+    if out.returncode == 0 and (out.stdout or "").strip():
+        return "ok"
+    if "401" in err:
+        return "auth_failed"
+    if "403" in err:
+        return "locked"
+    if "404" in err or "400" in err:
+        # Kamera login/parolni qabul qildi, lekin bu manzilda oqim yo'q (tur yoki kanal noto'g'ri).
+        return "stream_not_found"
+    return "unreachable"
+
+
+def _is_allowed_verify_target(rtsp_url: str) -> bool:
+    try:
+        parsed = urlparse(rtsp_url)
+        if parsed.scheme != "rtsp" or not parsed.hostname:
+            return False
+        return ipaddress.ip_address(parsed.hostname).is_private
+    except ValueError:
+        return False
+
+
 class _HlsHandler(BaseHTTPRequestHandler):
     root: Path
     health_box: dict[str, Any]
     discover_box: dict[str, Any]
+    cfg: dict[str, Any]
 
     def log_message(self, format: str, *args: Any) -> None:
         return
@@ -50,8 +111,29 @@ class _HlsHandler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.end_headers()
 
+    def _verify_credentials(self) -> None:
+        allowed = self.cfg.get("verifyAllowedCallers") or DEFAULT_VERIFY_CALLERS
+        if self.client_address[0] not in allowed:
+            self._json(403, {"ok": False, "error": "forbidden"})
+            return
+        try:
+            length = min(int(self.headers.get("Content-Length") or 0), 8192)
+            body = json.loads(self.rfile.read(length) or b"{}")
+            rtsp_url = str(body.get("rtspUrl") or "")
+        except (ValueError, TypeError):
+            self._json(400, {"ok": False, "error": "bad_request"})
+            return
+        if not _is_allowed_verify_target(rtsp_url):
+            self._json(400, {"ok": False, "error": "bad_target"})
+            return
+        result = verify_rtsp_credentials(rtsp_url, self.cfg)
+        self._json(200, {"ok": result == "ok", "result": result})
+
     def do_POST(self) -> None:
         path = unquote(self.path.split("?", 1)[0])
+        if path == "/api/verify-credentials":
+            self._verify_credentials()
+            return
         if path in ("/api/discover", "/discover", "/api/ssdp"):
             box = self.discover_box
             trigger = box.get("trigger")
@@ -108,6 +190,8 @@ class HlsStreamManager:
         self.base_dir = base_dir
         self.base_dir.mkdir(parents=True, exist_ok=True)
         self._processes: dict[str, subprocess.Popen[Any]] = {}
+        self._urls: dict[str, str] = {}
+        self._codecs: dict[str, str] = {}
         self._lock = threading.Lock()
 
     def sync_cameras(self, cameras: list[dict[str, Any]]) -> None:
@@ -125,6 +209,9 @@ class HlsStreamManager:
                     proc = self._processes[external_id]
                     if proc.poll() is not None:
                         self._processes.pop(external_id, None)
+                    elif self._urls.get(external_id) != rtsp:
+                        # Server havolani o'zgartirdi — eski oqimni to'xtatib, yangisini boshlaymiz.
+                        self._stop_unlocked(external_id)
                     else:
                         continue
                 self._start_unlocked(external_id, rtsp)
@@ -142,6 +229,24 @@ class HlsStreamManager:
         segment_pattern = str(out_dir / "seg_%03d.ts")
         ffmpeg = self.cfg.get("ffmpegPath") or "ffmpeg"
         gop = self.cfg.get("hlsGop", 25)
+        codec = self._probe_codec(rtsp_url) if self.cfg.get("hlsCopyH264", True) else None
+        if codec == "h264":
+            # Kamera H.264 bersa — qayta siqmaymiz: to'liq sifat, protsessor deyarli band bo'lmaydi.
+            video_args = ["-c:v", "copy"]
+        else:
+            # H.265 va boshqalar brauzerda ochilmaydi — H.264 ga qayta siqiladi (kuchsiz PC da og'ir).
+            video_args = [
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-tune",
+                "zerolatency",
+                "-g",
+                str(gop),
+                "-vf",
+                f"scale={self.cfg.get('streamWidth', 1280)}:-1",
+            ]
         args = [
             ffmpeg,
             "-hide_banner",
@@ -152,16 +257,7 @@ class HlsStreamManager:
             "-i",
             rtsp_url,
             "-an",
-            "-c:v",
-            "libx264",
-            "-preset",
-            "veryfast",
-            "-tune",
-            "zerolatency",
-            "-g",
-            str(gop),
-            "-vf",
-            f"scale={self.cfg.get('streamWidth', 1280)}:-1",
+            *video_args,
             "-f",
             "hls",
             "-hls_time",
@@ -177,12 +273,49 @@ class HlsStreamManager:
         try:
             proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             self._processes[external_id] = proc
-            print(f"[{external_id}] RTSP → HLS ishga tushdi")
+            self._urls[external_id] = rtsp_url
+            mode = "copy" if codec == "h264" else f"qayta siqish ({codec or 'kodek noma`lum'})"
+            print(f"[{external_id}] RTSP → HLS ishga tushdi: {mode}")
         except Exception as err:
             print(f"[{external_id}] HLS boshlanmadi: {err}")
 
+    def _probe_codec(self, rtsp_url: str) -> str | None:
+        """Kamera video kodekini aniqlaydi (masalan "h264", "hevc"). Natija URL bo'yicha keshlanadi."""
+        if rtsp_url in self._codecs:
+            return self._codecs[rtsp_url]
+        ffmpeg = self.cfg.get("ffmpegPath") or "ffmpeg"
+        ffprobe = self.cfg.get("ffprobePath") or re.sub(r"ffmpeg(\.exe)?$", r"ffprobe\1", ffmpeg)
+        try:
+            out = subprocess.run(
+                [
+                    ffprobe,
+                    "-v",
+                    "error",
+                    "-rtsp_transport",
+                    "tcp",
+                    "-select_streams",
+                    "v:0",
+                    "-show_entries",
+                    "stream=codec_name",
+                    "-of",
+                    "csv=p=0",
+                    rtsp_url,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=12,
+            )
+        except Exception:
+            return None
+        codec = (out.stdout or "").strip().splitlines()[0].strip() if out.stdout.strip() else ""
+        if out.returncode != 0 or not codec:
+            return None
+        self._codecs[rtsp_url] = codec
+        return codec
+
     def _stop_unlocked(self, external_id: str) -> None:
         proc = self._processes.pop(external_id, None)
+        self._urls.pop(external_id, None)
         if proc and proc.poll() is None:
             proc.kill()
             proc.wait(timeout=3)
@@ -243,6 +376,7 @@ class HlsHttpServer:
                 "root": self.root.resolve(),
                 "health_box": self._health_box,
                 "discover_box": self._discover_box,
+                "cfg": self.cfg,
             },
         )
         self._httpd = ThreadingHTTPServer(("0.0.0.0", self.port), handler)

@@ -144,9 +144,16 @@ class CameraAgent:
         external_id = camera["externalId"]
         interval = max(5, self.cfg.get("thumbnailIntervalSec", 15))
         while True:
+            # Har safar joriy havolani olamiz: server URL'ni o'zgartirsa (masalan tuzatish), eski URL qolib ketmasin.
+            with self._lock:
+                current = next((c for c in self.cameras if c.get("externalId") == external_id), None)
+            if not current or not current.get("rtspUrl"):
+                with self._lock:
+                    self._streaming_ids.discard(external_id)
+                return
             try:
                 for jpeg in iter_mjpeg_frames(
-                    camera["rtspUrl"],
+                    current["rtspUrl"],
                     {**self.cfg, "streamWidth": 640, "streamQuality": 8, "streamFps": 1},
                     fps=1,
                 ):
