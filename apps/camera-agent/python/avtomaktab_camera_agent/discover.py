@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ipaddress
 import re
 import socket
 import struct
@@ -593,6 +594,61 @@ def _merge(found: dict[str, dict[str, Any]], cam: dict[str, Any]) -> None:
         existing["macAddress"] = cam["macAddress"]
 
 
+MAX_EXTRA_SCAN_HOSTS = 1024
+
+
+def expand_scan_targets(targets: Any) -> list[str]:
+    """`extraScanIps` qiymatini IP ro'yxatiga aylantiradi.
+
+    Qabul qiladi: "192.168.1.150" yoki "192.168.1.0/24" (tarmoq — barcha hostlar).
+    Noto'g'ri yozuvlar e'tiborsiz qoldiriladi; jami MAX_EXTRA_SCAN_HOSTS dan oshmaydi.
+    """
+    if not targets:
+        return []
+    if isinstance(targets, str):
+        targets = [targets]
+    ips: list[str] = []
+    for raw in targets:
+        text = str(raw).strip()
+        if not text:
+            continue
+        try:
+            if "/" in text:
+                net = ipaddress.ip_network(text, strict=False)
+                if net.version != 4:
+                    continue
+                ips.extend(str(h) for h in net.hosts())
+            else:
+                addr = ipaddress.ip_address(text)
+                if addr.version == 4:
+                    ips.append(str(addr))
+        except ValueError:
+            print(f"extraScanIps: noto'g'ri qiymat e'tiborsiz qoldirildi: {text!r}")
+            continue
+    return list(dict.fromkeys(ips))[:MAX_EXTRA_SCAN_HOSTS]
+
+
+def parse_scan_networks(targets: Any) -> list[ipaddress.IPv4Network]:
+    """"192.168.1.5" yoki "192.168.110.0/24" yozuvlarini IPv4 tarmoqlarga aylantiradi."""
+    if not targets:
+        return []
+    if isinstance(targets, str):
+        targets = [targets]
+    nets: list[ipaddress.IPv4Network] = []
+    for raw in targets:
+        text = str(raw).strip()
+        if not text:
+            continue
+        try:
+            net = ipaddress.ip_network(text, strict=False)
+        except ValueError:
+            print(f"excludeScanIps: noto'g'ri qiymat e'tiborsiz qoldirildi: {text!r}")
+            continue
+        if net.version == 4:
+            nets.append(net)
+    return nets
+
+
 def scan_local_network(cfg: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     cfg = cfg or {}
     timeout = int(cfg.get("discoveryTimeoutMs", 8000))
@@ -610,6 +666,23 @@ def scan_local_network(cfg: dict[str, Any] | None = None) -> list[dict[str, Any]
 
     # Full /24 when possible — multi-vendor cameras often silent on SSDP/ONVIF.
     unique_ips = unique_ips[: int(cfg.get("maxScanIps", 254))]
+    # Router ortidagi (boshqa tarmoqdagi) kameralar: maxScanIps cheklovidan tashqari qo'shiladi.
+    extra_ips = expand_scan_targets(cfg.get("extraScanIps"))
+    # excludeScanIps: shu IP/tarmoqlar skanerlanmaydi va serverga yuborilmaydi.
+    # extraScanIps da aniq yozilgan IP har doim qoladi (masalan: tarmoqni chiqarib, bitta kamerani qoldirish).
+    excluded_nets = parse_scan_networks(cfg.get("excludeScanIps"))
+    keep_ips = set(extra_ips)
+
+    def is_excluded(ip: str | None) -> bool:
+        if not ip or ip in keep_ips or not excluded_nets:
+            return False
+        try:
+            addr = ipaddress.ip_address(ip)
+        except ValueError:
+            return False
+        return any(addr in net for net in excluded_nets)
+
+    unique_ips = [ip for ip in dict.fromkeys(unique_ips + extra_ips) if not is_excluded(ip)]
     known_ips = {c.get("ipAddress") for c in found.values()}
 
     def scan_ip(ip: str) -> dict[str, Any] | None:
@@ -627,4 +700,5 @@ def scan_local_network(cfg: dict[str, Any] | None = None) -> list[dict[str, Any]
                     _merge(found, cam)
                     known_ips.add(cam.get("ipAddress"))
 
-    return list(found.values())
+    # ONVIF/SSDP natijalari ham chiqarib tashlanadi.
+    return [c for c in found.values() if not is_excluded(c.get("ipAddress"))]

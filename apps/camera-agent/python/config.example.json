@@ -8,6 +8,8 @@
   "configPollIntervalMs": 15000,
   "discoveryTimeoutMs": 4000,
   "maxScanIps": 128,
+  "extraScanIps": [],
+  "excludeScanIps": [],
   "streamWidth": 1280,
   "hlsSegmentSec": 1,
   "hlsListSize": 4,
