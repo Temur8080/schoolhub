@@ -16,6 +16,8 @@ const MIN_GEOFENCE_RADIUS_M = 40;
 const GPS_ACCURACY_SLACK_M = 40;
 const CHECK_IN_EARLY_MINUTES = 60;
 const CHECK_OUT_LATE_MINUTES = 120;
+/** Kirishdan keyin chiqishgacha kamida shuncha daqiqa o‘tishi kerak (tasodifiy ikki marta bosishdan himoya). */
+const MIN_CHECK_OUT_AFTER_CHECK_IN_MINUTES = 60;
 
 function effectiveCheckRadius(scheduleRadius: number, accuracyMeters?: number | null): number {
     const base = Math.max(scheduleRadius || DEFAULT_GEOFENCE_RADIUS_M, MIN_GEOFENCE_RADIUS_M);
@@ -720,12 +722,10 @@ export class StaffAttendanceService {
                 scheduleId: schedule.id,
                 checkedAt: { gte: startOfDay, lte: endOfDay },
             },
-            select: { checkType: true, isVerified: true },
+            select: { checkType: true, isVerified: true, checkedAt: true },
         });
-        const hasCheckIn = todayForSchedule.some((r: {
-            checkType: StaffCheckType;
-            isVerified: boolean;
-        }) => r.checkType === StaffCheckType.CHECK_IN && r.isVerified);
+        const checkInRecord = todayForSchedule.find((r) => r.checkType === StaffCheckType.CHECK_IN && r.isVerified);
+        const hasCheckIn = !!checkInRecord;
         const hasCheckOut = todayForSchedule.some((r: {
             checkType: StaffCheckType;
             isVerified: boolean;
@@ -739,6 +739,13 @@ export class StaffAttendanceService {
                 throw new BadRequestException('Avval kelishni belgilang');
             if (hasCheckOut)
                 throw new BadRequestException('Bugun ketish allaqachon qayd etilgan');
+            const minutesSinceCheckIn = (Date.now() - checkInRecord!.checkedAt.getTime()) / 60000;
+            if (minutesSinceCheckIn < MIN_CHECK_OUT_AFTER_CHECK_IN_MINUTES) {
+                const left = Math.ceil(MIN_CHECK_OUT_AFTER_CHECK_IN_MINUTES - minutesSinceCheckIn);
+                throw new BadRequestException(
+                    `Kirishdan keyin kamida ${MIN_CHECK_OUT_AFTER_CHECK_IN_MINUTES} daqiqa o‘tishi kerak. Chiqish ${left} daqiqadan keyin mumkin`,
+                );
+            }
         }
         const staffUser = await this.prisma.user.findUnique({
             where: { id: user.sub },

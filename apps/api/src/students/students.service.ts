@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, BadRequestException, ConflictException, 
 import { Prisma, DocumentType, StaffPayrollAdjustmentType, StudentStatus, UserRole, AttendanceStatus, LessonType, ContractStatus, } from '@prisma/client';
 import { Permission, hasPermission, isPlatformRole, normalizePhone, MAX_GROUP_SIZE, ROLE_LABELS } from '@avtomaktab/shared';
 import { PrismaService } from '../prisma/prisma.service';
+import { recordStudentBalanceAdjustment } from '../payments/student-balance.util';
 import { IntegrationService } from '../integration/integration.service';
 import { CreateStudentDto, UpdateStudentDto, EnrollStudentDto, UploadDocumentDto, SetStudentCredentialsDto, StaffReferralStudentDto, } from './students.dto';
 import { hashPassword, normalizeLogin } from '../common/password.util';
@@ -572,6 +573,14 @@ export class StudentsService {
                         },
                     });
                 }
+                if (dto.paidAmount != null) {
+                    // Qo‘lda kiritilgan "To‘langan" summa to‘lov tarixida ham bo‘lsin — keyingi to‘lovda yo‘qolmaydi
+                    await recordStudentBalanceAdjustment(tx, {
+                        organizationId: organizationId,
+                        studentId: student.id,
+                        increaseLabel: 'Balans (qo‘lda kiritilgan)',
+                    });
+                }
                 let bonus: { amount: number; reason: string } | null = null;
                 const newRef = referrerId !== undefined ? referrerId : prevRef?.referredByUserId;
                 if (newRef && !prevRef?.referredByUserId) {
@@ -662,6 +671,14 @@ export class StudentsService {
                     referredBy: { select: { id: true, firstName: true, lastName: true, role: true } },
                 },
             });
+            if (dto.paidAmount != null) {
+                // Qo‘lda kiritilgan "To‘langan" summa to‘lov tarixida ham bo‘lsin — keyingi to‘lovda yo‘qolmaydi
+                await recordStudentBalanceAdjustment(tx, {
+                    organizationId: organizationId,
+                    studentId: student.id,
+                    increaseLabel: 'Balans (qo‘lda kiritilgan)',
+                });
+            }
             let bonus: { amount: number; reason: string } | null = null;
             if (referrerId) {
                 bonus = await this.grantReferralBonus({
@@ -1356,6 +1373,14 @@ export class StudentsService {
                         ...(dto.lastName !== undefined ? { lastName: dto.lastName } : {}),
                         ...(userPhoneUpdate !== undefined ? { phone: userPhoneUpdate } : {}),
                     },
+                });
+            }
+            if (dto.paidAmount !== undefined) {
+                // Qo‘lda kiritilgan "To‘langan" summa to‘lov tarixida ham bo‘lsin — keyingi to‘lovda yo‘qolmaydi
+                await recordStudentBalanceAdjustment(tx, {
+                    organizationId: current.organizationId,
+                    studentId: student.id,
+                    increaseLabel: 'Balans tuzatish (qo‘lda oshirildi)',
                 });
             }
             let bonus: { amount: number; reason: string } | null = null;

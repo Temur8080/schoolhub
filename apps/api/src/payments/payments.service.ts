@@ -3,6 +3,8 @@ import { PaymentProvider, PaymentStatus } from '@prisma/client';
 import { toDataURL as qrToDataUrl } from 'qrcode';
 import { PrismaService } from '../prisma/prisma.service';
 import { PlatformSettingsService } from '../platform/platform-settings.service';
+import { recordStudentBalanceAdjustment } from './student-balance.util';
+import { tashkentDateTime, tashkentParts } from '../common/geo.util';
 import { CreatePaymentDto, CreateInstallmentPlanDto, InitiateStudentPaymentDto, } from './payments.dto';
 import { ClickPaymentService } from './providers/click.service';
 import { PaymePaymentService } from './providers/payme.service';
@@ -14,6 +16,8 @@ const GATEWAY_PROVIDERS: PaymentProvider[] = [
     PaymentProvider.UZUM,
     PaymentProvider.UZUM_NASIYA,
 ];
+/** Kutilayotgan (PENDING) onlayn to‘lov ro‘yxatda shu muddatdan keyin ko‘rinmaydi */
+const PENDING_LIST_TTL_MS = 60_000;
 @Injectable()
 export class PaymentsService {
     constructor(private prisma: PrismaService, private settings: PlatformSettingsService, private click: ClickPaymentService, private payme: PaymePaymentService, private uzum: UzumCheckoutService, private nasiya: UzumNasiyaService) { }
@@ -93,7 +97,17 @@ export class PaymentsService {
         let paidAtDate: Date | null = null;
         if (offline) {
             if (paidAt) {
-                const parsed = new Date(paidAt.includes('T') ? paidAt : `${paidAt}T12:00:00`);
+                let parsed: Date;
+                if (/^\d{4}-\d{2}-\d{2}$/.test(paidAt)) {
+                    // Faqat sana kelsa: bugun bo‘lsa haqiqiy hozirgi vaqt, o‘tgan kun uchun vaqt noma’lum — 12:00
+                    const [y, m, d] = paidAt.split('-').map(Number);
+                    const today = tashkentParts();
+                    const isToday = today.year === y && today.month === m && today.day === d;
+                    parsed = isToday ? new Date() : tashkentDateTime(y, m, d, 12);
+                }
+                else {
+                    parsed = new Date(paidAt);
+                }
                 if (Number.isNaN(parsed.getTime())) {
                     throw new BadRequestException('To‘lov sanasi noto‘g‘ri');
                 }
@@ -103,6 +117,8 @@ export class PaymentsService {
                 paidAtDate = new Date();
             }
         }
+        // Naqd/karta ham, onlayn (keyin COMPLETED bo‘ladigan) to‘lov ham: avval qo‘lda kiritilgan balansni saqlab qo‘yamiz.
+        await this.recordManualBalanceGap(organizationId, studentId);
         const payment = await this.prisma.payment.create({
             data: {
                 organizationId,
@@ -303,12 +319,27 @@ export class PaymentsService {
             ...dateFilter,
             ...(Object.keys(studentWhere).length ? { student: studentWhere } : {}),
         };
+        // Kutilayotgan onlayn to‘lovlar: 1 daqiqadan keyin ro‘yxatdan chiqadi
+        where.NOT = {
+            status: PaymentStatus.PENDING,
+            createdAt: { lt: new Date(Date.now() - PENDING_LIST_TTL_MS) },
+        };
         // syncBalanceGaps list yo‘lida chaqirilmaydi — sekinlashtirardi (N+1).
-        const [data, total] = await Promise.all([
-            this.prisma.payment.findMany({
-                where,
-                skip,
-                take: limit,
+        // Tartib ekranda ko‘rinadigan vaqt bo‘yicha (paidAt, bo‘lmasa createdAt).
+        // Prisma orderBy paidAt da null qiymatlarni tepaga chiqaradi, shuning uchun xotirada saralaymiz.
+        const rows = await this.prisma.payment.findMany({
+            where,
+            select: { id: true, paidAt: true, createdAt: true },
+        });
+        rows.sort((a, b) => {
+            const diff = (b.paidAt ?? b.createdAt).getTime() - (a.paidAt ?? a.createdAt).getTime();
+            return diff !== 0 ? diff : b.createdAt.getTime() - a.createdAt.getTime();
+        });
+        const total = rows.length;
+        const pageIds = rows.slice(skip, skip + limit).map((r) => r.id);
+        const fetched = pageIds.length
+            ? await this.prisma.payment.findMany({
+                where: { id: { in: pageIds } },
                 include: {
                     student: {
                         select: {
@@ -320,10 +351,10 @@ export class PaymentsService {
                         },
                     },
                 },
-                orderBy: [{ paidAt: 'desc' }, { createdAt: 'desc' }],
-            }),
-            this.prisma.payment.count({ where }),
-        ]);
+            })
+            : [];
+        const byId = new Map(fetched.map((p) => [p.id, p]));
+        const data = pageIds.map((id) => byId.get(id)).filter((p): p is (typeof fetched)[number] => Boolean(p));
         return { data, total, page, limit, totalPages: Math.ceil(total / limit) || 1 };
     }
 
@@ -454,7 +485,12 @@ export class PaymentsService {
             }),
             this.getDebtStats(organizationId, branchId),
             this.prisma.payment.count({
-                where: { organizationId, status: PaymentStatus.PENDING, ...studentFilter },
+                where: {
+                    organizationId,
+                    status: PaymentStatus.PENDING,
+                    createdAt: { gte: new Date(Date.now() - PENDING_LIST_TTL_MS) },
+                    ...studentFilter,
+                },
             }),
         ]);
 
@@ -658,6 +694,26 @@ export class PaymentsService {
                 ...(nasiya || mockNasiya ? [PaymentProvider.UZUM_NASIYA] : []),
             ],
         };
+    }
+    /**
+     * O‘quvchi kartasidagi "To‘langan" summa to‘lov yozuvlaridan farq qilsa (qo‘lda kiritilgan
+     * yoki o‘zgartirilgan), farqni tuzatish yozuvi sifatida saqlaydi. Aks holda keyingi to‘lovda
+     * `updateStudentPaidAmount` qo‘lda kiritilgan qismni yo‘qotardi. Yangi to‘lov yozuvi
+     * yaratilishidan OLDIN chaqiriladi.
+     */
+    private async recordManualBalanceGap(organizationId: string, studentId: string) {
+        const student = await this.prisma.student.findUnique({
+            where: { id: studentId },
+            select: { createdAt: true },
+        });
+        if (!student)
+            return;
+        await recordStudentBalanceAdjustment(this.prisma, {
+            organizationId,
+            studentId,
+            increaseLabel: 'Boshlang‘ich balans (qo‘lda kiritilgan)',
+            increasePaidAt: student.createdAt,
+        });
     }
     private async updateStudentPaidAmount(studentId: string) {
         const result = await this.prisma.payment.aggregate({

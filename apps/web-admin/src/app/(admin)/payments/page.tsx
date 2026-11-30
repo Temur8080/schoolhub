@@ -231,12 +231,14 @@ export default function PaymentsPage() {
       .finally(() => setStaffLoading(false));
   }, [orgId, canStaffPay, month, activeBranchId]);
 
-  const loadPayments = useCallback(() => {
+  const loadPayments = useCallback((silent = false) => {
     if (!orgId) return;
-    setLoading(true);
-    setError('');
-    setPayments([]);
-    setTotal(0);
+    if (!silent) {
+      setLoading(true);
+      setError('');
+      setPayments([]);
+      setTotal(0);
+    }
     const params = new URLSearchParams({
       page: String(page),
       limit: '30',
@@ -258,6 +260,7 @@ export default function PaymentsPage() {
       })
       .catch((e) => {
         console.error(e);
+        if (silent) return; // fon yangilanishida mavjud ro‘yxatni buzmaymiz
         setError(e instanceof Error ? e.message : 'Toʻlovlar yuklanmadi');
         setPayments([]);
         setTotal(0);
@@ -272,6 +275,17 @@ export default function PaymentsPage() {
   useEffect(() => {
     loadPayments();
   }, [loadPayments]);
+
+  // Kutilayotgan to‘lovlar 1 daqiqadan keyin ro‘yxatdan chiqadi — ro‘yxat va hisobni o‘zi yangilab turadi
+  useEffect(() => {
+    if (tab !== 'payments') return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      loadPayments(true);
+      loadSummary();
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [tab, loadPayments, loadSummary]);
 
   useEffect(() => {
     if (tab === 'debtors') loadDebtorsAndGroups();
