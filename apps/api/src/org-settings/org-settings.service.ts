@@ -14,7 +14,7 @@ export type SalaryCalcConfig = {
     monthMode: 'workdays' | 'fixed';
     monthFixed: number;
     attendanceMode: 'first_last' | 'all_segments';
-    hourlyPayBasis: 'actual' | 'schedule';
+    hourlyPayBasis: 'actual' | 'schedule' | 'schedule_window';
 };
 
 export type SalaryPolicy = {
@@ -67,7 +67,8 @@ export class OrgSettingsService {
             monthMode: o.monthMode === 'fixed' ? 'fixed' : 'workdays',
             monthFixed: this.asInt(o.monthFixed, 30, 1, 31),
             attendanceMode: o.attendanceMode === 'all_segments' ? 'all_segments' : 'first_last',
-            hourlyPayBasis: o.hourlyPayBasis === 'schedule' ? 'schedule' : 'actual',
+            hourlyPayBasis:
+                o.hourlyPayBasis === 'schedule' || o.hourlyPayBasis === 'schedule_window' ? o.hourlyPayBasis : 'actual',
         };
     }
 

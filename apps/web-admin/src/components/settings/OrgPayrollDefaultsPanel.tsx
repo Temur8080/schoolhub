@@ -8,7 +8,7 @@ import { MoneyInput } from '@/components/ui/FormattedInputs';
 
 type CalcMode = 'workdays' | 'fixed';
 type AttendanceMode = 'first_last' | 'all_segments';
-type HourlyBasis = 'actual' | 'schedule';
+type HourlyBasis = 'actual' | 'schedule' | 'schedule_window';
 
 type SalaryCalcConfig = {
   weekMode: CalcMode;
@@ -337,6 +337,7 @@ export function OrgPayrollDefaultsPanel({ orgId }: { orgId: string }) {
               >
                 <option value="actual">Fakt vaqt</option>
                 <option value="schedule">Jadval vaqti</option>
+                <option value="schedule_window">Jadval ichidagi fakt vaqt</option>
               </select>
             </label>
           </div>

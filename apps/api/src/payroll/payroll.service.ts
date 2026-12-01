@@ -227,6 +227,16 @@ export class PayrollService {
         }
         return Math.max(0, outMin - inMin);
     }
+    /** Faqat smena oralig'iga tushgan ishlangan daqiqalar (erta kelish / kech ketish hisoblanmaydi). */
+    private workedMinutesInsideSchedule(checkInAt: Date | null, checkOutAt: Date | null, schedule: ScheduleRow | null) {
+        if (!checkInAt || !schedule)
+            return 0;
+        const start = this.timeToMinutes(schedule.startTime);
+        const end = this.timeToMinutes(schedule.endTime);
+        const inMin = Math.max(start, checkInAt.getHours() * 60 + checkInAt.getMinutes());
+        const outMin = Math.min(end, checkOutAt ? checkOutAt.getHours() * 60 + checkOutAt.getMinutes() : end);
+        return Math.max(0, outMin - inMin);
+    }
     private dayEarnedPay(params: {
         baseSalary: number;
         salaryPeriod: StaffSalaryPeriod;
@@ -311,7 +321,7 @@ export class PayrollService {
         overtimeGraceMinutes: number;
         overtimeBonusEnabled: boolean;
         expectedDaysForPay?: number;
-        hourlyPayBasis?: 'actual' | 'schedule';
+        hourlyPayBasis?: 'actual' | 'schedule' | 'schedule_window';
     }) {
         const {
             byDay,
@@ -358,9 +368,13 @@ export class PayrollService {
             const earnsToday = hasAttendance && (day.expected || (scheduleMissing && salaryPeriod !== StaffSalaryPeriod.MONTH));
             if (!earnsToday)
                 continue;
-            const payMinutes =
-                salaryPeriod === StaffSalaryPeriod.HOUR && hourlyPayBasis === 'schedule' && day.shiftMinutes > 0
-                    ? day.shiftMinutes
+            const hourlyOnSchedule = salaryPeriod === StaffSalaryPeriod.HOUR && day.shiftMinutes > 0 && day.schedule;
+            const payMinutes = !hourlyOnSchedule
+                ? day.workedMinutes
+                : hourlyPayBasis === 'schedule'
+                  ? day.shiftMinutes
+                  : hourlyPayBasis === 'schedule_window'
+                    ? this.workedMinutesInsideSchedule(day.checkInAt, day.checkOutAt, day.schedule)
                     : day.workedMinutes;
             day.dayPay = this.dayEarnedPay({
                 baseSalary,

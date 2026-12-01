@@ -48,10 +48,10 @@ export class SalaryCalcConfigDto {
     @IsString()
     attendanceMode?: 'first_last' | 'all_segments';
 
-    @ApiPropertyOptional({ enum: ['actual', 'schedule'] })
+    @ApiPropertyOptional({ enum: ['actual', 'schedule', 'schedule_window'] })
     @IsOptional()
     @IsString()
-    hourlyPayBasis?: 'actual' | 'schedule';
+    hourlyPayBasis?: 'actual' | 'schedule' | 'schedule_window';
 }
 
 export class SalaryPolicyDto {
