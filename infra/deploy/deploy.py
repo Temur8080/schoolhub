@@ -285,12 +285,10 @@ PY"""
             f"npm run build --workspace=@schoolhub/web-admin",
             timeout=1800,
         )
-        # Mavjud bazani baseline'ga o'tkazish (idempotent), keyin oddiy migrate deploy.
-        # Jim `|| db push` fallback olib tashlandi: xato bo'lsa deploy to'xtashi kerak.
+        # Faqat migratsiyalar: xato bo'lsa deploy to'xtaydi (db push fallback yo'q).
         run(
             client,
-            f"cd {APP_DIR}/apps/api && "
-            f"node prisma/upgrade-existing-db.mjs && npx prisma migrate deploy",
+            f"cd {APP_DIR}/apps/api && npx prisma migrate deploy",
             timeout=600,
         )
         if do_seed:

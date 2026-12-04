@@ -34,21 +34,20 @@ Docker/Homebrew kerak emas — lokal Postgres (port **5435**) o‘rnatiladi:
 ```bash
 npm install --prefix .local/postgres embedded-postgres   # bir marta
 npm run db:up                                            # Postgres ishga tushadi
-npm run db:setup                                         # schema + seed (db:up bo‘lsa)
+npm run db:setup                                         # migratsiyalar + seed (db:up bo‘lsa)
 ```
 
 Yoki alohida:
 
 ```bash
 npm run db:generate
-npm run db:push
+npm run db:deploy
 npm run db:seed
 ```
 
-**Migratsiyalar:** `prisma/migrations/` da bitta `00000000000000_baseline` (butun sxema) va undan keyingilar.
-Eski migratsiyalar faqat tarix uchun `prisma/migrations_archive/` da. Eski yoki `db push` bilan yaratilgan
-bazani o‘tkazish (idempotent, deploy shuni ishlatadi): `npm run db:upgrade --workspace=@schoolhub/api`.
-Yangi o‘zgarish: `npx prisma migrate dev --name <nom>` (`db push` emas).
+**Migratsiyalar:** `apps/api/prisma/migrations/` da `00000000000000_baseline` (butun sxema) va undan
+keyingilar. Baza faqat migratsiyalar orqali o‘zgaradi — `db push` ishlatilmaydi (deploy ham faqat
+`prisma migrate deploy`). Yangi o‘zgarish: `cd apps/api && npx prisma migrate dev --name <nom>`.
 
 `apps/api/.env` avtomatik `127.0.0.1:5435` ga moslashtiriladi. To‘xtatish: `npm run db:down`.
 

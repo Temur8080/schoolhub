@@ -1328,7 +1328,6 @@ model GpsDevice {
   lastSpeed                Float?
   lastSeenAt               DateTime?
   lastInsideFuelLocationId String?
-  lastInsidePracticeAreaId String?
   createdAt                DateTime  @default(now())
   updatedAt                DateTime  @updatedAt
 

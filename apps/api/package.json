@@ -9,8 +9,7 @@
     "start": "node dist/main.js",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:push": "prisma db push",
-    "db:upgrade": "node prisma/upgrade-existing-db.mjs && prisma migrate deploy",
+    "db:deploy": "prisma migrate deploy",
     "db:seed": "ts-node prisma/seed.ts"
   },
   "prisma": {

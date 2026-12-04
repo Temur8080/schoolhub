@@ -550,7 +550,6 @@ export class TelematicsService {
             lastLng: number | null;
             lastSeenAt: Date | null;
             lastInsideFuelLocationId: string | null;
-            lastInsidePracticeAreaId: string | null;
             vehicle: {
                 plateNumber: string;
                 assignedInstructorId: string | null;

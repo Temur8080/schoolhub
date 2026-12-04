@@ -1,5 +1,0 @@
--- AlterTable
-ALTER TABLE "CameraAgent" ADD COLUMN IF NOT EXISTS "wgIp" TEXT;
-ALTER TABLE "CameraAgent" ADD COLUMN IF NOT EXISTS "streamPort" INTEGER NOT NULL DEFAULT 9191;
-
-CREATE UNIQUE INDEX IF NOT EXISTS "CameraAgent_wgIp_key" ON "CameraAgent"("wgIp");

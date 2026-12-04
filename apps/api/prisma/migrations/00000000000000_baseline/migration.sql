@@ -1,19 +1,10 @@
--- Baseline: butun sxema (schema.prisma) — eski migratsiyalar prisma/migrations_archive/ da.
--- Bo'sh bazada shu bitta migratsiya yetarli. Mavjud bazalar: prisma/upgrade-existing-db.mjs
+-- SchoolHub boshlang'ich sxemasi (schema.prisma dan to'liq). Bo'sh bazada shu migratsiya yetarli.
+-- Keyingi o'zgarishlar: npx prisma migrate dev --name <nom>
 -- CreateSchema
 CREATE SCHEMA IF NOT EXISTS "public";
 
 -- CreateEnum
 CREATE TYPE "UserRole" AS ENUM ('SUPER_ADMIN', 'SUPPORT', 'DIRECTOR', 'REGISTRAR', 'GROUP_LEADER', 'ACCOUNTANT', 'THEORY_TEACHER', 'INSTRUCTOR', 'MECHANIC', 'MARKETOLOG', 'MODERATOR', 'PRACTICE_DESK', 'STUDENT', 'PARENT');
-
--- CreateEnum
-CREATE TYPE "PracticalWalkInStatus" AS ENUM ('PENDING_PAYMENT', 'PAID', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED');
-
--- CreateEnum
-CREATE TYPE "WalkInPaymentMethod" AS ENUM ('CASH', 'CLICK');
-
--- CreateEnum
-CREATE TYPE "WalkInBillingMode" AS ENUM ('HOURLY', 'LAP');
 
 -- CreateEnum
 CREATE TYPE "StudentStatus" AS ENUM ('LEAD', 'ENROLLED', 'ACTIVE', 'GRADUATED', 'DROPPED', 'SUSPENDED');
@@ -76,10 +67,7 @@ CREATE TYPE "StaffSalaryPeriod" AS ENUM ('HOUR', 'DAY', 'WEEK', 'MONTH');
 CREATE TYPE "PaymentStatus" AS ENUM ('PENDING', 'COMPLETED', 'FAILED', 'REFUNDED');
 
 -- CreateEnum
-CREATE TYPE "PaymentProvider" AS ENUM ('CASH', 'CARD', 'PAYME', 'CLICK', 'UZUM', 'UZUM_NASIYA', 'APELSIN');
-
--- CreateEnum
-CREATE TYPE "IntegrationSyncStatus" AS ENUM ('PENDING', 'SYNCED', 'FAILED');
+CREATE TYPE "PaymentProvider" AS ENUM ('CASH', 'CARD', 'PAYME', 'CLICK', 'UZUM', 'UZUM_NASIYA', 'APELSIN', 'PAYNET');
 
 -- CreateEnum
 CREATE TYPE "CertificateStatus" AS ENUM ('PENDING', 'PROCESSING', 'ISSUED', 'REJECTED');
@@ -98,9 +86,6 @@ CREATE TYPE "DocumentType" AS ENUM ('PASSPORT', 'MEDICAL_083', 'MEDICAL_086', 'P
 
 -- CreateEnum
 CREATE TYPE "ContentType" AS ENUM ('TEXT', 'VIDEO', 'ANIMATION_3D', 'SIMULATOR');
-
--- CreateEnum
-CREATE TYPE "BookingStatus" AS ENUM ('PENDING', 'CONFIRMED', 'COMPLETED', 'CANCELLED');
 
 -- CreateEnum
 CREATE TYPE "GpsAlertType" AS ENUM ('OFF_ROUTE', 'PERSONAL_USE', 'SPEEDING', 'DEVICE_OFFLINE', 'GEOFENCE_EXIT', 'FUEL_VISIT', 'PRACTICE_AREA_ENTER');
@@ -162,8 +147,6 @@ CREATE TABLE "Organization" (
     "lockedPermissions" JSONB NOT NULL DEFAULT '[]',
     "licenseCategories" JSONB NOT NULL DEFAULT '["A1","A","B","C","D","BE","CE","DE"]',
     "licenseCategoryPrices" JSONB NOT NULL DEFAULT '{}',
-    "walkInPracticalHourlyPrices" JSONB NOT NULL DEFAULT '{}',
-    "walkInPracticalLapPrices" JSONB NOT NULL DEFAULT '{}',
     "isActive" BOOLEAN NOT NULL DEFAULT true,
     "subscriptionEndDate" TIMESTAMP(3),
     "subscriptionNote" TEXT,
@@ -199,6 +182,7 @@ CREATE TABLE "Organization" (
     "salaryPolicy" JSONB,
     "salaryPolicyEmployeeOverrides" JSONB NOT NULL DEFAULT '{}',
     "terminalTimezoneOffsetHours" INTEGER NOT NULL DEFAULT 5,
+    "practicalCreateDeadline" TEXT DEFAULT '14:00',
     "telegramBotToken" TEXT,
     "telegramBotUsername" TEXT,
     "metaVerifyToken" TEXT,
@@ -256,6 +240,7 @@ CREATE TABLE "User" (
     "role" "UserRole" NOT NULL,
     "position" TEXT,
     "permissions" JSONB NOT NULL DEFAULT '[]',
+    "permissionsExplicit" BOOLEAN NOT NULL DEFAULT false,
     "isAccessLocked" BOOLEAN NOT NULL DEFAULT false,
     "isActive" BOOLEAN NOT NULL DEFAULT true,
     "onboardingStatus" "StaffOnboardingStatus" NOT NULL DEFAULT 'APPROVED',
@@ -480,11 +465,9 @@ CREATE TABLE "Schedule" (
     "location" TEXT,
     "route" TEXT,
     "routeId" TEXT,
-    "bookingStatus" "BookingStatus",
     "qrCode" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
-    "practiceAreaId" TEXT,
 
     CONSTRAINT "Schedule_pkey" PRIMARY KEY ("id")
 );
@@ -702,7 +685,6 @@ CREATE TABLE "Payment" (
     "id" TEXT NOT NULL,
     "organizationId" TEXT NOT NULL,
     "studentId" TEXT,
-    "walkInId" TEXT,
     "amount" DECIMAL(12,2) NOT NULL,
     "provider" "PaymentProvider" NOT NULL DEFAULT 'CASH',
     "status" "PaymentStatus" NOT NULL DEFAULT 'PENDING',
@@ -726,6 +708,27 @@ CREATE TABLE "PaymentClickTxn" (
     "completeTime" TIMESTAMP(3),
 
     CONSTRAINT "PaymentClickTxn_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "PaymentClickEvent" (
+    "id" TEXT NOT NULL,
+    "organizationId" TEXT,
+    "slug" TEXT NOT NULL,
+    "action" INTEGER,
+    "clickTransId" TEXT,
+    "clickPaydocId" TEXT,
+    "merchantTransId" TEXT,
+    "merchantPrepareId" INTEGER,
+    "amount" DECIMAL(12,2),
+    "requestError" INTEGER,
+    "responseError" INTEGER,
+    "responseNote" TEXT,
+    "paymentId" TEXT,
+    "rawBody" JSONB NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "PaymentClickEvent_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -776,6 +779,22 @@ CREATE TABLE "PaymentNasiyaTxn" (
 );
 
 -- CreateTable
+CREATE TABLE "PaymentPaynetTxn" (
+    "id" SERIAL NOT NULL,
+    "organizationId" TEXT NOT NULL,
+    "paymentId" TEXT NOT NULL,
+    "paynetTrnId" TEXT NOT NULL,
+    "serviceId" INTEGER,
+    "amount" DECIMAL(12,2) NOT NULL,
+    "state" INTEGER NOT NULL DEFAULT 1,
+    "transactionTime" TIMESTAMP(3),
+    "createTime" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "cancelTime" TIMESTAMP(3),
+
+    CONSTRAINT "PaymentPaynetTxn_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "PaymentInstallment" (
     "id" TEXT NOT NULL,
     "paymentId" TEXT,
@@ -787,21 +806,6 @@ CREATE TABLE "PaymentInstallment" (
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "PaymentInstallment_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "IntegrationSync" (
-    "id" TEXT NOT NULL,
-    "organizationId" TEXT NOT NULL,
-    "eventType" TEXT NOT NULL,
-    "payload" JSONB NOT NULL,
-    "status" "IntegrationSyncStatus" NOT NULL DEFAULT 'PENDING',
-    "externalRef" TEXT,
-    "errorMessage" TEXT,
-    "syncedAt" TIMESTAMP(3),
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "IntegrationSync_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -853,20 +857,6 @@ CREATE TABLE "InstructorLiveLocation" (
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "InstructorLiveLocation_pkey" PRIMARY KEY ("userId")
-);
-
--- CreateTable
-CREATE TABLE "StudentLiveLocation" (
-    "studentId" TEXT NOT NULL,
-    "organizationId" TEXT NOT NULL,
-    "sharingEnabled" BOOLEAN NOT NULL DEFAULT false,
-    "lat" DOUBLE PRECISION,
-    "lng" DOUBLE PRECISION,
-    "accuracyMeters" DOUBLE PRECISION,
-    "recordedAt" TIMESTAMP(3),
-    "updatedAt" TIMESTAMP(3) NOT NULL,
-
-    CONSTRAINT "StudentLiveLocation_pkey" PRIMARY KEY ("studentId")
 );
 
 -- CreateTable
@@ -927,7 +917,6 @@ CREATE TABLE "GpsDevice" (
     "lastSpeed" DOUBLE PRECISION,
     "lastSeenAt" TIMESTAMP(3),
     "lastInsideFuelLocationId" TEXT,
-    "lastInsidePracticeAreaId" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -965,6 +954,20 @@ CREATE TABLE "GpsAlert" (
 );
 
 -- CreateTable
+CREATE TABLE "PushDevice" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "token" TEXT NOT NULL,
+    "platform" TEXT NOT NULL,
+    "appVersion" TEXT,
+    "locale" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "lastSeenAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "PushDevice_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "AppNotification" (
     "id" TEXT NOT NULL,
     "organizationId" TEXT NOT NULL,
@@ -995,52 +998,6 @@ CREATE TABLE "FuelLocation" (
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "FuelLocation_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "PracticeArea" (
-    "id" TEXT NOT NULL,
-    "organizationId" TEXT NOT NULL,
-    "branchId" TEXT,
-    "name" TEXT NOT NULL,
-    "polygon" JSONB NOT NULL,
-    "isActive" BOOLEAN NOT NULL DEFAULT true,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
-
-    CONSTRAINT "PracticeArea_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "PracticalLessonMetric" (
-    "id" TEXT NOT NULL,
-    "organizationId" TEXT NOT NULL,
-    "scheduleId" TEXT NOT NULL,
-    "vehicleId" TEXT,
-    "instructorId" TEXT,
-    "totalDistanceM" DOUBLE PRECISION NOT NULL DEFAULT 0,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "PracticalLessonMetric_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "PracticalVisit" (
-    "id" TEXT NOT NULL,
-    "organizationId" TEXT NOT NULL,
-    "scheduleId" TEXT NOT NULL,
-    "practiceAreaId" TEXT NOT NULL,
-    "vehicleId" TEXT NOT NULL,
-    "instructorId" TEXT,
-    "enteredAt" TIMESTAMP(3),
-    "exitedAt" TIMESTAMP(3),
-    "dwellSeconds" INTEGER NOT NULL DEFAULT 0,
-    "inAreaDistanceM" DOUBLE PRECISION NOT NULL DEFAULT 0,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
-
-    CONSTRAINT "PracticalVisit_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -1091,46 +1048,10 @@ CREATE TABLE "TrainingRoute" (
     "description" TEXT,
     "waypoints" JSONB NOT NULL,
     "geofenceRadius" INTEGER NOT NULL DEFAULT 500,
-    "practiceAreaId" TEXT,
     "isActive" BOOLEAN NOT NULL DEFAULT true,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "TrainingRoute_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "LessonBooking" (
-    "id" TEXT NOT NULL,
-    "organizationId" TEXT NOT NULL,
-    "studentId" TEXT NOT NULL,
-    "instructorId" TEXT NOT NULL,
-    "vehicleId" TEXT,
-    "scheduleId" TEXT,
-    "routeId" TEXT,
-    "practiceAreaId" TEXT,
-    "startAt" TIMESTAMP(3) NOT NULL,
-    "endAt" TIMESTAMP(3) NOT NULL,
-    "status" "BookingStatus" NOT NULL DEFAULT 'PENDING',
-    "notes" TEXT,
-    "departureClearedAt" TIMESTAMP(3),
-    "departureClearedById" TEXT,
-    "createdById" TEXT,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
-
-    CONSTRAINT "LessonBooking_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "InstructorAvailability" (
-    "id" TEXT NOT NULL,
-    "instructorId" TEXT NOT NULL,
-    "dayOfWeek" INTEGER NOT NULL,
-    "startTime" TEXT NOT NULL,
-    "endTime" TEXT NOT NULL,
-    "isActive" BOOLEAN NOT NULL DEFAULT true,
-
-    CONSTRAINT "InstructorAvailability_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -1157,7 +1078,6 @@ CREATE TABLE "StudentDisciplineEvent" (
 CREATE TABLE "LessonReview" (
     "id" TEXT NOT NULL,
     "organizationId" TEXT NOT NULL,
-    "bookingId" TEXT,
     "scheduleId" TEXT,
     "studentId" TEXT NOT NULL,
     "instructorId" TEXT NOT NULL,
@@ -1285,33 +1205,17 @@ CREATE TABLE "CameraRoom" (
 );
 
 -- CreateTable
-CREATE TABLE "PracticalWalkIn" (
+CREATE TABLE "PermissionAudit" (
     "id" TEXT NOT NULL,
-    "organizationId" TEXT NOT NULL,
-    "branchId" TEXT,
-    "customerName" TEXT NOT NULL,
-    "customerPhone" TEXT,
-    "category" TEXT NOT NULL,
-    "billingMode" "WalkInBillingMode" NOT NULL DEFAULT 'HOURLY',
-    "durationMinutes" INTEGER NOT NULL,
-    "laps" INTEGER NOT NULL DEFAULT 0,
-    "hourlyRate" DECIMAL(12,2) NOT NULL,
-    "lapRate" DECIMAL(12,2) NOT NULL DEFAULT 0,
-    "amount" DECIMAL(12,2) NOT NULL,
-    "instructorId" TEXT NOT NULL,
-    "vehicleId" TEXT,
-    "scheduleId" TEXT,
-    "receiptNumber" TEXT NOT NULL,
-    "payToken" TEXT NOT NULL,
-    "paymentMethod" "WalkInPaymentMethod" NOT NULL DEFAULT 'CASH',
-    "paidAt" TIMESTAMP(3),
-    "status" "PracticalWalkInStatus" NOT NULL DEFAULT 'PAID',
-    "notes" TEXT,
-    "createdById" TEXT,
+    "organizationId" TEXT,
+    "actorId" TEXT,
+    "targetId" TEXT NOT NULL,
+    "action" TEXT NOT NULL,
+    "before" JSONB,
+    "after" JSONB,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
 
-    CONSTRAINT "PracticalWalkIn_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "PermissionAudit_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateIndex
@@ -1456,19 +1360,28 @@ CREATE INDEX "ExamResult_studentId_examType_examinedAt_idx" ON "ExamResult"("stu
 CREATE UNIQUE INDEX "Certificate_examResultId_key" ON "Certificate"("examResultId");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "Payment_walkInId_key" ON "Payment"("walkInId");
-
--- CreateIndex
 CREATE INDEX "Payment_organizationId_createdAt_idx" ON "Payment"("organizationId", "createdAt");
 
 -- CreateIndex
 CREATE INDEX "Payment_studentId_status_idx" ON "Payment"("studentId", "status");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "PaymentClickTxn_clickTransId_key" ON "PaymentClickTxn"("clickTransId");
+
+-- CreateIndex
 CREATE INDEX "PaymentClickTxn_paymentId_status_idx" ON "PaymentClickTxn"("paymentId", "status");
 
 -- CreateIndex
-CREATE INDEX "PaymentClickTxn_clickTransId_idx" ON "PaymentClickTxn"("clickTransId");
+CREATE INDEX "PaymentClickEvent_slug_createdAt_idx" ON "PaymentClickEvent"("slug", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "PaymentClickEvent_clickTransId_idx" ON "PaymentClickEvent"("clickTransId");
+
+-- CreateIndex
+CREATE INDEX "PaymentClickEvent_merchantTransId_idx" ON "PaymentClickEvent"("merchantTransId");
+
+-- CreateIndex
+CREATE INDEX "PaymentClickEvent_paymentId_idx" ON "PaymentClickEvent"("paymentId");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "PaymentPaymeTxn_paymeId_key" ON "PaymentPaymeTxn"("paymeId");
@@ -1492,7 +1405,13 @@ CREATE INDEX "PaymentNasiyaTxn_paymentId_status_idx" ON "PaymentNasiyaTxn"("paym
 CREATE INDEX "PaymentNasiyaTxn_contractId_idx" ON "PaymentNasiyaTxn"("contractId");
 
 -- CreateIndex
-CREATE INDEX "IntegrationSync_status_createdAt_idx" ON "IntegrationSync"("status", "createdAt");
+CREATE INDEX "PaymentPaynetTxn_organizationId_createTime_idx" ON "PaymentPaynetTxn"("organizationId", "createTime");
+
+-- CreateIndex
+CREATE INDEX "PaymentPaynetTxn_paymentId_idx" ON "PaymentPaynetTxn"("paymentId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "PaymentPaynetTxn_organizationId_paynetTrnId_key" ON "PaymentPaynetTxn"("organizationId", "paynetTrnId");
 
 -- CreateIndex
 CREATE INDEX "AuditLog_organizationId_createdAt_idx" ON "AuditLog"("organizationId", "createdAt");
@@ -1508,9 +1427,6 @@ CREATE UNIQUE INDEX "PlatformSetting_scope_scopeId_key_key" ON "PlatformSetting"
 
 -- CreateIndex
 CREATE INDEX "InstructorLiveLocation_organizationId_updatedAt_idx" ON "InstructorLiveLocation"("organizationId", "updatedAt");
-
--- CreateIndex
-CREATE INDEX "StudentLiveLocation_organizationId_updatedAt_idx" ON "StudentLiveLocation"("organizationId", "updatedAt");
 
 -- CreateIndex
 CREATE INDEX "StaffMonitoringSettings_organizationId_idx" ON "StaffMonitoringSettings"("organizationId");
@@ -1543,6 +1459,12 @@ CREATE INDEX "GpsAlert_vehicleId_createdAt_idx" ON "GpsAlert"("vehicleId", "crea
 CREATE INDEX "GpsAlert_userId_createdAt_idx" ON "GpsAlert"("userId", "createdAt");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "PushDevice_token_key" ON "PushDevice"("token");
+
+-- CreateIndex
+CREATE INDEX "PushDevice_userId_idx" ON "PushDevice"("userId");
+
+-- CreateIndex
 CREATE INDEX "AppNotification_userId_readAt_createdAt_idx" ON "AppNotification"("userId", "readAt", "createdAt");
 
 -- CreateIndex
@@ -1553,24 +1475,6 @@ CREATE UNIQUE INDEX "AppNotification_userId_gpsAlertId_key" ON "AppNotification"
 
 -- CreateIndex
 CREATE INDEX "FuelLocation_organizationId_isActive_idx" ON "FuelLocation"("organizationId", "isActive");
-
--- CreateIndex
-CREATE INDEX "PracticeArea_organizationId_isActive_idx" ON "PracticeArea"("organizationId", "isActive");
-
--- CreateIndex
-CREATE UNIQUE INDEX "PracticalLessonMetric_scheduleId_key" ON "PracticalLessonMetric"("scheduleId");
-
--- CreateIndex
-CREATE INDEX "PracticalLessonMetric_organizationId_updatedAt_idx" ON "PracticalLessonMetric"("organizationId", "updatedAt");
-
--- CreateIndex
-CREATE INDEX "PracticalVisit_organizationId_scheduleId_idx" ON "PracticalVisit"("organizationId", "scheduleId");
-
--- CreateIndex
-CREATE INDEX "PracticalVisit_vehicleId_createdAt_idx" ON "PracticalVisit"("vehicleId", "createdAt");
-
--- CreateIndex
-CREATE UNIQUE INDEX "PracticalVisit_scheduleId_practiceAreaId_key" ON "PracticalVisit"("scheduleId", "practiceAreaId");
 
 -- CreateIndex
 CREATE INDEX "VehicleEvent_organizationId_vehicleId_createdAt_idx" ON "VehicleEvent"("organizationId", "vehicleId", "createdAt");
@@ -1591,27 +1495,6 @@ CREATE INDEX "VehicleServiceRecord_organizationId_kind_performedAt_idx" ON "Vehi
 CREATE INDEX "VehicleServiceRecord_fuelPrepaidLotId_idx" ON "VehicleServiceRecord"("fuelPrepaidLotId");
 
 -- CreateIndex
-CREATE INDEX "TrainingRoute_organizationId_practiceAreaId_idx" ON "TrainingRoute"("organizationId", "practiceAreaId");
-
--- CreateIndex
-CREATE UNIQUE INDEX "LessonBooking_scheduleId_key" ON "LessonBooking"("scheduleId");
-
--- CreateIndex
-CREATE INDEX "LessonBooking_instructorId_startAt_idx" ON "LessonBooking"("instructorId", "startAt");
-
--- CreateIndex
-CREATE INDEX "LessonBooking_studentId_status_idx" ON "LessonBooking"("studentId", "status");
-
--- CreateIndex
-CREATE INDEX "LessonBooking_organizationId_startAt_idx" ON "LessonBooking"("organizationId", "startAt");
-
--- CreateIndex
-CREATE INDEX "LessonBooking_createdById_idx" ON "LessonBooking"("createdById");
-
--- CreateIndex
-CREATE UNIQUE INDEX "InstructorAvailability_instructorId_dayOfWeek_key" ON "InstructorAvailability"("instructorId", "dayOfWeek");
-
--- CreateIndex
 CREATE INDEX "StudentDisciplineEvent_organizationId_createdAt_idx" ON "StudentDisciplineEvent"("organizationId", "createdAt");
 
 -- CreateIndex
@@ -1619,9 +1502,6 @@ CREATE INDEX "StudentDisciplineEvent_studentId_revokedAt_idx" ON "StudentDiscipl
 
 -- CreateIndex
 CREATE UNIQUE INDEX "StudentDisciplineEvent_studentId_sourceKey_key" ON "StudentDisciplineEvent"("studentId", "sourceKey");
-
--- CreateIndex
-CREATE UNIQUE INDEX "LessonReview_bookingId_key" ON "LessonReview"("bookingId");
 
 -- CreateIndex
 CREATE INDEX "LessonReview_instructorId_createdAt_idx" ON "LessonReview"("instructorId", "createdAt");
@@ -1687,22 +1567,10 @@ CREATE INDEX "CameraRoom_organizationId_isActive_idx" ON "CameraRoom"("organizat
 CREATE INDEX "CameraRoom_responsibleStaffId_idx" ON "CameraRoom"("responsibleStaffId");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "PracticalWalkIn_scheduleId_key" ON "PracticalWalkIn"("scheduleId");
+CREATE INDEX "PermissionAudit_organizationId_createdAt_idx" ON "PermissionAudit"("organizationId", "createdAt");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "PracticalWalkIn_payToken_key" ON "PracticalWalkIn"("payToken");
-
--- CreateIndex
-CREATE INDEX "PracticalWalkIn_organizationId_paidAt_idx" ON "PracticalWalkIn"("organizationId", "paidAt");
-
--- CreateIndex
-CREATE INDEX "PracticalWalkIn_organizationId_status_idx" ON "PracticalWalkIn"("organizationId", "status");
-
--- CreateIndex
-CREATE INDEX "PracticalWalkIn_instructorId_paidAt_idx" ON "PracticalWalkIn"("instructorId", "paidAt");
-
--- CreateIndex
-CREATE UNIQUE INDEX "PracticalWalkIn_organizationId_receiptNumber_key" ON "PracticalWalkIn"("organizationId", "receiptNumber");
+CREATE INDEX "PermissionAudit_targetId_createdAt_idx" ON "PermissionAudit"("targetId", "createdAt");
 
 -- AddForeignKey
 ALTER TABLE "District" ADD CONSTRAINT "District_regionId_fkey" FOREIGN KEY ("regionId") REFERENCES "Region"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -1819,9 +1687,6 @@ ALTER TABLE "Schedule" ADD CONSTRAINT "Schedule_vehicleId_fkey" FOREIGN KEY ("ve
 ALTER TABLE "Schedule" ADD CONSTRAINT "Schedule_routeId_fkey" FOREIGN KEY ("routeId") REFERENCES "TrainingRoute"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "Schedule" ADD CONSTRAINT "Schedule_practiceAreaId_fkey" FOREIGN KEY ("practiceAreaId") REFERENCES "PracticeArea"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
 ALTER TABLE "Attendance" ADD CONSTRAINT "Attendance_scheduleId_fkey" FOREIGN KEY ("scheduleId") REFERENCES "Schedule"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -1915,10 +1780,7 @@ ALTER TABLE "Certificate" ADD CONSTRAINT "Certificate_examResultId_fkey" FOREIGN
 ALTER TABLE "Payment" ADD CONSTRAINT "Payment_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "Payment" ADD CONSTRAINT "Payment_studentId_fkey" FOREIGN KEY ("studentId") REFERENCES "Student"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "Payment" ADD CONSTRAINT "Payment_walkInId_fkey" FOREIGN KEY ("walkInId") REFERENCES "PracticalWalkIn"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "Payment" ADD CONSTRAINT "Payment_studentId_fkey" FOREIGN KEY ("studentId") REFERENCES "Student"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "PaymentClickTxn" ADD CONSTRAINT "PaymentClickTxn_paymentId_fkey" FOREIGN KEY ("paymentId") REFERENCES "Payment"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -1933,10 +1795,10 @@ ALTER TABLE "PaymentUzumTxn" ADD CONSTRAINT "PaymentUzumTxn_paymentId_fkey" FORE
 ALTER TABLE "PaymentNasiyaTxn" ADD CONSTRAINT "PaymentNasiyaTxn_paymentId_fkey" FOREIGN KEY ("paymentId") REFERENCES "Payment"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "PaymentInstallment" ADD CONSTRAINT "PaymentInstallment_paymentId_fkey" FOREIGN KEY ("paymentId") REFERENCES "Payment"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "PaymentPaynetTxn" ADD CONSTRAINT "PaymentPaynetTxn_paymentId_fkey" FOREIGN KEY ("paymentId") REFERENCES "Payment"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "IntegrationSync" ADD CONSTRAINT "IntegrationSync_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "PaymentInstallment" ADD CONSTRAINT "PaymentInstallment_paymentId_fkey" FOREIGN KEY ("paymentId") REFERENCES "Payment"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "AuditLog" ADD CONSTRAINT "AuditLog_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -1946,12 +1808,6 @@ ALTER TABLE "AuditLog" ADD CONSTRAINT "AuditLog_userId_fkey" FOREIGN KEY ("userI
 
 -- AddForeignKey
 ALTER TABLE "InstructorLiveLocation" ADD CONSTRAINT "InstructorLiveLocation_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "StudentLiveLocation" ADD CONSTRAINT "StudentLiveLocation_studentId_fkey" FOREIGN KEY ("studentId") REFERENCES "Student"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "StudentLiveLocation" ADD CONSTRAINT "StudentLiveLocation_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "StaffMonitoringSettings" ADD CONSTRAINT "StaffMonitoringSettings_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -1981,6 +1837,9 @@ ALTER TABLE "GpsAlert" ADD CONSTRAINT "GpsAlert_deviceId_fkey" FOREIGN KEY ("dev
 ALTER TABLE "GpsAlert" ADD CONSTRAINT "GpsAlert_scheduleId_fkey" FOREIGN KEY ("scheduleId") REFERENCES "Schedule"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "PushDevice" ADD CONSTRAINT "PushDevice_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "AppNotification" ADD CONSTRAINT "AppNotification_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -1988,24 +1847,6 @@ ALTER TABLE "AppNotification" ADD CONSTRAINT "AppNotification_userId_fkey" FOREI
 
 -- AddForeignKey
 ALTER TABLE "FuelLocation" ADD CONSTRAINT "FuelLocation_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "PracticeArea" ADD CONSTRAINT "PracticeArea_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "PracticalLessonMetric" ADD CONSTRAINT "PracticalLessonMetric_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "PracticalLessonMetric" ADD CONSTRAINT "PracticalLessonMetric_scheduleId_fkey" FOREIGN KEY ("scheduleId") REFERENCES "Schedule"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "PracticalVisit" ADD CONSTRAINT "PracticalVisit_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "PracticalVisit" ADD CONSTRAINT "PracticalVisit_scheduleId_fkey" FOREIGN KEY ("scheduleId") REFERENCES "Schedule"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "PracticalVisit" ADD CONSTRAINT "PracticalVisit_practiceAreaId_fkey" FOREIGN KEY ("practiceAreaId") REFERENCES "PracticeArea"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "VehicleEvent" ADD CONSTRAINT "VehicleEvent_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -2035,39 +1876,6 @@ ALTER TABLE "VehicleServiceRecord" ADD CONSTRAINT "VehicleServiceRecord_fuelPrep
 ALTER TABLE "TrainingRoute" ADD CONSTRAINT "TrainingRoute_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "TrainingRoute" ADD CONSTRAINT "TrainingRoute_practiceAreaId_fkey" FOREIGN KEY ("practiceAreaId") REFERENCES "PracticeArea"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "LessonBooking" ADD CONSTRAINT "LessonBooking_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "LessonBooking" ADD CONSTRAINT "LessonBooking_studentId_fkey" FOREIGN KEY ("studentId") REFERENCES "Student"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "LessonBooking" ADD CONSTRAINT "LessonBooking_instructorId_fkey" FOREIGN KEY ("instructorId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "LessonBooking" ADD CONSTRAINT "LessonBooking_vehicleId_fkey" FOREIGN KEY ("vehicleId") REFERENCES "Vehicle"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "LessonBooking" ADD CONSTRAINT "LessonBooking_scheduleId_fkey" FOREIGN KEY ("scheduleId") REFERENCES "Schedule"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "LessonBooking" ADD CONSTRAINT "LessonBooking_routeId_fkey" FOREIGN KEY ("routeId") REFERENCES "TrainingRoute"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "LessonBooking" ADD CONSTRAINT "LessonBooking_practiceAreaId_fkey" FOREIGN KEY ("practiceAreaId") REFERENCES "PracticeArea"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "LessonBooking" ADD CONSTRAINT "LessonBooking_departureClearedById_fkey" FOREIGN KEY ("departureClearedById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "LessonBooking" ADD CONSTRAINT "LessonBooking_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "InstructorAvailability" ADD CONSTRAINT "InstructorAvailability_instructorId_fkey" FOREIGN KEY ("instructorId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
 ALTER TABLE "StudentDisciplineEvent" ADD CONSTRAINT "StudentDisciplineEvent_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -2081,9 +1889,6 @@ ALTER TABLE "StudentDisciplineEvent" ADD CONSTRAINT "StudentDisciplineEvent_revo
 
 -- AddForeignKey
 ALTER TABLE "LessonReview" ADD CONSTRAINT "LessonReview_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "LessonReview" ADD CONSTRAINT "LessonReview_bookingId_fkey" FOREIGN KEY ("bookingId") REFERENCES "LessonBooking"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "LessonReview" ADD CONSTRAINT "LessonReview_scheduleId_fkey" FOREIGN KEY ("scheduleId") REFERENCES "Schedule"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -2141,22 +1946,4 @@ ALTER TABLE "CameraRoom" ADD CONSTRAINT "CameraRoom_cameraId_fkey" FOREIGN KEY (
 
 -- AddForeignKey
 ALTER TABLE "CameraRoom" ADD CONSTRAINT "CameraRoom_responsibleStaffId_fkey" FOREIGN KEY ("responsibleStaffId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "PracticalWalkIn" ADD CONSTRAINT "PracticalWalkIn_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "PracticalWalkIn" ADD CONSTRAINT "PracticalWalkIn_branchId_fkey" FOREIGN KEY ("branchId") REFERENCES "Branch"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "PracticalWalkIn" ADD CONSTRAINT "PracticalWalkIn_instructorId_fkey" FOREIGN KEY ("instructorId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "PracticalWalkIn" ADD CONSTRAINT "PracticalWalkIn_vehicleId_fkey" FOREIGN KEY ("vehicleId") REFERENCES "Vehicle"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "PracticalWalkIn" ADD CONSTRAINT "PracticalWalkIn_scheduleId_fkey" FOREIGN KEY ("scheduleId") REFERENCES "Schedule"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "PracticalWalkIn" ADD CONSTRAINT "PracticalWalkIn_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 

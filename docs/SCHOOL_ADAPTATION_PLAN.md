@@ -6,6 +6,13 @@
 
 ---
 
+## 3-bosqich holati (bajarildi)
+
+Eski 7 ta migratsiya, `migrations_archive/` (53 ta) va `upgrade-existing-db.mjs` olib tashlandi.
+Endi bitta `00000000000000_baseline` (60 jadval) — toza bazada `migrate deploy` + seed tekshirildi,
+sxema bilan farq yo‘q. `db push` skriptlari o‘rniga `db:deploy`; deploy faqat `prisma migrate deploy`.
+Poligon qoldig‘i `GpsDevice.lastInsidePracticeAreaId` ham olib tashlandi.
+
 ## 2-bosqich holati (bajarildi)
 
 Brend: **SchoolHub**. Paketlar `@schoolhub/*`, mobil `schoolhub_mobile`, ilova nomi “SchoolHub”
