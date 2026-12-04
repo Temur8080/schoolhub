@@ -413,6 +413,8 @@ model Organization {
   academicYears           AcademicYear[]
   subjects                Subject[]
   rooms                   Room[]
+  lessonPeriods           LessonPeriod[]
+  timetableEntries        TimetableEntry[]
 }
 
 model Subscription {
@@ -540,6 +542,8 @@ model User {
   responsibleCameraRooms    CameraRoom[]             @relation("CameraRoomResponsible")
 
   classSubjects ClassSubject[] @relation("ClassSubjectTeacher")
+
+  timetableEntries TimetableEntry[] @relation("TimetableTeacher")
 
   @@index([organizationId, role])
   @@index([organizationId, branchId])
@@ -739,6 +743,8 @@ model Group {
   academicYear  AcademicYear?     @relation(fields: [academicYearId], references: [id], onDelete: SetNull)
   room          Room?             @relation(fields: [roomId], references: [id], onDelete: SetNull)
   subjects      ClassSubject[]
+
+  timetableEntries TimetableEntry[]
 
   @@index([leaderId])
   @@index([academicYearId, gradeLevel])
@@ -1741,6 +1747,8 @@ model AcademicYear {
   terms        Term[]
   classes      Group[]
 
+  timetableEntries TimetableEntry[]
+
   @@unique([organizationId, name])
   @@index([organizationId, isCurrent])
 }
@@ -1772,6 +1780,8 @@ model Subject {
   organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   classes      ClassSubject[]
 
+  timetableEntries TimetableEntry[]
+
   @@unique([organizationId, name])
 }
 
@@ -1797,6 +1807,8 @@ model Room {
   branch       Branch?      @relation(fields: [branchId], references: [id], onDelete: SetNull)
   classes      Group[]
 
+  timetableEntries TimetableEntry[]
+
   @@unique([organizationId, name])
 }
 
@@ -1816,4 +1828,48 @@ model ClassSubject {
 
   @@unique([groupId, subjectId])
   @@index([teacherId])
+}
+
+/// Qo‘ng‘iroq jadvali: n-dars vaqti (Toshkent vaqti, "HH:mm").
+model LessonPeriod {
+  id             String @id @default(uuid())
+  organizationId String
+  number         Int
+  startTime      String
+  endTime        String
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, number])
+}
+
+/// Haftalik dars jadvali: kun × dars × sinf → fan, o‘qituvchi, xona.
+/// dayOfWeek: 1 = dushanba … 6 = shanba.
+model TimetableEntry {
+  id             String   @id @default(uuid())
+  organizationId String
+  academicYearId String
+  groupId        String
+  subjectId      String
+  teacherId      String?
+  roomId         String?
+  dayOfWeek      Int
+  periodNumber   Int
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  group        Group        @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  subject      Subject      @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  teacher      User?        @relation("TimetableTeacher", fields: [teacherId], references: [id], onDelete: SetNull)
+  room         Room?        @relation(fields: [roomId], references: [id], onDelete: SetNull)
+
+  /// Sinfda bir vaqtda bitta dars
+  @@unique([groupId, dayOfWeek, periodNumber])
+  /// O‘qituvchi bir vaqtda bitta sinfda (NULL — cheklanmaydi)
+  @@unique([academicYearId, dayOfWeek, periodNumber, teacherId])
+  /// Xona bir vaqtda bitta sinfga
+  @@unique([academicYearId, dayOfWeek, periodNumber, roomId])
+  @@index([organizationId, academicYearId, dayOfWeek])
 }

@@ -29,6 +29,7 @@ import 'student_standing_screen.dart';
 import 'student_test_exam_screen.dart';
 import 'profile/staff_rating_screen.dart';
 import '../utils/format_text.dart';
+import 'timetable_screen.dart';
 
 class StudentHomeScreen extends StatefulWidget {
   final ValueChanged<AppLanguage>? onLanguageChanged;
@@ -891,6 +892,15 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
                       )
                     : l10n.studyContractSubtitle,
                 onTap: () => _openPage(const StudentContractsScreen()),
+              ),
+              Divider(height: 1, indent: 56, color: AppColors.border),
+              SettingsTile(
+                icon: Icons.calendar_view_week_rounded,
+                iconColor: AppColors.accent,
+                iconBg: AppColors.accentSoft,
+                title: l10n.timetableTitle,
+                subtitle: l10n.timetableSubtitle,
+                onTap: () => _openPage(const TimetableScreen()),
               ),
               Divider(height: 1, indent: 56, color: AppColors.border),
               SettingsTile(

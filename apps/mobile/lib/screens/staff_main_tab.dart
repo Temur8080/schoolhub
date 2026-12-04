@@ -25,6 +25,7 @@ import 'admin/admin_staff_attendance_screen.dart';
 import 'admin/admin_widgets.dart';
 import 'cameras_screen.dart';
 import '../utils/format_text.dart';
+import 'timetable_screen.dart';
 
 class StaffMainTab extends StatefulWidget {
   final bool isInstructor;
@@ -543,6 +544,7 @@ class _StaffMainTabState extends State<StaffMainTab> {
                   ),
           ),
           const SizedBox(height: 16),
+          if (_teachesLessons) ..._buildTimetableCard(l10n),
           if (widget.isInstructor) ..._buildInstructorBody(),
 
           if (!widget.isInstructor && !_isGroupLeader && _heroWeekDays.isEmpty)
@@ -557,6 +559,44 @@ class _StaffMainTabState extends State<StaffMainTab> {
         ],
       ),
     );
+  }
+
+  bool get _teachesLessons =>
+      _role == 'TEACHER' || _role == 'CLASS_TEACHER' || _role == 'HEAD_TEACHER';
+
+  /// O‘qituvchi / sinf rahbari / o‘rinbosar — haftalik darslari.
+  List<Widget> _buildTimetableCard(AppLocalizations l10n) {
+    return [
+      PremiumCard(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const TimetableScreen()),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.calendar_view_week_rounded, color: AppColors.accent, size: 22),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.timetableTitle,
+                    style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.text),
+                  ),
+                  Text(
+                    l10n.timetableMyLessons,
+                    style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right_rounded, color: AppColors.textLight),
+          ],
+        ),
+      ),
+      const SizedBox(height: 12),
+    ];
   }
 
   List<Widget> _buildMechanicBody(AppLocalizations l10n) {

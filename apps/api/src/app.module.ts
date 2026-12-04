@@ -7,6 +7,7 @@ import { UsersModule } from './users/users.module';
 import { StudentsModule } from './students/students.module';
 import { GroupsModule } from './groups/groups.module';
 import { AcademicsModule } from './academics/academics.module';
+import { TimetableModule } from './timetable/timetable.module';
 import { SchedulesModule } from './schedules/schedules.module';
 import { VehiclesModule } from './vehicles/vehicles.module';
 import { AttendanceModule } from './attendance/attendance.module';
@@ -55,6 +56,7 @@ export class PrismaModule {
         StudentsModule,
         GroupsModule,
         AcademicsModule,
+        TimetableModule,
         SchedulesModule,
         VehiclesModule,
         AttendanceModule,

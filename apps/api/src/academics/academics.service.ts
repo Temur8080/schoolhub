@@ -332,6 +332,8 @@ export class AcademicsService {
                 throw new BadRequestException('O‘qituvchi topilmadi yoki fan o‘qita olmaydi');
         }
         await this.prisma.$transaction([
+            // Sinfdan olib tashlangan fanning jadvaldagi darslari ham o‘chadi.
+            this.prisma.timetableEntry.deleteMany({ where: { groupId, subjectId: { notIn: subjectIds } } }),
             this.prisma.classSubject.deleteMany({ where: { groupId, subjectId: { notIn: subjectIds } } }),
             ...dto.subjects.map((s) => this.prisma.classSubject.upsert({
                 where: { groupId_subjectId: { groupId, subjectId: s.subjectId } },

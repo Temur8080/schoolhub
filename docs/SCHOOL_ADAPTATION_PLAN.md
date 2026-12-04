@@ -6,6 +6,20 @@
 
 ---
 
+## 4-bosqich, 3-qism: haftalik dars jadvali (bajarildi)
+
+Yangi modellar: `LessonPeriod` (qo‘ng‘iroq vaqtlari) va `TimetableEntry` (kun 1–6 × dars × sinf → fan,
+o‘qituvchi, xona). Sinf, o‘qituvchi va xona bir vaqtda ikki joyda bo‘lolmaydi — servis tushunarli xabar
+beradi, bazada unikal indekslar ham bor. Dars faqat sinf fanlaridan qo‘yiladi; o‘qituvchi va xona
+standart holda sinf fani / sinf xonasidan olinadi. Sinfdan fan olib tashlansa, uning jadvaldagi darslari ham o‘chadi.
+API: `/lesson-periods`, `/timetable` (sinf/o‘qituvchi/xona bo‘yicha), `/timetable/today` (TV), `/app/timetable` (mobil).
+Web: “Dars jadvali” sahifasi (katakli jadval, qo‘ng‘iroqlar oynasi, fan bo‘yicha reja/jadval soatlari).
+TV kiosk `/jadval` — bugungi darslar (sinf × dars, joriy dars ajratilgan, sahifalar avtomatik almashadi).
+Mobil: “Dars jadvali” ekrani (o‘quvchi — sinfi, o‘qituvchi/sinf rahbari/o‘rinbosar — o‘z darslari).
+
+Qolgan: eski `/schedules` sahifasi va mobil admin jadvali (amaliy darslar qoldig‘i) hali kodda —
+davomat qismi (4.4) bilan birga olib tashlanadi; mobil ilovada admin uchun sinf bo‘yicha jadval yo‘q.
+
 ## 4-bosqich, 2-qism: sinflar va fanlar (bajarildi)
 
 Yangi modellar: `AcademicYear` + `Term` (choraklar; berilmasa yil 4 ta teng chorakka bo‘linadi),

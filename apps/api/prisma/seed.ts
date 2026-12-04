@@ -369,6 +369,42 @@ async function main() {
     });
   }
 
+  // ── Qo‘ng‘iroq jadvali va 7-A haftalik jadvali ──
+  const DEMO_PERIODS = [
+    ['08:30', '09:15'], ['09:25', '10:10'], ['10:20', '11:05'],
+    ['11:20', '12:05'], ['12:15', '13:00'], ['13:10', '13:55'],
+  ];
+  const periodCount = await prisma.lessonPeriod.count({ where: { organizationId: org.id } });
+  if (periodCount === 0) {
+    await prisma.lessonPeriod.createMany({
+      data: DEMO_PERIODS.map(([startTime, endTime], idx) => ({ organizationId: org.id, number: idx + 1, startTime, endTime })),
+    });
+  }
+  // [kun, dars, fan indeksi] — fan indeksi DEMO_SUBJECTS tartibida
+  const DEMO_TIMETABLE: Array<[number, number, number]> = [
+    [1, 1, 0], [1, 2, 1], [1, 3, 2], [1, 4, 4],
+    [2, 1, 0], [2, 2, 3], [2, 3, 1], [2, 4, 5],
+    [3, 1, 0], [3, 2, 2], [3, 3, 1], [3, 4, 3],
+    [4, 1, 0], [4, 2, 4], [4, 3, 2], [4, 4, 5],
+    [5, 1, 0], [5, 2, 1],
+  ];
+  for (const [dayOfWeek, periodNumber, si] of DEMO_TIMETABLE) {
+    await prisma.timetableEntry.upsert({
+      where: { groupId_dayOfWeek_periodNumber: { groupId: group.id, dayOfWeek, periodNumber } },
+      update: {},
+      create: {
+        organizationId: org.id,
+        academicYearId: academicYear.id,
+        groupId: group.id,
+        subjectId: subjects[si].id,
+        teacherId: si === 0 ? teacher!.id : null,
+        roomId: si === 3 ? null : room.id,
+        dayOfWeek,
+        periodNumber,
+      },
+    });
+  }
+
   await prisma.vehicle.upsert({
     where: { id: '00000000-0000-0000-0000-000000000020' },
     update: {},

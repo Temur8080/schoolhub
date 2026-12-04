@@ -741,6 +741,14 @@ class AppLocalizations {
     {'current': '$current', 'total': '$total', 'answered': '$answered'},
   );
 
+  String get timetableTitle => t('timetableTitle');
+  String get timetableSubtitle => t('timetableSubtitle');
+  String get timetableEmptyDay => t('timetableEmptyDay');
+  String get timetableNoClass => t('timetableNoClass');
+  String get timetableNoYear => t('timetableNoYear');
+  String get timetableNoTeacher => t('timetableNoTeacher');
+  String get timetableNow => t('timetableNow');
+  String get timetableMyLessons => t('timetableMyLessons');
   String get lessonLoadFailed => t('lessonLoadFailed');
   String get lessonLoading => t('lessonLoading');
   String get lessonEmpty => t('lessonEmpty');

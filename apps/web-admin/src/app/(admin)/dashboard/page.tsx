@@ -408,7 +408,7 @@ export default function DashboardPage() {
         <div className="dsh-actions">
           <Link href="/students" className="dsh-btn dsh-btn--primary"><Icon name="plus" size={16} /> O‘quvchi</Link>
           <Link href="/payments" className="dsh-btn"><Icon name="money" size={16} /> To‘lovlar</Link>
-          <Link href="/schedules" className="dsh-btn"><Icon name="calendar" size={16} /> Jadval</Link>
+          <Link href="/timetable" className="dsh-btn"><Icon name="calendar" size={16} /> Jadval</Link>
           <Link href="/reports" className="dsh-btn dsh-btn--ghost"><Icon name="report" size={16} /> Hisobotlar</Link>
         </div>
       </header>
@@ -466,7 +466,7 @@ export default function DashboardPage() {
           label="Bugungi darslar"
           value={formatNumber(lessonsToday)}
           foot={<span className="dsh-muted">{ops.todayPractical} amaliy · {ops.todayTheory} nazariy</span>}
-          href="/schedules"
+          href="/timetable"
           loading={busy}
         />
       </section>
@@ -525,8 +525,8 @@ export default function DashboardPage() {
             </div>
           </header>
           <div className="dsh-today__list">
-            <TodayRow icon="car" tone="amber" label="Amaliy darslar" value={busy ? <Skel w={24} /> : ops.todayPractical} sub={`${ops.trackedLessonsToday} ta trek yozilgan`} href="/schedules" />
-            <TodayRow icon="book" tone="blue" label="Nazariy darslar" value={busy ? <Skel w={24} /> : ops.todayTheory} href="/schedules" />
+            <TodayRow icon="car" tone="amber" label="Amaliy darslar" value={busy ? <Skel w={24} /> : ops.todayPractical} sub={`${ops.trackedLessonsToday} ta trek yozilgan`} href="/timetable" />
+            <TodayRow icon="book" tone="blue" label="Nazariy darslar" value={busy ? <Skel w={24} /> : ops.todayTheory} href="/timetable" />
             <TodayRow icon="flag" tone="teal" label="Poligon kirishlari" value={busy ? <Skel w={24} /> : ops.polygonVisitsToday} sub={`${formatNumber(ops.driveDistanceKmToday, 1)} km yurilgan`} href="/avtopark?tab=poligon" />
             <TodayRow icon="users" tone="green" label="Xodimlar ishda" value={busy ? <Skel w={24} /> : attLabel} sub={attSub} href="/staff-attendance" />
             <TodayRow icon="alert" tone={ops.alertsOpen > 0 ? 'rose' : 'slate'} label="Ochiq ogohlantirishlar" value={busy ? <Skel w={24} /> : ops.alertsOpen} sub="GPS: tezlik, geozona" href="/notifications" />
@@ -591,7 +591,7 @@ export default function DashboardPage() {
               <h2 className="dsh-card__title">Instruktorlar yuklamasi</h2>
               <p className="dsh-card__sub">Bugungi va haftalik amaliy darslar</p>
             </div>
-            <Link href="/schedules" className="dsh-link">Jadval <Icon name="arrow" size={14} /></Link>
+            <Link href="/timetable" className="dsh-link">Jadval <Icon name="arrow" size={14} /></Link>
           </header>
           {busy ? (
             <div className="dsh-instr__skel">
