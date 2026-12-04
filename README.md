@@ -26,7 +26,7 @@ npm install
 
 ### 2. Ma'lumotlar bazasi
 
-Docker/Homebrew kerak emas — lokal Postgres (port **5433**) o‘rnatiladi:
+Docker/Homebrew kerak emas — lokal Postgres (port **5435**) o‘rnatiladi:
 
 ```bash
 npm install --prefix .local/postgres embedded-postgres   # bir marta
@@ -47,7 +47,7 @@ Eski migratsiyalar faqat tarix uchun `prisma/migrations_archive/` da. Eski yoki 
 bazani o‘tkazish (idempotent, deploy shuni ishlatadi): `npm run db:upgrade --workspace=@avtomaktab/api`.
 Yangi o‘zgarish: `npx prisma migrate dev --name <nom>` (`db push` emas).
 
-`apps/api/.env` avtomatik `127.0.0.1:5433` ga moslashtiriladi. To‘xtatish: `npm run db:down`.
+`apps/api/.env` avtomatik `127.0.0.1:5435` ga moslashtiriladi. To‘xtatish: `npm run db:down`.
 
 ### 3. Ishga tushirish
 
@@ -68,7 +68,7 @@ flutter run
 
 Sozlanmasa push o‘chiq qoladi, qolgan hammasi ishlaydi.
 
-1. [Firebase Console](https://console.firebase.google.com) → loyiha → Android (`uz.mcontrol.mobile`) va iOS ilova qo‘shing.
+1. [Firebase Console](https://console.firebase.google.com) → loyiha → Android (`uz.schoolhub.app`) va iOS ilova qo‘shing.
 2. **Server:** Project settings → Service accounts → *Generate new private key* →
    `apps/api/.env` ga `FCM_SERVICE_ACCOUNT_FILE=/abs/path/key.json` (fayl git'ga tushmaydi).
 3. **Mobil:** `apps/mobile/firebase-defines.example.json` → `firebase-defines.json` nusxa olib, qiymatlarni to‘ldiring:

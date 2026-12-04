@@ -36,7 +36,7 @@ extension FleetMapTypeL10n on FleetMapType {
 }
 
 abstract final class FleetMapStyle {
-  static const userAgent = 'uz.mcontrol.mobile';
+  static const userAgent = 'uz.schoolhub.app';
 
   static const routeCasing = Color(0xFFE8E8ED);
   static const routeMuted = Color(0xFFC7C7CC);

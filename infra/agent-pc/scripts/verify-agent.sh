@@ -9,10 +9,10 @@ echo "=== hostname ==="
 hostname
 echo "=== wireguard ==="
 wg show 2>/dev/null || echo "wg yo‘q"
-ping -c1 -W2 10.66.0.1 >/dev/null && echo "hub ping: OK" || echo "hub ping: FAIL"
+ping -c1 -W2 10.67.0.1 >/dev/null && echo "hub ping: OK" || echo "hub ping: FAIL"
 echo "=== services ==="
 systemctl is-active wg-quick@wg0 2>/dev/null || true
-systemctl is-active mcontrol-camera-agent 2>/dev/null || true
+systemctl is-active schoolhub-camera-agent 2>/dev/null || true
 echo "=== health ==="
 if [[ -n "$WG_IP" ]]; then
   curl -fsS --connect-timeout 3 "http://${WG_IP}:${PORT}/health" && echo || echo "health FAIL $WG_IP"
@@ -26,7 +26,7 @@ echo "=== config wgIp ==="
 python3 - <<'PY' 2>/dev/null || true
 import json
 from pathlib import Path
-p = Path("/opt/mcontrol/camera-agent/config.json")
+p = Path("/opt/schoolhub/camera-agent/config.json")
 if p.exists():
     c = json.loads(p.read_text())
     print({k: c.get(k) for k in ("apiUrl", "wgIp", "streamPublicHost", "streamPort")})

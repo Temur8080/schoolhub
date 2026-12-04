@@ -1,31 +1,33 @@
 #!/usr/bin/env bash
-# VPS hub da yangi agent peer qo‘shish (root @ 189.74.96.25).
-# Usage: ./vps-add-peer.sh 10.66.0.4 avtomaktab2
-# Chiqish: /etc/wireguard/clients/avtomaktab2.conf (private key shu yerda — ehtiyot)
+# VPS hub da yangi agent peer qo‘shish (root @ VPS_IP).
+# Usage: ./vps-add-peer.sh 10.67.0.4 agent2
+# Chiqish: /etc/wireguard/clients/agent2.conf (private key shu yerda — ehtiyot)
 set -euo pipefail
 
-IP_CIDR="${1:?IP kerak: 10.66.0.N}"
-NAME="${2:?nom kerak: avtomaktab2}"
+IP_CIDR="${1:?IP kerak: 10.67.0.N}"
+NAME="${2:?nom kerak: agent2}"
 IP="${IP_CIDR%/*}"
 [[ "$IP_CIDR" == */* ]] || IP_CIDR="${IP}/32"
 
 WG_DIR=/etc/wireguard
-CLIENTS="$WG_DIR/clients"
+# MControl hub wg0 (10.66.0.0/24) bilan aralashmasligi uchun alohida interfeys.
+WG_IF="${WG_IF:-wgschool}"
+CLIENTS="$WG_DIR/clients-$WG_IF"
 mkdir -p "$CLIENTS"
 
-if grep -q "$IP/32" "$WG_DIR/wg0.conf" 2>/dev/null; then
+if grep -q "$IP/32" "$WG_DIR/$WG_IF.conf" 2>/dev/null; then
   echo "Allaqachon bor: $IP" >&2
   exit 1
 fi
 
 PRIV=$(wg genkey)
 PUB=$(printf '%s' "$PRIV" | wg pubkey)
-HUB_PUB=$(wg show wg0 public-key)
-HUB_PORT=$(wg show wg0 listen-port)
+HUB_PUB=$(wg show "$WG_IF" public-key)
+HUB_PORT=$(wg show "$WG_IF" listen-port)
 # Endpoint host — odatda jamoat IP
-ENDPOINT="${WG_ENDPOINT:-189.74.96.25}:${HUB_PORT}"
+ENDPOINT="${WG_ENDPOINT:?WG_ENDPOINT kerak (VPS jamoat IP)}:${HUB_PORT}"
 
-cat >> "$WG_DIR/wg0.conf" <<EOF
+cat >> "$WG_DIR/$WG_IF.conf" <<EOF
 
 # ${NAME}
 [Peer]
@@ -33,9 +35,9 @@ PublicKey = ${PUB}
 AllowedIPs = ${IP}/32
 EOF
 
-wg syncconf wg0 <(wg-quick strip wg0) 2>/dev/null || {
-  wg-quick down wg0 || true
-  wg-quick up wg0
+wg syncconf "$WG_IF" <(wg-quick strip "$WG_IF") 2>/dev/null || {
+  wg-quick down "$WG_IF" || true
+  wg-quick up "$WG_IF"
 }
 
 CLIENT_CONF="$CLIENTS/${NAME}.conf"
@@ -49,11 +51,11 @@ ListenPort = 51820
 [Peer]
 PublicKey = ${HUB_PUB}
 Endpoint = ${ENDPOINT}
-AllowedIPs = 10.66.0.0/24
+AllowedIPs = 10.67.0.0/24
 PersistentKeepalive = 25
 EOF
 
 echo "OK: peer $NAME ($IP)"
 echo "Client conf: $CLIENT_CONF"
 echo "Agentga nusxa: scp $CLIENT_CONF root@AGENT:/etc/wireguard/wg0.conf"
-wg show
+wg show "$WG_IF"

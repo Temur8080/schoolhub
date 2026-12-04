@@ -1,8 +1,8 @@
 {
-  "apiUrl": "https://mcontrol.uz/api/v1",
-  "wgIp": "10.66.0.2",
+  "apiUrl": "https://DOMAIN/api/v1",
+  "wgIp": "10.67.0.2",
   "streamPort": 9191,
-  "streamPublicHost": "10.66.0.2",
+  "streamPublicHost": "10.67.0.2",
   "heartbeatIntervalMs": 30000,
   "discoveryIntervalMs": 120000,
   "configPollIntervalMs": 15000,

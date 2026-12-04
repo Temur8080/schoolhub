@@ -11,5 +11,5 @@ apt-get install -y --no-install-recommends \
   ffmpeg bridge-utils \
   iproute2 iputils-ping
 
-mkdir -p /opt/mcontrol/camera-agent /etc/wireguard
+mkdir -p /opt/schoolhub/camera-agent /etc/wireguard
 echo "OK: base packages installed"

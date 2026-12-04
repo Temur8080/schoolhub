@@ -204,7 +204,7 @@ class CameraAgent:
         token = str(self.cfg.get("agentToken") or "").strip()
         wg_ip = str(self.cfg.get("wgIp") or self.cfg.get("streamPublicHost") or "").strip()
         if (not token or "PASTE" in token) and not wg_ip:
-            print("config.json da wgIp (WireGuard IP, masalan 10.66.0.2) ni yozing")
+            print("config.json da wgIp (WireGuard IP, masalan 10.67.0.2) ni yozing")
             sys.exit(1)
 
         print(f"Avtomaktab kamera agenti v{__version__}")

@@ -6,6 +6,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../constants/app_brand.dart';
+
 class ApiClient {
 
   static const _devHost = '192.168.1.4';
@@ -27,7 +29,7 @@ class ApiClient {
     }
 
     final lan = 'http://$_devHost:3001/api/v1';
-    const prod = 'https://mcontrol.uz/api/v1';
+    const prod = AppBrand.apiUrl;
     if (!kIsWeb && Platform.isAndroid) {
       switch (_apiMode) {
         case 'prod':
@@ -76,7 +78,7 @@ class ApiClient {
   }
 
   static String get connectionHint {
-    return 'Prod: mcontrol.uz · Emulator: 10.0.2.2 · Wi-Fi: $_devHost · '
+    return 'Prod: ${AppBrand.domain} · Emulator: 10.0.2.2 · Wi-Fi: $_devHost · '
         'USB local: adb reverse tcp:3001 tcp:3001';
   }
 

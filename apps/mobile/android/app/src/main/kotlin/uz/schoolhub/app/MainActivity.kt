@@ -1,4 +1,4 @@
-package uz.mcontrol.mobile
+package uz.schoolhub.app
 
 import android.os.Bundle
 import androidx.activity.enableEdgeToEdge

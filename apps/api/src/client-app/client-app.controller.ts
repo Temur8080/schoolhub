@@ -30,7 +30,7 @@ export class ClientAppController {
             latestBuild: Number.isFinite(latestBuild) ? latestBuild : 7,
             minBuild: Number.isFinite(minBuild) ? minBuild : 1,
             androidStoreUrl: process.env.MOBILE_ANDROID_STORE_URL ??
-                'https://play.google.com/store/apps/details?id=uz.mcontrol.mobile',
+                'https://play.google.com/store/apps/details?id=uz.schoolhub.app',
             iosStoreUrl: process.env.MOBILE_IOS_STORE_URL ??
                 'https://apps.apple.com/app/id6806567814',
         };

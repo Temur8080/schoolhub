@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Lokal Postgres (Docker/Homebrew kerak emas).
- * Port 5433 — docker-compose.yml bilan bir xil.
+ * Port 5435 — docker-compose.yml bilan bir xil (avtomaktab 5433 bilan to‘qnashmaydi).
  *
  *   node scripts/local-postgres.mjs start
  *   node scripts/local-postgres.mjs stop
@@ -14,9 +14,9 @@ import { spawn } from 'node:child_process';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
-const DATA_DIR = join(ROOT, '.local', 'postgres-data');
-const PID_FILE = join(ROOT, '.local', 'postgres.pid');
-const LOG_FILE = join(ROOT, '.local', 'postgres.log');
+const DATA_DIR = join(ROOT, '.local', 'postgres-data-schoolhub');
+const PID_FILE = join(ROOT, '.local', 'postgres-schoolhub.pid');
+const LOG_FILE = join(ROOT, '.local', 'postgres-schoolhub.log');
 const MODULE_ENTRY = join(
   ROOT,
   '.local',
@@ -27,10 +27,10 @@ const MODULE_ENTRY = join(
   'index.js',
 );
 
-const PORT = 5433;
-const USER = 'avtomaktab';
-const PASSWORD = 'avtomaktab';
-const DATABASE = 'avtomaktab';
+const PORT = 5435;
+const USER = 'schoolhub';
+const PASSWORD = 'schoolhub';
+const DATABASE = 'schoolhub';
 
 async function loadEmbedded() {
   if (!existsSync(MODULE_ENTRY)) {
@@ -61,7 +61,7 @@ function ensureEnv() {
     if (!/^JWT_SECRET=/m.test(body) || /change-me/.test(body)) {
       body = body.replace(
         /^JWT_SECRET=.*$/m,
-        `JWT_SECRET="dev-local-avtomaktab-jwt-secret"`,
+        `JWT_SECRET="dev-local-schoolhub-jwt-secret"`,
       );
     }
     if (!/^OTP_MOCK_CODE=/m.test(body)) {
@@ -75,7 +75,7 @@ function ensureEnv() {
   const next = body.replace(/^DATABASE_URL=.*$/m, `DATABASE_URL="${url}"`);
   if (next !== body) {
     writeFileSync(envPath, next);
-    console.log('Updated apps/api/.env DATABASE_URL → 127.0.0.1:5433');
+    console.log('Updated apps/api/.env DATABASE_URL → 127.0.0.1:5435');
   } else if (!/^DATABASE_URL=/m.test(body)) {
     writeFileSync(envPath, `DATABASE_URL="${url}"\n` + body);
     console.log('Added DATABASE_URL to apps/api/.env');

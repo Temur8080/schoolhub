@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Agent PC: Xorg + Openbox + Firefox kiosk → https://mcontrol.uz/jadval
+# Agent PC: Xorg + Openbox + Firefox kiosk → https://DOMAIN/jadval
 # Run as root. User account: user (uid 1000).
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 
-KIOSK_URL="${KIOSK_URL:-https://mcontrol.uz/jadval}"
+KIOSK_URL="${KIOSK_URL:?KIOSK_URL kerak, masalan https://<domen>/jadval}"
 KUSER="${KUSER:-user}"
 KHOME="$(getent passwd "$KUSER" | cut -d: -f6)"
 if [[ -z "$KHOME" ]]; then
@@ -35,7 +35,7 @@ ExecStart=
 ExecStart=-/sbin/agetty --autologin ${KUSER} --noclear %I \$TERM
 EOF
 
-install -d -o "$KUSER" -g "$KUSER" "$KHOME/.config/openbox" "$KHOME/.config/mcontrol-kiosk-ff" /run/user/"$(id -u "$KUSER")"
+install -d -o "$KUSER" -g "$KUSER" "$KHOME/.config/openbox" "$KHOME/.config/schoolhub-kiosk-ff" /run/user/"$(id -u "$KUSER")"
 
 cat > "$KHOME/.xinitrc" <<'EOF'
 #!/bin/bash
@@ -63,7 +63,7 @@ fi
 unclutter -idle 0.3 -root &
 
 for i in $(seq 1 60); do
-  if curl -fsS --connect-timeout 2 https://mcontrol.uz/ >/dev/null 2>&1; then
+  if curl -fsS --connect-timeout 2 "${KIOSK_URL%/jadval}/" >/dev/null 2>&1; then
     break
   fi
   sleep 1
@@ -95,7 +95,7 @@ EOF
 cat > "$KHOME/.config/openbox/autostart" <<EOF
 #!/bin/bash
 URL="${KIOSK_URL}"
-PROFILE="${KHOME}/.config/mcontrol-kiosk-ff"
+PROFILE="${KHOME}/.config/schoolhub-kiosk-ff"
 LOG="\$PROFILE/browser.log"
 mkdir -p "\$PROFILE"
 
@@ -144,7 +144,7 @@ done
 EOF
 chmod +x "$KHOME/.config/openbox/autostart"
 
-cat > "$KHOME/.config/mcontrol-kiosk-ff/user.js" <<'EOF'
+cat > "$KHOME/.config/schoolhub-kiosk-ff/user.js" <<'EOF'
 user_pref("browser.shell.checkDefaultBrowser", false);
 user_pref("browser.startup.homepage_override.mstone", "ignore");
 user_pref("datareporting.policy.dataSubmissionEnabled", false);
@@ -158,7 +158,7 @@ user_pref("signon.rememberSignons", false);
 user_pref("signon.autofillForms", false);
 EOF
 
-MARKER='# mcontrol-kiosk-startx'
+MARKER='# schoolhub-kiosk-startx'
 if ! grep -q "$MARKER" "$KHOME/.profile" 2>/dev/null; then
   cat >> "$KHOME/.profile" <<EOF
 
@@ -175,15 +175,15 @@ systemctl daemon-reload
 
 GUARD_SRC="$(cd "$(dirname "$0")" && pwd)/kiosk-guard.sh"
 if [[ -f "$GUARD_SRC" ]]; then
-  install -m 755 "$GUARD_SRC" /usr/local/sbin/mcontrol-kiosk-guard.sh
-  cat > /etc/systemd/system/mcontrol-kiosk-guard.service <<EOF
+  install -m 755 "$GUARD_SRC" /usr/local/sbin/schoolhub-kiosk-guard.sh
+  cat > /etc/systemd/system/schoolhub-kiosk-guard.service <<EOF
 [Unit]
-Description=MControl TV kiosk login guard
+Description=SchoolHub TV kiosk login guard
 After=graphical.target
 
 [Service]
 Type=simple
-ExecStart=/usr/local/sbin/mcontrol-kiosk-guard.sh
+ExecStart=/usr/local/sbin/schoolhub-kiosk-guard.sh
 Restart=always
 RestartSec=5
 
@@ -191,10 +191,10 @@ RestartSec=5
 WantedBy=graphical.target
 EOF
   systemctl daemon-reload
-  if [[ -f /etc/mcontrol/kiosk-login ]]; then
-    systemctl enable --now mcontrol-kiosk-guard.service
+  if [[ -f /etc/schoolhub/kiosk-login ]]; then
+    systemctl enable --now schoolhub-kiosk-guard.service
   fi
 fi
 
 echo "OK: kiosk → $KIOSK_URL"
-echo "  Hisob: /etc/mcontrol/kiosk-login (login= / password=), keyin systemctl reboot"
+echo "  Hisob: /etc/schoolhub/kiosk-login (login= / password=), keyin systemctl reboot"

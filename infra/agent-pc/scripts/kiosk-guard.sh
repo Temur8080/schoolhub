@@ -1,12 +1,12 @@
 #!/bin/bash
 # TV kiosk: login kartasi chiqsa, saqlangan xato loginni yozmasdan o'zi kiradi.
-# Hisob: /etc/mcontrol/kiosk-login (root:root 600)
+# Hisob: /etc/schoolhub/kiosk-login (root:root 600)
 #   login=...
 #   password=...
 set -u
 
-CRED=/etc/mcontrol/kiosk-login
-LOG=/var/log/mcontrol-kiosk-guard.log
+CRED=/etc/schoolhub/kiosk-login
+LOG=/var/log/schoolhub-kiosk-guard.log
 KUSER="${KUSER:-user}"
 
 log() { echo "$(date -Is) $*" >>"$LOG"; }
@@ -93,7 +93,7 @@ if [[ -z "${XAUTHORITY:-}" || ! -r "$XAUTHORITY" ]]; then
   fi
 fi
 
-exec 9>/run/mcontrol-kiosk-guard.lock
+exec 9>/run/schoolhub-kiosk-guard.lock
 if ! flock -n 9; then
   exit 0
 fi

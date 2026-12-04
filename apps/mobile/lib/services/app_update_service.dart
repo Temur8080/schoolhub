@@ -36,7 +36,7 @@ class AppVersionInfo {
 
 class AppUpdateService {
   static const _fallbackAndroid =
-      'https://play.google.com/store/apps/details?id=uz.mcontrol.mobile';
+      'https://play.google.com/store/apps/details?id=uz.schoolhub.app';
   static const _fallbackIos = 'https://apps.apple.com/app/id6806567814';
 
   static Future<AppVersionInfo> check() async {

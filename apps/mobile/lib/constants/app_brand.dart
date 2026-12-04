@@ -3,8 +3,11 @@ abstract final class AppBrand {
   static const name = 'MControl';
   static const tagline = 'Haydovchilik maktabi';
 
-  static const domain = 'mcontrol.uz';
-  static const websiteUrl = 'https://mcontrol.uz';
+  /// TODO(brand): domen tanlanguncha `.invalid` — bu manzil hech qachon ochilmaydi,
+  /// shuning uchun ilova MControl serveriga ham, begona domenga ham ulanmaydi.
+  static const domain = 'schoolhub.invalid';
+  static const websiteUrl = 'https://$domain';
+  static const apiUrl = 'https://$domain/api/v1';
 
   static const logoAsset = 'assets/brand/logo.png';
 

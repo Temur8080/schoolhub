@@ -24,5 +24,5 @@ systemctl enable wg-quick@wg0
 systemctl restart wg-quick@wg0
 sleep 1
 wg show
-ping -c2 -W3 10.66.0.1 || echo "WARNING: hub 10.66.0.1 yetarli emas (Endpoint/firewall?)"
+ping -c2 -W3 10.67.0.1 || echo "WARNING: hub 10.67.0.1 yetarli emas (Endpoint/firewall?)"
 echo "OK: WireGuard"

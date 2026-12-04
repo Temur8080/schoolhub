@@ -1,7 +1,9 @@
-"""Deploy Avtomaktab / MControl to VPS and bind mcontrol.uz."""
+"""Deploy SchoolHub to a VPS. Host, domain and DB password come from env — there are no defaults,
+so this script can never be pointed at the MControl (avtomaktab) server by accident."""
 from __future__ import annotations
 
 import os
+import sys
 import secrets
 import tarfile
 import time
@@ -9,11 +11,16 @@ from pathlib import Path
 
 import paramiko
 
-HOST = os.environ.get("MCONTROL_HOST", "189.74.96.25")
-USER = os.environ.get("MCONTROL_USER", "root")
-PASSWORD = os.environ.get("MCONTROL_PASS", "")
-APP_DIR = "/opt/mcontrol"
-DOMAIN = "mcontrol.uz"
+HOST = os.environ.get("SCHOOLHUB_HOST", "").strip()
+USER = os.environ.get("SCHOOLHUB_USER", "root")
+PASSWORD = os.environ.get("SCHOOLHUB_PASS", "")
+APP_DIR = "/opt/schoolhub"
+DOMAIN = os.environ.get("SCHOOLHUB_DOMAIN", "").strip()
+DB_NAME = "schoolhub"
+DB_PASS = os.environ.get("SCHOOLHUB_DB_PASS", "").strip()
+API_PORT = 3101
+WEB_PORT = 3100
+PM2_APPS = "schoolhub-api schoolhub-web"
 ROOT = Path(__file__).resolve().parents[2]
 EXCLUDE_DIRS = {
     "node_modules",
@@ -112,7 +119,7 @@ def ssh_connect() -> paramiko.SSHClient:
             allow_agent=True,
             look_for_keys=True,
         )
-        log("Connecting with SSH key (MCONTROL_PASS not set)")
+        log("Connecting with SSH key (SCHOOLHUB_PASS not set)")
     client.connect(**kwargs)
     return client
 
@@ -141,60 +148,69 @@ def sftp_put(client: paramiko.SSHClient, local: Path, remote: str) -> None:
 
 def main() -> None:
     jwt = secrets.token_urlsafe(48)
-    db_pass = "MControlDb_2026!Secure"
-    do_seed = os.environ.get("MCONTROL_SEED", "").strip() in {"1", "true", "yes"}
+    if not HOST or not DOMAIN or not DB_PASS:
+        sys.exit("SCHOOLHUB_HOST, SCHOOLHUB_DOMAIN va SCHOOLHUB_DB_PASS ni env orqali bering.")
+    if "mcontrol" in DOMAIN or "mcontrol" in APP_DIR:
+        sys.exit("Bu skript MControl serveriga deploy qilmaydi.")
+    db_pass = DB_PASS
+    do_seed = os.environ.get("SCHOOLHUB_SEED", "").strip() in {"1", "true", "yes"}
     archive = ROOT / "infra" / "deploy" / "_release.tgz"
     make_tarball(archive)
 
     client = ssh_connect()
     try:
-        run(client, f"mkdir -p {APP_DIR} /tmp/mcontrol-upload /tmp/mcontrol-preserve")
+        run(client, f"mkdir -p {APP_DIR} /tmp/schoolhub-upload /tmp/schoolhub-preserve")
         # Preserve runtime state before replace
         run(
             client,
-            "rm -rf /tmp/mcontrol-preserve/*; "
-            f"if [ -f {APP_DIR}/apps/api/.env ]; then cp {APP_DIR}/apps/api/.env /tmp/mcontrol-preserve/api.env; fi; "
-            f"if [ -f {APP_DIR}/apps/web-admin/.env.production ]; then cp {APP_DIR}/apps/web-admin/.env.production /tmp/mcontrol-preserve/web.env.production; fi; "
-            f"if [ -f {APP_DIR}/apps/web-admin/.env.local ]; then cp {APP_DIR}/apps/web-admin/.env.local /tmp/mcontrol-preserve/web.env.local; fi; "
-            f"if [ -d {APP_DIR}/apps/api/uploads ]; then cp -a {APP_DIR}/apps/api/uploads /tmp/mcontrol-preserve/uploads; fi",
+            "rm -rf /tmp/schoolhub-preserve/*; "
+            f"if [ -f {APP_DIR}/apps/api/.env ]; then cp {APP_DIR}/apps/api/.env /tmp/schoolhub-preserve/api.env; fi; "
+            f"if [ -f {APP_DIR}/apps/web-admin/.env.production ]; then cp {APP_DIR}/apps/web-admin/.env.production /tmp/schoolhub-preserve/web.env.production; fi; "
+            f"if [ -f {APP_DIR}/apps/web-admin/.env.local ]; then cp {APP_DIR}/apps/web-admin/.env.local /tmp/schoolhub-preserve/web.env.local; fi; "
+            f"if [ -d {APP_DIR}/apps/api/uploads ]; then cp -a {APP_DIR}/apps/api/uploads /tmp/schoolhub-preserve/uploads; fi",
             timeout=180,
         )
-        sftp_put(client, archive, "/tmp/mcontrol-upload/release.tgz")
+        sftp_put(client, archive, "/tmp/schoolhub-upload/release.tgz")
         sftp_put(
             client,
             ROOT / "infra" / "deploy" / "bootstrap.sh",
-            "/tmp/mcontrol-upload/bootstrap.sh",
+            "/tmp/schoolhub-upload/bootstrap.sh",
         )
         sftp_put(
             client,
-            ROOT / "infra" / "deploy" / "nginx-mcontrol.conf",
-            "/tmp/mcontrol-upload/nginx-mcontrol.conf",
+            ROOT / "infra" / "deploy" / "nginx-schoolhub.conf",
+            "/tmp/schoolhub-upload/nginx-schoolhub.conf",
         )
         sftp_put(
             client,
             ROOT / "infra" / "deploy" / "ecosystem.config.cjs",
-            "/tmp/mcontrol-upload/ecosystem.config.cjs",
+            "/tmp/schoolhub-upload/ecosystem.config.cjs",
         )
 
         run(
             client,
-            "rm -rf /opt/mcontrol.old; "
-            f"if [ -d {APP_DIR} ]; then mv {APP_DIR} /opt/mcontrol.old || true; fi; "
-            f"mkdir -p {APP_DIR} && tar -xzf /tmp/mcontrol-upload/release.tgz -C {APP_DIR} && "
+            "rm -rf /opt/schoolhub.old; "
+            f"if [ -d {APP_DIR} ]; then mv {APP_DIR} /opt/schoolhub.old || true; fi; "
+            f"mkdir -p {APP_DIR} && tar -xzf /tmp/schoolhub-upload/release.tgz -C {APP_DIR} && "
             f"mkdir -p {APP_DIR}/infra/deploy && "
-            f"cp /tmp/mcontrol-upload/bootstrap.sh {APP_DIR}/infra/deploy/ && "
-            f"cp /tmp/mcontrol-upload/nginx-mcontrol.conf {APP_DIR}/infra/deploy/ && "
-            f"cp /tmp/mcontrol-upload/ecosystem.config.cjs {APP_DIR}/infra/deploy/ && "
+            f"cp /tmp/schoolhub-upload/bootstrap.sh {APP_DIR}/infra/deploy/ && "
+            f"cp /tmp/schoolhub-upload/nginx-schoolhub.conf {APP_DIR}/infra/deploy/ && "
+            f"cp /tmp/schoolhub-upload/ecosystem.config.cjs {APP_DIR}/infra/deploy/ && "
             f"chmod +x {APP_DIR}/infra/deploy/bootstrap.sh",
             timeout=300,
         )
 
-        run(client, f"bash {APP_DIR}/infra/deploy/bootstrap.sh", timeout=900)
+        run(
+            client,
+            f"DOMAIN={DOMAIN} DB_NAME={DB_NAME} DB_PASS='{DB_PASS}' API_PORT={API_PORT} WEB_PORT={WEB_PORT} "
+            f"bash {APP_DIR}/infra/deploy/bootstrap.sh",
+            timeout=900,
+        )
 
-        api_env = f"""DATABASE_URL="postgresql://mcontrol:{db_pass}@127.0.0.1:5432/mcontrol?schema=public"
+        api_env = f"""DATABASE_URL="postgresql://{DB_NAME}:{db_pass}@127.0.0.1:5432/{DB_NAME}?schema=public"
 JWT_SECRET="{jwt}"
 JWT_EXPIRES_IN="7d"
-PORT=3001
+PORT={API_PORT}
 HOST=127.0.0.1
 NODE_ENV="production"
 UPLOAD_DIR="./uploads"
@@ -216,9 +232,9 @@ api_dir = Path('{APP_DIR}/apps/api')
 web_dir = Path('{APP_DIR}/apps/web-admin')
 api_dir.mkdir(parents=True, exist_ok=True)
 web_dir.mkdir(parents=True, exist_ok=True)
-preserve_api = Path('/tmp/mcontrol-preserve/api.env')
-preserve_web_prod = Path('/tmp/mcontrol-preserve/web.env.production')
-preserve_web_local = Path('/tmp/mcontrol-preserve/web.env.local')
+preserve_api = Path('/tmp/schoolhub-preserve/api.env')
+preserve_web_prod = Path('/tmp/schoolhub-preserve/web.env.production')
+preserve_web_local = Path('/tmp/schoolhub-preserve/web.env.local')
 if preserve_api.exists():
     (api_dir / '.env').write_text(preserve_api.read_text())
     print('API_ENV_RESTORED')
@@ -241,16 +257,16 @@ PY"""
         run(
             client,
             f"mkdir -p {APP_DIR}/apps/api/uploads && "
-            f"if [ -d /tmp/mcontrol-preserve/uploads ]; then "
-            f"cp -a /tmp/mcontrol-preserve/uploads/. {APP_DIR}/apps/api/uploads/; fi",
+            f"if [ -d /tmp/schoolhub-preserve/uploads ]; then "
+            f"cp -a /tmp/schoolhub-preserve/uploads/. {APP_DIR}/apps/api/uploads/; fi",
         )
 
         # Grant schema for prisma
         run(
             client,
-            f"sudo -u postgres psql -d mcontrol -c \"ALTER DATABASE mcontrol OWNER TO mcontrol;\" && "
-            f"sudo -u postgres psql -d mcontrol -c \"GRANT ALL ON SCHEMA public TO mcontrol;\" && "
-            f"sudo -u postgres psql -d mcontrol -c \"ALTER SCHEMA public OWNER TO mcontrol;\"",
+            f"sudo -u postgres psql -d {DB_NAME} -c \"ALTER DATABASE {DB_NAME} OWNER TO {DB_NAME};\" && "
+            f"sudo -u postgres psql -d {DB_NAME} -c \"GRANT ALL ON SCHEMA public TO {DB_NAME};\" && "
+            f"sudo -u postgres psql -d {DB_NAME} -c \"ALTER SCHEMA public OWNER TO {DB_NAME};\"",
         )
 
         run(
@@ -284,11 +300,11 @@ PY"""
                 timeout=600,
             )
         else:
-            log("Skipping seed (set MCONTROL_SEED=1 to force)")
+            log("Skipping seed (set SCHOOLHUB_SEED=1 to force)")
 
         run(
             client,
-            f"cd {APP_DIR} && pm2 delete all || true; "
+            f"cd {APP_DIR} && pm2 delete {PM2_APPS} || true; "
             f"pm2 start {APP_DIR}/infra/deploy/ecosystem.config.cjs && "
             f"pm2 save && pm2 startup systemd -u root --hp /root | tail -n 1 | bash || true",
             timeout=180,
@@ -296,8 +312,8 @@ PY"""
 
         # Wait and health check
         time.sleep(3)
-        run(client, "curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3001/api/docs || true")
-        run(client, "curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3000 || true")
+        run(client, f"curl -sS -o /dev/null -w '%{{http_code}}' http://127.0.0.1:{API_PORT}/api/docs || true")
+        run(client, f"curl -sS -o /dev/null -w '%{{http_code}}' http://127.0.0.1:{WEB_PORT} || true")
 
         # SSL
         run(
@@ -315,7 +331,7 @@ PY"""
             f"curl -sS -o /dev/null -w 'api=%{{http_code}}\\n' https://{DOMAIN}/api/docs || true",
         )
         # Free disk after successful cutover
-        run(client, "rm -rf /opt/mcontrol.old /tmp/mcontrol-upload/* || true")
+        run(client, "rm -rf /opt/schoolhub.old /tmp/schoolhub-upload/* || true")
         log("DEPLOY_DONE")
         log(f"Admin: https://{DOMAIN}")
     finally:

@@ -28,7 +28,7 @@ def _safe_external_id(external_id: str) -> str:
 
 
 # Parol tekshiruvini faqat shu manzillardan qabul qilamiz (VPS hub WireGuard IP + lokal).
-DEFAULT_VERIFY_CALLERS = ("10.66.0.1", "127.0.0.1")
+DEFAULT_VERIFY_CALLERS = ("10.67.0.1", "127.0.0.1")
 
 
 def verify_rtsp_credentials(rtsp_url: str, cfg: dict[str, Any]) -> str:

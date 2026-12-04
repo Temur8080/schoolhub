@@ -192,7 +192,7 @@ export default function CamerasPage() {
     const [loading, setLoading] = useState(true);
     const [showAgentModal, setShowAgentModal] = useState(false);
     const [newAgentName, setNewAgentName] = useState('');
-    const [newAgentWgIp, setNewAgentWgIp] = useState('10.66.0.');
+    const [newAgentWgIp, setNewAgentWgIp] = useState('10.67.0.');
     const [creatingAgent, setCreatingAgent] = useState(false);
     const [busyAgentId, setBusyAgentId] = useState<string | null>(null);
     const [credCamera, setCredCamera] = useState<CameraItem | null>(null);
@@ -236,7 +236,7 @@ export default function CamerasPage() {
             });
             setShowAgentModal(false);
             setNewAgentName('');
-            setNewAgentWgIp('10.66.0.');
+            setNewAgentWgIp('10.67.0.');
             await load();
         }
         finally {
@@ -335,7 +335,7 @@ export default function CamerasPage() {
             onClick={() => {
               setShowAgentModal(true);
               setNewAgentName('');
-              setNewAgentWgIp('10.66.0.');
+              setNewAgentWgIp('10.67.0.');
             }}
           >
             Yangi agent
@@ -457,7 +457,7 @@ export default function CamerasPage() {
                     onClick={() => {
                       setShowAgentModal(true);
                       setNewAgentName('');
-                      setNewAgentWgIp('10.66.0.');
+                      setNewAgentWgIp('10.67.0.');
                     }}
                   >
                     Yangi agent
@@ -549,11 +549,11 @@ export default function CamerasPage() {
                 className="input"
                 value={newAgentWgIp}
                 onChange={(e) => setNewAgentWgIp(e.target.value)}
-                placeholder="10.66.0.2"
+                placeholder="10.67.0.2"
                 inputMode="decimal"
               />
               <p className="form-modal__hint" style={{ marginTop: 8 }}>
-                Misol: 10.66.0.2 — VPS agentni shu IP dagi :9191 /health orqali tekshiradi.
+                Misol: 10.67.0.2 — VPS agentni shu IP dagi :9191 /health orqali tekshiradi.
               </p>
             </div>
           </FormSection>

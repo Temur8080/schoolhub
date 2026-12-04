@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-APP_DIR=/opt/mcontrol
-DOMAIN=mcontrol.uz
+APP_DIR=/opt/schoolhub
+: "${DOMAIN:?DOMAIN kerak}"
+: "${DB_NAME:=schoolhub}"
+: "${DB_PASS:?DB_PASS kerak}"
 
 export DEBIAN_FRONTEND=noninteractive
 
@@ -24,21 +26,20 @@ fi
 
 npm install -g pm2
 
-# Postgres role/db
-sudo -u postgres psql -tc "SELECT 1 FROM pg_roles WHERE rolname='mcontrol'" | grep -q 1 || \
-  sudo -u postgres psql -c "CREATE USER mcontrol WITH PASSWORD 'MControlDb_2026!Secure';"
-sudo -u postgres psql -tc "SELECT 1 FROM pg_database WHERE datname='mcontrol'" | grep -q 1 || \
-  sudo -u postgres psql -c "CREATE DATABASE mcontrol OWNER mcontrol;"
-sudo -u postgres psql -c "ALTER USER mcontrol WITH PASSWORD 'MControlDb_2026!Secure';"
-sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE mcontrol TO mcontrol;"
+# Postgres role/db (parol env dan, skriptda saqlanmaydi)
+sudo -u postgres psql -tc "SELECT 1 FROM pg_roles WHERE rolname='${DB_NAME}'" | grep -q 1 || \
+  sudo -u postgres psql -c "CREATE USER ${DB_NAME} WITH PASSWORD '${DB_PASS}';"
+sudo -u postgres psql -tc "SELECT 1 FROM pg_database WHERE datname='${DB_NAME}'" | grep -q 1 || \
+  sudo -u postgres psql -c "CREATE DATABASE ${DB_NAME} OWNER ${DB_NAME};"
+sudo -u postgres psql -c "ALTER USER ${DB_NAME} WITH PASSWORD '${DB_PASS}';"
+sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE ${DB_NAME} TO ${DB_NAME};"
 
 mkdir -p /var/www/certbot
 mkdir -p "$APP_DIR"
 
 # Nginx site (HTTP template; re-apply cert immediately if already issued)
-cp "$APP_DIR/infra/deploy/nginx-mcontrol.conf" /etc/nginx/sites-available/mcontrol
-ln -sfn /etc/nginx/sites-available/mcontrol /etc/nginx/sites-enabled/mcontrol
-rm -f /etc/nginx/sites-enabled/default
+sed "s/__DOMAIN__/${DOMAIN}/g" "$APP_DIR/infra/deploy/nginx-schoolhub.conf" > /etc/nginx/sites-available/schoolhub
+ln -sfn /etc/nginx/sites-available/schoolhub /etc/nginx/sites-enabled/schoolhub
 nginx -t
 systemctl enable nginx
 systemctl reload nginx

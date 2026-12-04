@@ -652,7 +652,7 @@ export class CamerasService {
         this.access.assertOrgAccess(user, organizationId);
         const wgIp = normalizeAgentIp(dto.wgIp);
         if (!wgIp) {
-            throw new BadRequestException('WireGuard IP noto‘g‘ri (masalan: 10.66.0.2)');
+            throw new BadRequestException('WireGuard IP noto‘g‘ri (masalan: 10.67.0.2)');
         }
         const streamPort = dto.streamPort && dto.streamPort > 0 ? dto.streamPort : 9191;
         const existing = await this.prisma.cameraAgent.findFirst({ where: { wgIp } });
