@@ -72,17 +72,6 @@ interface StudentProfile {
     };
 }
 
-interface Booking {
-    id: string;
-    startAt: string;
-    endAt: string;
-    status: string;
-    instructor?: { firstName: string; lastName: string } | null;
-    vehicle?: { plateNumber?: string | null } | null;
-    trainingRoute?: { name?: string | null } | null;
-    review?: { rating?: number | null; comment?: string | null } | null;
-}
-
 interface PaymentRow {
     id: string;
     amount: number;
@@ -93,7 +82,7 @@ interface PaymentRow {
     createdAt: string;
 }
 
-type Tab = 'attendance' | 'practical' | 'exams' | 'payments' | 'documents' | 'discipline';
+type Tab = 'attendance' | 'exams' | 'payments' | 'documents' | 'discipline';
 
 const WEEKDAYS = ['', 'Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'];
 const EXAM_TYPE_LABELS: Record<string, string> = { THEORY: 'Nazariy', AREA: 'Avtodrom', ROAD: 'Shahar yo‘li' };
@@ -277,7 +266,6 @@ export default function StudentCardPage() {
     const { student: s, group, finance, stats } = profile;
     const fullName = [s.lastName, s.firstName, s.middleName].filter(Boolean).join(' ');
     const theory = patternText(profile.schedule.theory);
-    const practical = patternText(profile.schedule.practical);
     const medical = profile.documents.find((d) => d.type === 'MEDICAL_086' || d.type === 'MEDICAL_083');
     const contract = profile.contract ? CONTRACT_STATUS[profile.contract.status] : null;
     const statusTone = s.status === 'ACTIVE' || s.status === 'ENROLLED' ? 'badge-green'
@@ -423,10 +411,6 @@ export default function StudentCardPage() {
                                         <dt>Nazariy darslar</dt>
                                         <dd>{theory ? <><b>{theory.days}</b><div className="cell-muted">{theory.time}</div></> : '—'}</dd>
                                     </div>
-                                    <div className="sc-field">
-                                        <dt>Amaliy darslar</dt>
-                                        <dd>{practical ? <><b>{practical.days}</b><div className="cell-muted">{practical.time}</div></> : '—'}</dd>
-                                    </div>
                                     <div className="sc-field sc-field--wide">
                                         <dt>Guruh rahbari</dt>
                                         <dd>{group.leader ? personName(group.leader) : <span className="cell-muted">Biriktirilmagan</span>}</dd>
@@ -468,11 +452,6 @@ export default function StudentCardPage() {
                             <small>{stats.theory.excused} ta sababli · {stats.theory.late} kechikkan</small>
                         </div>
                         <div className="sc-stat">
-                            <span>Amaliy darslar</span>
-                            <strong>{stats.practical.completed}<em> / {stats.practical.total}</em></strong>
-                            <small>{stats.practical.upcoming} ta rejalashtirilgan</small>
-                        </div>
-                        <div className="sc-stat">
                             <span>To‘lov</span>
                             <strong className={finance.debt > 0 ? 'is-bad' : 'is-good'}>
                                 {finance.debt > 0 ? `−${formatMoney(finance.debt)}` : 'To‘langan'}
@@ -485,7 +464,6 @@ export default function StudentCardPage() {
                         <div className="sc-tabs" role="tablist">
                             {([
                                 ['attendance', 'Davomat'],
-                                ['practical', `Amaliy darslar · ${stats.practical.total}`],
                                 ['exams', `Imtihonlar · ${profile.exams.length}`],
                                 ['payments', 'To‘lovlar'],
                                 ['documents', `Hujjatlar · ${profile.documents.length}`],
@@ -505,7 +483,6 @@ export default function StudentCardPage() {
                         </div>
                         <div className="sc-tab-body">
                             {tab === 'attendance' && <StudentAttendanceHistory studentId={s.id} />}
-                            {tab === 'practical' && <PracticalTab studentId={s.id} />}
                             {tab === 'exams' && <ExamsTab exams={profile.exams} />}
                             {tab === 'payments' && orgId && (
                                 <PaymentsTab orgId={orgId} studentId={s.id} canPay={canPay} onAdd={() => setPaymentOpen(true)} />
@@ -545,44 +522,6 @@ export default function StudentCardPage() {
                     </div>
                 </Modal>
             )}
-        </div>
-    );
-}
-
-function PracticalTab({ studentId }: { studentId: string }) {
-    const [rows, setRows] = useState<Booking[] | null>(null);
-    const [error, setError] = useState('');
-    useEffect(() => {
-        api<Booking[]>(`/students/${studentId}/bookings`)
-            .then((list) => setRows(Array.isArray(list) ? list : []))
-            .catch((e) => setError(e instanceof Error ? e.message : 'Yuklanmadi'));
-    }, [studentId]);
-    if (error) return <div className="alert alert-error">{error}</div>;
-    if (!rows) return <p className="cell-muted">Yuklanmoqda…</p>;
-    if (!rows.length) return <p className="sc-empty">Amaliy darslar yo‘q</p>;
-    return (
-        <div className="table-wrap">
-            <table className="table table--premium">
-                <thead>
-                    <tr><th className="col-no">№</th><th>Sana</th><th>Vaqt</th><th>Instruktor</th><th>Mashina</th><th>Holat</th><th>Baho</th></tr>
-                </thead>
-                <tbody>
-                    {rows.map((b, i) => {
-                        const st = BOOKING_STATUS[b.status] ?? { label: b.status, tone: 'badge-gray' };
-                        return (
-                            <tr key={b.id}>
-                                <td className="col-no">{i + 1}</td>
-                                <td>{formatDate(b.startAt)}</td>
-                                <td style={{ whiteSpace: 'nowrap' }}>{formatTime(b.startAt)}–{formatTime(b.endAt)}</td>
-                                <td>{personName(b.instructor)}</td>
-                                <td style={{ whiteSpace: 'nowrap' }}>{b.vehicle?.plateNumber ? formatPlate(b.vehicle.plateNumber) : '—'}</td>
-                                <td><span className={`badge ${st.tone}`}>{st.label}</span></td>
-                                <td>{b.review?.rating ? '★'.repeat(b.review.rating) : <span className="cell-muted">—</span>}</td>
-                            </tr>
-                        );
-                    })}
-                </tbody>
-            </table>
         </div>
     );
 }

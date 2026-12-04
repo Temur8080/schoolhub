@@ -31,18 +31,4 @@ export class PublicPayController {
     initiateStudent(@Param('token') token: string, @Body() body: PublicClickAmountDto) {
         return this.service.initiateStudentClick(token, body?.amount);
     }
-
-    @Get('walk-in/:token')
-    @Public()
-    @ApiOperation({ summary: 'Tashqi amaliy chek QR to‘lov ma’lumoti' })
-    getWalkIn(@Param('token') token: string) {
-        return this.service.getWalkInByToken(token);
-    }
-
-    @Post('walk-in/:token/click')
-    @Public()
-    @ApiOperation({ summary: 'Tashqi amaliy chek uchun Click checkout' })
-    initiateWalkIn(@Param('token') token: string) {
-        return this.service.initiateWalkInClick(token);
-    }
 }

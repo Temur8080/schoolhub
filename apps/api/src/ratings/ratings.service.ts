@@ -220,23 +220,13 @@ export class RatingsService {
         }
 
         const [bookingInstructors, scheduleInstructors] = await Promise.all([
-            this.prisma.lessonBooking.findMany({
-                where: {
-                    organizationId,
-                    studentId: student.id,
-                    status: { not: 'CANCELLED' },
-                },
-                select: { instructorId: true },
-                distinct: ['instructorId'],
-                take: 50,
-            }),
+            Promise.resolve([] as { instructorId: string }[]),
             this.prisma.schedule.findMany({
                 where: {
                     instructorId: { not: null },
                     OR: [
                         { studentId: student.id },
                         { group: { students: { some: { id: student.id } } } },
-                        { lessonBooking: { studentId: student.id } },
                     ],
                 },
                 select: { instructorId: true },
@@ -458,7 +448,6 @@ export class RatingsService {
         };
         if (role === UserRole.INSTRUCTOR) {
             whereStudents.OR = [
-                { lessonBookings: { some: { instructorId: user.sub } } },
                 { group: { instructors: { some: { instructorId: user.sub } } } },
             ];
         }

@@ -2,10 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import {
     PaymentProvider,
     PaymentStatus,
-    PracticalWalkInStatus,
     Prisma,
     Student,
-    WalkInPaymentMethod,
 } from '@prisma/client';
 import { normalizePhone } from '@avtomaktab/shared';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -58,15 +56,6 @@ export const PAYNET_ERR = {
     METHOD_NOT_FOUND: -32601,
     INVALID_REQUEST: -32600,
 } as const;
-
-/** Paynet orqali to'lanadigan tashqi amaliy chek (walk-in) */
-type PaynetWalkIn = {
-    id: string;
-    amount: Prisma.Decimal;
-    receiptNumber: string;
-    customerName: string;
-    customerPhone: string | null;
-};
 
 const UUID_RE =/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TASHKENT_OFFSET_MS = 5 * 3600 * 1000;
@@ -174,9 +163,7 @@ export class PaynetPaymentService {
         return {
             status: '0',
             timestamp: this.ts(new Date()),
-            fields: payee.kind === 'walkIn'
-                ? this.walkInFields(payee.walkIns[0])
-                : await this.studentFields(payee.student),
+            fields: await this.studentFields(payee),
         };
     }
 
@@ -197,18 +184,8 @@ export class PaynetPaymentService {
         });
         if (existing) throw new PaynetError(PAYNET_ERR.TRN_EXISTS, 'Transaction already exists');
 
-        // Avval to'lanmagan tashqi amaliy chek: shu telefonda summasi aynan mos keladigan (eng eski) chek.
-        // Telefon o'quvchiga ham tegishli bo'lsa ham, summa chek summasiga teng bo'lsa to'lov chekka yoziladi;
-        // aks holda o'quvchi hisobiga tushadi.
-        const walkIns = await this.findWalkIns(creds, params.fields);
-        const walkIn = walkIns.find((w) => Math.round(Number(w.amount) * 100) === amountTiyin);
-        if (walkIn) {
-            return this.performWalkInTransaction(creds, walkIn, trnId, serviceId, amountTiyin, trnTime);
-        }
         const student = await this.findStudentOrNull(creds, params.fields);
         if (!student) {
-            // Telefonda kutilayotgan chek bor, lekin summa mos emas
-            if (walkIns.length > 0) throw new PaynetError(PAYNET_ERR.INVALID_AMOUNT, 'Invalid amount');
             throw new PaynetError(PAYNET_ERR.CLIENT_NOT_FOUND, 'Client not found');
         }
         const amountSom = new Prisma.Decimal(amountTiyin).div(100);
@@ -259,78 +236,6 @@ export class PaynetPaymentService {
         }
     }
 
-    /**
-     * Tashqi amaliy chek (walk-in) Paynet orqali to'lanadi: summa chek summasiga aynan teng bo'lishi shart.
-     * Chek PENDING_PAYMENT dan PAID ga o'tadi va to'lov usuli PAYNET bo'ladi (chekda "Jami (Paynet)").
-     * Kutilayotgan Click to'lov yozuvi (walkInId unikal) bo'lsa, shu yozuv Paynet to'loviga aylantiriladi.
-     */
-    private async performWalkInTransaction(
-        creds: OrgPaynetCreds,
-        walkIn: PaynetWalkIn,
-        trnId: string,
-        serviceId: number | null,
-        amountTiyin: number,
-        trnTime: Date | null,
-    ) {
-        const expectedTiyin = Math.round(Number(walkIn.amount) * 100);
-        if (amountTiyin !== expectedTiyin) {
-            throw new PaynetError(PAYNET_ERR.INVALID_AMOUNT, 'Invalid amount');
-        }
-        const amountSom = new Prisma.Decimal(walkIn.amount);
-        const paidAt = new Date();
-        try {
-            const txn = await this.prisma.$transaction(async (tx) => {
-                // Parallel to'lovlardan himoya: faqat hali to'lanmagan chek "egallanadi"
-                const claimed = await tx.practicalWalkIn.updateMany({
-                    where: { id: walkIn.id, status: PracticalWalkInStatus.PENDING_PAYMENT },
-                    data: {
-                        status: PracticalWalkInStatus.PAID,
-                        paidAt,
-                        paymentMethod: WalkInPaymentMethod.PAYNET,
-                    },
-                });
-                if (claimed.count !== 1) {
-                    throw new PaynetError(PAYNET_ERR.CLIENT_NOT_FOUND, 'Client not found');
-                }
-                const data = {
-                    organizationId: creds.organizationId,
-                    amount: amountSom,
-                    provider: PaymentProvider.PAYNET,
-                    status: PaymentStatus.COMPLETED,
-                    externalId: trnId,
-                    description: `Tashqi amaliy ${walkIn.receiptNumber} — ${walkIn.customerName} (Paynet)`,
-                    paidAt,
-                };
-                const payment = await tx.payment.upsert({
-                    where: { walkInId: walkIn.id },
-                    update: data,
-                    create: { ...data, walkInId: walkIn.id },
-                });
-                return tx.paymentPaynetTxn.create({
-                    data: {
-                        organizationId: creds.organizationId,
-                        paymentId: payment.id,
-                        paynetTrnId: trnId,
-                        serviceId,
-                        amount: amountSom,
-                        state: 1,
-                        transactionTime: trnTime,
-                    },
-                });
-            });
-            return {
-                timestamp: this.ts(txn.createTime),
-                providerTrnId: txn.id,
-                fields: this.walkInFields(walkIn, true),
-            };
-        } catch (e) {
-            if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
-                throw new PaynetError(PAYNET_ERR.TRN_EXISTS, 'Transaction already exists');
-            }
-            throw e;
-        }
-    }
-
     private async checkTransaction(creds: OrgPaynetCreds, params: Record<string, unknown>) {
         const trnId = this.requireTrnId(params);
         this.checkService(creds, params, false);
@@ -359,17 +264,6 @@ export class PaynetPaymentService {
                 data: { status: PaymentStatus.REFUNDED, paidAt: null },
             });
             if (payment.studentId) await this.decrementPaid(tx, payment.studentId, txn.amount);
-            if (payment.walkInId) {
-                // Tashqi amaliy chek yana to'lanmagan holatga qaytadi (QR orqali qayta to'lash mumkin)
-                await tx.practicalWalkIn.updateMany({
-                    where: { id: payment.walkInId, status: PracticalWalkInStatus.PAID },
-                    data: {
-                        status: PracticalWalkInStatus.PENDING_PAYMENT,
-                        paidAt: null,
-                        paymentMethod: WalkInPaymentMethod.CLICK,
-                    },
-                });
-            }
             return updated;
         });
         return {
@@ -480,62 +374,10 @@ export class PaynetPaymentService {
     private async findPayee(
         creds: OrgPaynetCreds,
         fields: unknown,
-    ): Promise<
-        | { kind: 'student'; student: Student }
-        | { kind: 'walkIn'; walkIns: PaynetWalkIn[] }
-    > {
+    ): Promise<Student> {
         const student = await this.findStudentOrNull(creds, fields);
-        if (student) return { kind: 'student', student };
-        const walkIns = await this.findWalkIns(creds, fields);
-        if (walkIns.length > 0) return { kind: 'walkIn', walkIns };
+        if (student) return student;
         throw new PaynetError(PAYNET_ERR.CLIENT_NOT_FOUND, 'Client not found');
-    }
-
-    /**
-     * Paynet mijoz ID — 12 xonali telefon (998XXXXXXXXX). Shu telefondagi hali to'lanmagan
-     * (PENDING_PAYMENT) cheklar eskisidan boshlab qaytariladi. To'langan chek uchun "mijoz topilmadi".
-     * Telefon bazada turli ko'rinishda bo'lishi mumkin (+998.., 90 123 ..), shuning uchun normallashtirib solishtiriladi.
-     */
-    private async findWalkIns(creds: OrgPaynetCreds, fields: unknown): Promise<PaynetWalkIn[]> {
-        const wanted = new Set<string>();
-        for (const value of this.fieldValues(fields)) {
-            const id = PaynetPaymentService.walkInClientId(value);
-            if (id) wanted.add(id);
-        }
-        if (wanted.size === 0) return [];
-        const pending = await this.prisma.practicalWalkIn.findMany({
-            where: {
-                organizationId: creds.organizationId,
-                status: PracticalWalkInStatus.PENDING_PAYMENT,
-                customerPhone: { not: null },
-            },
-            orderBy: { createdAt: 'asc' },
-            select: { id: true, amount: true, receiptNumber: true, customerName: true, customerPhone: true },
-        });
-        return pending.filter((w) => {
-            const id = PaynetPaymentService.walkInClientId(w.customerPhone);
-            return id !== null && wanted.has(id);
-        });
-    }
-
-    /** Telefondan Paynet mijoz ID (12 raqam): "+998 33 240 80 80" → "998332408080"; noto'g'ri bo'lsa null */
-    static walkInClientId(phone: string | null | undefined): string | null {
-        if (!phone) return null;
-        try {
-            return normalizePhone(phone).replace(/\D/g, '');
-        } catch {
-            return null;
-        }
-    }
-
-    private walkInFields(w: PaynetWalkIn, paid = false) {
-        const due = paid ? 0 : Math.round(Number(w.amount));
-        return {
-            name: w.customerName.trim().toUpperCase().slice(0, 60),
-            contract: w.receiptNumber,
-            balance: -due,
-            amount_due: `${String(due).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} so'm`,
-        };
     }
 
     /** fields ichidagi birinchi bo'sh bo'lmagan qiymat: telefon yoki o'quvchi ID */

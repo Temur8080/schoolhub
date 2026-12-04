@@ -25,26 +25,6 @@ enum UserRole {
   PARENT
 }
 
-enum PracticalWalkInStatus {
-  PENDING_PAYMENT
-  PAID
-  IN_PROGRESS
-  COMPLETED
-  CANCELLED
-}
-
-enum WalkInPaymentMethod {
-  CASH
-  CLICK
-  PAYNET
-}
-
-/// Tashqi amaliy hisoblash: soat yoki poligon krugi
-enum WalkInBillingMode {
-  HOURLY
-  LAP
-}
-
 enum StudentStatus {
   LEAD
   ENROLLED
@@ -189,12 +169,6 @@ enum PaymentProvider {
   PAYNET
 }
 
-enum IntegrationSyncStatus {
-  PENDING
-  SYNCED
-  FAILED
-}
-
 enum CertificateStatus {
   PENDING
   PROCESSING
@@ -238,13 +212,6 @@ enum ContentType {
   VIDEO
   ANIMATION_3D
   SIMULATOR
-}
-
-enum BookingStatus {
-  PENDING
-  CONFIRMED
-  COMPLETED
-  CANCELLED
 }
 
 enum GpsAlertType {
@@ -332,49 +299,47 @@ model District {
 }
 
 model Organization {
-  id                          String           @id @default(uuid())
-  name                        String
-  slug                        String           @unique
-  licenseNo                   String?
-  inn                         String?
-  phone                       String?
-  email                       String?
-  address                     String?
-  regionId                    String?
-  districtId                  String?
-  plan                        SubscriptionPlan @default(BASIC)
-  logoUrl                     String?
-  primaryColor                String?          @default("#2563EB")
+  id                    String           @id @default(uuid())
+  name                  String
+  slug                  String           @unique
+  licenseNo             String?
+  inn                   String?
+  phone                 String?
+  email                 String?
+  address               String?
+  regionId              String?
+  districtId            String?
+  plan                  SubscriptionPlan @default(BASIC)
+  logoUrl               String?
+  primaryColor          String?          @default("#2563EB")
   /// Public passport page: { enabled, tagline, about, telegram, contacts[{role,name,phone}], highlights? }
-  publicPassport              Json?
-  lockedPermissions           Json             @default("[]")
-  licenseCategories           Json             @default("[\"A1\",\"A\",\"B\",\"C\",\"D\",\"BE\",\"CE\",\"DE\"]")
+  publicPassport        Json?
+  lockedPermissions     Json             @default("[]")
+  licenseCategories     Json             @default("[\"A1\",\"A\",\"B\",\"C\",\"D\",\"BE\",\"CE\",\"DE\"]")
   /// Toifa → kurs narxi (so‘m), masalan {"B": 3500000, "C": 4000000}
-  licenseCategoryPrices       Json             @default("{}")
+  licenseCategoryPrices Json             @default("{}")
   /// Toifa → tashqi amaliy soatlik narx (so‘m), masalan {"B": 300000}
-  walkInPracticalHourlyPrices Json             @default("{}")
   /// Toifa → 1 krug (maydonni bir marta aylanib kelish) narxi, masalan {"B": 50000}
-  walkInPracticalLapPrices    Json             @default("{}")
-  isActive                    Boolean          @default(true)
-  subscriptionEndDate         DateTime?
-  subscriptionNote            String?
-  paymentMerchantId           String?
-  paymentUserId               String?
-  paymentTerminalId           String?
-  paymentSecretKey            String?
-  paymentProvider             String?
-  clickMerchantId             String?
-  clickServiceId              String?
-  clickMerchantUserId         String?
-  clickSecretKey              String?
-  paymeMerchantId             String?
-  paymeUsername               String?
-  paymePassword               String?
-  uzumTerminalId              String?
-  uzumApiKey                  String?
-  uzumBaseUrl                 String?
-  nasiyaToken                 String?
-  nasiyaBaseUrl               String?
+  isActive              Boolean          @default(true)
+  subscriptionEndDate   DateTime?
+  subscriptionNote      String?
+  paymentMerchantId     String?
+  paymentUserId         String?
+  paymentTerminalId     String?
+  paymentSecretKey      String?
+  paymentProvider       String?
+  clickMerchantId       String?
+  clickServiceId        String?
+  clickMerchantUserId   String?
+  clickSecretKey        String?
+  paymeMerchantId       String?
+  paymeUsername         String?
+  paymePassword         String?
+  uzumTerminalId        String?
+  uzumApiKey            String?
+  uzumBaseUrl           String?
+  nasiyaToken           String?
+  nasiyaBaseUrl         String?
 
   referralBonusAmount Decimal @default(100000) @db.Decimal(12, 2)
 
@@ -420,38 +385,31 @@ model Organization {
   vehicles                Vehicle[]
   payments                Payment[]
   auditLogs               AuditLog[]
-  integrationSyncs        IntegrationSync[]
   subscriptions           Subscription[]
   gpsDevices              GpsDevice[]
-  lessonBookings          LessonBooking[]
   crmLeads                CrmLead[]
   smsLogs                 SmsLog[]
   trainingRoutes          TrainingRoute[]
   staffWorkSchedules      StaffWorkSchedule[]
   staffAttendanceRecords  StaffAttendanceRecord[]
   fuelLocations           FuelLocation[]
-  practiceAreas           PracticeArea[]
   vehicleEvents           VehicleEvent[]
   cameraAgents            CameraAgent[]
   securityCameras         SecurityCamera[]
   cameraRooms             CameraRoom[]
   lessonReviews           LessonReview[]
   staffRatings            StaffRating[]
-  studentLiveLocations    StudentLiveLocation[]
   staffMonitoringSettings StaffMonitoringSettings[]
   staffDailyActivities    StaffDailyActivity[]
   staffPayrollAdjustments StaffPayrollAdjustment[]
   staffPayrollPayouts     StaffPayrollPayout[]
   appNotifications        AppNotification[]
-  practicalVisits         PracticalVisit[]
-  practicalLessonMetrics  PracticalLessonMetric[]
   vehicleServiceRecords   VehicleServiceRecord[]
   contracts               Contract[]
   disciplineEvents        StudentDisciplineEvent[]
   expenses                Expense[]
   fuelPrepaidLots         FuelPrepaidLot[]
   examResults             ExamResult[]
-  practicalWalkIns        PracticalWalkIn[]
 }
 
 model Subscription {
@@ -476,18 +434,17 @@ model Branch {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  users            User[]
-  groups           Group[]
-  students         Student[]
-  vehicles         Vehicle[]
-  schedules        Schedule[]
-  cameraAgents     CameraAgent[]
-  securityCameras  SecurityCamera[]
-  cameraRooms      CameraRoom[]
-  expenses         Expense[]
-  fuelPrepaidLots  FuelPrepaidLot[]
-  practicalWalkIns PracticalWalkIn[]
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  users           User[]
+  groups          Group[]
+  students        Student[]
+  vehicles        Vehicle[]
+  schedules       Schedule[]
+  cameraAgents    CameraAgent[]
+  securityCameras SecurityCamera[]
+  cameraRooms     CameraRoom[]
+  expenses        Expense[]
+  fuelPrepaidLots FuelPrepaidLot[]
 }
 
 model User {
@@ -552,8 +509,6 @@ model User {
   attendancesMarked         Attendance[]             @relation("MarkedBy")
   auditLogs                 AuditLog[]
   otpCodes                  OtpCode[]
-  instructorBookings        LessonBooking[]          @relation("InstructorBookings")
-  availability              InstructorAvailability[] @relation("InstructorAvailability")
   assignedVehicles          Vehicle[]                @relation("VehicleInstructor")
   assignedLeads             CrmLead[]                @relation("LeadAssignee")
   staffWorkSchedules        StaffWorkSchedule[]
@@ -571,8 +526,6 @@ model User {
   pushDevices               PushDevice[]
   referredStudents          Student[]                @relation("StudentReferredBy")
   vehicleServiceRecords     VehicleServiceRecord[]   @relation("VehicleServiceCreatedBy")
-  clearedDepartures         LessonBooking[]          @relation("BookingDepartureClearedBy")
-  createdLessonBookings     LessonBooking[]          @relation("LessonBookingCreatedBy")
   staffRatingsGiven         StaffRating[]            @relation("StaffRatingRater")
   staffRatingsReceived      StaffRating[]            @relation("StaffRatingSubject")
   sentContracts             Contract[]               @relation("ContractSender")
@@ -581,8 +534,6 @@ model User {
   expensesCreated           Expense[]                @relation("ExpenseCreatedBy")
   examResultsRecorded       ExamResult[]             @relation("ExamResultRecordedBy")
   responsibleCameraRooms    CameraRoom[]             @relation("CameraRoomResponsible")
-  walkInLessonsInstructed   PracticalWalkIn[]        @relation("WalkInInstructor")
-  walkInsCreated            PracticalWalkIn[]        @relation("WalkInCreatedBy")
 
   @@index([organizationId, role])
   @@index([organizationId, branchId])
@@ -653,10 +604,8 @@ model Student {
   testAttempts     TestAttempt[]
   lessonProgress   LessonProgress[]
   certificates     Certificate[]
-  lessonBookings   LessonBooking[]
   schedules        Schedule[]
   lessonReviews    LessonReview[]
-  liveLocation     StudentLiveLocation?
   disciplineEvents StudentDisciplineEvent[]
 
   @@unique([organizationId, phone])
@@ -825,46 +774,37 @@ model Vehicle {
   assignedInstructor User?                  @relation("VehicleInstructor", fields: [assignedInstructorId], references: [id], onDelete: SetNull)
   schedules          Schedule[]
   gpsDevice          GpsDevice?
-  lessonBookings     LessonBooking[]
   vehicleEvents      VehicleEvent[]
   serviceRecords     VehicleServiceRecord[]
-  practicalWalkIns   PracticalWalkIn[]
 }
 
 model Schedule {
-  id            String         @id @default(uuid())
-  branchId      String?
-  groupId       String?
-  studentId     String?
-  instructorId  String?
-  vehicleId     String?
-  lessonType    LessonType
-  title         String?
-  startAt       DateTime
-  endAt         DateTime
-  location      String?
-  route         String?
-  routeId       String?
-  bookingStatus BookingStatus?
-  qrCode        String?
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  id           String     @id @default(uuid())
+  branchId     String?
+  groupId      String?
+  studentId    String?
+  instructorId String?
+  vehicleId    String?
+  lessonType   LessonType
+  title        String?
+  startAt      DateTime
+  endAt        DateTime
+  location     String?
+  route        String?
+  routeId      String?
+  qrCode       String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
 
-  branch                Branch?                @relation(fields: [branchId], references: [id])
-  group                 Group?                 @relation(fields: [groupId], references: [id])
-  student               Student?               @relation(fields: [studentId], references: [id])
-  instructor            User?                  @relation("InstructorSchedules", fields: [instructorId], references: [id])
-  vehicle               Vehicle?               @relation(fields: [vehicleId], references: [id])
-  trainingRoute         TrainingRoute?         @relation(fields: [routeId], references: [id])
-  practiceAreaId        String?
-  practiceArea          PracticeArea?          @relation(fields: [practiceAreaId], references: [id], onDelete: SetNull)
-  attendances           Attendance[]
-  lessonBooking         LessonBooking?
-  gpsAlerts             GpsAlert[]
-  practicalVisits       PracticalVisit[]
-  practicalLessonMetric PracticalLessonMetric?
-  lessonReviews         LessonReview[]
-  practicalWalkIn       PracticalWalkIn?
+  branch        Branch?        @relation(fields: [branchId], references: [id])
+  group         Group?         @relation(fields: [groupId], references: [id])
+  student       Student?       @relation(fields: [studentId], references: [id])
+  instructor    User?          @relation("InstructorSchedules", fields: [instructorId], references: [id])
+  vehicle       Vehicle?       @relation(fields: [vehicleId], references: [id])
+  trainingRoute TrainingRoute? @relation(fields: [routeId], references: [id])
+  attendances   Attendance[]
+  gpsAlerts     GpsAlert[]
+  lessonReviews LessonReview[]
 }
 
 model Attendance {
@@ -1121,7 +1061,6 @@ model Payment {
   /// Kurs to‘lovi (o‘quvchi); walk-in Click da null
   studentId      String?
   /// Tashqi amaliy Click to‘lovi
-  walkInId       String?         @unique
   amount         Decimal         @db.Decimal(12, 2)
   provider       PaymentProvider @default(CASH)
   status         PaymentStatus   @default(PENDING)
@@ -1133,7 +1072,6 @@ model Payment {
   organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   /// O‘quvchi o‘chsa ham to‘lov tarixi saqlansin (moliyaviy audit)
   student      Student?             @relation(fields: [studentId], references: [id], onDelete: SetNull)
-  walkIn       PracticalWalkIn?     @relation(fields: [walkInId], references: [id], onDelete: SetNull)
   installments PaymentInstallment[]
   clickTxns    PaymentClickTxn[]
   paymeTxns    PaymentPaymeTxn[]
@@ -1162,21 +1100,21 @@ model PaymentClickTxn {
 
 /// Har bir Click prepare/complete callback audit yozuvi
 model PaymentClickEvent {
-  id               String   @id @default(uuid())
-  organizationId   String?
-  slug             String
-  action           Int?
-  clickTransId     String?
-  clickPaydocId    String?
-  merchantTransId  String?
+  id                String   @id @default(uuid())
+  organizationId    String?
+  slug              String
+  action            Int?
+  clickTransId      String?
+  clickPaydocId     String?
+  merchantTransId   String?
   merchantPrepareId Int?
-  amount           Decimal? @db.Decimal(12, 2)
-  requestError     Int?
-  responseError    Int?
-  responseNote     String?
-  paymentId        String?
-  rawBody          Json
-  createdAt        DateTime @default(now())
+  amount            Decimal? @db.Decimal(12, 2)
+  requestError      Int?
+  responseError     Int?
+  responseNote      String?
+  paymentId         String?
+  rawBody           Json
+  createdAt         DateTime @default(now())
 
   @@index([slug, createdAt])
   @@index([clickTransId])
@@ -1271,22 +1209,6 @@ model PaymentInstallment {
   payment Payment? @relation(fields: [paymentId], references: [id])
 }
 
-model IntegrationSync {
-  id             String                @id @default(uuid())
-  organizationId String
-  eventType      String
-  payload        Json
-  status         IntegrationSyncStatus @default(PENDING)
-  externalRef    String?
-  errorMessage   String?
-  syncedAt       DateTime?
-  createdAt      DateTime              @default(now())
-
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-
-  @@index([status, createdAt])
-}
-
 model AuditLog {
   id             String   @id @default(uuid())
   organizationId String?
@@ -1336,22 +1258,6 @@ model InstructorLiveLocation {
   updatedAt      DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([organizationId, updatedAt])
-}
-
-model StudentLiveLocation {
-  studentId      String    @id
-  organizationId String
-  sharingEnabled Boolean   @default(false)
-  lat            Float?
-  lng            Float?
-  accuracyMeters Float?
-  recordedAt     DateTime?
-  updatedAt      DateTime  @updatedAt
-
-  student      Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@index([organizationId, updatedAt])
 }
@@ -1526,64 +1432,6 @@ model FuelLocation {
   @@index([organizationId, isActive])
 }
 
-model PracticeArea {
-  id             String   @id @default(uuid())
-  organizationId String
-  branchId       String?
-  name           String
-  polygon        Json
-  isActive       Boolean  @default(true)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
-
-  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  visits         PracticalVisit[]
-  schedules      Schedule[]
-  lessonBookings LessonBooking[]
-  trainingRoutes TrainingRoute[]
-
-  @@index([organizationId, isActive])
-}
-
-model PracticalLessonMetric {
-  id             String   @id @default(uuid())
-  organizationId String
-  scheduleId     String   @unique
-  vehicleId      String?
-  instructorId   String?
-  totalDistanceM Float    @default(0)
-  updatedAt      DateTime @updatedAt
-  createdAt      DateTime @default(now())
-
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  schedule     Schedule     @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
-
-  @@index([organizationId, updatedAt])
-}
-
-model PracticalVisit {
-  id              String    @id @default(uuid())
-  organizationId  String
-  scheduleId      String
-  practiceAreaId  String
-  vehicleId       String
-  instructorId    String?
-  enteredAt       DateTime?
-  exitedAt        DateTime?
-  dwellSeconds    Int       @default(0)
-  inAreaDistanceM Float     @default(0)
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  schedule     Schedule     @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
-  practiceArea PracticeArea @relation(fields: [practiceAreaId], references: [id], onDelete: Cascade)
-
-  @@unique([scheduleId, practiceAreaId])
-  @@index([organizationId, scheduleId])
-  @@index([vehicleId, createdAt])
-}
-
 model VehicleEvent {
   id             String           @id @default(uuid())
   organizationId String
@@ -1645,68 +1493,12 @@ model TrainingRoute {
   description    String?
   waypoints      Json
   geofenceRadius Int      @default(500)
-  practiceAreaId String?
   isActive       Boolean  @default(true)
   createdAt      DateTime @default(now())
 
-  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  practiceArea   PracticeArea?   @relation(fields: [practiceAreaId], references: [id], onDelete: SetNull)
-  schedules      Schedule[]
-  lessonBookings LessonBooking[]
-  vehicles       Vehicle[]
-
-  @@index([organizationId, practiceAreaId])
-}
-
-model LessonBooking {
-  id                   String        @id @default(uuid())
-  organizationId       String
-  studentId            String
-  instructorId         String
-  vehicleId            String?
-  scheduleId           String?       @unique
-  routeId              String?
-  practiceAreaId       String?
-  startAt              DateTime
-  endAt                DateTime
-  status               BookingStatus @default(PENDING)
-  notes                String?
-  /// Mexanik yo‘nalishga chiqishdan oldin tekshirib ruxsat bergan vaqt
-  departureClearedAt   DateTime?
-  departureClearedById String?
-  /// Amaliy mashg‘ulotni yaratgan / qo‘shgan xodim
-  createdById          String?
-  createdAt            DateTime      @default(now())
-  updatedAt            DateTime      @updatedAt
-
-  organization       Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  student            Student        @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  instructor         User           @relation("InstructorBookings", fields: [instructorId], references: [id])
-  vehicle            Vehicle?       @relation(fields: [vehicleId], references: [id])
-  schedule           Schedule?      @relation(fields: [scheduleId], references: [id])
-  trainingRoute      TrainingRoute? @relation(fields: [routeId], references: [id])
-  practiceArea       PracticeArea?  @relation(fields: [practiceAreaId], references: [id], onDelete: SetNull)
-  departureClearedBy User?          @relation("BookingDepartureClearedBy", fields: [departureClearedById], references: [id], onDelete: SetNull)
-  createdBy          User?          @relation("LessonBookingCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  review             LessonReview?
-
-  @@index([instructorId, startAt])
-  @@index([studentId, status])
-  @@index([organizationId, startAt])
-  @@index([createdById])
-}
-
-model InstructorAvailability {
-  id           String  @id @default(uuid())
-  instructorId String
-  dayOfWeek    Int
-  startTime    String
-  endTime      String
-  isActive     Boolean @default(true)
-
-  instructor User @relation("InstructorAvailability", fields: [instructorId], references: [id], onDelete: Cascade)
-
-  @@unique([instructorId, dayOfWeek])
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  schedules    Schedule[]
+  vehicles     Vehicle[]
 }
 
 model StudentDisciplineEvent {
@@ -1738,7 +1530,6 @@ model StudentDisciplineEvent {
 model LessonReview {
   id             String   @id @default(uuid())
   organizationId String
-  bookingId      String?  @unique
   scheduleId     String?
   studentId      String
   instructorId   String
@@ -1747,11 +1538,10 @@ model LessonReview {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  booking      LessonBooking? @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  schedule     Schedule?      @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
-  student      Student        @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  instructor   User           @relation("InstructorLessonReviews", fields: [instructorId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  schedule     Schedule?    @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  student      Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  instructor   User         @relation("InstructorLessonReviews", fields: [instructorId], references: [id], onDelete: Cascade)
 
   @@unique([studentId, scheduleId])
   @@index([instructorId, createdAt])
@@ -1903,50 +1693,6 @@ model CameraRoom {
 
   @@index([organizationId, isActive])
   @@index([responsibleStaffId])
-}
-
-/// Maktabda o‘qimaydigan odam — tashqi amaliy mashg‘ulot (naqd/Click + chek)
-model PracticalWalkIn {
-  id              String                @id @default(uuid())
-  organizationId  String
-  branchId        String?
-  customerName    String
-  customerPhone   String?
-  category        String
-  billingMode     WalkInBillingMode     @default(HOURLY)
-  durationMinutes Int
-  /// Krug bo‘yicha to‘lovda maydonni necha marta aylanib kelgani
-  laps            Int                   @default(0)
-  hourlyRate      Decimal               @db.Decimal(12, 2)
-  /// 1 krug narxi (soatlik rejimda 0)
-  lapRate         Decimal               @default(0) @db.Decimal(12, 2)
-  amount          Decimal               @db.Decimal(12, 2)
-  instructorId    String
-  vehicleId       String?
-  scheduleId      String?               @unique
-  receiptNumber   String
-  /// Public Click QR token (URL: /pay/w/{payToken})
-  payToken        String                @unique @default(uuid())
-  paymentMethod   WalkInPaymentMethod   @default(CASH)
-  paidAt          DateTime?
-  status          PracticalWalkInStatus @default(PAID)
-  notes           String?
-  createdById     String?
-  createdAt       DateTime              @default(now())
-  updatedAt       DateTime              @updatedAt
-
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  branch       Branch?      @relation(fields: [branchId], references: [id], onDelete: SetNull)
-  instructor   User         @relation("WalkInInstructor", fields: [instructorId], references: [id])
-  vehicle      Vehicle?     @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
-  schedule     Schedule?    @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
-  createdBy    User?        @relation("WalkInCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  payment      Payment?
-
-  @@unique([organizationId, receiptNumber])
-  @@index([organizationId, paidAt])
-  @@index([organizationId, status])
-  @@index([instructorId, paidAt])
 }
 
 /// Huquq / rol / blokirovka o'zgarishlari jurnali

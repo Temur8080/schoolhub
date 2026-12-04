@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { HAZORASP_CENTER, STAFF_ROLES, ROLE_LABELS } from '@avtomaktab/shared';
 import { PrismaService } from '../prisma/prisma.service';
-import { RegisterGpsDeviceDto, GpsWebhookDto, CreateRouteDto, UpdateRouteDto, InstructorLocationDto, CreateFuelLocationDto, UpdateFuelLocationDto, CreatePracticeAreaDto, UpdatePracticeAreaDto, UpdateStaffMonitoringSettingsDto } from './telematics.dto';
+import { RegisterGpsDeviceDto, GpsWebhookDto, CreateRouteDto, UpdateRouteDto, InstructorLocationDto, CreateFuelLocationDto, UpdateFuelLocationDto, UpdateStaffMonitoringSettingsDto } from './telematics.dto';
 import { GpsAlertType, UserRole, VehicleEventType, VehicleStatus, Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { TelematicsRealtimeService } from './telematics-realtime.service';
@@ -138,7 +138,7 @@ export class TelematicsService {
         const studentMarkers = await this.buildStudentMarkers(organizationId, user, requestedBranchId);
         const [fuelLocations, practiceAreas] = await Promise.all([
             this.listFuelLocations(organizationId, user, requestedBranchId),
-            this.listPracticeAreas(organizationId, user, requestedBranchId),
+            Promise.resolve([] as any[]),
         ]);
         const phoneByVehicle = new Map<string, (typeof staffMarkers)[0]>();
         const phoneByStaffId = new Map<string, (typeof staffMarkers)[0]>();
@@ -485,20 +485,7 @@ export class TelematicsService {
         startOfDay.setHours(0, 0, 0, 0);
         const endOfDay = new Date(now);
         endOfDay.setHours(23, 59, 59, 999);
-        const booking = await this.prisma.lessonBooking.findFirst({
-            where: {
-                organizationId,
-                instructorId: userId,
-                status: { in: ['CONFIRMED', 'PENDING'] },
-                startAt: { lte: endOfDay },
-                endAt: { gte: startOfDay },
-                vehicleId: { not: null },
-            },
-            select: {
-                vehicle: { select: { id: true, plateNumber: true } },
-            },
-            orderBy: { startAt: 'asc' },
-        });
+        const booking = (null as null | { vehicle: { id: string; plateNumber: string } | null });
         return booking?.vehicle ?? null;
     }
     private async ensurePhoneGpsDevice(organizationId: string, vehicleId: string) {
@@ -726,17 +713,6 @@ export class TelematicsService {
             speedMs: speed ?? 0,
         });
         await this.checkFuelLocationVisit(device, params.lat, params.lng, instructorId);
-        if (activeSchedule) {
-            await this.trackPracticalLesson({
-                device,
-                scheduleId: activeSchedule.id,
-                instructorId,
-                lat: params.lat,
-                lng: params.lng,
-                prevLat: device.lastLat,
-                prevLng: device.lastLng,
-            });
-        }
         if (instructorId) {
             await this.recordStaffMotion({
                 organizationId: device.organizationId,
@@ -774,127 +750,9 @@ export class TelematicsService {
         });
         return { ok: true };
     }
-    private async buildStudentMarkers(organizationId: string, user?: JwtPayload, requestedBranchId?: string) {
-        const now = new Date();
-        const branchId = user
-            ? await this.branchScope.resolveListBranchIdForOrg(organizationId, user, requestedBranchId)
-            : undefined;
-        const branchFilter = this.branchScope.listBranchWhere(branchId);
-        const baseWhere = {
-            organizationId,
-            status: { notIn: ['DROPPED', 'GRADUATED'] as Array<'DROPPED' | 'GRADUATED'> },
-            ...branchFilter,
-        };
-        const where = user?.role === UserRole.INSTRUCTOR
-            ? {
-                ...baseWhere,
-                lessonBookings: {
-                    some: {
-                        instructorId: user.sub,
-                        status: { in: ['PENDING', 'CONFIRMED'] as Array<'PENDING' | 'CONFIRMED'> },
-                        startAt: { lte: new Date(now.getTime() + 30 * 60 * 1000) },
-                        endAt: { gte: now },
-                    },
-                },
-            }
-            : baseWhere;
-        const students = await this.prisma.student.findMany({
-            where,
-            select: {
-                id: true,
-                firstName: true,
-                lastName: true,
-                phone: true,
-                status: true,
-                userId: true,
-                group: { select: { id: true, name: true } },
-                liveLocation: {
-                    select: {
-                        sharingEnabled: true,
-                        lat: true,
-                        lng: true,
-                        accuracyMeters: true,
-                        recordedAt: true,
-                    },
-                },
-                lessonBookings: {
-                    where: {
-                        status: { in: ['PENDING', 'CONFIRMED'] },
-                        startAt: { lte: new Date(now.getTime() + 30 * 60 * 1000) },
-                        endAt: { gte: now },
-                    },
-                    take: 1,
-                    orderBy: { startAt: 'asc' },
-                    select: {
-                        id: true,
-                        startAt: true,
-                        endAt: true,
-                        instructor: {
-                            select: { id: true, firstName: true, lastName: true },
-                        },
-                    },
-                },
-            },
-            orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
-            take: 800,
-        });
-        const photoUserIds = await this.usersWithPhotos(
-            organizationId,
-            students.map((s) => s.userId).filter((id): id is string => !!id),
-        );
-        return students.map((student) => {
-            const loc = student.liveLocation;
-            const ageMs = loc?.recordedAt
-                ? now.getTime() - loc.recordedAt.getTime()
-                : null;
-            const liveFresh =
-                loc?.lat != null &&
-                loc?.lng != null &&
-                ageMs != null &&
-                ageMs <= LIVE_GPS_TTL_MS;
-            const booking = student.lessonBookings[0] ?? null;
-            let lat: number | null = null;
-            let lng: number | null = null;
-            let hasLiveGps = false;
-            let isApproximate = true;
-            let source: string | null = null;
-            let recordedAt: Date | null = null;
-            if (liveFresh) {
-                lat = loc!.lat!;
-                lng = loc!.lng!;
-                hasLiveGps = true;
-                isApproximate = false;
-                source = loc!.sharingEnabled ? 'share' : 'lesson';
-                recordedAt = loc!.recordedAt ?? null;
-            }
-            return {
-                studentId: student.id,
-                firstName: student.firstName,
-                lastName: student.lastName,
-                phone: student.phone,
-                status: student.status,
-                group: student.group,
-                lat,
-                lng,
-                hasLiveGps,
-                isApproximate,
-                source,
-                accuracyMeters: liveFresh ? loc?.accuracyMeters ?? null : null,
-                recordedAt,
-                inLesson: !!booking,
-                hasPhoto: !!(student.userId && photoUserIds.has(student.userId)),
-                photoUrl: student.userId && photoUserIds.has(student.userId)
-                    ? `/organizations/${organizationId}/telematics/avatar/student/${student.id}`
-                    : null,
-                lesson: booking
-                    ? {
-                        startAt: booking.startAt,
-                        endAt: booking.endAt,
-                        instructor: booking.instructor,
-                    }
-                    : null,
-            };
-        });
+    /** O‘quvchilarning telefon joylashuvi maktab versiyasida yig‘ilmaydi — xaritada faqat xodim va avtobuslar. */
+    private async buildStudentMarkers(_organizationId: string, _user?: JwtPayload, _requestedBranchId?: string) {
+        return [] as any[];
     }
     private async buildStaffMarkers(organizationId: string, devices: Array<{
         vehicleId: string;
@@ -926,19 +784,6 @@ export class TelematicsService {
                 phone: true,
                 role: true,
                 instructorLiveLocation: true,
-                instructorBookings: {
-                    where: {
-                        status: { in: ['CONFIRMED', 'PENDING'] },
-                        startAt: { lte: endOfDay },
-                        endAt: { gte: startOfDay },
-                    },
-                    include: {
-                        vehicle: { select: { id: true, plateNumber: true } },
-                        student: { select: { firstName: true, lastName: true } },
-                    },
-                    orderBy: { startAt: 'asc' },
-                    take: 1,
-                },
                 assignedVehicles: { select: { id: true, plateNumber: true }, take: 1 },
             },
             orderBy: { firstName: 'asc' },
@@ -948,7 +793,7 @@ export class TelematicsService {
             staffUsers.map((p) => p.id),
         );
         return staffUsers.map((person) => {
-            const booking = person.instructorBookings[0];
+            const booking = undefined as undefined | { vehicle: { id: string; plateNumber: string } | null; student: { firstName: string; lastName: string } | null };
             const assignedVehicle = person.assignedVehicles[0];
             const vehicleId = assignedVehicle?.id ?? booking?.vehicle?.id ?? null;
             let lat: number | null = null;
@@ -1026,7 +871,6 @@ export class TelematicsService {
                 description: dto.description,
                 waypoints: dto.waypoints as unknown as object,
                 geofenceRadius: dto.geofenceRadius ?? 500,
-                practiceAreaId: dto.practiceAreaId || undefined,
             },
         });
     }
@@ -1059,10 +903,6 @@ export class TelematicsService {
                 data: { defaultRouteId: null },
             });
             await tx.schedule.updateMany({
-                where: { routeId },
-                data: { routeId: null },
-            });
-            await tx.lessonBooking.updateMany({
                 where: { routeId },
                 data: { routeId: null },
             });
@@ -1593,552 +1433,6 @@ export class TelematicsService {
         }
     }
 
-    private parsePracticePolygon(raw: unknown): LatLngPoint[] {
-        if (!Array.isArray(raw))
-            return [];
-        return raw
-            .filter((p): p is LatLngPoint => p != null && typeof p === 'object' && typeof (p as LatLngPoint).lat === 'number' && typeof (p as LatLngPoint).lng === 'number')
-            .map((p) => ({ lat: p.lat, lng: p.lng }));
-    }
-
-    private async trackPracticalLesson(params: {
-        device: {
-            id: string;
-            organizationId: string;
-            vehicleId: string;
-            lastInsidePracticeAreaId: string | null;
-        };
-        scheduleId: string;
-        instructorId: string | null;
-        lat: number;
-        lng: number;
-        prevLat: number | null;
-        prevLng: number | null;
-    }) {
-        const segmentM = params.prevLat != null && params.prevLng != null
-            ? distanceMeters(params.prevLat, params.prevLng, params.lat, params.lng)
-            : 0;
-        const moveM = segmentM >= 2 && segmentM < 2000 ? segmentM : 0;
-
-        if (moveM > 0) {
-            await this.prisma.practicalLessonMetric.upsert({
-                where: { scheduleId: params.scheduleId },
-                create: {
-                    organizationId: params.device.organizationId,
-                    scheduleId: params.scheduleId,
-                    vehicleId: params.device.vehicleId,
-                    instructorId: params.instructorId,
-                    totalDistanceM: moveM,
-                },
-                update: {
-                    vehicleId: params.device.vehicleId,
-                    instructorId: params.instructorId ?? undefined,
-                    totalDistanceM: { increment: moveM },
-                },
-            });
-        }
-        else {
-            await this.prisma.practicalLessonMetric.upsert({
-                where: { scheduleId: params.scheduleId },
-                create: {
-                    organizationId: params.device.organizationId,
-                    scheduleId: params.scheduleId,
-                    vehicleId: params.device.vehicleId,
-                    instructorId: params.instructorId,
-                    totalDistanceM: 0,
-                },
-                update: {
-                    vehicleId: params.device.vehicleId,
-                    instructorId: params.instructorId ?? undefined,
-                },
-            });
-        }
-
-        const areas = await this.prisma.practiceArea.findMany({
-            where: { organizationId: params.device.organizationId, isActive: true },
-        });
-        let insideId: string | null = null;
-        let insideName: string | null = null;
-        for (const area of areas) {
-            const ring = this.parsePracticePolygon(area.polygon);
-            if (ring.length >= 3 && pointInPolygon(params.lat, params.lng, ring)) {
-                insideId = area.id;
-                insideName = area.name;
-                break;
-            }
-        }
-
-        const prevInside = params.device.lastInsidePracticeAreaId;
-        const now = new Date();
-
-        if (insideId && insideId !== prevInside) {
-            await this.prisma.practicalVisit.upsert({
-                where: {
-                    scheduleId_practiceAreaId: {
-                        scheduleId: params.scheduleId,
-                        practiceAreaId: insideId,
-                    },
-                },
-                create: {
-                    organizationId: params.device.organizationId,
-                    scheduleId: params.scheduleId,
-                    practiceAreaId: insideId,
-                    vehicleId: params.device.vehicleId,
-                    instructorId: params.instructorId,
-                    enteredAt: now,
-                    exitedAt: null,
-                    dwellSeconds: 0,
-                    inAreaDistanceM: 0,
-                },
-                update: {
-                    vehicleId: params.device.vehicleId,
-                    instructorId: params.instructorId ?? undefined,
-                    enteredAt: now,
-                    exitedAt: null,
-                },
-            });
-            const msg = `Mashq poligoni: ${insideName ?? 'poligon'}`;
-            await this.createAlert(
-                params.device.id,
-                GpsAlertType.PRACTICE_AREA_ENTER,
-                msg,
-                params.lat,
-                params.lng,
-                params.scheduleId,
-                params.device.vehicleId,
-                params.instructorId,
-            );
-        }
-
-        if (prevInside && prevInside !== insideId) {
-            const visit = await this.prisma.practicalVisit.findUnique({
-                where: {
-                    scheduleId_practiceAreaId: {
-                        scheduleId: params.scheduleId,
-                        practiceAreaId: prevInside,
-                    },
-                },
-            });
-            if (visit?.enteredAt && !visit.exitedAt) {
-                const dwellSeconds = Math.max(0, Math.round((now.getTime() - visit.enteredAt.getTime()) / 1000));
-                await this.prisma.practicalVisit.update({
-                    where: { id: visit.id },
-                    data: { exitedAt: now, dwellSeconds },
-                });
-            }
-            const left = areas.find((a) => a.id === prevInside);
-            await this.createAlert(
-                params.device.id,
-                GpsAlertType.GEOFENCE_EXIT,
-                `Poligondan chiqildi: ${left?.name ?? 'poligon'}`,
-                params.lat,
-                params.lng,
-                params.scheduleId,
-                params.device.vehicleId,
-                params.instructorId,
-            );
-        }
-
-        if (insideId && moveM > 0) {
-            await this.prisma.practicalVisit.upsert({
-                where: {
-                    scheduleId_practiceAreaId: {
-                        scheduleId: params.scheduleId,
-                        practiceAreaId: insideId,
-                    },
-                },
-                create: {
-                    organizationId: params.device.organizationId,
-                    scheduleId: params.scheduleId,
-                    practiceAreaId: insideId,
-                    vehicleId: params.device.vehicleId,
-                    instructorId: params.instructorId,
-                    enteredAt: now,
-                    inAreaDistanceM: moveM,
-                },
-                update: {
-                    inAreaDistanceM: { increment: moveM },
-                    vehicleId: params.device.vehicleId,
-                },
-            });
-            if (prevInside === insideId) {
-                const visit = await this.prisma.practicalVisit.findUnique({
-                    where: {
-                        scheduleId_practiceAreaId: {
-                            scheduleId: params.scheduleId,
-                            practiceAreaId: insideId,
-                        },
-                    },
-                });
-                if (visit?.enteredAt && !visit.exitedAt) {
-                    const dwellSeconds = Math.max(0, Math.round((now.getTime() - visit.enteredAt.getTime()) / 1000));
-                    await this.prisma.practicalVisit.update({
-                        where: { id: visit.id },
-                        data: { dwellSeconds },
-                    });
-                }
-            }
-        }
-
-        if (insideId !== prevInside) {
-            await this.prisma.gpsDevice.update({
-                where: { id: params.device.id },
-                data: { lastInsidePracticeAreaId: insideId },
-            });
-        }
-    }
-
-    private assertValidPolygon(polygon: LatLngPoint[]) {
-        if (!Array.isArray(polygon) || polygon.length < 3)
-            throw new BadRequestException('Poligon kamida 3 ta nuqtadan iborat bo\'lishi kerak');
-        return polygon.map((p) => ({ lat: Number(p.lat), lng: Number(p.lng) }));
-    }
-
-    async listPracticeAreas(organizationId: string, user?: JwtPayload, branchId?: string) {
-        const scopedBranchId = user
-            ? await this.branchScope.resolveListBranchIdForOrg(organizationId, user, branchId)
-            : branchId;
-        return this.prisma.practiceArea.findMany({
-            where: {
-                organizationId,
-                ...(scopedBranchId ? { OR: [{ branchId: scopedBranchId }, { branchId: null }] } : {}),
-            },
-            orderBy: { name: 'asc' },
-        });
-    }
-
-    async createPracticeArea(organizationId: string, dto: CreatePracticeAreaDto) {
-        const polygon = this.assertValidPolygon(dto.polygon);
-        return this.prisma.practiceArea.create({
-            data: {
-                organizationId,
-                name: dto.name.trim(),
-                polygon,
-                branchId: dto.branchId,
-            },
-        });
-    }
-
-    async updatePracticeArea(organizationId: string, id: string, dto: UpdatePracticeAreaDto) {
-        const existing = await this.prisma.practiceArea.findFirst({ where: { id, organizationId } });
-        if (!existing)
-            throw new NotFoundException('Mashq poligoni topilmadi');
-        const data: Prisma.PracticeAreaUpdateInput = {};
-        if (dto.name != null)
-            data.name = dto.name.trim();
-        if (dto.polygon)
-            data.polygon = this.assertValidPolygon(dto.polygon);
-        if (dto.isActive != null)
-            data.isActive = dto.isActive;
-        if (dto.branchId !== undefined)
-            data.branchId = dto.branchId;
-        return this.prisma.practiceArea.update({ where: { id }, data });
-    }
-
-    async deletePracticeArea(organizationId: string, id: string) {
-        const existing = await this.prisma.practiceArea.findFirst({ where: { id, organizationId } });
-        if (!existing)
-            throw new NotFoundException('Mashq poligoni topilmadi');
-        await this.prisma.practiceArea.delete({ where: { id } });
-        return { deleted: true };
-    }
-
-    async suggestApproachesToPracticeArea(
-        organizationId: string,
-        practiceAreaId: string,
-        opts?: { vehicleId?: string; startLat?: number; startLng?: number },
-    ) {
-        const area = await this.prisma.practiceArea.findFirst({
-            where: { id: practiceAreaId, organizationId, isActive: true },
-        });
-        if (!area)
-            throw new NotFoundException('Mashq poligoni topilmadi');
-        const ring = area.polygon as unknown as LatLngPoint[];
-        const destination = polygonCentroid(ring);
-        if (!destination)
-            throw new BadRequestException('Poligon nuqtalari noto‘g‘ri');
-
-        const start = await this.resolveApproachStart(organizationId, opts, destination);
-        const existingRoutes = await this.prisma.trainingRoute.findMany({
-            where: {
-                organizationId,
-                isActive: true,
-                OR: [
-                    { practiceAreaId },
-                    { name: { contains: area.name, mode: 'insensitive' } },
-                ],
-            },
-            orderBy: { createdAt: 'desc' },
-            take: 12,
-            select: { id: true, name: true, waypoints: true, practiceAreaId: true },
-        });
-
-        const nearExisting = existingRoutes
-            .map((route) => {
-                const waypoints = route.waypoints as unknown as LatLngPoint[];
-                if (!waypoints?.length)
-                    return null;
-                const end = waypoints[waypoints.length - 1];
-                const endDist = distanceMeters(end.lat, end.lng, destination.lat, destination.lng);
-                if (endDist > 450 && route.practiceAreaId !== practiceAreaId)
-                    return null;
-                return {
-                    key: `route:${route.id}`,
-                    routeId: route.id,
-                    label: route.name,
-                    distanceM: null as number | null,
-                    durationSec: null as number | null,
-                    waypoints: [waypoints[0], end],
-                    geometry: waypoints,
-                    source: 'existing' as const,
-                };
-            })
-            .filter(Boolean);
-
-        const approaches: Array<{
-            key: string;
-            routeId?: string;
-            label: string;
-            distanceM: number | null;
-            durationSec: number | null;
-            waypoints: LatLngPoint[];
-            geometry: LatLngPoint[];
-            source: 'existing' | 'osrm' | 'via';
-        }> = [...(nearExisting as NonNullable<typeof nearExisting[number]>[])];
-
-        try {
-            const alts = await fetchDrivingRouteAlternatives([start.point, destination], 3);
-            alts.forEach((alt, index) => {
-                approaches.push({
-                    key: `osrm-${index}`,
-                    label: index === 0 ? 'Asosiy yo‘l' : `Muqobil ${index}`,
-                    distanceM: alt.distanceM,
-                    durationSec: alt.durationSec,
-                    waypoints: [start.point, destination],
-                    geometry: alt.geometry,
-                    source: 'osrm',
-                });
-            });
-        }
-        catch {
-            // OSRM unavailable — still offer via-point variants below
-        }
-
-        const bearingOffsets: Array<{ label: string; dLat: number; dLng: number }> = [
-            { label: 'Shimoliy yo‘lak orqali', dLat: 0.012, dLng: 0 },
-            { label: 'Janubiy yo‘lak orqali', dLat: -0.012, dLng: 0 },
-            { label: 'Sharqiy yo‘lak orqali', dLat: 0, dLng: 0.014 },
-            { label: 'G‘arbiy yo‘lak orqali', dLat: 0, dLng: -0.014 },
-        ];
-        for (const [index, offset] of bearingOffsets.entries()) {
-            const via = {
-                lat: (start.point.lat + destination.lat) / 2 + offset.dLat,
-                lng: (start.point.lng + destination.lng) / 2 + offset.dLng,
-            };
-            try {
-                const [alt] = await fetchDrivingRouteAlternatives([start.point, via, destination], 1);
-                if (!alt?.geometry?.length)
-                    continue;
-                const alreadySimilar = approaches.some((a) => {
-                    if (!a.distanceM || !alt.distanceM)
-                        return false;
-                    return Math.abs(a.distanceM - alt.distanceM) < 120;
-                });
-                if (alreadySimilar)
-                    continue;
-                approaches.push({
-                    key: `via-${index}`,
-                    label: offset.label,
-                    distanceM: alt.distanceM,
-                    durationSec: alt.durationSec,
-                    waypoints: [start.point, via, destination],
-                    geometry: alt.geometry,
-                    source: 'via',
-                });
-            }
-            catch {
-                // skip failed via
-            }
-        }
-
-        if (!approaches.length) {
-            approaches.push({
-                key: 'direct',
-                label: 'To‘g‘ri yondashuv',
-                distanceM: Math.round(distanceMeters(start.point.lat, start.point.lng, destination.lat, destination.lng)),
-                durationSec: null,
-                waypoints: [start.point, destination],
-                geometry: [start.point, destination],
-                source: 'via',
-            });
-        }
-
-        return {
-            practiceArea: { id: area.id, name: area.name },
-            destination,
-            start,
-            approaches,
-        };
-    }
-
-    async materializeApproachRoute(
-        organizationId: string,
-        dto: {
-            practiceAreaId: string;
-            label: string;
-            waypoints: LatLngPoint[];
-            geofenceRadius?: number;
-        },
-    ) {
-        const area = await this.prisma.practiceArea.findFirst({
-            where: { id: dto.practiceAreaId, organizationId, isActive: true },
-            select: { id: true, name: true },
-        });
-        if (!area)
-            throw new NotFoundException('Mashq poligoni topilmadi');
-        if (!dto.waypoints || dto.waypoints.length < 2)
-            throw new BadRequestException('Yo‘nalishda kamida 2 nuqta kerak');
-        const name = dto.label?.trim()
-            ? `${dto.label.trim()} → ${area.name}`
-            : `→ ${area.name}`;
-        return this.prisma.trainingRoute.create({
-            data: {
-                organizationId,
-                name: name.slice(0, 120),
-                description: `Poligon yondashuvi: ${area.name}`,
-                waypoints: dto.waypoints as unknown as object,
-                geofenceRadius: dto.geofenceRadius ?? 500,
-                practiceAreaId: area.id,
-            },
-        });
-    }
-
-    private async resolveApproachStart(
-        organizationId: string,
-        opts: { vehicleId?: string; startLat?: number; startLng?: number } | undefined,
-        destination: LatLngPoint,
-    ): Promise<{ point: LatLngPoint; source: string }> {
-        if (opts?.startLat != null && opts?.startLng != null) {
-            return { point: { lat: opts.startLat, lng: opts.startLng }, source: 'manual' };
-        }
-        if (opts?.vehicleId) {
-            const vehicle = await this.prisma.vehicle.findFirst({
-                where: { id: opts.vehicleId, organizationId },
-                include: {
-                    gpsDevice: { select: { lastLat: true, lastLng: true } },
-                    defaultRoute: { select: { waypoints: true } },
-                },
-            });
-            if (vehicle?.gpsDevice?.lastLat != null && vehicle.gpsDevice.lastLng != null) {
-                return {
-                    point: { lat: vehicle.gpsDevice.lastLat, lng: vehicle.gpsDevice.lastLng },
-                    source: 'vehicle_gps',
-                };
-            }
-            const wp = vehicle?.defaultRoute?.waypoints as unknown as LatLngPoint[] | undefined;
-            if (wp?.length) {
-                return { point: wp[0], source: 'vehicle_route' };
-            }
-        }
-        const office = await this.prisma.staffWorkSchedule.findFirst({
-            where: { organizationId, isActive: true },
-            select: { locationLat: true, locationLng: true },
-        });
-        if (office) {
-            return {
-                point: { lat: office.locationLat, lng: office.locationLng },
-                source: 'office',
-            };
-        }
-        const anyRoute = await this.prisma.trainingRoute.findFirst({
-            where: { organizationId, isActive: true },
-            orderBy: { createdAt: 'desc' },
-            select: { waypoints: true },
-        });
-        const wp = anyRoute?.waypoints as unknown as LatLngPoint[] | undefined;
-        if (wp?.length) {
-            return { point: wp[0], source: 'org_route' };
-        }
-        return {
-            point: {
-                lat: destination.lat + 0.015,
-                lng: destination.lng,
-            },
-            source: 'fallback',
-        };
-    }
-
-    async getPracticalTrackingSummary(scheduleIds: string[]) {
-        const ids = [...new Set(scheduleIds.filter(Boolean))];
-        if (!ids.length) {
-            return new Map<string, {
-                scheduleId: string;
-                reached: boolean;
-                enteredAt: string | null;
-                exitedAt: string | null;
-                dwellSeconds: number;
-                dwellMinutes: number;
-                totalKm: number;
-                inAreaKm: number;
-                areaName: string | null;
-                practiceAreaId: string | null;
-                insideNow: boolean;
-            }>();
-        }
-        const [metrics, visits] = await Promise.all([
-            this.prisma.practicalLessonMetric.findMany({
-                where: { scheduleId: { in: ids } },
-            }),
-            this.prisma.practicalVisit.findMany({
-                where: { scheduleId: { in: ids } },
-                include: { practiceArea: { select: { id: true, name: true } } },
-                orderBy: { enteredAt: 'asc' },
-            }),
-        ]);
-        const metricBySchedule = new Map(metrics.map((m) => [m.scheduleId, m]));
-        const visitsBySchedule = new Map<string, typeof visits>();
-        for (const v of visits) {
-            const list = visitsBySchedule.get(v.scheduleId) ?? [];
-            list.push(v);
-            visitsBySchedule.set(v.scheduleId, list);
-        }
-        const out = new Map<string, {
-            scheduleId: string;
-            reached: boolean;
-            enteredAt: string | null;
-            exitedAt: string | null;
-            dwellSeconds: number;
-            dwellMinutes: number;
-            totalKm: number;
-            inAreaKm: number;
-            areaName: string | null;
-            practiceAreaId: string | null;
-            insideNow: boolean;
-        }>();
-        for (const scheduleId of ids) {
-            const metric = metricBySchedule.get(scheduleId);
-            const list = visitsBySchedule.get(scheduleId) ?? [];
-            const primary = list
-                .slice()
-                .sort((a, b) => (b.dwellSeconds - a.dwellSeconds) || ((a.enteredAt?.getTime() ?? 0) - (b.enteredAt?.getTime() ?? 0)))[0] ?? null;
-            const dwellSeconds = primary?.dwellSeconds ?? 0;
-            out.set(scheduleId, {
-                scheduleId,
-                reached: !!primary?.enteredAt,
-                enteredAt: primary?.enteredAt?.toISOString() ?? null,
-                exitedAt: primary?.exitedAt?.toISOString() ?? null,
-                dwellSeconds,
-                dwellMinutes: Math.round(dwellSeconds / 60),
-                totalKm: Math.round(((metric?.totalDistanceM ?? 0) / 1000) * 100) / 100,
-                inAreaKm: Math.round(((primary?.inAreaDistanceM ?? 0) / 1000) * 100) / 100,
-                areaName: primary?.practiceArea?.name ?? null,
-                practiceAreaId: primary?.practiceAreaId ?? null,
-                insideNow: !!(primary?.enteredAt && !primary?.exitedAt),
-            });
-        }
-        return out;
-    }
-
     async listFuelLocations(organizationId: string, user?: JwtPayload, branchId?: string) {
         const scopedBranchId = user
             ? await this.branchScope.resolveListBranchIdForOrg(organizationId, user, branchId)
@@ -2485,17 +1779,7 @@ export class TelematicsService {
                 where: { organizationId, userId, isActive: true, dayOfWeek: parts.dayOfWeek },
                 select: { startTime: true, endTime: true },
             }),
-            this.prisma.lessonBooking.findFirst({
-                where: {
-                    organizationId,
-                    instructorId: userId,
-                    status: { in: ['CONFIRMED', 'PENDING'] },
-                    startAt: { lte: new Date(at.getTime() + 30 * 60 * 1000) },
-                    endAt: { gte: at },
-                },
-                select: { startAt: true, endAt: true },
-                orderBy: { startAt: 'asc' },
-            }),
+            (null as null | { endAt: Date }),
             this.prisma.staffWorkSchedule.count({
                 where: { organizationId, userId, isActive: true },
             }),
@@ -3137,33 +2421,9 @@ export class TelematicsService {
         }
         const day = this.dayStart();
         const end = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 23, 59, 59, 999);
-        const bookings = await this.prisma.lessonBooking.findMany({
-            where: {
-                instructorId: userId,
-                startAt: { gte: day, lte: end },
-            },
-            include: {
-                student: { select: { id: true, firstName: true, lastName: true, phone: true } },
-                vehicle: { select: { plateNumber: true } },
-                trainingRoute: { select: { id: true, name: true } },
-                schedule: {
-                    select: {
-                        id: true,
-                        attendances: {
-                            select: {
-                                studentId: true,
-                                status: true,
-                                checkedInAt: true,
-                                checkedOutAt: true,
-                            },
-                        },
-                    },
-                },
-            },
-            orderBy: { startAt: 'asc' },
-        });
+        const bookings = ([] as any[]);
         const students = bookings.map((b) => {
-            const att = b.schedule?.attendances?.find((a) => a.studentId === b.studentId);
+            const att = b.schedule?.attendances?.find((a: { studentId: string }) => a.studentId === b.studentId);
             const boarded = !!att?.checkedInAt && !att?.checkedOutAt;
             const done = !!att?.checkedOutAt || b.status === 'COMPLETED';
             return {
@@ -3202,7 +2462,8 @@ export class TelematicsService {
         });
         if (liveSchedule?.id && !activeOrTodayScheduleIds.includes(liveSchedule.id))
             activeOrTodayScheduleIds.push(liveSchedule.id);
-        const trackingMap = await this.getPracticalTrackingSummary(activeOrTodayScheduleIds);
+        // Poligon/amaliy dars kuzatuvi maktab versiyasida yo‘q.
+        const trackingMap = new Map<string, { insideNow?: boolean; reached?: boolean } & Record<string, unknown>>();
         const preferredScheduleId = liveSchedule?.id
             ?? activeOrTodayScheduleIds.find((id) => trackingMap.get(id)?.insideNow)
             ?? activeOrTodayScheduleIds.find((id) => trackingMap.get(id)?.reached)

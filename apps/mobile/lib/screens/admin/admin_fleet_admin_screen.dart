@@ -28,14 +28,13 @@ class _AdminFleetAdminScreenState extends State<AdminFleetAdminScreen>
   List<Map<String, dynamic>> _vehicles = [];
   List<Map<String, dynamic>> _routes = [];
   List<Map<String, dynamic>> _fuel = [];
-  List<Map<String, dynamic>> _areas = [];
   bool _loading = true;
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 4, vsync: this);
+    _tabs = TabController(length: 3, vsync: this);
     _load();
   }
 
@@ -64,7 +63,6 @@ class _AdminFleetAdminScreenState extends State<AdminFleetAdminScreen>
       AdminOrg.getJson('/organizations/$orgId/vehicles$bq'),
       AdminOrg.getJson('/organizations/$orgId/telematics/routes'),
       AdminOrg.getJson('/organizations/$orgId/telematics/fuel-locations$bq'),
-      AdminOrg.getJson('/organizations/$orgId/telematics/practice-areas$bq'),
     ]);
     if (!mounted) return;
     setState(() {
@@ -72,7 +70,6 @@ class _AdminFleetAdminScreenState extends State<AdminFleetAdminScreen>
       _vehicles = AdminOrg.asList(results[0].data).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
       _routes = AdminOrg.asList(results[1].data).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
       _fuel = AdminOrg.asList(results[2].data).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
-      _areas = AdminOrg.asList(results[3].data).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
       _loading = false;
     });
   }
@@ -108,53 +105,6 @@ class _AdminFleetAdminScreenState extends State<AdminFleetAdminScreen>
       'lat': double.tryParse(lat.text) ?? 41.3194,
       'lng': double.tryParse(lng.text) ?? 61.0742,
       'radiusMeters': 100,
-    });
-    if (!mounted) return;
-    if (!res.ok) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.error ?? l10n.adminGenericError)));
-      return;
-    }
-    await _load();
-  }
-
-  Future<void> _addPracticeArea() async {
-    final l10n = context.l10n;
-    final name = TextEditingController(text: l10n.adminPracticeAreaDefaultName);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.adminPracticeAreaTitle),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: name, decoration: InputDecoration(labelText: l10n.adminFuelName)),
-            const SizedBox(height: 8),
-            Text(
-              l10n.adminPracticeAreaHint,
-              style: TextStyle(fontSize: 12, color: AppColors.textMuted),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.adminCreate)),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    final orgId = await AdminOrg.orgId();
-    if (orgId == null) return;
-    const cLat = 41.3194;
-    const cLng = 61.0742;
-    const d = 0.0015;
-    final res = await AdminOrg.postJson('/organizations/$orgId/telematics/practice-areas', {
-      'name': name.text.trim(),
-      'polygon': [
-        {'lat': cLat - d, 'lng': cLng - d},
-        {'lat': cLat - d, 'lng': cLng + d},
-        {'lat': cLat + d, 'lng': cLng + d},
-        {'lat': cLat + d, 'lng': cLng - d},
-      ],
     });
     if (!mounted) return;
     if (!res.ok) {
@@ -211,7 +161,6 @@ class _AdminFleetAdminScreenState extends State<AdminFleetAdminScreen>
             Tab(text: l10n.adminTabVehicles),
             Tab(text: l10n.adminTabRoute),
             Tab(text: l10n.adminTabFuel),
-            Tab(text: l10n.adminPracticeAreaTitle),
           ],
         ),
         if (_error != null) AdminErrorBanner(message: _error!),
@@ -239,16 +188,6 @@ class _AdminFleetAdminScreenState extends State<AdminFleetAdminScreen>
                       (f) => f['name']?.toString() ?? '',
                       (f) => '${f['lat']}, ${f['lng']}',
                     ),
-                    _list(
-                      _areas,
-                      l10n.adminAreasEmpty,
-                      (a) => a['name']?.toString() ?? '',
-                      (a) {
-                        final poly = a['polygon'];
-                        final n = poly is List ? poly.length : 0;
-                        return l10n.adminPointsCount('$n');
-                      },
-                    ),
                   ],
                 ),
         ),
@@ -267,16 +206,11 @@ class _AdminFleetAdminScreenState extends State<AdminFleetAdminScreen>
                   title: Text(l10n.adminFuelLocationTitle),
                   onTap: () => Navigator.pop(ctx, 'fuel'),
                 ),
-                ListTile(
-                  title: Text(l10n.adminPracticeAreaTitle),
-                  onTap: () => Navigator.pop(ctx, 'area'),
-                ),
               ],
             ),
           ),
         );
         if (choice == 'fuel') await _addFuel();
-        if (choice == 'area') await _addPracticeArea();
       },
       child: const Icon(Icons.add),
     );

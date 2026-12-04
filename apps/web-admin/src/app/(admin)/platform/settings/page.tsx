@@ -42,7 +42,6 @@ const GROUP_ORDER = [
     'org',
     'sms',
     'oneid',
-    'eavtotalim',
     'payments',
     'pay_slug',
     'pay_click',

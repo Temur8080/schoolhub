@@ -329,8 +329,6 @@ export class UsersService {
             await tx.staffRating.deleteMany({
                 where: { OR: [{ subjectUserId: staffId }, { raterUserId: staffId }] },
             });
-            await tx.lessonBooking.deleteMany({ where: { instructorId: staffId } });
-            await tx.instructorAvailability.deleteMany({ where: { instructorId: staffId } });
             await tx.groupInstructor.deleteMany({ where: { instructorId: staffId } });
             await tx.staffAttendanceRecord.deleteMany({ where: { userId: staffId } });
             await tx.staffWorkSchedule.deleteMany({ where: { userId: staffId } });

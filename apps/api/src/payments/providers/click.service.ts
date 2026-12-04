@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'crypto';
 import { Injectable, Logger } from '@nestjs/common';
-import { PaymentProvider, PaymentStatus, PracticalWalkInStatus, Prisma } from '@prisma/client';
+import { PaymentProvider, PaymentStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PlatformSettingsService } from '../../platform/platform-settings.service';
 
@@ -440,16 +440,6 @@ export class ClickPaymentService {
                 await tx.student.update({
                     where: { id: studentId },
                     data: { paidAmount: { increment: clickTxn.payment.amount } },
-                });
-            }
-            const walkInId = clickTxn.payment.walkInId;
-            if (walkInId) {
-                await tx.practicalWalkIn.update({
-                    where: { id: walkInId },
-                    data: {
-                        status: PracticalWalkInStatus.PAID,
-                        paidAt: new Date(),
-                    },
                 });
             }
             return {

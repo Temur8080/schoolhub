@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, OnModuleInit, Logge
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 export type SettingScope = 'PLATFORM' | 'ORGANIZATION' | 'BRANCH';
-export type SettingGroup = 'app' | 'org' | 'sms' | 'oneid' | 'eavtotalim' | 'payments' | 'pay_slug' | 'pay_click' | 'pay_payme' | 'pay_uzum' | 'pay_paynet' | 'telematics' | 'crm' | 'branch';
+export type SettingGroup = 'app' | 'org' | 'sms' | 'oneid' | 'payments' | 'pay_slug' | 'pay_click' | 'pay_payme' | 'pay_uzum' | 'pay_paynet' | 'telematics' | 'crm' | 'branch';
 export type SettingDef = {
     key: string;
     label: string;
@@ -266,32 +266,6 @@ export const PLATFORM_SETTING_DEFS: SettingDef[] = [
         scopes: ['PLATFORM'],
     },
     {
-        key: 'E_AVTOTALIM_MOCK',
-        label: 'e-avtotalim mock',
-        group: 'eavtotalim',
-        boolean: true,
-        hint: 'true = haqiqiy e-avtotalim o‘rniga test',
-        envFallback: 'E_AVTOTALIM_MOCK',
-        defaultValue: 'true',
-        scopes: ['PLATFORM'],
-    },
-    {
-        key: 'E_AVTOTALIM_BASE_URL',
-        label: 'e-avtotalim base URL',
-        group: 'eavtotalim',
-        envFallback: 'E_AVTOTALIM_BASE_URL',
-        defaultValue: "https://e-avtota'lim.uz/api",
-        scopes: ['ORGANIZATION'],
-    },
-    {
-        key: 'E_AVTOTALIM_API_KEY',
-        label: 'e-avtotalim API key',
-        group: 'eavtotalim',
-        secret: true,
-        hint: 'Har bir tashkilot shartnomasi bo‘yicha alohida',
-        scopes: ['ORGANIZATION'],
-    },
-    {
         key: 'UZUM_CALLBACK_SECRET',
         label: 'Uzum callback secret',
         group: 'payments',
@@ -415,7 +389,6 @@ const GROUP_TITLES: Record<SettingGroup, string> = {
     org: 'Tashkilot profili',
     sms: 'SMS / OTP',
     oneid: 'OneID',
-    eavtotalim: 'e-avtotalim',
     payments: 'To‘lov infratuzilmasi',
     pay_slug: 'Slug',
     pay_click: 'Click',

@@ -199,38 +199,14 @@ export class AttendanceService {
                 },
                 take: 500,
             }),
-            lessonType === 'THEORY'
-                ? Promise.resolve([])
-                : this.prisma.lessonBooking.findMany({
-                    where: {
-                        studentId,
-                        status: { not: 'CANCELLED' },
-                        ...(opts.organizationId ? { organizationId: opts.organizationId } : {}),
-                        ...(hasRange ? { startAt } : {}),
-                    },
-                    include: {
-                        instructor: { select: { id: true, firstName: true, lastName: true } },
-                        schedule: {
-                            select: {
-                                id: true,
-                                title: true,
-                                location: true,
-                                group: { select: { id: true, name: true } },
-                            },
-                        },
-                    },
-                    take: 500,
-                }),
+            // Amaliy darsga yozilish (LessonBooking) maktab versiyasida yo‘q.
+            Promise.resolve([] as any[]),
             lessonType === 'PRACTICAL' || !student.groupId
                 ? Promise.resolve([])
                 : this.prisma.schedule.findMany({
                     where: {
                         groupId: student.groupId,
                         lessonType: 'THEORY',
-                        OR: [
-                            { bookingStatus: null },
-                            { bookingStatus: { not: 'CANCELLED' } },
-                        ],
                         ...(hasRange ? { startAt } : {}),
                     },
                     include: {

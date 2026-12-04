@@ -4,7 +4,7 @@ import { UserRole } from '@prisma/client';
 import { Permission } from '@avtomaktab/shared';
 import { Observable } from 'rxjs';
 import { TelematicsService } from './telematics.service';
-import { RegisterGpsDeviceDto, CreateRouteDto, UpdateRouteDto, AssignVehicleRouteDto, AssignVehicleInstructorDto, RouteGeometryDto, CreateFuelLocationDto, UpdateFuelLocationDto, CreatePracticeAreaDto, UpdatePracticeAreaDto, MaterializeApproachDto, UpdateStaffMonitoringSettingsDto, } from './telematics.dto';
+import { RegisterGpsDeviceDto, CreateRouteDto, UpdateRouteDto, AssignVehicleRouteDto, AssignVehicleInstructorDto, RouteGeometryDto, CreateFuelLocationDto, UpdateFuelLocationDto, UpdateStaffMonitoringSettingsDto, } from './telematics.dto';
 import { Roles, RequirePermissions } from '../common/decorators';
 import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
 import type { Response } from 'express';
@@ -286,82 +286,6 @@ export class TelematicsController {
     @Param('id')
     id: string) {
         return this.service.deleteFuelLocation(organizationId, id);
-    }
-    @Get('practice-areas')
-    @Roles(...FLEET_VIEW_ROLES)
-    @RequirePermissions(...FLEET_VIEW_PERMS, Permission.SCHEDULE_MANAGE, Permission.SCHEDULE_VIEW)
-    @ApiOperation({ summary: 'Mashq poligonlari' })
-    listPracticeAreas(
-    @Param('organizationId')
-    organizationId: string,
-    @CurrentUser()
-    user: JwtPayload,
-    @Query('branchId')
-    branchId?: string) {
-        return this.service.listPracticeAreas(organizationId, user, branchId);
-    }
-    @Post('practice-areas')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC)
-    @ApiOperation({ summary: 'Mashq poligoni qo\'shish' })
-    createPracticeArea(
-    @Param('organizationId')
-    organizationId: string,
-    @Body()
-    dto: CreatePracticeAreaDto) {
-        return this.service.createPracticeArea(organizationId, dto);
-    }
-    @Get('practice-areas/:id/approaches')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.INSTRUCTOR, UserRole.SUPER_ADMIN)
-    @RequirePermissions(Permission.FLEET_MANAGE, Permission.SCHEDULE_MANAGE)
-    @ApiOperation({ summary: 'Poligonga yondashuv yo‘nalishlari (avto + muqobil)' })
-    suggestApproaches(
-    @Param('organizationId')
-    organizationId: string,
-    @Param('id')
-    id: string,
-    @Query('vehicleId')
-    vehicleId?: string,
-    @Query('startLat')
-    startLat?: string,
-    @Query('startLng')
-    startLng?: string) {
-        return this.service.suggestApproachesToPracticeArea(organizationId, id, {
-            vehicleId,
-            startLat: startLat != null ? Number(startLat) : undefined,
-            startLng: startLng != null ? Number(startLng) : undefined,
-        });
-    }
-    @Post('practice-areas/approaches')
-    @RequirePermissions(Permission.FLEET_MANAGE, Permission.SCHEDULE_MANAGE)
-    @ApiOperation({ summary: 'Tanlangan yondashuvni marshrut sifatida saqlash' })
-    materializeApproach(
-    @Param('organizationId')
-    organizationId: string,
-    @Body()
-    dto: MaterializeApproachDto) {
-        return this.service.materializeApproachRoute(organizationId, dto);
-    }
-    @Patch('practice-areas/:id')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC)
-    @ApiOperation({ summary: 'Mashq poligonini tahrirlash' })
-    updatePracticeArea(
-    @Param('organizationId')
-    organizationId: string,
-    @Param('id')
-    id: string,
-    @Body()
-    dto: UpdatePracticeAreaDto) {
-        return this.service.updatePracticeArea(organizationId, id, dto);
-    }
-    @Delete('practice-areas/:id')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC)
-    @ApiOperation({ summary: 'Mashq poligonini o\'chirish' })
-    deletePracticeArea(
-    @Param('organizationId')
-    organizationId: string,
-    @Param('id')
-    id: string) {
-        return this.service.deletePracticeArea(organizationId, id);
     }
     @Get('vehicles/:vehicleId/daily-stats')
     @RequirePermissions(Permission.FLEET_MANAGE)

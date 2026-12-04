@@ -5,33 +5,26 @@ import { useSearchParams } from 'next/navigation';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { useBranchContext } from '@/lib/branch-context';
 
-const FleetRoutePanel = dynamic(() => import('@/components/FleetRoutePanel'), { ssr: false });
 const FleetVehiclesPanel = dynamic(() => import('@/components/FleetVehiclesPanel'), { ssr: false });
 const FuelLocationsPanel = dynamic(() => import('@/components/FuelLocationsPanel'), { ssr: false });
-const PracticeAreasPanel = dynamic(() => import('@/components/PracticeAreasPanel'), { ssr: false });
 const VehicleServicePanel = dynamic(() => import('@/components/VehicleServicePanel'), { ssr: false });
 
-type AvtoparkTab = 'marshrut' | 'mashinalar' | 'servis' | 'yoqilgi' | 'poligon';
+type AvtoparkTab = 'mashinalar' | 'servis' | 'yoqilgi';
 
 const TABS: Array<{ id: AvtoparkTab; label: string }> = [
-    { id: 'marshrut', label: "Yo'nalish" },
     { id: 'mashinalar', label: 'Mashinalar' },
     { id: 'servis', label: 'Servis / Nazorat' },
     { id: 'yoqilgi', label: "Yoqilg'i joylari" },
-    { id: 'poligon', label: 'Poligonlar' },
 ];
 
 const TAB_TITLES: Record<AvtoparkTab, string> = {
-    marshrut: "Yo'nalish — ofisdan poligonga",
     mashinalar: 'Mashinalar',
     servis: 'Yoqilg‘i, ta’mir va texnik yozuvlar',
     yoqilgi: "Yoqilg'i joylari",
-    poligon: 'Poligonlar',
 };
 
 function resolveTab(raw: string | null): AvtoparkTab {
     if (!raw) return 'mashinalar';
-    if (raw === 'polygons' || raw === 'poligonlar') return 'poligon';
     if (raw === 'xarita') return 'mashinalar';
     return TABS.some((t) => t.id === raw) ? (raw as AvtoparkTab) : 'mashinalar';
 }
@@ -81,11 +74,9 @@ export default function AvtoparkPage() {
               </div>
             </PageHeader>
 
-            {tab === 'marshrut' && <FleetRoutePanel branchId={branchId} />}
             {tab === 'mashinalar' && <FleetVehiclesPanel branchId={branchId} createBranchId={createBranchId} />}
             {tab === 'servis' && <VehicleServicePanel branchId={branchId} initialVehicleId={vehicleId} />}
             {tab === 'yoqilgi' && <FuelLocationsPanel branchId={branchId} />}
-            {tab === 'poligon' && <PracticeAreasPanel branchId={branchId} />}
         </div>
     );
 }

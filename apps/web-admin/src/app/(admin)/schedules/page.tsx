@@ -464,9 +464,7 @@ export default function SchedulesPage() {
     const [vehicles, setVehicles] = useState<VehicleOption[]>([]);
     const [practiceAreas, setPracticeAreas] = useState<PracticeAreaOption[]>([]);
     const [students, setStudents] = useState<StudentOption[]>([]);
-    const [tab, setTab] = useState<'theory' | 'practical' | 'walkin'>(
-        isPracticeDesk && canWalkIn ? 'walkin' : 'practical',
-    );
+    const [tab, setTab] = useState<'theory' | 'practical' | 'walkin'>('theory');
     const [selectedGroup, setSelectedGroup] = useState('');
     const [filterYear, setFilterYear] = useState(() => new Date().getFullYear());
     const [filterMonth, setFilterMonth] = useState(() => new Date().getMonth() + 1);
@@ -674,19 +672,12 @@ export default function SchedulesPage() {
             params.set('branchId', activeBranchId);
         api<Schedule[]>(`/schedules?${params.toString()}`).then(setSchedules).catch(console.error);
     }
-    function loadPractical(groupId?: string) {
-        if (!orgId)
-            return;
-        const { from, to } = filterRange(filterYear, filterMonth, filterDay);
-        const params = new URLSearchParams({ from, to });
-        if (groupId)
-            params.set('groupId', groupId);
-        if (activeBranchId)
-            params.set('branchId', activeBranchId);
-        api<PracticalSession[]>(`/organizations/${orgId}/bookings/practical?${params.toString()}`).then(setPractical).catch((e) => setError(e.message));
+    // TODO(stage 4): sahifa maktab dars jadvali sifatida qayta yoziladi; amaliy / tashqi amaliy API olib tashlangan.
+    function loadPractical(_groupId?: string) {
+        setPractical([]);
     }
     function loadWalkIns() {
-        if (!orgId || !canWalkIn) {
+        if (true || !orgId || !canWalkIn) {
             setWalkIns([]);
             return;
         }
@@ -698,7 +689,7 @@ export default function SchedulesPage() {
             .catch((e) => setError(e instanceof Error ? e.message : 'Tashqi amaliy yuklanmadi'));
     }
     function loadWalkInPricing() {
-        if (!orgId || !canWalkIn) return;
+        if (true || !orgId || !canWalkIn) return;
         api<WalkInPricing>(`/organizations/${orgId}/walk-ins/pricing`)
             .then((p) => {
                 const next: WalkInPricing = {
@@ -731,9 +722,8 @@ export default function SchedulesPage() {
         const routeQ = activeBranchId
             ? `?branchId=${encodeURIComponent(activeBranchId)}`
             : '';
-        api<PracticeAreaOption[]>(`/organizations/${orgId}/telematics/practice-areas${routeQ}`)
-            .then((items) => setPracticeAreas(items.filter((a) => a.isActive !== false)))
-            .catch(() => setPracticeAreas([]));
+        void routeQ;
+        setPracticeAreas([]);
     }
     function loadStudents(groupId: string) {
         if (!orgId || !groupId) {
@@ -1539,28 +1529,6 @@ export default function SchedulesPage() {
         </div>
         <div className="sch-toolbar">
           <div className="sch-tabs" role="tablist" aria-label="Jadval turi">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'practical'}
-              className={`sch-tab${tab === 'practical' ? ' is-active' : ''}`}
-              onClick={() => setTab('practical')}
-            >
-              Amaliy
-              <span className="sch-tab__count">{practical.length}</span>
-            </button>
-            {canWalkIn && (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === 'walkin'}
-                className={`sch-tab${tab === 'walkin' ? ' is-active' : ''}`}
-                onClick={() => setTab('walkin')}
-              >
-                Tashqi
-                <span className="sch-tab__count">{walkIns.length}</span>
-              </button>
-            )}
             {!isPracticeDesk && (
               <button
                 type="button"

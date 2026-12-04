@@ -25,7 +25,6 @@ import 'admin_staff_screen.dart';
 import 'admin_students_screen.dart';
 import 'admin_widgets.dart';
 import '../cameras_screen.dart';
-import '../mechanic_work_hub.dart';
 
 class AdminHubScreen extends StatefulWidget {
   const AdminHubScreen({super.key});
@@ -221,16 +220,6 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
           onTap: () => _open(const AdminCamerasAdminScreen()),
         ),
       if (RoleAccess.canMechanicDepartures(_user))
-        _HubItem(
-          title: l10n.adminDeparturesTitle,
-          subtitle: l10n.adminDeparturesSubtitle,
-          icon: Icons.assignment_turned_in_outlined,
-          color: AppColors.warning,
-          onTap: () => _openScaffolded(
-            title: l10n.adminDeparturesTitle,
-            body: const MechanicWorkHub(embedded: true),
-          ),
-        ),
       if (RoleAccess.canViewBranches(_user))
         _HubItem(
           title: l10n.adminBranchesTitle,

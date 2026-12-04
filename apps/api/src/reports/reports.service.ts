@@ -34,7 +34,7 @@ export class ReportsService {
             this.prisma.gpsDevice.count({
                 where: { organizationId, isActive: true, lastSeenAt: { gte: gpsOnlineSince } },
             }),
-            this.prisma.practiceArea.count({ where: { organizationId, isActive: true } }),
+            Promise.resolve(0),
             this.prisma.securityCamera.findMany({
                 where: { organizationId, isActive: true },
                 select: {
@@ -60,23 +60,8 @@ export class ReportsService {
                     ...orgSchedule,
                 },
             }),
-            this.prisma.practicalVisit.count({
-                where: {
-                    organizationId,
-                    OR: [
-                        { enteredAt: { gte: today, lt: tomorrow } },
-                        { AND: [{ enteredAt: null }, { createdAt: { gte: today, lt: tomorrow } }] },
-                    ],
-                },
-            }),
-            this.prisma.practicalLessonMetric.aggregate({
-                where: {
-                    organizationId,
-                    updatedAt: { gte: today, lt: tomorrow },
-                },
-                _sum: { totalDistanceM: true },
-                _count: true,
-            }),
+            Promise.resolve(0),
+            Promise.resolve({ _sum: { totalDistanceM: 0 as number | null }, _count: 0 }),
             this.prisma.gpsAlert.count({
                 where: {
                     resolved: false,
@@ -312,24 +297,8 @@ export class ReportsService {
                     where: { organizationId, status: 'ACTIVE' },
                     select: { id: true, plateNumber: true },
                 }),
-                this.prisma.lessonBooking.groupBy({
-                    by: ['instructorId'],
-                    where: {
-                        organizationId,
-                        startAt: { gte: today, lt: tomorrow },
-                        status: { in: [...bookingStatuses] },
-                    },
-                    _count: { _all: true },
-                }),
-                this.prisma.lessonBooking.groupBy({
-                    by: ['instructorId'],
-                    where: {
-                        organizationId,
-                        startAt: { gte: today, lt: weekEnd },
-                        status: { in: [...bookingStatuses] },
-                    },
-                    _count: { _all: true },
-                }),
+                Promise.resolve([] as Array<{ instructorId: string; _count: { _all: number } }>),
+                Promise.resolve([] as Array<{ instructorId: string; _count: { _all: number } }>),
                 this.prisma.schedule.groupBy({
                     by: ['vehicleId'],
                     where: {
@@ -680,31 +649,8 @@ export class ReportsService {
                 orderBy: { startAt: 'desc' },
                 take: 500,
             }),
-            this.prisma.practicalVisit.findMany({
-                where: {
-                    organizationId,
-                    OR: [
-                        { enteredAt: { gte: from, lte: to } },
-                        { AND: [{ enteredAt: null }, { createdAt: { gte: from, lte: to } }] },
-                    ],
-                },
-                include: {
-                    practiceArea: { select: { id: true, name: true } },
-                    schedule: {
-                        select: {
-                            startAt: true,
-                            vehicle: { select: { plateNumber: true } },
-                            instructor: { select: { firstName: true, lastName: true } },
-                        },
-                    },
-                },
-                orderBy: { createdAt: 'desc' },
-                take: 500,
-            }),
-            this.prisma.practicalLessonMetric.findMany({
-                where: { organizationId, updatedAt: { gte: from, lte: to } },
-                select: { totalDistanceM: true, vehicleId: true, instructorId: true, scheduleId: true },
-            }),
+            Promise.resolve([] as any[]),
+            Promise.resolve([] as any[]),
             this.prisma.crmLead.findMany({
                 where: { organizationId, createdAt: { gte: from, lte: to } },
                 select: {
@@ -875,33 +821,7 @@ export class ReportsService {
      * Bekor qilingan va to‘lov kutilayotganlar tushumga kirmaydi, faqat sonida ko‘rsatiladi.
      */
     private async getWalkInsReport(organizationId: string, from: Date, to: Date) {
-        const rows = await this.prisma.practicalWalkIn.findMany({
-            where: {
-                organizationId,
-                OR: [
-                    { paidAt: { gte: from, lte: to } },
-                    { paidAt: null, createdAt: { gte: from, lte: to } },
-                ],
-            },
-            select: {
-                id: true,
-                receiptNumber: true,
-                customerName: true,
-                customerPhone: true,
-                category: true,
-                billingMode: true,
-                durationMinutes: true,
-                laps: true,
-                amount: true,
-                paymentMethod: true,
-                status: true,
-                paidAt: true,
-                createdAt: true,
-                instructor: { select: { id: true, firstName: true, lastName: true } },
-                vehicle: { select: { plateNumber: true } },
-            },
-            orderBy: [{ paidAt: 'desc' }, { createdAt: 'desc' }],
-        });
+        const rows = await Promise.resolve([] as any[]);
         const isRevenue = (r: { status: string; paidAt: Date | null }) =>
             r.paidAt != null && ['PAID', 'IN_PROGRESS', 'COMPLETED'].includes(r.status);
         const paid = rows.filter(isRevenue);

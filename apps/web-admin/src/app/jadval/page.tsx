@@ -262,13 +262,9 @@ export default function JadvalBoardPage() {
         const from = startOfDay(today);
         const to = endOfDay(addDays(today, 1));
         try {
-            const data = await api<PracticalSession[]>(
-                `/organizations/${orgId}/bookings/practical?${new URLSearchParams({
-                    from: from.toISOString(),
-                    to: to.toISOString(),
-                })}`,
-                { cache: 'no-store', headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' } },
-            );
+            // TODO(stage 4): TV kiosk maktab dars jadvalini ko‘rsatadi; amaliy dars API olib tashlangan.
+            void from; void to;
+            const data: PracticalSession[] = [];
             setSessions(
                 data
                     .filter((s) => s.status !== 'CANCELLED')

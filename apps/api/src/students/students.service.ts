@@ -3,7 +3,6 @@ import { Prisma, DocumentType, StaffPayrollAdjustmentType, StudentStatus, UserRo
 import { Permission, hasPermission, isPlatformRole, normalizePhone, MAX_GROUP_SIZE, ROLE_LABELS } from '@avtomaktab/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { recordStudentBalanceAdjustment } from '../payments/student-balance.util';
-import { IntegrationService } from '../integration/integration.service';
 import { CreateStudentDto, UpdateStudentDto, EnrollStudentDto, UploadDocumentDto, SetStudentCredentialsDto, StaffReferralStudentDto, } from './students.dto';
 import { hashPassword, normalizeLogin } from '../common/password.util';
 import { BranchScopeService } from '../common/branch-scope.service';
@@ -69,7 +68,6 @@ const REFERRAL_ASSIGN_ROLES: UserRole[] = [
 export class StudentsService {
     constructor(
         private prisma: PrismaService,
-        private integration: IntegrationService,
         private branchScope: BranchScopeService,
         private inAppNotifications: InAppNotificationsService,
         private notifications: NotificationsService,
@@ -241,13 +239,7 @@ export class StudentsService {
             return {
                 OR: [
                     { group: { instructors: { some: { instructorId: user.sub } } } },
-                    { lessonBookings: { some: { instructorId: user.sub } } },
                     { schedules: { some: { instructorId: user.sub } } },
-                    {
-                        lessonBookings: {
-                            some: { vehicle: { assignedInstructorId: user.sub } },
-                        },
-                    },
                     {
                         schedules: {
                             some: { vehicle: { assignedInstructorId: user.sub } },
@@ -595,7 +587,6 @@ export class StudentsService {
                 return { student, bonus };
             });
             if (group) {
-                await this.integration.syncStudentEnrolled(organizationId, revived.student);
                 await this.notifications
                     .notifyAdminsIfGroupFull(organizationId, group.id)
                     .catch(() => undefined);
@@ -692,7 +683,6 @@ export class StudentsService {
             return { student, bonus };
         });
         if (group) {
-            await this.integration.syncStudentEnrolled(organizationId, created.student);
             await this.notifications
                 .notifyAdminsIfGroupFull(organizationId, group.id)
                 .catch(() => undefined);
@@ -1026,14 +1016,6 @@ export class StudentsService {
                 testAttempts: { take: 10, orderBy: { completedAt: 'desc' } },
                 lessonProgress: { include: { module: true } },
                 certificates: true,
-                lessonBookings: {
-                    select: {
-                        instructorId: true,
-                        vehicle: { select: { assignedInstructorId: true } },
-                    },
-                    take: 50,
-                    orderBy: { startAt: 'desc' },
-                },
                 schedules: {
                     select: {
                         instructorId: true,
@@ -1060,13 +1042,10 @@ export class StudentsService {
                 }
                 else if (user.role === UserRole.INSTRUCTOR) {
                     const inGroup = student.group?.instructors?.some((i) => i.instructorId === user.sub);
-                    const inBooking = student.lessonBookings?.some(
-                        (b) => b.instructorId === user.sub || b.vehicle?.assignedInstructorId === user.sub,
-                    );
                     const inSchedule = student.schedules?.some(
                         (s) => s.instructorId === user.sub || s.vehicle?.assignedInstructorId === user.sub,
                     );
-                    if (!inGroup && !inBooking && !inSchedule) {
+                    if (!inGroup && !inSchedule) {
                         throw new ForbiddenException('Faqat sizga biriktirilgan o‘quvchilarni ko‘rishingiz mumkin');
                     }
                 }
@@ -1171,12 +1150,7 @@ export class StudentsService {
                 where: { studentId: id, schedule: { lessonType: LessonType.THEORY } },
                 _count: { _all: true },
             }),
-            this.prisma.lessonBooking.findMany({
-                where: { studentId: id },
-                select: { startAt: true, endAt: true, status: true },
-                orderBy: { startAt: 'desc' },
-                take: 200,
-            }),
+            Promise.resolve([] as Array<{ startAt: Date; endAt: Date; status: string }>),
         ]);
 
         const attendance = { PRESENT: 0, ABSENT: 0, LATE: 0, EXCUSED: 0 } as Record<string, number>;
@@ -1464,7 +1438,6 @@ export class StudentsService {
                 branchId: group.branchId,
             },
         });
-        await this.integration.syncStudentEnrolled(student.organizationId, updated);
         if (previousGroupId && previousGroupId !== group.id) {
             await this.notifications
                 .clearGroupFullNotice(student.organizationId, previousGroupId)

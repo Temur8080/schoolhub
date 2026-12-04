@@ -35,7 +35,6 @@ async function bootstrap() {
         const mocksOn = [
             process.env.SMS_MOCK === 'true' && 'SMS_MOCK',
             process.env.ONEID_MOCK === 'true' && 'ONEID_MOCK',
-            process.env.E_AVTOTALIM_MOCK === 'true' && 'E_AVTOTALIM_MOCK',
             process.env.UZUM_MOCK === 'true' && 'UZUM_MOCK',
             process.env.UZUM_NASIYA_MOCK === 'true' && 'UZUM_NASIYA_MOCK',
         ].filter(Boolean);

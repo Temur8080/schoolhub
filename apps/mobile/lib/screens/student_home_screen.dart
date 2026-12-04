@@ -11,9 +11,7 @@ import '../services/app_preferences.dart';
 import '../services/app_refresh_bus.dart';
 import '../services/app_update_service.dart';
 import '../services/auth_actions.dart';
-import '../services/location_service.dart';
 import '../services/student_lesson_reminder_service.dart';
-import '../services/student_location_sharing_service.dart';
 import '../theme/app_colors.dart';
 import '../utils/app_datetime.dart';
 import '../widgets/empty_state.dart';
@@ -21,7 +19,6 @@ import '../widgets/loading_view.dart';
 import '../widgets/premium_card.dart';
 import '../widgets/premium_scaffold.dart';
 import '../widgets/dashboard_widgets.dart';
-import 'lesson_booking_screen.dart';
 import 'profile/staff_notifications_inbox_screen.dart';
 import 'profile/staff_profile_screens.dart';
 import 'student_contracts_screen.dart';
@@ -49,7 +46,6 @@ class StudentHomeScreen extends StatefulWidget {
 
 class _StudentHomeScreenState extends State<StudentHomeScreen>
     with WidgetsBindingObserver {
-  final _locationSharing = StudentLocationSharingService.instance;
   int _tab = 0;
   bool _loading = true;
   String? _error;
@@ -69,8 +65,6 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _locationSharing.addListener(_onLocationSharingChanged);
-    _locationSharing.initialize();
     AppRefreshBus.instance.addListener(_onLiveRefresh);
     AppRefreshBus.instance.start();
     _loadPrefs();
@@ -80,7 +74,6 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _locationSharing.removeListener(_onLocationSharingChanged);
     AppRefreshBus.instance.removeListener(_onLiveRefresh);
     super.dispose();
   }
@@ -139,10 +132,6 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
     }
   }
 
-  void _onLocationSharingChanged() {
-    if (mounted) setState(() {});
-  }
-
   Future<bool> _kickIfStudyEnded(dynamic res) async {
     if (res is! http.Response) return false;
     final notice = ApiClient.studyEndedMessage(res);
@@ -164,23 +153,6 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
     );
     AuthActions.logout();
     return true;
-  }
-
-  Future<void> _retryMandatoryGps() async {
-    final l10n = context.l10n;
-    await _locationSharing.ensureMandatory();
-    if (!mounted) return;
-    if (_locationSharing.error != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(_locationSharing.error!),
-          action: SnackBarAction(
-            label: l10n.gpsOpenSettings,
-            onPressed: LocationService.openAppSettings,
-          ),
-        ),
-      );
-    }
   }
 
   Future<void> _load({bool silent = false}) async {
@@ -770,81 +742,6 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
           PremiumAlert(message: _error!),
           const SizedBox(height: 12),
         ],
-        PremiumCard(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          onTap: !_locationSharing.isTracking ? _retryMandatoryGps : null,
-          child: Row(
-            children: [
-              IconBadge(
-                icon: _locationSharing.isTracking
-                    ? Icons.location_on_rounded
-                    : Icons.location_off_outlined,
-                color: _locationSharing.isTracking
-                    ? AppColors.success
-                    : (_locationSharing.error != null
-                        ? AppColors.danger
-                        : AppColors.textMuted),
-                bg: _locationSharing.isTracking
-                    ? AppColors.successSoft
-                    : (_locationSharing.error != null
-                        ? AppColors.dangerSoft
-                        : AppColors.primarySoft),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n.studentLocationSharing,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.text,
-                      ),
-                    ),
-                    Text(
-                      _locationSharing.error ??
-                          (_locationSharing.lessonTracking
-                              ? (_locationSharing.lessonLabel ??
-                                  'Dars davomida GPS kuzatuv yoqilgan')
-                              : (_locationSharing.enabled
-                                  ? l10n.studentLocationActive
-                                  : l10n.studentLocationDisabled)),
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: _locationSharing.error != null
-                            ? AppColors.danger
-                            : AppColors.textMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: _locationSharing.isTracking
-                      ? AppColors.primarySoft
-                      : AppColors.dangerSoft,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  _locationSharing.isTracking ? 'ON' : l10n.gpsEnable,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color: _locationSharing.isTracking
-                        ? AppColors.accent
-                        : AppColors.danger,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
         const SizedBox(height: 18),
         SectionTitle(title: l10n.lessonPracticalTitle),
         const SizedBox(height: 8),
@@ -1006,15 +903,6 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
               ),
               Divider(height: 1, indent: 56, color: AppColors.border),
               SettingsTile(
-                icon: Icons.event_available_outlined,
-                iconColor: AppColors.accent,
-                iconBg: AppColors.accentSoft,
-                title: l10n.studentBooking,
-                subtitle: l10n.studentBookLessonHint,
-                onTap: () => _openPage(const LessonBookingScreen()),
-              ),
-              Divider(height: 1, indent: 56, color: AppColors.border),
-              SettingsTile(
                 icon: Icons.quiz_outlined,
                 iconColor: AppColors.sky,
                 iconBg: AppColors.primarySoft,
@@ -1066,48 +954,6 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           child: Column(
             children: [
-              SettingsTile(
-                icon: Icons.my_location_rounded,
-                iconColor: _locationSharing.isTracking
-                    ? AppColors.accent
-                    : AppColors.danger,
-                iconBg: _locationSharing.isTracking
-                    ? AppColors.primarySoft
-                    : AppColors.dangerSoft,
-                title: l10n.studentLocationSharing,
-                subtitle: _locationSharing.error ??
-                    (_locationSharing.lessonTracking
-                        ? (_locationSharing.lessonLabel ??
-                            l10n.studentLocationActive)
-                        : (_locationSharing.isTracking
-                            ? l10n.studentLocationActive
-                            : l10n.studentLocationDisabled)),
-                trailing: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: _locationSharing.isTracking
-                        ? AppColors.primarySoft
-                        : AppColors.dangerSoft,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    _locationSharing.isTracking ? 'ON' : l10n.gpsEnable,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: _locationSharing.isTracking
-                          ? AppColors.accent
-                          : AppColors.danger,
-                    ),
-                  ),
-                ),
-                onTap: !_locationSharing.isTracking
-                    ? _retryMandatoryGps
-                    : null,
-              ),
               Divider(height: 1, indent: 56, color: AppColors.border),
               SettingsTile(
                 icon: Icons.language_rounded,

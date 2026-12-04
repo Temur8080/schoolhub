@@ -21,12 +21,9 @@ import '../widgets/qr_attendance_dialog.dart';
 import '../utils/app_datetime.dart';
 import 'profile/staff_payroll_screen.dart';
 import 'mechanic_fleet_manage_screen.dart';
-import 'mechanic_practical_screen.dart';
-import 'group_leader_swap_screen.dart';
 import 'admin/admin_staff_attendance_screen.dart';
 import 'admin/admin_widgets.dart';
 import 'cameras_screen.dart';
-import 'mechanic_work_hub.dart';
 import '../utils/format_text.dart';
 
 class StaffMainTab extends StatefulWidget {
@@ -473,17 +470,6 @@ class _StaffMainTabState extends State<StaffMainTab> {
   }
 
   void _openTab(String label) {
-    if (label == 'departures') {
-      Navigator.of(context, rootNavigator: true).push(
-        MaterialPageRoute(
-          builder: (_) => AdminPageScaffold(
-            title: context.l10n.mechanicTabDepartures,
-            body: const MechanicWorkHub(embedded: true),
-          ),
-        ),
-      );
-      return;
-    }
     if (_isDirectorLike) {
       if (label == 'attendance') {
         Navigator.of(context, rootNavigator: true).push(
@@ -605,55 +591,6 @@ class _StaffMainTabState extends State<StaffMainTab> {
                   ),
                   Text(
                     l10n.mechanicDepartureSubtitle,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textMuted,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(Icons.chevron_right_rounded, color: AppColors.textLight),
-          ],
-        ),
-      ),
-      const SizedBox(height: 10),
-      PremiumCard(
-        padding: const EdgeInsets.all(16),
-        onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => const MechanicPracticalScreen(),
-            ),
-          );
-        },
-        child: Row(
-          children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: AppColors.accentSoft,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(Icons.event_available_rounded,
-                  color: AppColors.accent),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l10n.mechanicPracticalTitle,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 16,
-                      color: AppColors.text,
-                    ),
-                  ),
-                  Text(
-                    l10n.mechanicHomePracticalHint,
                     style: TextStyle(
                       fontSize: 12,
                       color: AppColors.textMuted,
@@ -1618,32 +1555,6 @@ class _StaffMainTabState extends State<StaffMainTab> {
         );
 
     return [
-      PremiumCard(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => const GroupLeaderSwapScreen(),
-            ),
-          );
-        },
-        child: Row(
-          children: [
-            Icon(Icons.swap_horiz_rounded, color: AppColors.accent, size: 22),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                l10n.groupLeaderSwapCard,
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.text,
-                ),
-              ),
-            ),
-            Icon(Icons.chevron_right_rounded, color: AppColors.textLight),
-          ],
-        ),
-      ),
       const SizedBox(height: 12),
       PremiumCard(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),

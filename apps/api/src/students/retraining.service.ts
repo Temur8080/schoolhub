@@ -49,11 +49,6 @@ export class RetrainingService {
                 enrolledAt: true,
                 createdAt: true,
                 branch: { select: { id: true, name: true } },
-                _count: {
-                    select: {
-                        lessonBookings: { where: { status: { in: ['PENDING', 'CONFIRMED', 'COMPLETED'] } } },
-                    },
-                },
             },
             orderBy: [{ enrolledAt: 'desc' }, { createdAt: 'desc' }],
         });

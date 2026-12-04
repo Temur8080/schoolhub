@@ -88,20 +88,8 @@ export class LessonRemindersService implements OnModuleInit, OnModuleDestroy {
         } as const;
 
         const [soonBookings, startingBookings] = await Promise.all([
-            this.prisma.lessonBooking.findMany({
-                where: {
-                    status: { in: ['CONFIRMED', 'PENDING'] },
-                    startAt: { gte: windowStart, lte: windowEnd },
-                },
-                include: practicalInclude,
-            }),
-            this.prisma.lessonBooking.findMany({
-                where: {
-                    status: { in: ['CONFIRMED', 'PENDING'] },
-                    startAt: { gte: startWindowStart, lte: startWindowEnd },
-                },
-                include: practicalInclude,
-            }),
+            Promise.resolve([] as any[]),
+            Promise.resolve([] as any[]),
         ]);
 
         sent += await this.notifyPracticalWave(soonBookings, 'soon');
@@ -112,10 +100,6 @@ export class LessonRemindersService implements OnModuleInit, OnModuleDestroy {
                 lessonType: 'THEORY',
                 groupId: { not: null },
                 startAt: { gte: windowStart, lte: windowEnd },
-                OR: [
-                    { bookingStatus: null },
-                    { bookingStatus: { not: 'CANCELLED' } },
-                ],
             },
             include: {
                 instructor: { select: { firstName: true, lastName: true } },

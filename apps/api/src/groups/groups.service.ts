@@ -1,6 +1,5 @@
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { IntegrationService } from '../integration/integration.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CreateGroupDto, ExamReminderDto, UpdateGroupDto } from './groups.dto';
 import { MAX_GROUP_SIZE } from '@avtomaktab/shared';
@@ -30,7 +29,6 @@ export class GroupsService {
     private readonly logger = new Logger(GroupsService.name);
     constructor(
         private prisma: PrismaService,
-        private integration: IntegrationService,
         private branchScope: BranchScopeService,
         private notifications: NotificationsService,
     ) { }
@@ -110,7 +108,6 @@ export class GroupsService {
                 _count: { select: { students: true } },
             },
         });
-        await this.integration.syncGroupCreated(organizationId, group);
         return group;
     }
     async findAll(organizationId: string, user: JwtPayload, branchId?: string, status?: string, kind?: string, fields?: string) {

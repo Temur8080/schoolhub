@@ -15,8 +15,6 @@ import 'cameras_screen.dart';
 import 'staff_attendance_screen.dart';
 import 'staff_main_tab.dart';
 import 'staff_settings_tab.dart';
-import 'group_leader_tracking_screen.dart';
-import 'instructor_live_lesson_screen.dart';
 import 'admin/admin_hub_screen.dart';
 
 class StaffShellScreen extends StatefulWidget {
@@ -103,26 +101,6 @@ class _StaffShellScreenState extends State<StaffShellScreen>
       );
     }
     // Chiqish → Asosiy / Boshqaruvdan ochiladi; pastki menyuda kerak emas.
-    if (isGroupLeader) {
-      tabs.add(
-        _ShellTab(
-          id: 'students',
-          icon: Icons.location_on_outlined,
-          selectedIcon: Icons.location_on_outlined,
-          builder: () => const GroupLeaderTrackingScreen(),
-        ),
-      );
-    }
-    if (isInstructor) {
-      tabs.add(
-        _ShellTab(
-          id: 'live-lesson',
-          icon: Icons.radar_rounded,
-          selectedIcon: Icons.radar_rounded,
-          builder: () => const InstructorLiveLessonScreen(),
-        ),
-      );
-    }
     if (showAttendance) {
       tabs.add(
         _ShellTab(

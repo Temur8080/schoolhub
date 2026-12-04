@@ -27,10 +27,6 @@ export class CreateRouteDto {
     @IsInt()
     @Min(50)
     geofenceRadius?: number;
-    @ApiPropertyOptional({ description: 'Poligonga yondashuv marshruti' })
-    @IsOptional()
-    @IsString()
-    practiceAreaId?: string;
 }
 export class UpdateRouteDto {
     @ApiPropertyOptional()
@@ -181,58 +177,6 @@ export class UpdateFuelLocationDto {
     @IsOptional()
     @IsBoolean()
     isActive?: boolean;
-}
-export class CreatePracticeAreaDto {
-    @ApiProperty()
-    @IsString()
-    name!: string;
-    @ApiProperty({ type: [WaypointDto], description: 'Ko‘pburchak nuqtalari (kamida 3)' })
-    @IsArray()
-    @ValidateNested({ each: true })
-    @Type(() => WaypointDto)
-    polygon!: WaypointDto[];
-    @ApiPropertyOptional()
-    @IsOptional()
-    @IsString()
-    branchId?: string;
-}
-export class UpdatePracticeAreaDto {
-    @ApiPropertyOptional()
-    @IsOptional()
-    @IsString()
-    name?: string;
-    @ApiPropertyOptional({ type: [WaypointDto] })
-    @IsOptional()
-    @IsArray()
-    @ValidateNested({ each: true })
-    @Type(() => WaypointDto)
-    polygon?: WaypointDto[];
-    @ApiPropertyOptional()
-    @IsOptional()
-    @IsBoolean()
-    isActive?: boolean;
-    @ApiPropertyOptional()
-    @IsOptional()
-    @IsString()
-    branchId?: string | null;
-}
-export class MaterializeApproachDto {
-    @ApiProperty()
-    @IsString()
-    practiceAreaId!: string;
-    @ApiProperty()
-    @IsString()
-    label!: string;
-    @ApiProperty({ type: [WaypointDto] })
-    @IsArray()
-    @ValidateNested({ each: true })
-    @Type(() => WaypointDto)
-    waypoints!: WaypointDto[];
-    @ApiPropertyOptional({ default: 500 })
-    @IsOptional()
-    @IsInt()
-    @Min(50)
-    geofenceRadius?: number;
 }
 export class UpdateStaffMonitoringSettingsDto {
     @ApiPropertyOptional()

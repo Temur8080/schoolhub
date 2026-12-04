@@ -7,8 +7,6 @@ import '../../services/role_access.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/list_no.dart';
 import '../../widgets/premium_card.dart';
-import '../mechanic_practical_screen.dart';
-import 'admin_walk_ins_tab.dart';
 import 'admin_widgets.dart';
 import '../../utils/format_text.dart';
 import '../../utils/group_utils.dart';
@@ -23,7 +21,6 @@ class AdminSchedulesScreen extends StatefulWidget {
 class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
     with TickerProviderStateMixin {
   late TabController _tabs;
-  final _walkInKey = GlobalKey<AdminWalkInsTabState>();
   bool _canWalkIn = false;
   List<Map<String, dynamic>> _practical = [];
   List<Map<String, dynamic>> _instructors = [];
@@ -65,16 +62,6 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
     _user = await AdminOrg.user();
     final orgId = await AdminOrg.orgId();
     if (!mounted) return;
-    // «Tashqi» tabi faqat ruxsati borlarga (web `canManageWalkIn`)
-    final canWalkIn = RoleAccess.canManageWalkIn(_user);
-    if (canWalkIn != _canWalkIn) {
-      final old = _tabs;
-      setState(() {
-        _canWalkIn = canWalkIn;
-        _tabs = TabController(length: canWalkIn ? 3 : 2, vsync: this);
-      });
-      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
-    }
     if (orgId == null) {
       setState(() {
         _loading = false;
@@ -83,22 +70,8 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
       return;
     }
     final bq = AdminOrg.branchQuery();
-    final amp = AdminOrg.branchQuery(leadingAmp: true);
-    final now = DateTime.now();
-    final from = DateTime(
-      now.year,
-      now.month,
-      now.day,
-    ).subtract(const Duration(days: 1)).toIso8601String();
-    final to = DateTime(
-      now.year,
-      now.month,
-      now.day,
-    ).add(const Duration(days: 14)).toIso8601String();
     final results = await Future.wait([
-      AdminOrg.getJson(
-        '/organizations/$orgId/bookings/practical?from=$from&to=$to$amp',
-      ),
+      // TODO(stage 4): amaliy dars API olib tashlangan; ekran maktab jadvali sifatida qayta yoziladi.
       AdminOrg.getJson('/app/instructors'),
       AdminOrg.getJson('/app/vehicles'),
       AdminOrg.getJson(
@@ -115,44 +88,21 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
       return;
     }
     setState(() {
-      _practical = AdminOrg.asList(
+      _practical = [];
+      _instructors = AdminOrg.asList(
         results[0].data,
       ).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
-      _instructors = AdminOrg.asList(
+      _vehicles = AdminOrg.asList(
         results[1].data,
       ).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
-      _vehicles = AdminOrg.asList(
-        results[2].data,
-      ).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
       // Nazariy darsga faqat o‘qishi davom etayotgan guruhlar
-      _groups = AdminOrg.asList(results[3].data)
+      _groups = AdminOrg.asList(results[2].data)
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
           .where((g) => !isGroupFinished(g))
           .toList();
       _loading = false;
     });
-  }
-
-  /// «+ → Tashqi amaliy»: «Tashqi» tabiga o‘tib, checkout formasini ochadi.
-  Future<void> _createWalkIn() async {
-    if (!_canWalkIn) return;
-    _tabs.animateTo(1);
-    for (var i = 0; i < 20 && _walkInKey.currentState == null; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-    }
-    await _walkInKey.currentState?.openForm();
-  }
-
-  Future<void> _createPractical() async {
-    // To‘liq qo‘shish/tahrirlash/bekor — mexanik amaliy ekrani
-    if (!mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => const MechanicPracticalScreen(openFormOnStart: true),
-      ),
-    );
-    if (mounted) await _load();
   }
 
   List<String> _bookingIds(Map<String, dynamic> session) {
@@ -702,30 +652,15 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
                       children: [
                         if (canManage)
                           ListTile(
-                            leading: const Icon(Icons.directions_car),
-                            title: Text(l10n.adminPracticalLesson),
-                            subtitle: Text(l10n.mechanicPracticalAdd),
-                            onTap: () => Navigator.pop(ctx, 'practical'),
-                          ),
-                        if (canManage)
-                          ListTile(
                             leading: const Icon(Icons.menu_book),
                             title: Text(l10n.adminTheoryLesson),
                             onTap: () => Navigator.pop(ctx, 'theory'),
-                          ),
-                        if (_canWalkIn)
-                          ListTile(
-                            leading: const Icon(Icons.point_of_sale_outlined),
-                            title: Text(l10n.adminWalkInLesson),
-                            onTap: () => Navigator.pop(ctx, 'walkin'),
                           ),
                       ],
                     ),
                   ),
                 );
-                if (choice == 'practical') await _createPractical();
                 if (choice == 'theory') await _createTheory();
-                if (choice == 'walkin') await _createWalkIn();
               },
               child: const Icon(Icons.add),
             )
@@ -738,7 +673,6 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
             unselectedLabelColor: AppColors.textMuted,
             tabs: [
               Tab(text: l10n.adminTabPractical),
-              if (_canWalkIn) Tab(text: l10n.adminTabWalkIn),
               Tab(text: l10n.adminTabInfo),
             ],
           ),
@@ -854,8 +788,6 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
                           ),
                         ],
                       ),
-                      if (_canWalkIn)
-                        AdminWalkInsTab(key: _walkInKey, user: _user),
                       ListView(
                         padding: const EdgeInsets.all(16),
                         children: [

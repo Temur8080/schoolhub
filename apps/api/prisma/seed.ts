@@ -356,52 +356,6 @@ async function main() {
     },
   });
 
-  const student1 = await prisma.student.findFirst({
-    where: { organizationId: org.id, phone: '+998901000010' },
-  });
-  if (student1 && instructor1) {
-    const lessonStart = new Date();
-    lessonStart.setHours(lessonStart.getHours() - 1);
-    const lessonEnd = new Date();
-    lessonEnd.setHours(lessonEnd.getHours() + 2);
-    await prisma.lessonBooking.upsert({
-      where: { id: '00000000-0000-0000-0000-000000000040' },
-      update: {
-        status: 'CONFIRMED',
-        startAt: lessonStart,
-        endAt: lessonEnd,
-        vehicleId: '00000000-0000-0000-0000-000000000020',
-      },
-      create: {
-        id: '00000000-0000-0000-0000-000000000040',
-        organizationId: org.id,
-        studentId: student1.id,
-        instructorId: instructor1.id,
-        vehicleId: '00000000-0000-0000-0000-000000000020',
-        routeId: '00000000-0000-0000-0000-000000000030',
-        startAt: lessonStart,
-        endAt: lessonEnd,
-        status: 'CONFIRMED',
-      },
-    });
-  }
-
-  for (const inst of [instructor1!, instructor2!]) {
-    for (let d = 1; d <= 5; d++) {
-      await prisma.instructorAvailability.upsert({
-        where: { instructorId_dayOfWeek: { instructorId: inst.id, dayOfWeek: d } },
-        update: {},
-        create: {
-          instructorId: inst.id,
-          dayOfWeek: d,
-          startTime: '09:00',
-          endTime: '18:00',
-          isActive: true,
-        },
-      });
-    }
-  }
-
   await prisma.crmLead.createMany({
     data: [
       { organizationId: org.id, firstName: 'Rustam', lastName: 'Aliyev', phone: '+998901111111', source: 'Instagram', category: 'B', status: 'LEAD', assignedToId: instructor1!.id },

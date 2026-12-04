@@ -6,6 +6,25 @@
 
 ---
 
+## 1-bosqich holati (bajarildi)
+
+**Qaror o‘zgardi:** GPS / telematika, avtopark, yoqilg‘i va mexanik **qoladi** — xususiy maktablarda
+o‘quvchilarni olib borib-olib keladigan avtobuslar uchun. `TrainingRoute` ham qoladi (keyin avtobus
+marshrutiga aylanadi).
+
+O‘chirildi: `walk-ins`, `bookings`, `integration` (e-avtotalim) modullari; `PracticalWalkIn`,
+`LessonBooking`, `InstructorAvailability`, `IntegrationSync`, `PracticeArea`, `PracticalVisit`,
+`PracticalLessonMetric`, `StudentLiveLocation` modellari va 5 enum; o‘quvchi telefon joylashuvi va
+instruktor “live lesson”; web poligon/yo‘nalish panellari va o‘quvchi kartasidagi “Amaliy” tab;
+mobil 8 ekran + o‘quvchi GPS servisi.
+
+4-bosqichda qayta yoziladi (hozir amaliy qismi o‘chirilgan, nazariy qismi ishlaydi): web `schedules`,
+`jadval` (TV kiosk), mobil `admin_schedules_screen`, `staff_main_tab` (instruktor bloki),
+`student_lessons_screen`; hisobotlar/dashboarddagi poligon ko‘rsatkichlari (hozir 0). Rollar
+(`INSTRUCTOR`, `PRACTICE_DESK`, `WALK_IN_MANAGE`) va imtihonlar ham 4-bosqichda.
+
+---
+
 ## 0. Ishni boshlashdan OLDIN (xavfsizlik — majburiy)
 
 Bu nusxa hali ham **ishlab turgan MControl** ga bog‘langan. Shularni birinchi navbatda uzish kerak,

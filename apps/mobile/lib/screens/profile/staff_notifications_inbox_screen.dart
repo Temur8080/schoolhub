@@ -11,7 +11,6 @@ import '../../theme/app_colors.dart';
 import '../../widgets/premium_card.dart';
 import '../../widgets/premium_scaffold.dart';
 import '../fleet_alerts_screen.dart';
-import '../mechanic_practical_screen.dart';
 import '../student_documents_screen.dart';
 
 class StaffNotificationsInboxScreen extends StatefulWidget {
@@ -196,21 +195,6 @@ class _StaffNotificationsInboxScreenState
       );
       if (mounted) await _loadInbox(silent: true);
       return;
-    }
-    final isPractical = type == 'LESSON_REMINDER' &&
-        (payload is Map &&
-            (payload['lessonType']?.toString() == 'PRACTICAL' ||
-                payload['plateNumber'] != null ||
-                payload['vehicleId'] != null));
-    if (isPractical && RoleAccess.canMechanicDepartures(await ApiClient.getUser())) {
-      if (!mounted) return;
-      await Navigator.push<void>(
-        context,
-        MaterialPageRoute(
-          builder: (_) => const MechanicPracticalScreen(),
-        ),
-      );
-      if (mounted) await _loadInbox(silent: true);
     }
     if (type == 'CONTRACT' ||
         (payload is Map && payload['contractId'] != null)) {

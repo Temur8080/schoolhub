@@ -297,13 +297,11 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
         const schedules = await this.prisma.schedule.findMany({
             where: {
                 endAt: { gte: lookback, lte: graceEnd },
-                bookingStatus: { not: 'CANCELLED' },
             },
             select: {
                 groupId: true,
                 studentId: true,
                 lessonType: true,
-                lessonBooking: { select: { studentId: true, status: true } },
             },
             take: 2000,
         });
@@ -316,8 +314,6 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
             for (const m of members) ids.add(m.id);
         }
         for (const s of schedules) {
-            const booked = s.lessonBooking?.status !== 'CANCELLED' ? s.lessonBooking?.studentId : null;
-            if (booked) ids.add(booked);
             if (s.studentId) ids.add(s.studentId);
         }
 
@@ -350,7 +346,6 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
                         groupId: student.groupId,
                         lessonType: 'THEORY',
                         endAt: { gte: from, lte: until },
-                        bookingStatus: { not: 'CANCELLED' },
                     },
                     select: {
                         id: true,
@@ -363,27 +358,7 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
                     },
                 })
                 : Promise.resolve([]),
-            this.prisma.lessonBooking.findMany({
-                where: {
-                    studentId: student.id,
-                    status: { not: 'CANCELLED' },
-                    endAt: { gte: from, lte: until },
-                },
-                select: {
-                    scheduleId: true,
-                    startAt: true,
-                    schedule: {
-                        select: {
-                            id: true,
-                            title: true,
-                            attendances: {
-                                where: { studentId: student.id },
-                                select: { status: true },
-                            },
-                        },
-                    },
-                },
-            }),
+            Promise.resolve([] as any[]),
         ]);
         const rows: Array<{ scheduleId: string; title: string | null; startAt: Date; status: string | null }> = [];
         for (const s of theory) {
@@ -637,17 +612,10 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
                         groupId: student.groupId,
                         lessonType: 'THEORY',
                         endAt: { lte: until },
-                        bookingStatus: { not: 'CANCELLED' },
                     },
                 })
                 : Promise.resolve(0),
-            this.prisma.lessonBooking.count({
-                where: {
-                    studentId,
-                    status: { not: 'CANCELLED' },
-                    endAt: { lte: until },
-                },
-            }),
+            Promise.resolve(0),
             this.prisma.paymentInstallment.findMany({
                 where: { studentId, status: PaymentStatus.PENDING },
                 select: { id: true, amount: true, dueDate: true },

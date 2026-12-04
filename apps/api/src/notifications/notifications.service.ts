@@ -130,14 +130,7 @@ export class NotificationsService {
         tomorrow.setHours(0, 0, 0, 0);
         const dayAfter = new Date(tomorrow);
         dayAfter.setDate(dayAfter.getDate() + 1);
-        const bookings = await this.prisma.lessonBooking.findMany({
-            where: {
-                organizationId,
-                status: 'CONFIRMED',
-                startAt: { gte: tomorrow, lt: dayAfter },
-            },
-            include: { student: true },
-        });
+        const bookings = ([] as any[]);
         for (const b of bookings) {
             if (!b.student.phone)
                 continue;

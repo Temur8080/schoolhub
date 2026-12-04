@@ -11,12 +11,10 @@ import { VehiclesModule } from './vehicles/vehicles.module';
 import { AttendanceModule } from './attendance/attendance.module';
 import { LmsModule } from './lms/lms.module';
 import { PaymentsModule } from './payments/payments.module';
-import { IntegrationModule } from './integration/integration.module';
 import { ReportsModule } from './reports/reports.module';
 import { PlatformModule } from './platform/platform.module';
 import { CoursesModule } from './courses/courses.module';
 import { TelematicsModule } from './telematics/telematics.module';
-import { BookingsModule } from './bookings/bookings.module';
 import { CrmModule } from './crm/crm.module';
 import { ClientAppModule } from './client-app/client-app.module';
 import { StaffAttendanceModule } from './staff-attendance/staff-attendance.module';
@@ -33,7 +31,6 @@ import { DisciplineModule } from './discipline/discipline.module';
 import { ExpensesModule } from './expenses/expenses.module';
 import { FuelPrepaidModule } from './fuel-prepaid/fuel-prepaid.module';
 import { ExamsModule } from './exams/exams.module';
-import { WalkInsModule } from './walk-ins/walk-ins.module';
 import { PublicOrgModule } from './public-org/public-org.module';
 import { PublicPayModule } from './public-pay/public-pay.module';
 @Global()
@@ -64,13 +61,10 @@ export class PrismaModule {
         ExpensesModule,
         FuelPrepaidModule,
         ExamsModule,
-        WalkInsModule,
-        IntegrationModule,
         ReportsModule,
         PlatformModule,
         CoursesModule,
         TelematicsModule,
-        BookingsModule,
         CrmModule,
         NotificationsModule,
         ClientAppModule,

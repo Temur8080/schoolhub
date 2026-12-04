@@ -323,36 +323,7 @@ export class CamerasService {
         start.setHours(0, 0, 0, 0);
         const end = new Date();
         end.setHours(23, 59, 59, 999);
-        const bookings = await this.prisma.lessonBooking.findMany({
-            where: {
-                organizationId: agent.organizationId,
-                startAt: { gte: start, lte: end },
-                ...(agent.branchId
-                    ? { student: { branchId: agent.branchId } }
-                    : {}),
-            },
-            include: {
-                instructor: { select: { id: true, firstName: true, lastName: true } },
-                vehicle: {
-                    select: {
-                        id: true,
-                        plateNumber: true,
-                        brand: true,
-                        model: true,
-                        studentCapacity: true,
-                    },
-                },
-                student: {
-                    select: {
-                        id: true,
-                        firstName: true,
-                        lastName: true,
-                        group: { select: { id: true, name: true } },
-                    },
-                },
-            },
-            orderBy: { startAt: 'asc' },
-        });
+        const bookings = ([] as any[]);
         const sessionMap = new Map<string, {
             id: string;
             startAt: string;

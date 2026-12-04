@@ -444,10 +444,6 @@ export class VehiclesService {
                 where: { vehicleId: id },
                 data: { vehicleId: null },
             });
-            await tx.lessonBooking.updateMany({
-                where: { vehicleId: id },
-                data: { vehicleId: null },
-            });
             // GpsDevice / VehicleEvent / VehicleServiceRecord — onDelete: Cascade
             await tx.vehicle.delete({ where: { id } });
         });
