@@ -2,7 +2,7 @@ import { Injectable, NotFoundException, BadRequestException, ForbiddenException,
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { StaffOnboardingStatus, UserRole } from '@prisma/client';
-import { normalizePhone, STAFF_ROLES } from '@avtomaktab/shared';
+import { normalizePhone, STAFF_ROLES } from '@schoolhub/shared';
 import { CompleteStaffProfileDto, EnrollBiometricDto, UpdateProfilePhotoDto } from './onboarding.dto';
 import { JwtPayload } from '../common/current-user.decorator';
 import { FaceMatchService } from '../common/face-match.service';

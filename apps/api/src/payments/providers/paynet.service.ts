@@ -5,7 +5,7 @@ import {
     Prisma,
     Student,
 } from '@prisma/client';
-import { normalizePhone } from '@avtomaktab/shared';
+import { normalizePhone } from '@schoolhub/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PlatformSettingsService } from '../../platform/platform-settings.service';
 

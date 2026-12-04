@@ -1061,7 +1061,7 @@ export class CamerasService {
     }
     async streamLiveMjpeg(organizationId: string, cameraId: string, user: JwtPayload, res: Response) {
         await this.assertCameraAccess(organizationId, cameraId, user);
-        const boundary = 'avtomaktab-frame';
+        const boundary = 'schoolhub-frame';
         res.status(200);
         res.setHeader('Content-Type', `multipart/x-mixed-replace; boundary=${boundary}`);
         res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');

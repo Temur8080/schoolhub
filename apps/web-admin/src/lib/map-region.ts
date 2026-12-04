@@ -1,5 +1,5 @@
 import L from 'leaflet';
-import { HAZORASP_BOUNDS, HAZORASP_CENTER } from '@avtomaktab/shared';
+import { HAZORASP_BOUNDS, HAZORASP_CENTER } from '@schoolhub/shared';
 export { HAZORASP_CENTER };
 export function hazaraspBounds(): L.LatLngBounds {
     return L.latLngBounds([HAZORASP_BOUNDS.south, HAZORASP_BOUNDS.west], [HAZORASP_BOUNDS.north, HAZORASP_BOUNDS.east]);

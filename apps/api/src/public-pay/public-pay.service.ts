@@ -5,7 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { PlatformSettingsService } from '../platform/platform-settings.service';
 import { ClickPaymentService } from '../payments/providers/click.service';
 import { PaynetPaymentService } from '../payments/providers/paynet.service';
-import { normalizePhone } from '@avtomaktab/shared';
+import { normalizePhone } from '@schoolhub/shared';
 
 @Injectable()
 export class PublicPayService {

@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, ConflictException, ForbiddenException, BadRequestException, } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateStaffDto, UpdateStaffDto } from '../platform/platform.dto';
-import { normalizePhone, UserRole, Permission, STAFF_ROLES, ROLE_DEFAULT_PERMISSIONS, ORG_PERMISSIONS, DIRECTOR_ONLY_PERMISSIONS, DIRECTOR_ONLY_ROLES, PERMISSION_LABELS, ROLE_LABELS, isPlatformRole } from '@avtomaktab/shared';
+import { normalizePhone, UserRole, Permission, STAFF_ROLES, ROLE_DEFAULT_PERMISSIONS, ORG_PERMISSIONS, DIRECTOR_ONLY_PERMISSIONS, DIRECTOR_ONLY_ROLES, PERMISSION_LABELS, ROLE_LABELS, isPlatformRole } from '@schoolhub/shared';
 import { PermissionsService } from '../common/permissions.service';
 import { BranchScopeService } from '../common/branch-scope.service';
 import { JwtPayload } from '../common/current-user.decorator';

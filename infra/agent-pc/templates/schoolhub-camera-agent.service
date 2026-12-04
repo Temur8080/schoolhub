@@ -7,7 +7,7 @@ Requires=wg-quick@wg0.service
 [Service]
 Type=simple
 WorkingDirectory=/opt/schoolhub/camera-agent
-ExecStart=/opt/schoolhub/camera-agent/.venv/bin/python -m avtomaktab_camera_agent
+ExecStart=/opt/schoolhub/camera-agent/.venv/bin/python -m schoolhub_camera_agent
 Restart=always
 RestartSec=5
 Environment=PYTHONUNBUFFERED=1

@@ -1,7 +1,7 @@
 import { Controller, Get, Post, Patch, Delete, Body, Param, Query, Sse, Res, StreamableFile, NotFoundException } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
-import { Permission } from '@avtomaktab/shared';
+import { Permission } from '@schoolhub/shared';
 import { Observable } from 'rxjs';
 import { TelematicsService } from './telematics.service';
 import { RegisterGpsDeviceDto, CreateRouteDto, UpdateRouteDto, AssignVehicleRouteDto, AssignVehicleInstructorDto, RouteGeometryDto, CreateFuelLocationDto, UpdateFuelLocationDto, UpdateStaffMonitoringSettingsDto, } from './telematics.dto';

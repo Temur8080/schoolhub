@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
-import { Permission } from '@avtomaktab/shared';
+import { Permission } from '@schoolhub/shared';
 import { ExamsService } from './exams.service';
 import { CreateExamBatchDto, ScheduleExamDto, UpdateExamDto } from './exams.dto';
 import { RequirePermissions, Roles } from '../common/decorators';

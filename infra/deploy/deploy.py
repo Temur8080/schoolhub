@@ -279,10 +279,10 @@ PY"""
             client,
             f"cd {APP_DIR} && "
             f"export NODE_OPTIONS='--max-old-space-size=3072' && "
-            f"npm run build --workspace=@avtomaktab/shared && "
-            f"npm run db:generate --workspace=@avtomaktab/api && "
-            f"npm run build --workspace=@avtomaktab/api && "
-            f"npm run build --workspace=@avtomaktab/web-admin",
+            f"npm run build --workspace=@schoolhub/shared && "
+            f"npm run db:generate --workspace=@schoolhub/api && "
+            f"npm run build --workspace=@schoolhub/api && "
+            f"npm run build --workspace=@schoolhub/web-admin",
             timeout=1800,
         )
         # Mavjud bazani baseline'ga o'tkazish (idempotent), keyin oddiy migrate deploy.

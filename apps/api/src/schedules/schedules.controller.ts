@@ -1,6 +1,6 @@
 import { Controller, Get, Post, Patch, Delete, Body, Param, Query } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
-import { Permission } from '@avtomaktab/shared';
+import { Permission } from '@schoolhub/shared';
 import { SchedulesService } from './schedules.service';
 import { CreateScheduleDto, UpdateScheduleDto } from './schedules.dto';
 import { RequirePermissions } from '../common/decorators';

@@ -1,8 +1,8 @@
 import { Injectable, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionPlan, UserRole } from '@prisma/client';
-import { Permission, ORG_PERMISSIONS } from '@avtomaktab/shared';
-import { normalizePhone } from '@avtomaktab/shared';
+import { Permission, ORG_PERMISSIONS } from '@schoolhub/shared';
+import { normalizePhone } from '@schoolhub/shared';
 import { hashPassword, normalizeLogin } from '../common/password.util';
 import { CreateRegionDto, CreateDistrictDto, CreateOrgWithDirectorDto, LockOrgPermissionsDto, AssignDirectorDto, SetUserCredentialsDto, } from './platform.dto';
 @Injectable()

@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "uz.avtomaktab" "\0"
-            VALUE "FileDescription", "avtomaktab_mobile" "\0"
+            VALUE "CompanyName", "uz.schoolhub" "\0"
+            VALUE "FileDescription", "schoolhub_mobile" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "avtomaktab_mobile" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 uz.avtomaktab. All rights reserved." "\0"
-            VALUE "OriginalFilename", "avtomaktab_mobile.exe" "\0"
-            VALUE "ProductName", "avtomaktab_mobile" "\0"
+            VALUE "InternalName", "schoolhub_mobile" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 uz.schoolhub. All rights reserved." "\0"
+            VALUE "OriginalFilename", "schoolhub_mobile.exe" "\0"
+            VALUE "ProductName", "schoolhub_mobile" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

@@ -2,7 +2,7 @@ import { IsString, IsOptional, IsArray, IsBoolean, IsEnum, IsNumber, Min, MinLen
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
-import { Permission } from '@avtomaktab/shared';
+import { Permission } from '@schoolhub/shared';
 export class CreateBranchItemDto {
     @ApiProperty({ example: 'Jonboy MCHJ' })
     @IsString()

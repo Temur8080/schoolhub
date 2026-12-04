@@ -1,5 +1,5 @@
 const stringsUz = <String, String>{
-  'appName': 'Avtomaktab',
+  'appName': 'SchoolHub',
   'loading': 'Yuklanmoqda...',
   'error': 'Xatolik',
   'retry': 'Qayta urinish',
@@ -32,7 +32,7 @@ const stringsUz = <String, String>{
   'forgotPassword': 'Parolni unutdingizmi?',
   'forgotPasswordTitle': 'Parolni tiklash',
   'forgotPasswordBody':
-      'Parolni faqat direktor yoki tizim administratori tiklay oladi. Ularga murojaat qiling yoki avtomaktab ofisiga boring.',
+      'Parolni faqat direktor yoki tizim administratori tiklay oladi. Ularga murojaat qiling yoki maktab ma’muriyatiga boring.',
   'biometricLogin': 'Biometrik bilan kirish',
   'apiOffline': 'Serverga ulanish yo‘q',
   'apiOnline': 'Server ulangan',
@@ -198,10 +198,10 @@ const stringsUz = <String, String>{
   'gpsEnable': 'Joylashuvni yoqish',
   'locDisclosureTitle': 'Joylashuv ma’lumotlari yig‘iladi',
   'locDisclosureBody':
-      'MControl joylashuv ma’lumotlarini yig‘adi va ulardan foydalanadi. Aniq joylashuv davomatni tasdiqlash, sizni avtomaktab xaritasida ko‘rsatish va dars yoki ish joyini tekshirish uchun kerak. Bu ma’lumotlar avtomaktab serveriga (mcontrol.uz) yuboriladi. Joylashuv faqat shu funksiyalardan foydalanganda yig‘iladi.',
+      'SchoolHub xodimlar joylashuv ma’lumotlarini yig‘adi va ulardan foydalanadi. Aniq joylashuv davomatni tasdiqlash, maktab avtobusini xaritada ko‘rsatish va ish joyini tekshirish uchun kerak. Bu ma’lumotlar maktab serveriga yuboriladi. Joylashuv faqat shu funksiyalardan foydalanganda yig‘iladi.',
   'locDisclosureBgTitle': 'Fondagi joylashuv',
   'locDisclosureBgBody':
-      'MControl dars yoki ish vaqtida ilova yopiq yoki ishlatilmayotgan bo‘lsa ham joylashuv ma’lumotini yig‘ishda davom etadi va uni avtomaktab serveriga yuboradi. Bu davomat va jonli kuzatuv aniq bo‘lishi uchun kerak.',
+      'SchoolHub ish vaqtida (masalan, avtobus qatnovi paytida) ilova yopiq yoki ishlatilmayotgan bo‘lsa ham joylashuv ma’lumotini yig‘ishda davom etadi va uni maktab serveriga yuboradi. Bu davomat va avtobusni jonli kuzatish aniq bo‘lishi uchun kerak.',
   'locDisclosureAgree': 'Roziman',
   'locDisclosureDecline': 'Rad etaman',
   'gpsOpenSettings': 'Sozlamalar',
@@ -654,8 +654,8 @@ const stringsUz = <String, String>{
   'fleetMapSourceVehicle': 'Mashina GPS',
   'fleetMapSourceAttendance': 'Davomat',
   'fleetMapSourceOffice': 'Ofis (taxminiy)',
-  'fleetMapLiveTitle': 'Avtomaktab · jonli xarita',
-  'fleetMapPausedTitle': 'Avtomaktab · pauza',
+  'fleetMapLiveTitle': 'SchoolHub · jonli xarita',
+  'fleetMapPausedTitle': 'SchoolHub · pauza',
   'fleetMapQuick': 'TEZKOR',
   'fleetMapRoute': 'Marshrut',
   'fleetMapFuel': 'Yoqilg‘i',
@@ -1487,7 +1487,7 @@ const stringsUz = <String, String>{
   'adminKpiTotal': 'Jami',
   'adminFilterQualified': 'Malakali',
   'adminFilterConverted': 'Konvert',
-  'brandTagline': 'Haydovchilik maktabi',
+  'brandTagline': 'Xususiy maktab',
   'qrAttendanceTitle': 'QR kod orqali davomat',
   'qrCodeLabel': 'QR kod',
   'qrCodeHint': 'Masalan: A1B2C3D4',

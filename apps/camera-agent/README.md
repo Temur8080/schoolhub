@@ -1,4 +1,4 @@
-# Avtomaktab Kamera Agenti (PC)
+# SchoolHub Kamera Agenti (PC)
 
 Filial PC da ishlaydi. Mahalliy tarmoqda kameralarni avtomatik topadi va web admin ga kadrlarni (HLS/MJPEG) yuboradi.
 
@@ -8,7 +8,7 @@ Filial PC da ishlaydi. Mahalliy tarmoqda kameralarni avtomatik topadi va web adm
 cd apps/camera-agent/python
 copy config.example.json config.json
 # config.json ga apiUrl va agentToken kiriting
-python -m avtomaktab_camera_agent
+python -m schoolhub_camera_agent
 ```
 
 **EXE yig‘ish va o‘rnatish:** `python/README.md` ni o‘qing.

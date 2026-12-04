@@ -1,7 +1,7 @@
 import { Controller, Get, Post, Patch, Body, Param, Query } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
-import { Permission } from '@avtomaktab/shared';
+import { Permission } from '@schoolhub/shared';
 import { BranchesService } from './branches.service';
 import { CreateBranchDto, UpdateBranchDto } from './branches.dto';
 import { Roles, RequirePermissions } from '../common/decorators';

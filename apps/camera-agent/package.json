@@ -1,10 +1,10 @@
 {
-  "name": "@avtomaktab/camera-agent",
+  "name": "@schoolhub/camera-agent",
   "version": "0.1.0",
   "private": true,
-  "description": "Avtomaktab PC kamera agenti (Python). Ishga tushirish: python/README.md",
+  "description": "SchoolHub PC kamera agenti (Python). Ishga tushirish: python/README.md",
   "scripts": {
-    "start": "cd python && python -m avtomaktab_camera_agent",
-    "dev": "cd python && python -m avtomaktab_camera_agent"
+    "start": "cd python && python -m schoolhub_camera_agent",
+    "dev": "cd python && python -m schoolhub_camera_agent"
   }
 }

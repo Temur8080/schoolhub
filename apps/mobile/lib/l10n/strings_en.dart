@@ -1,5 +1,5 @@
 const stringsEn = <String, String>{
-  'appName': 'Avtomaktab',
+  'appName': 'SchoolHub',
   'loading': 'Loading...',
   'error': 'Error',
   'retry': 'Retry',
@@ -32,7 +32,7 @@ const stringsEn = <String, String>{
   'forgotPassword': 'Forgot password?',
   'forgotPasswordTitle': 'Reset password',
   'forgotPasswordBody':
-      'Only the director or system admin can reset your password. Contact them or visit the driving school office.',
+      'Only the director or system admin can reset your password. Contact them or visit the school office.',
   'biometricLogin': 'Sign in with biometrics',
   'apiOffline': 'No server connection',
   'apiOnline': 'Server connected',
@@ -198,10 +198,10 @@ const stringsEn = <String, String>{
   'gpsEnable': 'Enable location',
   'locDisclosureTitle': 'Location data is collected',
   'locDisclosureBody':
-      'MControl collects location data and uses it. Precise location is collected to confirm attendance, show you on the driving-school map, and check the lesson or workplace. This data is sent to the driving-school server (mcontrol.uz). Location is collected only when you use these features.',
+      'SchoolHub collects staff location data and uses it. Precise location is collected to confirm attendance, show the school bus on the map, and check the workplace. This data is sent to the school\'s server. Location is collected only when you use these features.',
   'locDisclosureBgTitle': 'Background location',
   'locDisclosureBgBody':
-      'MControl also collects location data in the background during a lesson or work hours, even when the app is closed or not in use, and sends it to the driving-school server. This keeps attendance and live tracking accurate.',
+      'SchoolHub also collects location data in the background during work hours (for example, during a school bus run), even when the app is closed or not in use, and sends it to the school\'s server. This keeps attendance and bus tracking accurate.',
   'locDisclosureAgree': 'Agree',
   'locDisclosureDecline': 'Decline',
   'gpsOpenSettings': 'Settings',
@@ -651,8 +651,8 @@ const stringsEn = <String, String>{
   'fleetMapSourceVehicle': 'Vehicle GPS',
   'fleetMapSourceAttendance': 'Attendance',
   'fleetMapSourceOffice': 'Office (approx.)',
-  'fleetMapLiveTitle': 'Avtomaktab · live map',
-  'fleetMapPausedTitle': 'Avtomaktab · paused',
+  'fleetMapLiveTitle': 'SchoolHub · live map',
+  'fleetMapPausedTitle': 'SchoolHub · paused',
   'fleetMapQuick': 'QUICK',
   'fleetMapRoute': 'Route',
   'fleetMapFuel': 'Fuel',
@@ -1482,7 +1482,7 @@ const stringsEn = <String, String>{
   'adminKpiTotal': 'Total',
   'adminFilterQualified': 'Qualified',
   'adminFilterConverted': 'Converted',
-  'brandTagline': 'Driving school',
+  'brandTagline': 'Private school',
   'qrAttendanceTitle': 'QR attendance',
   'qrCodeLabel': 'QR code',
   'qrCodeHint': 'e.g. A1B2C3D4',

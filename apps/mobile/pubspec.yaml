@@ -1,5 +1,5 @@
-name: avtomaktab_mobile
-description: "Avtomaktab — o'quvchi va instruktor mobil ilovasi"
+name: schoolhub_mobile
+description: "SchoolHub — xususiy maktab xodimlari, o'quvchilar va ota-onalar uchun mobil ilova"
 publish_to: 'none'
 
 version: 1.0.6+14

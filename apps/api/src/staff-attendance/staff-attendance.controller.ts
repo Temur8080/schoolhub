@@ -1,7 +1,7 @@
 import { Controller, Get, Post, Patch, Delete, Body, Param, Query, Sse } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
-import { Permission, STAFF_ROLES } from '@avtomaktab/shared';
+import { Permission, STAFF_ROLES } from '@schoolhub/shared';
 import { Observable } from 'rxjs';
 import { StaffAttendanceService } from './staff-attendance.service';
 import { CreateStaffWorkScheduleDto, UpdateStaffWorkScheduleDto, ApplyOfficeLocationDto, StaffCheckDto, AdminStaffCheckDto, } from './staff-attendance.dto';

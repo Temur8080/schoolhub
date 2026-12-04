@@ -1,7 +1,7 @@
 import { Controller, Get, Post, Patch, Delete, Body, Param, Query } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
-import { Permission } from '@avtomaktab/shared';
+import { Permission } from '@schoolhub/shared';
 import { CrmService } from './crm.service';
 import { SocialLeadsService } from './social-leads.service';
 import { CreateLeadDto, ConvertLeadDto, UpdateLeadDto } from './crm.dto';

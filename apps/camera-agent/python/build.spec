@@ -3,7 +3,7 @@
 block_cipher = None
 
 a = Analysis(
-    ["avtomaktab_camera_agent/__main__.py"],
+    ["schoolhub_camera_agent/__main__.py"],
     pathex=[],
     binaries=[],
     datas=[("config.example.json", ".")],
@@ -26,7 +26,7 @@ exe = EXE(
     a.zipfiles,
     a.datas,
     [],
-    name="AvtomaktabCameraAgent",
+    name="SchoolHubCameraAgent",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

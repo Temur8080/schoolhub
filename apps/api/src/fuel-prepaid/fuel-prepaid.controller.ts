@@ -1,7 +1,7 @@
 import { Controller, ForbiddenException, Get, Param, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
-import { Permission } from '@avtomaktab/shared';
+import { Permission } from '@schoolhub/shared';
 import { Roles, RequirePermissions } from '../common/decorators';
 import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
 import { FuelPrepaidService } from './fuel-prepaid.service';

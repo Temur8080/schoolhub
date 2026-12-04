@@ -7,7 +7,7 @@
  *   REPORT_HTML=/path/report.html node scripts/paynet-report.mjs
  *
  * Diqqat: bitta to'lov yaratadi va bekor qiladi (REFUNDED yozuv qoladi) — test o'quvchida ishlating.
- * Bu MControl ichki testi; Paynet rasmiy hisoboti emas.
+ * Bu SchoolHub ichki testi; Paynet rasmiy hisoboti emas.
  */
 import { writeFileSync } from 'node:fs';
 
@@ -134,7 +134,7 @@ if (OUT) {
     }).join('');
     const fieldRows = Object.entries(responseFields).flatMap(([m, f]) =>
         Object.entries(f).map(([k, v], i) => `<tr><td class="mono">${i === 0 ? m : ''}</td><td class="mono">${esc(k)}</td><td class="mono">${esc(v)}</td><td class="mono">${typeof v}</td></tr>`)).join('');
-    const html = `<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>Отчёт о проверке Paynet API — MControl</title><style>
+    const html = `<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>Отчёт о проверке Paynet API — SchoolHub</title><style>
 @page{size:A4 landscape;margin:10mm}
 body{font-family:Inter,Arial,Helvetica,sans-serif;color:#111827;margin:24px;background:#fff}
 .sum>div:nth-child(2){flex:1}.ghead b{white-space:nowrap}.count{white-space:nowrap}.sum h2{white-space:nowrap}
@@ -177,7 +177,7 @@ ${results.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.group)}: ${esc(x.name)
 </table>
 <h3>Поля в ответах (fields)</h3>
 <table><tr><th>Метод</th><th>Поле</th><th>Значение</th><th>Тип</th></tr>${fieldRows}</table>
-<p class="foot">Внутренний отчёт MControl в формате Paynet API tester (не официальный отчёт Paynet). Дата: ${tashkent()} (Ташкент). Сумма тестового платежа: ${AMOUNT} тийин (${AMOUNT / 100} сум); balance и amount_due — в сумах; платёж отменён.</p>
+<p class="foot">Внутренний отчёт SchoolHub в формате Paynet API tester (не официальный отчёт Paynet). Дата: ${tashkent()} (Ташкент). Сумма тестового платежа: ${AMOUNT} тийин (${AMOUNT / 100} сум); balance и amount_due — в сумах; платёж отменён.</p>
 </section></body></html>`;
     writeFileSync(OUT, html);
     console.log('HTML:', OUT);

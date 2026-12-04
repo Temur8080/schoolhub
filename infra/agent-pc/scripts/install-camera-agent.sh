@@ -2,7 +2,7 @@
 # Agent PC: install/update camera agent under /opt/schoolhub/camera-agent
 # Usage:
 #   WG_IP=10.67.0.4 SRC=/path/to/apps/camera-agent/python ./install-camera-agent.sh
-# SRC ichida avtomaktab_camera_agent/ va requirements*.txt bo‘lishi kerak.
+# SRC ichida schoolhub_camera_agent/ va requirements*.txt bo‘lishi kerak.
 set -euo pipefail
 
 WG_IP="${WG_IP:?WG_IP majburiy (masalan 10.67.0.4)}"

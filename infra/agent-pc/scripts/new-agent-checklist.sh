@@ -3,7 +3,7 @@
 # Usage: ./new-agent-checklist.sh agent2 10.67.0.4
 set -euo pipefail
 
-NAME="${1:-avtomaktabN}"
+NAME="${1:-schoolN}"
 WG_IP="${2:-10.67.0.N}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 REPO="$(cd "$ROOT/../.." && pwd)"

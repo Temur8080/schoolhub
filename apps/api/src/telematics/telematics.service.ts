@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
-import { HAZORASP_CENTER, STAFF_ROLES, ROLE_LABELS } from '@avtomaktab/shared';
+import { HAZORASP_CENTER, STAFF_ROLES, ROLE_LABELS } from '@schoolhub/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { RegisterGpsDeviceDto, GpsWebhookDto, CreateRouteDto, UpdateRouteDto, InstructorLocationDto, CreateFuelLocationDto, UpdateFuelLocationDto, UpdateStaffMonitoringSettingsDto } from './telematics.dto';
 import { GpsAlertType, UserRole, VehicleEventType, VehicleStatus, Prisma } from '@prisma/client';

@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { StaffSalaryPeriod, UserRole } from '@prisma/client';
-import { STAFF_ROLES } from '@avtomaktab/shared';
+import { STAFF_ROLES } from '@schoolhub/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { JwtPayload } from '../common/current-user.decorator';
 import { PRACTICAL_DEADLINE_RE } from '../common/geo.util';

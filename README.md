@@ -1,6 +1,9 @@
-# Avtomaktab SaaS Platform
+# SchoolHub
 
-O'zbekistondagi avtomaktablar uchun to'liq raqamlashtirish platformasi.
+O'zbekistondagi xususiy maktablar uchun boshqaruv platformasi: o'quvchilar, ota-onalar, xodimlar,
+to'lovlar, davomat, ish haqi, kameralar va maktab avtobuslari (GPS).
+
+Moslashtirish rejasi va holati: [docs/SCHOOL_ADAPTATION_PLAN.md](docs/SCHOOL_ADAPTATION_PLAN.md).
 
 ## Tuzilma
 
@@ -44,7 +47,7 @@ npm run db:seed
 
 **Migratsiyalar:** `prisma/migrations/` da bitta `00000000000000_baseline` (butun sxema) va undan keyingilar.
 Eski migratsiyalar faqat tarix uchun `prisma/migrations_archive/` da. Eski yoki `db push` bilan yaratilgan
-bazani o‘tkazish (idempotent, deploy shuni ishlatadi): `npm run db:upgrade --workspace=@avtomaktab/api`.
+bazani o‘tkazish (idempotent, deploy shuni ishlatadi): `npm run db:upgrade --workspace=@schoolhub/api`.
 Yangi o‘zgarish: `npx prisma migrate dev --name <nom>` (`db push` emas).
 
 `apps/api/.env` avtomatik `127.0.0.1:5435` ga moslashtiriladi. To‘xtatish: `npm run db:down`.
@@ -110,5 +113,4 @@ OTP mock (agar yoqilgan bo‘lsa): `123456`
 
 - [Qonuniy talablar](docs/compliance/legal-requirements.md)
 - [e-avtota'lim.uz integratsiya](docs/integration/e-avtotalim.md)
-- [Benchmark](docs/benchmark/e-avtomaktab.md)
 - [UI spetsifikatsiyalari](docs/design/screen-specs.md)

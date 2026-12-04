@@ -74,14 +74,14 @@ class LocationService {
     if (permission == LocationPermission.denied) {
       if (_disclosureDeclined && !interactive) {
         throw LocationPermissionException(
-          'Joylashuv ruxsati kerak. Ruxsat bering yoki Sozlamalar → Ilovalar → Avtomaktab dan yoqing.',
+          'Joylashuv ruxsati kerak. Ruxsat bering yoki Sozlamalar → Ilovalar → SchoolHub dan yoqing.',
         );
       }
       final agreed = await LocationDisclosure.ask();
       if (!agreed) {
         _disclosureDeclined = true;
         throw LocationPermissionException(
-          'Joylashuv ruxsati kerak. Ruxsat bering yoki Sozlamalar → Ilovalar → Avtomaktab dan yoqing.',
+          'Joylashuv ruxsati kerak. Ruxsat bering yoki Sozlamalar → Ilovalar → SchoolHub dan yoqing.',
         );
       }
       _disclosureDeclined = false;
@@ -91,12 +91,12 @@ class LocationService {
     }
     if (permission == LocationPermission.denied) {
       throw LocationPermissionException(
-        'Joylashuv ruxsati kerak. Ruxsat bering yoki Sozlamalar → Ilovalar → Avtomaktab dan yoqing.',
+        'Joylashuv ruxsati kerak. Ruxsat bering yoki Sozlamalar → Ilovalar → SchoolHub dan yoqing.',
       );
     }
     if (permission == LocationPermission.deniedForever) {
       throw LocationPermissionException(
-        'Joylashuv ruxsati bloklangan. Telefon sozlamalaridan Avtomaktab uchun joylashuvni yoqing.',
+        'Joylashuv ruxsati bloklangan. Telefon sozlamalaridan SchoolHub uchun joylashuvni yoqing.',
       );
     }
 
@@ -107,7 +107,7 @@ class LocationService {
       final accuracyStatus = await Geolocator.getLocationAccuracy();
       if (accuracyStatus == LocationAccuracyStatus.reduced) {
         throw LocationPermissionException(
-          'Aniq joylashuv kerak. Sozlamalarda Avtomaktab uchun “Aniq joylashuv”ni yoqing.',
+          'Aniq joylashuv kerak. Sozlamalarda SchoolHub uchun “Aniq joylashuv”ni yoqing.',
         );
       }
     }

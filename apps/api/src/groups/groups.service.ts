@@ -2,7 +2,7 @@ import { Injectable, NotFoundException, BadRequestException, ForbiddenException,
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CreateGroupDto, ExamReminderDto, UpdateGroupDto } from './groups.dto';
-import { MAX_GROUP_SIZE } from '@avtomaktab/shared';
+import { MAX_GROUP_SIZE } from '@schoolhub/shared';
 import { BranchScopeService } from '../common/branch-scope.service';
 import { JwtPayload } from '../common/current-user.decorator';
 import { OfficialExamStatus, OfficialExamType, SmsTemplate, StudentStatus, UserRole } from '@prisma/client';

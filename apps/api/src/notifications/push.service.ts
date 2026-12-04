@@ -27,7 +27,7 @@ export interface PushMessage {
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
-const ANDROID_CHANNEL_ID = 'mcontrol_default';
+const ANDROID_CHANNEL_ID = 'schoolhub_default';
 const MAX_PARALLEL = 10;
 
 @Injectable()

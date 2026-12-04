@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException, } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { StaffCheckType, StaffOnboardingStatus, StaffVerifyMethod, UserRole } from '@prisma/client';
-import { STAFF_ROLES } from '@avtomaktab/shared';
+import { STAFF_ROLES } from '@schoolhub/shared';
 import { CreateStaffWorkScheduleDto, UpdateStaffWorkScheduleDto, StaffCheckDto, AdminStaffCheckDto, } from './staff-attendance.dto';
 import { distanceMeters, parseTimeToMinutes, nowMinutesLocal, todayDayOfWeek, formatTimeLocal, formatDateLocal, tashkentDayBounds, tashkentParts, tashkentDateTime, } from '../common/geo.util';
 import { JwtPayload } from '../common/current-user.decorator';

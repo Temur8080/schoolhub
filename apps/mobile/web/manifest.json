@@ -1,6 +1,6 @@
 {
-    "name": "avtomaktab_mobile",
-    "short_name": "avtomaktab_mobile",
+    "name": "schoolhub_mobile",
+    "short_name": "schoolhub_mobile",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

@@ -17,10 +17,6 @@ function isAllowedCorsOrigin(origin: string | undefined): boolean {
         'http://localhost:3002',
         'http://127.0.0.1:3000',
         'http://127.0.0.1:3002',
-        'https://mcontrol.uz',
-        'https://www.mcontrol.uz',
-        'http://mcontrol.uz',
-        'http://www.mcontrol.uz',
         ...(process.env.CORS_ORIGINS?.split(',').map((s) => s.trim()).filter(Boolean) ?? []),
     ];
     if (staticOrigins.includes(origin))
@@ -94,8 +90,8 @@ async function bootstrap() {
     const swaggerEnabled = !isProd || process.env.SWAGGER_ENABLED === 'true';
     if (swaggerEnabled) {
         const config = new DocumentBuilder()
-            .setTitle('Avtomaktab API')
-            .setDescription('Driving school SaaS platform API')
+            .setTitle('SchoolHub API')
+            .setDescription('SchoolHub — private school management platform API')
             .setVersion('0.1.0')
             .addBearerAuth()
             .build();

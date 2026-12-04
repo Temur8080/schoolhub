@@ -17,7 +17,7 @@
     "forceConsistentCasingInFileNames": true,
     "noFallthroughCasesInSwitch": true,
     "paths": {
-      "@avtomaktab/shared": ["./../../packages/shared/dist"]
+      "@schoolhub/shared": ["./../../packages/shared/dist"]
     }
   }
 }

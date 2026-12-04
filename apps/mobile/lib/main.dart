@@ -38,17 +38,17 @@ void main() {
   ]);
   StaffLocationService.initPlugin();
   unawaited(StudentLessonReminderService.instance.init());
-  runApp(const AvtomaktabApp());
+  runApp(const SchoolHubApp());
 }
 
-class AvtomaktabApp extends StatefulWidget {
-  const AvtomaktabApp({super.key});
+class SchoolHubApp extends StatefulWidget {
+  const SchoolHubApp({super.key});
 
   @override
-  State<AvtomaktabApp> createState() => _AvtomaktabAppState();
+  State<SchoolHubApp> createState() => _SchoolHubAppState();
 }
 
-class _AvtomaktabAppState extends State<AvtomaktabApp> {
+class _SchoolHubAppState extends State<SchoolHubApp> {
   bool _booting = true;
   bool _loggedIn = false;
   bool _pinUnlocked = false;

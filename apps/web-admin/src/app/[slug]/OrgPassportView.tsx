@@ -1,5 +1,7 @@
 'use client';
 
+import { APP_BRAND } from '@/lib/brand';
+
 export type PassportContact = { role: string; name: string; phone: string };
 
 export type PassportData = {
@@ -73,7 +75,7 @@ export function OrgPassportView({ data }: { data: PassportData }) {
     {
       value: data.stats.studentsGraduated,
       label: 'Guvohnoma olganlar',
-      hint: 'Maktabni bitirib haydovchilik guvohnomasiga chiqqan bitiruvchilar',
+      hint: 'Maktabni muvaffaqiyatli bitirgan o‘quvchilar',
     },
     {
       value: data.stats.vehicles,
@@ -127,7 +129,7 @@ export function OrgPassportView({ data }: { data: PassportData }) {
 
         <div className="org-pass__hero-inner">
           {place ? <p className="org-pass__place">{place}</p> : null}
-          <p className="org-pass__eyebrow">Rasmiy avtomaktab passporti</p>
+          <p className="org-pass__eyebrow">Rasmiy maktab passporti</p>
           <h1 className="org-pass__brand">{data.name}</h1>
           <p className="org-pass__tagline">{data.tagline}</p>
           <p className="org-pass__hero-note">
@@ -251,7 +253,7 @@ export function OrgPassportView({ data }: { data: PassportData }) {
               Tashrif qog‘ozi / QR
             </a>
             {' · '}
-            mcontrol.uz/{data.slug}
+            {APP_BRAND.domain}/{data.slug}
           </span>
         </div>
       </footer>

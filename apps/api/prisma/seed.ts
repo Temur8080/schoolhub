@@ -1,5 +1,5 @@
 import { PrismaClient, UserRole, StudentStatus, LessonType } from '@prisma/client';
-import { ORG_PERMISSIONS } from '@avtomaktab/shared';
+import { ORG_PERMISSIONS } from '@schoolhub/shared';
 import * as bcrypt from 'bcrypt';
 
 const prisma = new PrismaClient();
@@ -160,10 +160,10 @@ async function main() {
   });
 
   const org = await prisma.organization.upsert({
-    where: { slug: 'demo-avtomaktab' },
+    where: { slug: 'demo-maktab' },
     update: {
-      name: 'Avtomaktab',
-      email: 'info@mcontrol.uz',
+      name: 'SchoolHub Demo Maktab',
+      email: 'info@example.com',
       regionId: region.id,
       districtId: district.id,
       lockedPermissions: [],
@@ -174,12 +174,12 @@ async function main() {
       ),
     },
     create: {
-      name: 'Avtomaktab',
-      slug: 'demo-avtomaktab',
+      name: 'SchoolHub Demo Maktab',
+      slug: 'demo-maktab',
       licenseNo: 'LIC-2024-001',
       inn: '123456789',
       phone: '+998712345678',
-      email: 'info@mcontrol.uz',
+      email: 'info@example.com',
       address: 'Toshkent sh., Chilonzor tumani',
       regionId: region.id,
       districtId: district.id,

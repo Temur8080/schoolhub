@@ -1,5 +1,5 @@
-export { Permission, PERMISSION_LABELS, ORG_PERMISSIONS, ROLE_LABELS, hasPermission, canManageSchedule, canManageWalkIn, canOrganizePracticalSchedule, isPlatformRole, roleImpliesPermission, DIRECTOR_ONLY_PERMISSIONS, DIRECTOR_ONLY_ROLES, ROLE_DEFAULT_PERMISSIONS, } from '@avtomaktab/shared';
-import { Permission, STAFF_ROLES, ROLE_LABELS, hasPermission, isPlatformRole, roleImpliesPermission } from '@avtomaktab/shared';
+export { Permission, PERMISSION_LABELS, ORG_PERMISSIONS, ROLE_LABELS, hasPermission, canManageSchedule, canManageWalkIn, canOrganizePracticalSchedule, isPlatformRole, roleImpliesPermission, DIRECTOR_ONLY_PERMISSIONS, DIRECTOR_ONLY_ROLES, ROLE_DEFAULT_PERMISSIONS, } from '@schoolhub/shared';
+import { Permission, STAFF_ROLES, ROLE_LABELS, hasPermission, isPlatformRole, roleImpliesPermission } from '@schoolhub/shared';
 export const STAFF_ROLE_OPTIONS = STAFF_ROLES.map((role) => ({
     value: role as string,
     label: ROLE_LABELS[role],

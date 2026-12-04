@@ -77,7 +77,7 @@ class AppPreferences {
   static const _notifyAttendanceKey = 'notify_attendance';
   static const _notifyTasksKey = 'notify_tasks';
   static const _staffBgGpsKey = 'staff_bg_gps_enabled';
-  static const _activeBranchKey = 'avtomaktab.activeBranchId';
+  static const _activeBranchKey = 'schoolhub.activeBranchId';
 
   static Future<AppLanguage> getLanguage() async {
     final prefs = await SharedPreferences.getInstance();

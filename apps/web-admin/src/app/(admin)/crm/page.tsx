@@ -272,7 +272,7 @@ export default function CrmPage() {
               <label className="field-label">Bot token (@BotFather)</label>
               <input className="input" type="password" placeholder={social?.telegramConfigured ? 'Yangi token (ixtiyoriy)' : '123456:ABC...'} value={integForm.telegramBotToken} onChange={(e) => setIntegForm((f) => ({ ...f, telegramBotToken: e.target.value }))} style={{ marginBottom: 10 }}/>
               <label className="field-label">Bot username</label>
-              <input className="input" placeholder="avtomaktab_bot" value={integForm.telegramBotUsername} onChange={(e) => setIntegForm((f) => ({ ...f, telegramBotUsername: e.target.value }))} style={{ marginBottom: 10 }}/>
+              <input className="input" placeholder="maktab_bot" value={integForm.telegramBotUsername} onChange={(e) => setIntegForm((f) => ({ ...f, telegramBotUsername: e.target.value }))} style={{ marginBottom: 10 }}/>
               {social?.telegramWebhookUrl && (<div style={{ marginBottom: 10 }}>
                   <label className="field-label">Webhook URL</label>
                   <div style={{ display: 'flex', gap: 8 }}>
@@ -298,7 +298,7 @@ export default function CrmPage() {
                 Holat: {social?.metaConfigured ? `ulangan ${social.metaPageAccessTokenMasked}` : 'sozlanmagan'}
               </p>
               <label className="field-label">Verify token (o‘zingiz tanlang)</label>
-              <input className="input" type="password" placeholder={social?.metaVerifyTokenSet ? 'Yangi verify token' : 'masalan: avtomaktab-verify'} value={integForm.metaVerifyToken} onChange={(e) => setIntegForm((f) => ({ ...f, metaVerifyToken: e.target.value }))} style={{ marginBottom: 10 }}/>
+              <input className="input" type="password" placeholder={social?.metaVerifyTokenSet ? 'Yangi verify token' : 'masalan: maktab-verify'} value={integForm.metaVerifyToken} onChange={(e) => setIntegForm((f) => ({ ...f, metaVerifyToken: e.target.value }))} style={{ marginBottom: 10 }}/>
               <label className="field-label">Page access token</label>
               <input className="input" type="password" placeholder={social?.metaPageAccessTokenMasked ? 'Yangi token' : 'EAAB...'} value={integForm.metaPageAccessToken} onChange={(e) => setIntegForm((f) => ({ ...f, metaPageAccessToken: e.target.value }))} style={{ marginBottom: 10 }}/>
               <label className="field-label">App secret (ixtiyoriy, imzo tekshiruvi)</label>

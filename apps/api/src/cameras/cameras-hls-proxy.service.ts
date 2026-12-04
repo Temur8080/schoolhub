@@ -87,9 +87,9 @@ export class CamerasHlsProxyService {
             const fwdProto = (res.req.get('x-forwarded-proto') || '').split(',')[0].trim();
             const fwdHost = (res.req.get('x-forwarded-host') || '').split(',')[0].trim();
             const proto = fwdProto || res.req.protocol || 'https';
-            const host = fwdHost || res.req.get('host') || 'mcontrol.uz';
+            const host = fwdHost || res.req.get('host') || 'localhost';
             // Always prefer https for public playlist URLs (mixed-content safe).
-            const safeProto = proto === 'http' && host.includes('mcontrol.uz') ? 'https' : proto;
+            const safeProto = proto === 'http' && !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) ? 'https' : proto;
             const apiBase = `${safeProto}://${host}/api/v1`;
             const body = this.rewritePlaylist(text, apiBase, organizationId, cameraId, token);
             res.setHeader('Content-Type', contentType);

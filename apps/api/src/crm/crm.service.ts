@@ -3,7 +3,7 @@ import { CrmLeadStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CreateLeadDto, ConvertLeadDto, UpdateLeadDto } from './crm.dto';
-import { normalizePhone } from '@avtomaktab/shared';
+import { normalizePhone } from '@schoolhub/shared';
 
 const CRM_STATUS_ALIASES: Record<string, CrmLeadStatus> = {
     NEW: CrmLeadStatus.LEAD,

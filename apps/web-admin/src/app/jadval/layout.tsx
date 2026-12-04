@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 export const metadata: Metadata = {
-    title: 'Amaliy jadval · Avtomaktab',
+    title: 'Dars jadvali · SchoolHub',
     description: 'Bugungi amaliy mashg‘ulotlar — katta monitor',
 };
 export const viewport: Viewport = {

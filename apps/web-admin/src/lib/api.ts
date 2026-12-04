@@ -1,4 +1,4 @@
-import { Permission } from '@avtomaktab/shared';
+import { Permission } from '@schoolhub/shared';
 export interface AuthUser {
     id: string;
     phone: string;

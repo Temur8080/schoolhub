@@ -62,7 +62,7 @@ export async function generateMetadata({
   if (!data) return { title: 'Topilmadi' };
   return {
     title: `${data.name} — tashrif qog‘ozi`,
-    description: 'QR kod orqali avtomaktab passportini ochish',
+    description: 'QR kod orqali maktab passportini ochish',
   };
 }
 

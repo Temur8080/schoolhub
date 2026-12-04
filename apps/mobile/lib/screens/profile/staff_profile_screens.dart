@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../constants/app_brand.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -817,7 +818,7 @@ class _StaffProfileHelpScreenState extends State<StaffProfileHelpScreen> {
                 SizedBox(height: 8),
                 _contactRow(Icons.phone_rounded, '+998 71 000 00 00'),
                 const SizedBox(height: 6),
-                _contactRow(Icons.email_outlined, 'support@avtomaktab.uz'),
+                _contactRow(Icons.email_outlined, AppBrand.supportEmail),
                 const SizedBox(height: 12),
                 Text(
                   l10n.helpAppVersion(versionLabel),

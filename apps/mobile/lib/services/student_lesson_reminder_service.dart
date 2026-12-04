@@ -11,7 +11,7 @@ class StudentLessonReminderService {
 
   static final instance = StudentLessonReminderService._();
 
-  static const _channelId = 'avtomaktab_lesson_reminders';
+  static const _channelId = 'schoolhub_lesson_reminders';
   static const _channelName = 'Dars eslatmalari';
   static const remindBefore = Duration(minutes: 30);
 

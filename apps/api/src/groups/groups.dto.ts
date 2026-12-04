@@ -2,7 +2,7 @@ import { IsString, IsOptional, IsInt, IsArray, IsDateString, IsBoolean, IsEnum, 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { GroupKind, OfficialExamType } from '@prisma/client';
-import { MAX_GROUP_SIZE } from '@avtomaktab/shared';
+import { MAX_GROUP_SIZE } from '@schoolhub/shared';
 export class CreateGroupDto {
     @ApiProperty()
     @IsString()

@@ -1,7 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  transpilePackages: ['@avtomaktab/shared'],
+  transpilePackages: ['@schoolhub/shared'],
   async redirects() {
     return [
       { source: '/routes', destination: '/fleet', permanent: true },

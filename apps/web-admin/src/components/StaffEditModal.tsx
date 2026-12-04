@@ -11,8 +11,8 @@ import {
   ROLE_LABELS,
   Permission,
 } from '@/lib/permissions';
-import { ROLE_DEFAULT_PERMISSIONS } from '@avtomaktab/shared';
-import type { UserRole } from '@avtomaktab/shared';
+import { ROLE_DEFAULT_PERMISSIONS } from '@schoolhub/shared';
+import type { UserRole } from '@schoolhub/shared';
 import { PhoneInput } from '@/components/ui/FormattedInputs';
 import { normalizePosition } from '@/lib/format-text';
 

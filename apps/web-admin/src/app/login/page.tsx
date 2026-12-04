@@ -96,7 +96,7 @@ export default function LoginPage() {
         </div>
 
         <div className="auth-brand-body">
-          <h2 className="auth-brand-title">Avtomaktabingizni bitta tizimda boshqaring</h2>
+          <h2 className="auth-brand-title">Maktabingizni bitta tizimda boshqaring</h2>
           <ul className="auth-features">
             {FEATURES.map((f) => (<li key={f.title}>
                 <span className="auth-feature-check"><Icon d={ICONS.check} size={14}/></span>
@@ -172,7 +172,7 @@ export default function LoginPage() {
               </form>
 
               <p className="auth-help">
-                Login yoki parolni unutdingizmi? Avtomaktab administratoriga murojaat qiling.
+                Login yoki parolni unutdingizmi? Maktab administratoriga murojaat qiling.
               </p>
             </>)}
 

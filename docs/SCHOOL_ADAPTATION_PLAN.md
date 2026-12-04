@@ -6,6 +6,20 @@
 
 ---
 
+## 2-bosqich holati (bajarildi)
+
+Brend: **SchoolHub**. Paketlar `@schoolhub/*`, mobil `schoolhub_mobile`, ilova nomi “SchoolHub”
+(Android/iOS/macOS), kamera agenti `schoolhub_camera_agent` / `SchoolHubCameraAgent.exe`, push kanallari
+`schoolhub_*`, web/mobil brend, privacy sahifasi (brend va “автошкола” so‘zlari), login/dashboard/passport
+matnlari, demo tashkilot `demo-maktab`.
+
+Ochiq qolganlar:
+- **Domen sotib olinmagan.** Web `lib/brand.ts` da `schoolhub.uz` yozilgan (faqat ko‘rinadigan matn);
+  mobil API `schoolhub.invalid` da — domen olingach `app_brand.dart` dagi bitta qator o‘zgaradi.
+- **Logo** hali eski (`apps/mobile/assets/brand/*`, `apps/web-admin/public/brand/*`, ilova ikonkalari).
+- Privacy siyosati — yuridik matn: yangi yuridik shaxs va aloqa manzili bilan tekshirilishi kerak.
+- Funksional atamalar (“haydovchilik toifalari”, instruktor, amaliy dars) 4-bosqichda.
+
 ## 1-bosqich holati (bajarildi)
 
 **Qaror o‘zgardi:** GPS / telematika, avtopark, yoqilg‘i va mexanik **qoladi** — xususiy maktablarda
@@ -162,7 +176,7 @@ Brend nomi tanlanmagan — quyida `SchoolHub` / `schoolhub.uz` deb yozilgan (bo�
 | Joy | Hozir | Yangi |
 |-----|-------|-------|
 | Root `package.json` | `avtomaktab`, “driving school…” | `schoolhub`, “Private school management platform” |
-| Workspace paketlar | `@avtomaktab/api`, `@avtomaktab/web-admin`, `@avtomaktab/shared`, `@avtomaktab/camera-agent` | `@schoolhub/*` (barcha importlar — ~127 fayl) |
+| Workspace paketlar | `@schoolhub/api`, `@schoolhub/web-admin`, `@schoolhub/shared`, `@schoolhub/camera-agent` | `@schoolhub/*` (barcha importlar — ~127 fayl) |
 | Mobile `pubspec.yaml` | `avtomaktab_mobile` | `schoolhub_mobile` (barcha `package:` importlari) |
 | Mobile ID | `uz.mcontrol.mobile` | `uz.schoolhub.app` (Android `build.gradle.kts`, iOS `pbxproj`, Firebase `google-services.json` / `GoogleService-Info.plist` — **yangi Firebase loyiha**) |
 | `app_brand.dart` | `MControl`, “Haydovchilik maktabi”, `mcontrol.uz` | `SchoolHub`, “Xususiy maktab boshqaruvi”, yangi domen |

@@ -3,7 +3,7 @@ import dynamic from 'next/dynamic';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { shouldShowBranchColumn, soleBranchName } from '@/lib/branch-ui';
-import { HAZORASP_CENTER } from '@avtomaktab/shared';
+import { HAZORASP_CENTER } from '@schoolhub/shared';
 import { CloseIcon } from '@/components/ui/Modal';
 const LocationPickerMap = dynamic(() => import('@/components/LocationPickerMap'), { ssr: false });
 interface WorkSchedule {

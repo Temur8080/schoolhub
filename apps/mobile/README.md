@@ -1,4 +1,4 @@
-# Avtomaktab Mobile
+# SchoolHub Mobile
 
 Flutter ilovasi — o'quvchi va hodimlar (instruktor, direktor, moderator va boshqalar).
 

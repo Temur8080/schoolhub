@@ -66,7 +66,7 @@ export async function generateMetadata({
   const data = await loadPassport(slug);
   if (!data) return { title: 'Topilmadi' };
   return {
-    title: `${data.name} — avtomaktab passporti`,
+    title: `${data.name} — maktab passporti`,
     description: data.tagline || data.about,
   };
 }

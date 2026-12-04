@@ -33,7 +33,7 @@ class PushNotificationService {
   static const _iosBundleId = String.fromEnvironment('FIREBASE_IOS_BUNDLE_ID');
 
   /// Backend `push.service.ts` dagi `ANDROID_CHANNEL_ID` bilan bir xil bo'lishi shart.
-  static const _channelId = 'mcontrol_default';
+  static const _channelId = 'schoolhub_default';
   static const _channelName = 'Bildirishnomalar';
 
   final _local = FlutterLocalNotificationsPlugin();

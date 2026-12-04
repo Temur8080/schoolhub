@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:avtomaktab_mobile/services/offline_sync.dart';
+import 'package:schoolhub_mobile/services/offline_sync.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

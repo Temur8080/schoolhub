@@ -213,7 +213,7 @@ function CardFace({
       <div className="org-card__accent" aria-hidden />
       <div className="org-card__body">
         <div className="org-card__left">
-          <p className="org-card__eyebrow">Avtomaktab</p>
+          <p className="org-card__eyebrow">Maktab</p>
           <h2 className="org-card__name">{data.name}</h2>
           {place ? <p className="org-card__place">{place}</p> : null}
           <ul className="org-card__phones">

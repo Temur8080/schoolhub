@@ -5,9 +5,9 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { PermissionsService } from '../common/permissions.service';
 import { verifyPassword, normalizeLogin, passwordFingerprint } from '../common/password.util';
-import { normalizePhone, UserRole } from '@avtomaktab/shared';
+import { normalizePhone, UserRole } from '@schoolhub/shared';
 import { User, UserRole as PrismaUserRole, StaffOnboardingStatus, SmsTemplate } from '@prisma/client';
-import { STAFF_ROLES } from '@avtomaktab/shared';
+import { STAFF_ROLES } from '@schoolhub/shared';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PlatformSettingsService } from '../platform/platform-settings.service';
 import { StudentAccessService } from '../common/student-access.service';
@@ -104,7 +104,7 @@ export class AuthService {
             },
         });
         if (!smsMock) {
-            await this.notifications.sendSms(user.organizationId, normalized, SmsTemplate.GENERAL, `Avtomaktab kodingiz: ${code}. 5 daqiqa amal qiladi.`);
+            await this.notifications.sendSms(user.organizationId, normalized, SmsTemplate.GENERAL, `SchoolHub kodingiz: ${code}. 5 daqiqa amal qiladi.`);
         }
         return smsMock ? { ...genericResponse, message: `OTP yuborildi (mock: ${code})` } : genericResponse;
     }

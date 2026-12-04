@@ -107,7 +107,7 @@ class StaffLocationService {
     }
     FlutterForegroundTask.init(
       androidNotificationOptions: AndroidNotificationOptions(
-        channelId: 'avtomaktab_staff_gps',
+        channelId: 'schoolhub_staff_gps',
         channelName: 'Jonli GPS kuzatuv',
         channelDescription: 'Mashina/hodim joylashuvi real-time yuboriladi',
         onlyAlertOnce: true,
@@ -313,13 +313,13 @@ class StaffLocationService {
       if (already) {
         await FlutterForegroundTask.updateService(
           foregroundTaskOptions: _taskOptions,
-          notificationTitle: 'Avtomaktab · Jonli GPS',
+          notificationTitle: 'SchoolHub · Jonli GPS',
           notificationText: 'Joylashuv real-time yuborilmoqda',
         );
       } else {
         final result = await FlutterForegroundTask.startService(
           serviceTypes: [ForegroundServiceTypes.location],
-          notificationTitle: 'Avtomaktab · Jonli GPS',
+          notificationTitle: 'SchoolHub · Jonli GPS',
           notificationText: 'Joylashuv real-time yuborilmoqda',
           callback: staffGpsForegroundCallback,
         );
@@ -435,7 +435,7 @@ class StaffLocationService {
     if (permission == LocationPermission.denied ||
         permission == LocationPermission.deniedForever) {
       throw Exception(
-        'Joylashuv ruxsati kerak. Sozlamalardan Avtomaktab uchun GPS ni yoqing.',
+        'Joylashuv ruxsati kerak. Sozlamalardan SchoolHub uchun GPS ni yoqing.',
       );
     }
   }

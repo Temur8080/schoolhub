@@ -1,6 +1,6 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
-import { Permission, hasPermission } from '@avtomaktab/shared';
+import { Permission, hasPermission } from '@schoolhub/shared';
 import { Roles, RequirePermissions } from '../common/decorators';
 import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';

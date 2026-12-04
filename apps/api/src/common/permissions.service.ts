@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { UserRole, Permission, resolveEffectivePermissions } from '@avtomaktab/shared';
+import { UserRole, Permission, resolveEffectivePermissions } from '@schoolhub/shared';
 @Injectable()
 export class PermissionsService {
     resolve(role: UserRole, customPermissions: string[] = [], lockedPermissions: string[] = [], explicit = false): Permission[] {

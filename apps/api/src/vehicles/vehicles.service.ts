@@ -2,7 +2,7 @@ import { Injectable, NotFoundException, BadRequestException } from '@nestjs/comm
 import { PrismaService } from '../prisma/prisma.service';
 import { AddLicenseCategoryDto, CreateVehicleDto, CreateVehicleServiceRecordDto, SetLicenseCategoryPriceDto, UpdateVehicleDto, UpdateVehicleFuelRefillDto } from './vehicles.dto';
 import { AppNotificationType, UserRole, VehicleStatus, Prisma } from '@prisma/client';
-import { DEFAULT_LICENSE_CATEGORIES, normalizeLicenseCategory } from '@avtomaktab/shared';
+import { DEFAULT_LICENSE_CATEGORIES, normalizeLicenseCategory } from '@schoolhub/shared';
 import { BranchScopeService } from '../common/branch-scope.service';
 import { JwtPayload } from '../common/current-user.decorator';
 import { InAppNotificationsService } from '../notifications/in-app-notifications.service';

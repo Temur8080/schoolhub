@@ -3,7 +3,7 @@ import { isGroupFinished } from '../common/student-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateScheduleDto, UpdateScheduleDto } from './schedules.dto';
 import { BranchScopeService } from '../common/branch-scope.service';
-import { canManageSchedule, Permission } from '@avtomaktab/shared';
+import { canManageSchedule, Permission } from '@schoolhub/shared';
 import { JwtPayload } from '../common/current-user.decorator';
 @Injectable()
 export class SchedulesService {

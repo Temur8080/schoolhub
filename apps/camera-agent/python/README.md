@@ -1,4 +1,4 @@
-# Avtomaktab Kamera Agenti (Python / Windows EXE)
+# SchoolHub Kamera Agenti (Python / Windows EXE)
 
 Filial PC da ishlaydi. Mahalliy tarmoqda kameralarni avtomatik topadi (ONVIF + IP skaner) va web admin ga kadrlarni yuboradi.
 
@@ -16,7 +16,7 @@ Filial PC da ishlaydi. Mahalliy tarmoqda kameralarni avtomatik topadi (ONVIF + I
 cd apps/camera-agent/python
 copy config.example.json config.json
 # config.json ga apiUrl va agentToken kiriting
-python -m avtomaktab_camera_agent
+python -m schoolhub_camera_agent
 ```
 
 ## EXE yig'ish
@@ -26,14 +26,14 @@ cd apps/camera-agent/python
 build.bat
 ```
 
-Natija: `release/AvtomaktabCameraAgent.exe`
+Natija: `release/SchoolHubCameraAgent.exe`
 
 ## PC ga o'rnatish
 
 1. `build.bat` bilan EXE yarating
 2. `release` papkasini filial PC ga ko'chiring
 3. `install.bat` ni **Administrator** sifatida ishga tushiring
-4. `C:\Program Files\Avtomaktab\CameraAgent\config.json` ga token kiriting
+4. `C:\Program Files\SchoolHub\CameraAgent\config.json` ga token kiriting
 5. Desktop shortcut orqali yoki to'g'ridan-to'g'ri EXE ni ishga tushiring
 
 ## config.json
@@ -52,8 +52,8 @@ Natija: `release/AvtomaktabCameraAgent.exe`
 
 1. **Task Scheduler** → Create Task
 2. Trigger: **At startup** yoki **At log on**
-3. Action: `C:\Program Files\Avtomaktab\CameraAgent\AvtomaktabCameraAgent.exe`
-4. Start in: `C:\Program Files\Avtomaktab\CameraAgent`
+3. Action: `C:\Program Files\SchoolHub\CameraAgent\SchoolHubCameraAgent.exe`
+4. Start in: `C:\Program Files\SchoolHub\CameraAgent`
 
 ## Ishlash tartibi
 

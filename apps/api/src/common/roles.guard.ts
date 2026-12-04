@@ -1,7 +1,7 @@
 import { Injectable, CanActivate, ExecutionContext, ForbiddenException, } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { UserRole } from '@prisma/client';
-import { Permission, hasPermission, isPlatformRole } from '@avtomaktab/shared';
+import { Permission, hasPermission, isPlatformRole } from '@schoolhub/shared';
 import { ROLES_KEY, PERMISSIONS_KEY, IS_PUBLIC_KEY } from './decorators';
 @Injectable()
 export class RolesGuard implements CanActivate {

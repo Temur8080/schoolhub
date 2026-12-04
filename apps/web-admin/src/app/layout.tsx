@@ -5,8 +5,8 @@ import './dashboard.css';
 import './modals.css';
 import type { Metadata, Viewport } from 'next';
 export const metadata: Metadata = {
-    title: 'Avtomaktab Admin',
-    description: 'Avtomaktab boshqaruv paneli',
+    title: 'SchoolHub Admin',
+    description: 'SchoolHub — xususiy maktab boshqaruv paneli',
 };
 export const viewport: Viewport = {
     width: 'device-width',

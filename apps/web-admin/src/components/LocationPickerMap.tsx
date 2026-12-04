@@ -6,7 +6,7 @@ import { fitHazoraspDistrict, HAZORASP_CENTER } from '@/lib/map-region';
 import { locationPinIcon } from '@/lib/map-markers';
 import { type MapLayerKind } from '@/lib/map-tiles';
 import { syncMapBasemap } from '@/lib/map-leaflet';
-import { HAZORASP_BOUNDS } from '@avtomaktab/shared';
+import { HAZORASP_BOUNDS } from '@schoolhub/shared';
 const DEFAULT_LAT = HAZORASP_CENTER.lat;
 const DEFAULT_LNG = HAZORASP_CENTER.lng;
 interface GeocodeResult {

@@ -207,7 +207,7 @@ class CameraAgent:
             print("config.json da wgIp (WireGuard IP, masalan 10.67.0.2) ni yozing")
             sys.exit(1)
 
-        print(f"Avtomaktab kamera agenti v{__version__}")
+        print(f"SchoolHub kamera agenti v{__version__}")
         print(f"API: {self.cfg['apiUrl']}")
         if wg_ip:
             print(f"WireGuard IP: {wg_ip}")

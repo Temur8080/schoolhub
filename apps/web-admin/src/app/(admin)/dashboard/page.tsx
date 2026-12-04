@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { api, getUser } from '@/lib/api';
-import { isPlatformRole } from '@avtomaktab/shared';
+import { isPlatformRole } from '@schoolhub/shared';
 import { AreaLineChart, DonutChart, formatMonthLabel } from '@/components/charts/Charts';
 import { formatLongDate, formatMoneyShort, formatNumber, TIME_ZONE } from '@/lib/format';
 import { formatPersonName } from '@/lib/format-text';
@@ -349,13 +349,13 @@ export default function DashboardPage() {
             <p className="dsh-head__sub">Platforma bo‘yicha umumiy ko‘rsatkichlar</p>
           </div>
           <div className="dsh-actions">
-            <Link href="/platform/organizations" className="dsh-btn dsh-btn--primary"><Icon name="groups" size={16} /> Avtomaktablar</Link>
+            <Link href="/platform/organizations" className="dsh-btn dsh-btn--primary"><Icon name="groups" size={16} /> Maktablar</Link>
           </div>
         </header>
         {error && <div className="alert alert-error">{error}</div>}
         <section className="dsh-kpis">
-          <KpiCard icon="groups" tone="blue" label="Avtomaktablar" value={formatNumber(p?.organizations ?? 0)} foot="ro‘yxatdan o‘tgan" href="/platform/organizations" loading={busy} />
-          <KpiCard icon="students" tone="green" label="O‘quvchilar" value={formatNumber(p?.students ?? 0)} foot="barcha avtomaktablarda" href="/platform/organizations" loading={busy} />
+          <KpiCard icon="groups" tone="blue" label="Maktablar" value={formatNumber(p?.organizations ?? 0)} foot="ro‘yxatdan o‘tgan" href="/platform/organizations" loading={busy} />
+          <KpiCard icon="students" tone="green" label="O‘quvchilar" value={formatNumber(p?.students ?? 0)} foot="barcha maktablarda" href="/platform/organizations" loading={busy} />
           <KpiCard icon="book" tone="amber" label="Guruhlar" value={formatNumber(p?.groups ?? 0)} foot="faol guruhlar" href="/platform/organizations" loading={busy} />
           <KpiCard icon="money" tone="violet" label="Jami daromad" value={formatMoneyShort(p?.totalRevenue ?? 0, { currency: false })} foot="so‘m" href="/platform/organizations" loading={busy} />
         </section>
@@ -363,7 +363,7 @@ export default function DashboardPage() {
     );
   }
 
-  /* ---------- avtomaktab ---------- */
+  /* ---------- maktab ---------- */
   const ops = data?.ops ?? EMPTY_OPS;
   const busy = loading && !data;
   const totalStudents = data?.totalStudents ?? 0;

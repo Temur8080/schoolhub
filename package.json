@@ -1,27 +1,27 @@
 {
-  "name": "avtomaktab",
+  "name": "schoolhub",
   "version": "0.1.0",
   "private": true,
-  "description": "Avtomaktab SaaS — driving school digitization platform",
+  "description": "SchoolHub — private school management platform",
   "workspaces": [
     "apps/*",
     "packages/*"
   ],
   "scripts": {
-    "dev": "npm run build --workspace=@avtomaktab/shared && npm run dev --workspace=@avtomaktab/api & npm run dev --workspace=@avtomaktab/web-admin",
-    "dev:api": "npm run build --workspace=@avtomaktab/shared && npm run dev --workspace=@avtomaktab/api",
-    "dev:admin": "npm run build --workspace=@avtomaktab/shared && npm run dev --workspace=@avtomaktab/web-admin",
-    "dev:camera-agent": "npm run start --workspace=@avtomaktab/camera-agent",
-    "build": "npm run build --workspace=@avtomaktab/shared && npm run build --workspaces --if-present",
-    "postinstall": "npm run build --workspace=@avtomaktab/shared",
-    "db:generate": "npm run db:generate --workspace=@avtomaktab/api",
-    "db:migrate": "npm run db:migrate --workspace=@avtomaktab/api",
-    "db:seed": "npm run db:seed --workspace=@avtomaktab/api",
+    "dev": "npm run build --workspace=@schoolhub/shared && npm run dev --workspace=@schoolhub/api & npm run dev --workspace=@schoolhub/web-admin",
+    "dev:api": "npm run build --workspace=@schoolhub/shared && npm run dev --workspace=@schoolhub/api",
+    "dev:admin": "npm run build --workspace=@schoolhub/shared && npm run dev --workspace=@schoolhub/web-admin",
+    "dev:camera-agent": "npm run start --workspace=@schoolhub/camera-agent",
+    "build": "npm run build --workspace=@schoolhub/shared && npm run build --workspaces --if-present",
+    "postinstall": "npm run build --workspace=@schoolhub/shared",
+    "db:generate": "npm run db:generate --workspace=@schoolhub/api",
+    "db:migrate": "npm run db:migrate --workspace=@schoolhub/api",
+    "db:seed": "npm run db:seed --workspace=@schoolhub/api",
     "db:up": "node scripts/local-postgres.mjs start",
     "db:down": "node scripts/local-postgres.mjs stop",
     "db:status": "node scripts/local-postgres.mjs status",
-    "db:setup": "npm run db:up && npm run db:generate && npm run db:push --workspace=@avtomaktab/api && npm run db:seed",
-    "db:push": "npm run db:push --workspace=@avtomaktab/api"
+    "db:setup": "npm run db:up && npm run db:generate && npm run db:push --workspace=@schoolhub/api && npm run db:seed",
+    "db:push": "npm run db:push --workspace=@schoolhub/api"
   },
   "engines": {
     "node": ">=20"

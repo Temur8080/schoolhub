@@ -1,7 +1,7 @@
 import { Controller, Get, Post, Patch, Body, Param } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
-import { Permission, STAFF_ROLES } from '@avtomaktab/shared';
+import { Permission, STAFF_ROLES } from '@schoolhub/shared';
 import { OnboardingService } from './onboarding.service';
 import { CompleteStaffProfileDto, EnrollBiometricDto, UpdateProfilePhotoDto } from './onboarding.dto';
 import { UpdateStaffAuthMethodsDto } from './onboarding.dto';

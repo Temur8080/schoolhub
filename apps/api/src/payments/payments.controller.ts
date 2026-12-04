@@ -1,7 +1,7 @@
 import { Controller, Get, Post, Body, Param, Query } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
-import { Permission } from '@avtomaktab/shared';
+import { Permission } from '@schoolhub/shared';
 import { PaymentsService } from './payments.service';
 import { CreatePaymentDto, CreateInstallmentPlanDto } from './payments.dto';
 import { Roles, RequirePermissions } from '../common/decorators';

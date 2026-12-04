@@ -1,5 +1,5 @@
 import { Injectable, CanActivate, ExecutionContext, ForbiddenException, } from '@nestjs/common';
-import { isPlatformRole } from '@avtomaktab/shared';
+import { isPlatformRole } from '@schoolhub/shared';
 import { JwtPayload } from './current-user.decorator';
 @Injectable()
 export class TenantGuard implements CanActivate {

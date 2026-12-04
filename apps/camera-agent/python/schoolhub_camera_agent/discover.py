@@ -22,7 +22,7 @@ PROBE_XML_NVT = f"""<?xml version="1.0" encoding="UTF-8"?>
   xmlns:d="{_H}schemas.xmlsoap.org/ws/2005/04/discovery"
   xmlns:dn="{_H}www.onvif.org/ver10/network/wsdl">
   <e:Header>
-    <w:MessageID>uuid:avtomaktab-{{msg_id}}</w:MessageID>
+    <w:MessageID>uuid:schoolhub-{{msg_id}}</w:MessageID>
     <w:To e:mustUnderstand="true">urn:schemas-xmlsoap-org:ws:2005:04:discovery</w:To>
     <w:Action e:mustUnderstand="true">{_H}schemas.xmlsoap.org/ws/2005/04/discovery/Probe</w:Action>
   </e:Header>
@@ -39,7 +39,7 @@ PROBE_XML_DEVICE = f"""<?xml version="1.0" encoding="UTF-8"?>
   xmlns:d="{_H}schemas.xmlsoap.org/ws/2005/04/discovery"
   xmlns:tds="{_H}www.onvif.org/ver10/device/wsdl">
   <e:Header>
-    <w:MessageID>uuid:avtomaktab-{{msg_id}}</w:MessageID>
+    <w:MessageID>uuid:schoolhub-{{msg_id}}</w:MessageID>
     <w:To e:mustUnderstand="true">urn:schemas-xmlsoap-org:ws:2005:04:discovery</w:To>
     <w:Action e:mustUnderstand="true">{_H}schemas.xmlsoap.org/ws/2005/04/discovery/Probe</w:Action>
   </e:Header>
@@ -55,7 +55,7 @@ PROBE_XML_ANY = f"""<?xml version="1.0" encoding="UTF-8"?>
   xmlns:w="{_H}schemas.xmlsoap.org/ws/2004/08/addressing"
   xmlns:d="{_H}schemas.xmlsoap.org/ws/2005/04/discovery">
   <e:Header>
-    <w:MessageID>uuid:avtomaktab-{{msg_id}}</w:MessageID>
+    <w:MessageID>uuid:schoolhub-{{msg_id}}</w:MessageID>
     <w:To e:mustUnderstand="true">urn:schemas-xmlsoap-org:ws:2005:04:discovery</w:To>
     <w:Action e:mustUnderstand="true">{_H}schemas.xmlsoap.org/ws/2005/04/discovery/Probe</w:Action>
   </e:Header>
@@ -460,7 +460,7 @@ def check_port(ip: str, port: int, timeout_ms: int = 450) -> bool:
 
 
 def _http_get(url: str, timeout: float = 1.4) -> tuple[int, str]:
-    req = urllib.request.Request(url, method="GET", headers={"User-Agent": "AvtomaktabCameraAgent/1.0"})
+    req = urllib.request.Request(url, method="GET", headers={"User-Agent": "SchoolHubCameraAgent/1.0"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.status, resp.read().decode("utf-8", errors="replace")

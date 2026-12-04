@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api, clearAuth, getToken, getUser, refreshUserProfile, AuthUser } from '@/lib/api';
 import { canAccessNav, Permission } from '@/lib/permissions';
-import { ROLE_LABELS, isPlatformRole } from '@avtomaktab/shared';
+import { ROLE_LABELS, isPlatformRole } from '@schoolhub/shared';
 import { Spinner } from '@/components/ui/Spinner';
 import { APP_BRAND } from '@/lib/brand';
 import { BranchProvider, useBranchContext } from '@/lib/branch-context';

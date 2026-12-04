@@ -51,7 +51,7 @@ export class PublicOrgService {
     constructor(private prisma: PrismaService) {}
 
     private passportPublicUrl(slug: string) {
-        const base = (process.env.APP_PUBLIC_URL || 'https://mcontrol.uz').replace(/\/$/, '');
+        const base = (process.env.APP_PUBLIC_URL || 'http://localhost:3000').replace(/\/$/, '');
         return `${base}/${slug}`;
     }
 
@@ -181,10 +181,10 @@ export class PublicOrgService {
             licenseCategories: asStringArray(org.licenseCategories),
             tagline:
                 passport.tagline?.trim() ||
-                'Zamonaviy avtomaktab — nazariya, amaliyot va ishonchli natija',
+                'Zamonaviy xususiy maktab — sifatli ta’lim va ishonchli natija',
             about:
                 passport.about?.trim() ||
-                `${org.name} — haydovchilik guvohnomasiga tayyorlov, malakali instruktorlar va zamonaviy o‘quv jarayoni.`,
+                `${org.name} — malakali o‘qituvchilar, zamonaviy o‘quv jarayoni va ota-onalar bilan shaffof aloqa.`,
             telegram: passport.telegram?.trim() || null,
             mapUrl: passport.mapUrl?.trim() || null,
             contacts,

@@ -85,7 +85,7 @@ export default function OrganizationsListPage() {
         }
     }, []);
     return (<PageShell className="page-shell--flow">
-      <PageHeader title="Tashkilotlar" description="Avtomaktablar · obuna · direktor. To‘lov/CRM kalitlari — Sozlamalar" actions={(
+      <PageHeader title="Tashkilotlar" description="Maktablar · obuna · direktor. To‘lov/CRM kalitlari — Sozlamalar" actions={(
           <>
             <Link href="/platform/settings" className="btn btn-secondary btn-sm">
               Platform sozlamalari

@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { api, getUser } from '@/lib/api';
 import { hasMultipleBranches, isOrgWideRole, shouldShowBranchColumn, shouldShowBranchFilter, shouldShowGlobalBranchSelector, soleBranchId, } from '@/lib/branch-ui';
 
-const STORAGE_KEY = 'avtomaktab.activeBranchId';
+const STORAGE_KEY = 'schoolhub.activeBranchId';
 
 export type Branch = {
     id: string;

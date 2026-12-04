@@ -3,4 +3,4 @@ build/
 __pycache__/
 *.pyc
 config.json
-release/AvtomaktabCameraAgent.exe
+release/SchoolHubCameraAgent.exe

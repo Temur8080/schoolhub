@@ -3,7 +3,7 @@
  * Paynet endpoint smoke test (Paynet tester ssenariylari asosida).
  *
  * Ishlatish:
- *   PAYNET_URL=http://localhost:3001/api/v1/payments/paynet/demo-avtomaktab \
+ *   PAYNET_URL=http://localhost:3001/api/v1/payments/paynet/demo-maktab \
  *   PAYNET_USER=... PAYNET_PASS=... PAYNET_SERVICE_ID=1 \
  *   PAYNET_CLIENT=332408083 PAYNET_MISSING_CLIENT=901112233 \
  *   node scripts/paynet-smoke.mjs

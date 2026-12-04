@@ -1,6 +1,6 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
-import { isPlatformRole } from '@avtomaktab/shared';
+import { isPlatformRole } from '@schoolhub/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { JwtPayload } from './current-user.decorator';
 @Injectable()

@@ -4,7 +4,7 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { PermissionsService } from '../common/permissions.service';
-import { UserRole, STAFF_ROLES } from '@avtomaktab/shared';
+import { UserRole, STAFF_ROLES } from '@schoolhub/shared';
 import { StaffOnboardingStatus } from '@prisma/client';
 import { StudentAccessService } from '../common/student-access.service';
 import { passwordFingerprint } from '../common/password.util';
