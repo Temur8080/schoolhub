@@ -40,7 +40,7 @@ export class ContractsController {
 
     @Post('organizations/:organizationId/groups/:groupId/contracts')
     @Roles(...SEND_ROLES)
-    @ApiOperation({ summary: 'Guruh o‘quvchilariga shartnoma yuborish' })
+    @ApiOperation({ summary: 'Sinf o‘quvchilariga shartnoma yuborish' })
     sendToGroup(
         @Param('organizationId') organizationId: string,
         @Param('groupId') groupId: string,

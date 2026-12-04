@@ -184,7 +184,7 @@ export class RatingsService {
         };
     }
 
-    /** O‘quvchining guruh/dars orqali bog‘langan ustozlari. */
+    /** O‘quvchining sinf/dars orqali bog‘langan ustozlari. */
     private async studentTeacherIds(user: JwtPayload): Promise<string[]> {
         const organizationId = this.requireOrg(user);
         const student = await this.prisma.student.findFirst({
@@ -512,13 +512,13 @@ export class RatingsService {
         else if (dto.groupId) {
             targets = allowed.filter((s) => s.group?.id === dto.groupId);
             if (!targets.length) {
-                throw new BadRequestException('Bu guruhda yuboriladigan o‘quvchi yo‘q');
+                throw new BadRequestException('Bu sinfda yuboriladigan o‘quvchi yo‘q');
             }
         }
         else {
             const ids = [...new Set(dto.studentIds ?? [])];
             if (!ids.length) {
-                throw new BadRequestException('O‘quvchi, guruh yoki barcha o‘quvchilarni tanlang');
+                throw new BadRequestException('O‘quvchi, sinf yoki barcha o‘quvchilarni tanlang');
             }
             const unknown = ids.filter((id) => !allowedIds.has(id));
             if (unknown.length) {

@@ -268,7 +268,7 @@ export class ExamsService {
         const groupId = query.groupId || undefined;
 
         if (scoped && groupId && !scoped.includes(groupId)) {
-            throw new ForbiddenException('Bu guruhga ruxsat yo‘q');
+            throw new ForbiddenException('Bu sinfga ruxsat yo‘q');
         }
 
         const passedIds = await this.prisma.examResult.findMany({
@@ -365,7 +365,7 @@ export class ExamsService {
         if (scoped) {
             for (const s of students) {
                 if (!s.groupId || !scoped.includes(s.groupId)) {
-                    throw new ForbiddenException('Faqat o‘z guruhingizdagi o‘quvchini yozishingiz mumkin');
+                    throw new ForbiddenException('Faqat o‘z sinfingizdagi o‘quvchini yozishingiz mumkin');
                 }
             }
         }
@@ -423,7 +423,7 @@ export class ExamsService {
     }
 
     /**
-     * Imtihonga yozish: guruh o‘quvchilari + kun.
+     * Imtihonga yozish: sinf o‘quvchilari + kun.
      * Har biriga Nazariy / Amaliy uchun PLANNED yozuv; ixtiyoriy SMS.
      */
     async schedule(organizationId: string, dto: ScheduleExamDto, user: JwtPayload) {
@@ -456,7 +456,7 @@ export class ExamsService {
         if (scoped) {
             for (const s of students) {
                 if (!s.groupId || !scoped.includes(s.groupId)) {
-                    throw new ForbiddenException('Faqat o‘z guruhingizdagi o‘quvchini yozishingiz mumkin');
+                    throw new ForbiddenException('Faqat o‘z sinfingizdagi o‘quvchini yozishingiz mumkin');
                 }
             }
         }
@@ -530,10 +530,10 @@ export class ExamsService {
                 }
                 if (phones.has(phone)) continue;
                 phones.add(phone);
-                const groupName = s.group?.name ?? 'guruh';
+                const groupName = s.group?.name ?? 'sinf';
                 const smsText =
                     custom ||
-                    `Hurmatli o‘quvchi, ${when} kuni "${groupName}" guruhi imtihoniga yozildingiz. Vaqtida yetib keling!`;
+                    `Hurmatli o‘quvchi, ${when} kuni "${groupName}" sinfi imtihoniga yozildingiz. Vaqtida yetib keling!`;
                 try {
                     await this.notifications.sendSms(
                         organizationId,
@@ -624,7 +624,7 @@ export class ExamsService {
                 group: { select: { kind: true } },
             },
         });
-        // Qayta tayyorlash guruhiga avto-bitirish ta’sir qilmasin
+        // Qayta tayyorlash sinfiga avto-bitirish ta’sir qilmasin
         if (!student || student.group?.kind === 'RETRAINING') return false;
         if (student.status === StudentStatus.GRADUATED || student.status === StudentStatus.DROPPED) {
             return false;

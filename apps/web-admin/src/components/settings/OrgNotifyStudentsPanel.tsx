@@ -177,7 +177,7 @@ export function OrgNotifyStudentsPanel({ channel }: { channel: NotifyChannel }) 
         }
         if (scope === 'group') {
             if (!groupId) {
-                setError('Guruhni tanlang');
+                setError('Sinfni tanlang');
                 setOk('');
                 return;
             }
@@ -233,8 +233,8 @@ export function OrgNotifyStudentsPanel({ channel }: { channel: NotifyChannel }) 
                 title={isSms ? 'SMS yuborish' : 'Bildirishnoma yuborish'}
                 description={
                     isSms
-                        ? 'Bitta o‘quvchi, guruhdan tanlanganlar yoki barcha o‘quvchilarga SMS'
-                        : 'Bitta o‘quvchi, guruhdan tanlanganlar yoki barcha o‘quvchilarga ilova bildirishnomasi'
+                        ? 'Bitta o‘quvchi, sinfdan tanlanganlar yoki barcha o‘quvchilarga SMS'
+                        : 'Bitta o‘quvchi, sinfdan tanlanganlar yoki barcha o‘quvchilarga ilova bildirishnomasi'
                 }
             >
                 {loading ? (
@@ -254,7 +254,7 @@ export function OrgNotifyStudentsPanel({ channel }: { channel: NotifyChannel }) 
                                 className={`btn ${scope === 'group' ? 'btn-primary' : 'btn-secondary'}`}
                                 onClick={() => setScopeSafe('group')}
                             >
-                                Guruh
+                                Sinf
                             </button>
                             <button
                                 type="button"
@@ -275,7 +275,7 @@ export function OrgNotifyStudentsPanel({ channel }: { channel: NotifyChannel }) 
 
                         {scope === 'group' && (
                             groups.length === 0 ? (
-                                <p className="settings-empty">Guruh yo‘q</p>
+                                <p className="settings-empty">Sinf yo‘q</p>
                             ) : (
                                 <>
                                     <div className="notify-pick-list">
@@ -305,7 +305,7 @@ export function OrgNotifyStudentsPanel({ channel }: { channel: NotifyChannel }) 
                                     {groupId ? (
                                         groupStudents.length === 0 ? (
                                             <p className="settings-empty" style={{ marginTop: 12 }}>
-                                                Bu guruhda o‘quvchi yo‘q
+                                                Bu sinfda o‘quvchi yo‘q
                                             </p>
                                         ) : (
                                             <div className="notify-group-students" style={{ marginTop: 12 }}>
@@ -344,7 +344,7 @@ export function OrgNotifyStudentsPanel({ channel }: { channel: NotifyChannel }) 
                                                 </div>
                                                 <input
                                                     className="input"
-                                                    placeholder="Guruh ichidan qidirish"
+                                                    placeholder="Sinf ichidan qidirish"
                                                     value={groupQuery}
                                                     onChange={(e) => setGroupQuery(e.target.value)}
                                                     style={{ marginBottom: 8 }}
@@ -389,7 +389,7 @@ export function OrgNotifyStudentsPanel({ channel }: { channel: NotifyChannel }) 
                                         )
                                     ) : (
                                         <p className="notify-hint" style={{ marginTop: 12 }}>
-                                            Guruhni tanlang — o‘quvchilarni belgilab yuborasiz
+                                            Sinfni tanlang — o‘quvchilarni belgilab yuborasiz
                                         </p>
                                     )}
                                 </>

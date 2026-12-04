@@ -21,7 +21,7 @@ export class SchedulesService {
             select: { id: true, branchId: true, organizationId: true, isActive: true, endDate: true, name: true },
         });
         if (!group)
-            throw new NotFoundException('Guruh topilmadi');
+            throw new NotFoundException('Sinf topilmadi');
         return group;
     }
     async create(dto: CreateScheduleDto, user: JwtPayload) {
@@ -31,7 +31,7 @@ export class SchedulesService {
             this.branchScope.assertBranchAccess(user, group.branchId);
             if (isGroupFinished(group)) {
                 throw new BadRequestException(
-                    `«${group.name}» guruhining o‘qish muddati tugagan — yangi dars qo‘yib bo‘lmaydi. O‘quvchilarni «Qayta tayyorlash»ga o‘tkazing.`,
+                    `«${group.name}» sinfining o‘qish muddati tugagan — yangi dars qo‘yib bo‘lmaydi. O‘quvchilarni «Qayta tayyorlash»ga o‘tkazing.`,
                 );
             }
         }
@@ -55,7 +55,7 @@ export class SchedulesService {
     async findByGroup(groupId: string, user: JwtPayload, branchId?: string, from?: string, to?: string) {
         const group = await this.resolveGroupBranch(groupId);
         if (!group)
-            throw new NotFoundException('Guruh topilmadi');
+            throw new NotFoundException('Sinf topilmadi');
         this.branchScope.assertBranchAccess(user, group.branchId);
         const scopedBranchId = await this.branchScope.resolveListBranchIdForOrg(group.organizationId, user, branchId);
         return this.prisma.schedule.findMany({
@@ -164,7 +164,7 @@ export class SchedulesService {
             const group = await this.resolveGroupBranch(nextGroupId);
             if (group && isGroupFinished(group)) {
                 throw new BadRequestException(
-                    `«${group.name}» guruhining o‘qish muddati tugagan — darsni unga o‘tkazib bo‘lmaydi.`,
+                    `«${group.name}» sinfining o‘qish muddati tugagan — darsni unga o‘tkazib bo‘lmaydi.`,
                 );
             }
         }

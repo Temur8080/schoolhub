@@ -76,7 +76,7 @@ interface Group {
     endDate?: string | null;
 }
 
-/** Guruh o‘qishi tugaganmi (yopilgan yoki tugash kuni o‘tgan, Toshkent vaqti). API `isGroupFinished` bilan bir xil. */
+/** Sinf o‘qishi tugaganmi (yopilgan yoki tugash kuni o‘tgan, Toshkent vaqti). API `isGroupFinished` bilan bir xil. */
 function isGroupFinished(g: Pick<Group, 'isActive' | 'endDate'>, now = new Date()) {
     if (g.isActive === false) return true;
     if (!g.endDate) return false;
@@ -93,7 +93,7 @@ const RETRAINING_POOL_NAME = 'Qayta tayyorlash';
 function groupScheduleLabel(g: Group) {
     if (g.kind !== 'RETRAINING')
         return g.name;
-    // Guruhsiz qayta tayyorlash o‘quvchilari avtomatik «Qayta tayyorlash» pool guruhida
+    // Sinfsiz qayta tayyorlash o‘quvchilari avtomatik «Qayta tayyorlash» pool sinfida
     return g.name === RETRAINING_POOL_NAME ? g.name : `${g.name} · ${RETRAINING_POOL_NAME}`;
 }
 interface StaffOption {
@@ -453,7 +453,7 @@ export default function SchedulesPage() {
     const isPracticeDesk = false;
     const { activeBranchId, branchQuery, createBranchId, } = useBranchContext();
     const [groups, setGroups] = useState<Group[]>([]);
-    /** Yangi dars qo‘yish mumkin bo‘lgan guruhlar — o‘qishi tugaganlar chiqmaydi */
+    /** Yangi dars qo‘yish mumkin bo‘lgan sinflar — o‘qishi tugaganlar chiqmaydi */
     const schedulableGroups = useMemo(() => groups.filter((g) => !isGroupFinished(g)), [groups]);
     const [schedules, setSchedules] = useState<Schedule[]>([]);
     const [practical, setPractical] = useState<PracticalSession[]>([]);
@@ -821,7 +821,7 @@ export default function SchedulesPage() {
             const g = groups.find((x) => x.id === selectedGroup);
             return g ? groupScheduleLabel(g) : '';
         })()
-        : 'Barcha guruhlar';
+        : 'Barcha sinflar';
     const createGroupName = (() => {
         const g = groups.find((x) => x.id === createGroupId);
         return g ? groupScheduleLabel(g) : '';
@@ -1145,7 +1145,7 @@ export default function SchedulesPage() {
     }
     async function saveTheory() {
         if (!createGroupId) {
-            setError('Guruh tanlang');
+            setError('Sinf tanlang');
             return;
         }
         setSaving(true);
@@ -1445,9 +1445,9 @@ export default function SchedulesPage() {
                 <span>{formatPersonDisplay(student)}</span>
               </label>);
             })}
-          {!students.length && <div className="cell-muted">{createGroupIds.length || createGroupId ? 'Tanlangan guruhlarda o‘quvchi yo‘q' : 'Guruh tanlang'}</div>}
+          {!students.length && <div className="cell-muted">{createGroupIds.length || createGroupId ? 'Tanlangan sinflarda o‘quvchi yo‘q' : 'Sinf tanlang'}</div>}
           {!!students.length && !selectable.length && (
-            <div className="cell-muted">Bu vaqtda guruhdagi barcha o‘quvchilar allaqachon band</div>
+            <div className="cell-muted">Bu vaqtda sinfdagi barcha o‘quvchilar allaqachon band</div>
           )}
         </div>
       </div>);
@@ -1468,9 +1468,9 @@ export default function SchedulesPage() {
               className="select students-filter-select"
               value={selectedGroup}
               onChange={(e) => setSelectedGroup(e.target.value)}
-              aria-label="Guruh"
+              aria-label="Sinf"
             >
-              <option value="">Barcha guruhlar</option>
+              <option value="">Barcha sinflar</option>
               {groups.map((g) => <option key={g.id} value={g.id}>{groupScheduleLabel(g)}{isGroupFinished(g) ? ' · tugagan' : ''}</option>)}
             </select>
             <select
@@ -1714,7 +1714,7 @@ export default function SchedulesPage() {
               <tr>
                 <th className="col-no">№</th>
                 <th>Vaqt</th>
-                {showGroupCol && <th>Guruh</th>}
+                {showGroupCol && <th>Sinf</th>}
                 <th>Instruktor</th>
                 <th>Avtomobil</th>
                 <th>Bandlik</th>
@@ -1794,7 +1794,7 @@ export default function SchedulesPage() {
                         const title = [
                           student.phone || '',
                           student.group?.name || '',
-                          otherGroup ? 'boshqa guruh' : '',
+                          otherGroup ? 'boshqa sinf' : '',
                           otherInstructor ? `instruktor: ${formatPersonDisplay(student.instructor!)}` : '',
                         ].filter(Boolean).join(' · ');
                         if (canSwapSession(session) && !otherGroup) {
@@ -1854,7 +1854,7 @@ export default function SchedulesPage() {
               <tr>
                 <th className="col-no">№</th>
                 <th>Dars</th>
-                {showGroupCol && <th>Guruh</th>}
+                {showGroupCol && <th>Sinf</th>}
                 <th>Turi</th>
                 <th>Vaqt</th>
                 <th>Joy</th>
@@ -2320,9 +2320,9 @@ export default function SchedulesPage() {
             <div className="sch-modal__body">
               {error && <div className="alert alert-error">{error}</div>}
               <p className="cell-muted" style={{ marginBottom: 12 }}>
-                Faqat dars boshlanishidan oldin. Avval guruhni, keyin o‘quvchini tanlang.
+                Faqat dars boshlanishidan oldin. Avval sinfni, keyin o‘quvchini tanlang.
               </p>
-              <label className="field-label">Guruh</label>
+              <label className="field-label">Sinf</label>
               <select
                 className="select"
                 value={swapFilterGroupId}
@@ -2337,7 +2337,7 @@ export default function SchedulesPage() {
                 }}
                 style={{ marginBottom: 12 }}
               >
-                {!swapCandidateGroups.length && <option value="">Guruh yo‘q</option>}
+                {!swapCandidateGroups.length && <option value="">Sinf yo‘q</option>}
                 {swapCandidateGroups.map((g) => (
                   <option key={g.id} value={g.id}>{g.name}</option>
                 ))}
@@ -2376,14 +2376,14 @@ export default function SchedulesPage() {
             <div className="modal-header">
               <div>
                 <h2 className="sch-modal__title">Nazariy dars</h2>
-                <div className="cell-muted">{createGroupName || 'Guruh tanlang'}</div>
+                <div className="cell-muted">{createGroupName || 'Sinf tanlang'}</div>
               </div>
               <button type="button" className="modal-close" onClick={() => setCreatingTheory(false)} aria-label="Yopish" title="Yopish (Esc)"><CloseIcon /></button>
             </div>
             <div className="sch-modal__body">
               {error && <div className="alert alert-error">{error}</div>}
               <div>
-                <label className="field-label">Guruh</label>
+                <label className="field-label">Sinf</label>
                 <select
                   className="select"
                   value={createGroupId}
@@ -2453,7 +2453,7 @@ export default function SchedulesPage() {
                   {editingPractical ? 'Amaliy darsni tahrirlash' : 'Amaliy dars'}
                 </h2>
                 <div className="cell-muted">
-                  {createGroupNames || 'Guruh tanlang'}
+                  {createGroupNames || 'Sinf tanlang'}
                 </div>
               </div>
               <button type="button" className="modal-close" onClick={() => { setCreatingPractical(false); setEditingPractical(null); }} aria-label="Yopish" title="Yopish (Esc)"><CloseIcon /></button>
@@ -2618,7 +2618,7 @@ export default function SchedulesPage() {
               <div className="sch-step-label"><span className="sch-step-num">3</span> O‘quvchilar</div>
               <div>
                 <label className="field-label">
-                  Guruhlar · {createGroupIds.length} tanlandi
+                  Sinflar · {createGroupIds.length} tanlandi
                 </label>
                 <div className="sch-checklist">
                   {schedulableGroups.map((g) => {
@@ -2634,7 +2634,7 @@ export default function SchedulesPage() {
                       </label>
                     );
                   })}
-                  {!schedulableGroups.length && <div className="cell-muted">O‘qishi davom etayotgan guruh yo‘q</div>}
+                  {!schedulableGroups.length && <div className="cell-muted">O‘qishi davom etayotgan sinf yo‘q</div>}
                 </div>
               </div>
               {(() => {

@@ -195,7 +195,7 @@ export default function RetrainingPage() {
                     <div className="page-head__title">
                         <h1 className="attendance-top__title">Qayta tayyorlash</h1>
                         <p className="page-desc">
-                            O‘quvchini qo‘shing — guruh shart emas. Amaliy darsga «Dars jadvali» bo‘limida
+                            O‘quvchini qo‘shing — sinf shart emas. Amaliy darsga «Dars jadvali» bo‘limida
                             {' '}«Qayta tayyorlash» tanlanadi · {students.length} ta o‘quvchi
                         </p>
                     </div>
@@ -324,7 +324,7 @@ export default function RetrainingPage() {
                     title={editing ? 'O‘quvchini tahrirlash' : 'O‘quvchi qo‘shish'}
                     subtitle={editing
                         ? `${fullName(editing)} · qayta tayyorlash`
-                        : 'Qayta tayyorlash · guruh kerak emas, amaliy darsga darhol yozish mumkin'}
+                        : 'Qayta tayyorlash · sinf kerak emas, amaliy darsga darhol yozish mumkin'}
                     onClose={closeForm}
                     closeDisabled={saving}
                     footer={(

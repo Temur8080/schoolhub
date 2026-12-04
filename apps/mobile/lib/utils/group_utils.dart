@@ -1,5 +1,5 @@
-/// Guruh o‘qishi tugaganmi — yopilgan yoki tugash kuni o‘tgan (Toshkent, UTC+5).
-/// API `isGroupFinished` bilan bir xil: bunday guruhga yangi dars qo‘yilmaydi.
+/// Sinf o‘qishi tugaganmi — yopilgan yoki tugash kuni o‘tgan (Toshkent, UTC+5).
+/// API `isGroupFinished` bilan bir xil: bunday sinfga yangi dars qo‘yilmaydi.
 bool isGroupFinished(Map<String, dynamic> group, {DateTime? now}) {
   if (group['isActive'] == false) return true;
   final end = DateTime.tryParse(group['endDate']?.toString() ?? '');

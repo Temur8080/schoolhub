@@ -6,6 +6,7 @@ import { BranchesModule } from './branches/branches.module';
 import { UsersModule } from './users/users.module';
 import { StudentsModule } from './students/students.module';
 import { GroupsModule } from './groups/groups.module';
+import { AcademicsModule } from './academics/academics.module';
 import { SchedulesModule } from './schedules/schedules.module';
 import { VehiclesModule } from './vehicles/vehicles.module';
 import { AttendanceModule } from './attendance/attendance.module';
@@ -53,6 +54,7 @@ export class PrismaModule {
         UsersModule,
         StudentsModule,
         GroupsModule,
+        AcademicsModule,
         SchedulesModule,
         VehiclesModule,
         AttendanceModule,

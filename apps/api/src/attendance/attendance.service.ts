@@ -19,7 +19,7 @@ export class AttendanceService {
                 select: { id: true },
             });
             if (!student) {
-                throw new ForbiddenException('Bu o‘quvchi sizning guruhingizda emas');
+                throw new ForbiddenException('Bu o‘quvchi sizning sinfingizda emas');
             }
         }
         return this.prisma.attendance.upsert({

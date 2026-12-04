@@ -59,7 +59,7 @@ export class PaymentsController {
     @ApiBearerAuth()
     @Roles(UserRole.ACCOUNTANT, UserRole.DIRECTOR, UserRole.REGISTRAR, UserRole.MODERATOR)
     @RequirePermissions(Permission.PAYMENTS_MANAGE)
-    @ApiOperation({ summary: 'Guruhlar bo‘yicha o‘quvchi to‘lov holati' })
+    @ApiOperation({ summary: 'Sinflar bo‘yicha o‘quvchi to‘lov holati' })
     groupBalances(
     @Param('organizationId')
     organizationId: string,

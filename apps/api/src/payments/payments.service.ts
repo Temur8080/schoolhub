@@ -649,7 +649,7 @@ export class PaymentsService {
 
         const result = groups.map((g) => summarize(g.id, g.name, g.category, g.isActive, byGroup.get(g.id) ?? []));
         if (ungrouped.length) {
-            result.push(summarize('__none__', 'Guruhsiz', null, true, ungrouped));
+            result.push(summarize('__none__', 'Sinfsiz', null, true, ungrouped));
         }
         return { groups: result };
     }

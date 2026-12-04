@@ -13,7 +13,7 @@ export class LocationsController {
     @Get('group-leader/today')
     @Roles(UserRole.CLASS_TEACHER)
     @ApiOperation({
-        summary: 'Guruh rahbari: ish vaqti, darslar, kelgan/kelmagan',
+        summary: 'Sinf rahbari: ish vaqti, darslar, kelgan/kelmagan',
     })
     async leaderToday(
     @CurrentUser()
@@ -26,7 +26,7 @@ export class LocationsController {
     @Get('group-leader/students/:studentId/finance')
     @Roles(UserRole.CLASS_TEACHER)
     @ApiOperation({
-        summary: 'Guruh rahbari: o‘quvchi qarzdorligi va to‘lovlar tarixi',
+        summary: 'Sinf rahbari: o‘quvchi qarzdorligi va to‘lovlar tarixi',
     })
     async leaderStudentFinance(
     @CurrentUser()

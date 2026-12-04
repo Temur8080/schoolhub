@@ -394,12 +394,12 @@ export default function StudentCardPage() {
                     </section>
 
                     <section className="sc-card">
-                        <h2 className="sc-card__title">Guruh ma’lumotlari</h2>
+                        <h2 className="sc-card__title">Sinf ma’lumotlari</h2>
                         {group ? (
                             <>
                                 <dl className="sc-fields sc-fields--grid">
                                     <div className="sc-field">
-                                        <dt>Guruh</dt>
+                                        <dt>Sinf</dt>
                                         <dd><Link href={`/students?groupId=${encodeURIComponent(group.id)}`}>{formatGroupName(group.name)}</Link></dd>
                                     </div>
                                     <div className="sc-field"><dt>Ta’lim toifasi</dt><dd>{group.category}</dd></div>
@@ -412,7 +412,7 @@ export default function StudentCardPage() {
                                         <dd>{theory ? <><b>{theory.days}</b><div className="cell-muted">{theory.time}</div></> : '—'}</dd>
                                     </div>
                                     <div className="sc-field sc-field--wide">
-                                        <dt>Guruh rahbari</dt>
+                                        <dt>Sinf rahbari</dt>
                                         <dd>{group.leader ? personName(group.leader) : <span className="cell-muted">Biriktirilmagan</span>}</dd>
                                     </div>
                                 </dl>
@@ -432,7 +432,7 @@ export default function StudentCardPage() {
                                 )}
                             </>
                         ) : (
-                            <p className="cell-muted">Guruhga biriktirilmagan</p>
+                            <p className="cell-muted">Sinfga biriktirilmagan</p>
                         )}
                     </section>
                 </aside>

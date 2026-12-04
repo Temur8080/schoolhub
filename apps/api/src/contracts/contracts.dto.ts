@@ -17,7 +17,7 @@ export class SendContractDto {
 }
 
 export class SendGroupContractDto extends SendContractDto {
-    @ApiPropertyOptional({ type: [String], description: 'Bo‘sh bo‘lsa — guruhdagi barcha o‘quvchilar' })
+    @ApiPropertyOptional({ type: [String], description: 'Bo‘sh bo‘lsa — sinfdagi barcha o‘quvchilar' })
     @IsOptional()
     @IsArray()
     @ArrayMinSize(1)

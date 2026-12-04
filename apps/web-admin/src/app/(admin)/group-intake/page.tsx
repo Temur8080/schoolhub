@@ -245,11 +245,11 @@ export default function GroupIntakePage() {
     async function confirmGroup(g: Group) {
         if (!orgId || !canManage) return;
         if (g._count.students < 1) {
-            setError('Avval guruhga o‘quvchi qo‘shing');
+            setError('Avval sinfga o‘quvchi qo‘shing');
             return;
         }
         if (!await confirmDialog(
-            `«${g.name}» guruhini tasdiqlaysizmi?\n\nGuruh «Guruhlar» bo‘limiga Faol holatda o‘tadi va o‘quvchilarga qabul SMS yuboriladi.`,
+            `«${g.name}» sinfini tasdiqlaysizmi?\n\nSinf «Sinflar» bo‘limiga Faol holatda o‘tadi va o‘quvchilarga qabul SMS yuboriladi.`,
         )) {
             return;
         }
@@ -260,7 +260,7 @@ export default function GroupIntakePage() {
                 `/organizations/${orgId}/groups/${g.id}/confirm`,
                 { method: 'POST', body: JSON.stringify({}) },
             );
-            alert(`Guruh faollashtirildi. SMS: ${res.smsSent ?? 0} ta`);
+            alert(`Sinf faollashtirildi. SMS: ${res.smsSent ?? 0} ta`);
             load();
         } catch (e) {
             setError(e instanceof Error ? e.message : 'Tasdiqlash amalga oshmadi');
@@ -271,7 +271,7 @@ export default function GroupIntakePage() {
 
     async function discardGroup(id: string) {
         if (!orgId) return;
-        if (!await confirmDialog('Yig‘ilayotgan guruhni bekor qilasizmi? O‘quvchilar guruhdan chiqariladi.')) return;
+        if (!await confirmDialog('Yig‘ilayotgan sinfni bekor qilasizmi? O‘quvchilar sinfdan chiqariladi.')) return;
         await api(`/organizations/${orgId}/groups/${id}`, { method: 'DELETE' });
         load();
     }
@@ -281,9 +281,9 @@ export default function GroupIntakePage() {
             <div className="attendance-top attendance-top--compact page-head">
                 <div className="attendance-top__head">
                     <div className="page-head__title">
-                        <h1 className="attendance-top__title">Guruh yig‘ish</h1>
+                        <h1 className="attendance-top__title">Sinf yig‘ish</h1>
                         <p className="page-desc">
-                            Yangi guruh yarating, o‘quvchilarni to‘ldiring — tasdiqlangach «Guruhlar»ga Faol o‘tadi · {groups.length} ta
+                            Yangi sinf yarating, o‘quvchilarni to‘ldiring — tasdiqlangach «Sinflar»ga Faol o‘tadi · {groups.length} ta
                         </p>
                     </div>
                     <div className="attendance-top__filters students-filters">
@@ -312,11 +312,11 @@ export default function GroupIntakePage() {
                             </button>
                         )}
                         <Link href="/groups" className="btn btn-secondary btn-sm">
-                            Guruhlar →
+                            Sinflar →
                         </Link>
                         {canManage && (
                             <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>
-                                Guruh yaratish
+                                Sinf yaratish
                             </button>
                         )}
                     </div>
@@ -328,16 +328,16 @@ export default function GroupIntakePage() {
                         {error}
                     </div>
                 )}
-                <DataTable footer={`${filtered.length} / ${groups.length} guruh`}>
+                <DataTable footer={`${filtered.length} / ${groups.length} sinf`}>
                     <thead>
                         <tr>
-                            <th>Guruh</th>
+                            <th>Sinf</th>
                             <th>Toifa</th>
                             <th>Muddat</th>
                             <th>Holat</th>
                             <th>To&apos;ldirilganlik</th>
                             <th>O&apos;qituvchi</th>
-                            <th>Guruh rahbari</th>
+                            <th>Sinf rahbari</th>
                             <th className="col-actions">Amallar</th>
                         </tr>
                     </thead>
@@ -392,7 +392,7 @@ export default function GroupIntakePage() {
                                                     type="button"
                                                     className="icon-btn icon-btn-edit"
                                                     disabled={confirmingGroupId === g.id}
-                                                    title="Tasdiqlash — Guruhlar bo‘limiga Faol o‘tadi"
+                                                    title="Tasdiqlash — Sinflar bo‘limiga Faol o‘tadi"
                                                     aria-label="Tasdiqlash"
                                                     onClick={() => void confirmGroup(g)}
                                                 >
@@ -421,7 +421,7 @@ export default function GroupIntakePage() {
                             <tr>
                                 <td colSpan={8} className="empty empty--state">
                                     {groups.length === 0
-                                        ? 'Yig‘ilayotgan guruh yo‘q. «Guruh yaratish» bilan boshlang.'
+                                        ? 'Yig‘ilayotgan sinf yo‘q. «Sinf yaratish» bilan boshlang.'
                                         : 'Filter bo‘yicha natija topilmadi'}
                                 </td>
                             </tr>
@@ -432,8 +432,8 @@ export default function GroupIntakePage() {
 
             {creating && (
                 <Modal
-                    title="Yangi guruh"
-                    subtitle="Yaratilgach shu bo‘limda qoladi — tasdiqlanguncha «Guruhlar»da chiqmaydi."
+                    title="Yangi sinf"
+                    subtitle="Yaratilgach shu bo‘limda qoladi — tasdiqlanguncha «Sinflar»da chiqmaydi."
                     size="lg"
                     onClose={() => setCreating(false)}
                     closeDisabled={saving}
@@ -448,7 +448,7 @@ export default function GroupIntakePage() {
                                 onClick={() => void saveCreate()}
                                 disabled={saving || !createForm.name.trim() || !createForm.startDate || !createForm.endDate}
                             >
-                                {saving ? 'Saqlanmoqda...' : 'Guruhni yaratish'}
+                                {saving ? 'Saqlanmoqda...' : 'Sinfni yaratish'}
                             </button>
                         </>
                     )}
@@ -511,7 +511,7 @@ export default function GroupIntakePage() {
                     </FormSection>
                     <FormSection title="Xodimlar">
                         <div>
-                            <label className="field-label">Guruh rahbari</label>
+                            <label className="field-label">Sinf rahbari</label>
                             <select className="select" value={createForm.leaderId} onChange={(e) => setCreateForm((f) => ({ ...f, leaderId: e.target.value }))}>
                                 <option value="">Biriktirilmagan</option>
                                 {leaders.map((leader) => (

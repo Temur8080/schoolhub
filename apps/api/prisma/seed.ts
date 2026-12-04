@@ -275,34 +275,99 @@ async function main() {
     include: { modules: true },
   });
 
+  // ── Maktab: o‘quv yili, fanlar, xonalar ──
+  const now = new Date();
+  const yearStart = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
+  const yearName = `${yearStart}–${yearStart + 1}`;
+  const termDates = [
+    [`${yearStart}-09-02`, `${yearStart}-11-01`],
+    [`${yearStart}-11-10`, `${yearStart}-12-28`],
+    [`${yearStart + 1}-01-12`, `${yearStart + 1}-03-20`],
+    [`${yearStart + 1}-03-30`, `${yearStart + 1}-05-25`],
+  ];
+  await prisma.academicYear.updateMany({ where: { organizationId: org.id }, data: { isCurrent: false } });
+  const academicYear = await prisma.academicYear.upsert({
+    where: { organizationId_name: { organizationId: org.id, name: yearName } },
+    update: { isCurrent: true },
+    create: {
+      organizationId: org.id,
+      name: yearName,
+      startDate: new Date(`${yearStart}-09-02`),
+      endDate: new Date(`${yearStart + 1}-05-25`),
+      isCurrent: true,
+      terms: {
+        create: termDates.map(([a, b], i) => ({ number: i + 1, name: `${i + 1}-chorak`, startDate: new Date(a), endDate: new Date(b) })),
+      },
+    },
+  });
+  const DEMO_SUBJECTS: Array<[string, string, string, number]> = [
+    ['Matematika', 'Mat', '#2563eb', 5],
+    ['Ona tili', 'Ona', '#16a34a', 3],
+    ['Ingliz tili', 'Ing', '#db2777', 3],
+    ['Fizika', 'Fiz', '#ea580c', 2],
+    ['Tarix', 'Tar', '#a16207', 2],
+    ['Informatika', 'Inf', '#0891b2', 2],
+  ];
+  const subjects = [];
+  for (const [name, shortName, color] of DEMO_SUBJECTS) {
+    subjects.push(await prisma.subject.upsert({
+      where: { organizationId_name: { organizationId: org.id, name } },
+      update: {},
+      create: { organizationId: org.id, name, shortName, color },
+    }));
+  }
+  const room = await prisma.room.upsert({
+    where: { organizationId_name: { organizationId: org.id, name: '204-xona' } },
+    update: {},
+    create: { organizationId: org.id, branchId: branch.id, name: '204-xona', capacity: 30 },
+  });
+  await prisma.room.upsert({
+    where: { organizationId_name: { organizationId: org.id, name: 'Fizika laboratoriyasi' } },
+    update: {},
+    create: { organizationId: org.id, branchId: branch.id, name: 'Fizika laboratoriyasi', capacity: 24, kind: 'LAB' },
+  });
+
   const group = await prisma.group.upsert({
     where: { id: '00000000-0000-0000-0000-000000000010' },
     update: {
-      startDate: new Date(),
-      endDate: new Date(Date.now() + 120 * 24 * 60 * 60 * 1000),
+      name: '7-A',
+      gradeLevel: 7,
+      letter: 'A',
+      category: '',
+      academicYearId: academicYear.id,
+      roomId: room.id,
+      startDate: academicYear.startDate,
+      endDate: academicYear.endDate,
       leaderId: groupLeader?.id,
       theoryTeacherId: teacher!.id,
+      maxStudents: 30,
+      confirmedAt: new Date(),
     },
     create: {
       id: '00000000-0000-0000-0000-000000000010',
       organizationId: org.id,
       branchId: branch.id,
-      courseId: course.id,
-      name: 'B-2026-01',
-      category: 'B',
+      name: '7-A',
+      gradeLevel: 7,
+      letter: 'A',
+      category: '',
+      academicYearId: academicYear.id,
+      roomId: room.id,
       theoryTeacherId: teacher!.id,
       leaderId: groupLeader?.id,
-      maxStudents: 24,
-      startDate: new Date(),
-      endDate: new Date(Date.now() + 120 * 24 * 60 * 60 * 1000),
-      instructors: {
-        create: [
-          { instructorId: instructor1!.id },
-          { instructorId: instructor2!.id },
-        ],
-      },
+      maxStudents: 30,
+      confirmedAt: new Date(),
+      startDate: academicYear.startDate,
+      endDate: academicYear.endDate,
     },
   });
+  for (const [i, [, , , hours]] of DEMO_SUBJECTS.entries()) {
+    await prisma.classSubject.upsert({
+      where: { groupId_subjectId: { groupId: group.id, subjectId: subjects[i].id } },
+      update: {},
+      create: { groupId: group.id, subjectId: subjects[i].id, teacherId: i === 0 ? teacher!.id : null, hoursPerWeek: hours },
+    });
+  }
 
   await prisma.vehicle.upsert({
     where: { id: '00000000-0000-0000-0000-000000000020' },

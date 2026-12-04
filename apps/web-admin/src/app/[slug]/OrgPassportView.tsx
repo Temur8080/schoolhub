@@ -70,7 +70,7 @@ export function OrgPassportView({ data }: { data: PassportData }) {
     {
       value: data.stats.studentsLearning,
       label: 'Hozir o‘qiyotganlar',
-      hint: 'Kursda faol yurgan o‘quvchilar — guruhlarda nazariya va amaliyot bilan',
+      hint: 'Kursda faol yurgan o‘quvchilar — sinflarda nazariya va amaliyot bilan',
     },
     {
       value: data.stats.studentsGraduated,
@@ -89,8 +89,8 @@ export function OrgPassportView({ data }: { data: PassportData }) {
     },
     {
       value: data.stats.groups,
-      label: 'Faol guruhlar',
-      hint: 'Hozir ishlayotgan o‘quv guruhlari — qulay jadval bilan',
+      label: 'Faol sinflar',
+      hint: 'Hozir ishlayotgan o‘quv sinflari — qulay jadval bilan',
     },
     {
       value: data.stats.studentsTotal,
@@ -133,7 +133,7 @@ export function OrgPassportView({ data }: { data: PassportData }) {
           <h1 className="org-pass__brand">{data.name}</h1>
           <p className="org-pass__tagline">{data.tagline}</p>
           <p className="org-pass__hero-note">
-            Yozilish, narx va guruhlar haqida — bir qo‘ng‘iroqda. Telegram orqali ham savol berishingiz mumkin.
+            Yozilish, narx va sinflar haqida — bir qo‘ng‘iroqda. Telegram orqali ham savol berishingiz mumkin.
           </p>
           <div className="org-pass__hero-cta">
             {primaryPhone ? (

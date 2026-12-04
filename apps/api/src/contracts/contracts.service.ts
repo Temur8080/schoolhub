@@ -94,7 +94,7 @@ export class ContractsService {
         if (!student)
             throw new NotFoundException('O‘quvchi topilmadi');
         if (user.role === UserRole.CLASS_TEACHER && student.group?.leaderId !== user.sub) {
-            throw new ForbiddenException('Faqat o‘z guruhingiz o‘quvchisiga yuborishingiz mumkin');
+            throw new ForbiddenException('Faqat o‘z sinfingiz o‘quvchisiga yuborishingiz mumkin');
         }
         if (student.status === StudentStatus.GRADUATED || isGroupFinished(student.group)) {
             throw new BadRequestException('Tugatilgan o‘qish uchun shartnoma yuborib bo‘lmaydi');
@@ -158,12 +158,12 @@ export class ContractsService {
             },
         });
         if (!group)
-            throw new NotFoundException('Guruh topilmadi');
+            throw new NotFoundException('Sinf topilmadi');
         if (user.role === UserRole.CLASS_TEACHER && group.leaderId !== user.sub) {
-            throw new ForbiddenException('Faqat o‘z guruhingizga yuborishingiz mumkin');
+            throw new ForbiddenException('Faqat o‘z sinfingizga yuborishingiz mumkin');
         }
         if (isGroupFinished(group)) {
-            throw new BadRequestException('Tugatilgan guruhga shartnoma yuborib bo‘lmaydi');
+            throw new BadRequestException('Tugatilgan sinfga shartnoma yuborib bo‘lmaydi');
         }
         let sent = 0;
         let skipped = 0;

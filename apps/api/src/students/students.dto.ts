@@ -42,7 +42,7 @@ export class CreateStudentDto {
     @IsOptional()
     @IsString()
     branchId?: string;
-    @ApiPropertyOptional({ description: 'Darhol biriktiriladigan guruh ID' })
+    @ApiPropertyOptional({ description: 'Darhol biriktiriladigan sinf ID' })
     @IsOptional()
     @IsString()
     groupId?: string;

@@ -708,9 +708,9 @@ export default function StudentsPage() {
               <option value="">Barcha holat</option>
               {STATUSES.map((s) => (<option key={s} value={s}>{STUDENT_STATUS_LABELS[s] ?? s}</option>))}
             </select>
-            <select className="select students-filter-select" value={groupFilter} onChange={(e) => setGroupFilter(e.target.value)} aria-label="Guruh">
-              <option value="">Barcha guruh</option>
-              <option value="__none__">Guruhsiz</option>
+            <select className="select students-filter-select" value={groupFilter} onChange={(e) => setGroupFilter(e.target.value)} aria-label="Sinf">
+              <option value="">Barcha sinf</option>
+              <option value="__none__">Sinfsiz</option>
               {groups.map((g) => (<option key={g.id} value={g.id}>{formatGroupName(g.name)}</option>))}
             </select>
             <select className="select students-filter-select" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} aria-label="Toifa">
@@ -753,7 +753,7 @@ export default function StudentsPage() {
           </div>
         )}
         <DataTable compact toolbar={(<>
-              <input className="input toolbar-search" placeholder="Ism, telefon, login yoki guruh..." value={query} onChange={(e) => setQuery(e.target.value)}/>
+              <input className="input toolbar-search" placeholder="Ism, telefon, login yoki sinf..." value={query} onChange={(e) => setQuery(e.target.value)}/>
             </>)} footer={(
               <div className="pager">
                 <span className="pager__info">
@@ -802,7 +802,7 @@ export default function StudentsPage() {
               <th className="col-no">№</th>
               <th>O'quvchi</th>
               <th>Toifa</th>
-              <th>Guruh</th>
+              <th>Sinf</th>
               <th>Holat</th>
               {canAssignReferrer && <th>Kim olib kelgan</th>}
               <th>To'lov</th>
@@ -1075,7 +1075,7 @@ export default function StudentsPage() {
       {creating && (
         <Modal
           title="Yangi o‘quvchi"
-          subtitle="Shaxs, guruh va to‘lov ma’lumotlarini kiriting."
+          subtitle="Shaxs, sinf va to‘lov ma’lumotlarini kiriting."
           onClose={() => setCreating(false)}
           footer={(
             <button type="button" className="btn btn-primary" onClick={createStudent} disabled={saving ||
@@ -1140,15 +1140,15 @@ export default function StudentsPage() {
                 />
               </div>
               <div>
-                <label className="field-label">Guruh</label>
+                <label className="field-label">Sinf</label>
                 <select className="select" value={createForm.groupId} onChange={(e) => setCreateForm((f) => ({ ...f, groupId: e.target.value }))} disabled={groups.length === 0}>
-                  <option value="">{groups.length ? 'Guruhni tanlang' : 'Avval guruh yarating'}</option>
+                  <option value="">{groups.length ? 'Sinfni tanlang' : 'Avval sinf yarating'}</option>
                   {groups.map((group) => <option key={group.id} value={group.id}>{formatGroupName(group.name)}</option>)}
                 </select>
                 {groups.length === 0 && (<p className="form-modal__hint">
-                    Guruh yo&apos;q.{' '}
+                    Sinf yo&apos;q.{' '}
                     <Link href="/group-intake" className="camera-link-btn" onClick={() => setCreating(false)}>
-                      Guruh yig‘ish →
+                      Sinf yig‘ish →
                     </Link>
                   </p>)}
               </div>
@@ -1354,7 +1354,7 @@ export default function StudentsPage() {
                 disabled={credBusyId === editing.id || !editing.group}
                 onClick={() => ensureCredentials(editing)}
               >
-                {credBusyId === editing.id ? '...' : editing.group ? 'Login va parol yaratish' : 'Avval guruhga biriktirilsin'}
+                {credBusyId === editing.id ? '...' : editing.group ? 'Login va parol yaratish' : 'Avval sinfga biriktirilsin'}
               </button>
             )}
           </FormSection>

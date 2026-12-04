@@ -13,9 +13,9 @@ function safeNextPath(raw: string | null): string {
 }
 
 const FEATURES = [
-    { title: "O'quvchilar va guruhlar", text: "Ro'yxatdan o'tkazish, davomat va imtihon natijalari" },
-    { title: 'Amaliy darslar jadvali', text: "Instruktor va mashinalar bandligi bir joyda" },
-    { title: "To'lovlar va hisobotlar", text: "Kirim-chiqim, ish haqi va oylik hisobotlar" },
+    { title: "O'quvchilar va sinflar", text: "Qabul, davomat, baholar va ota-onalar bilan aloqa" },
+    { title: 'Dars jadvali va fanlar', text: "O'qituvchilar, xonalar va o'quv yili bir joyda" },
+    { title: "To'lovlar va hisobotlar", text: "Oylik to'lovlar, ish haqi va moliyaviy hisobotlar" },
 ];
 
 function Icon({ d, size = 18 }: { d: string; size?: number }) {

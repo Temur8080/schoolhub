@@ -141,7 +141,7 @@ export class StudentsController {
     }
     @Post(':id/enroll')
     @RequirePermissions(Permission.STUDENTS_MANAGE)
-    @ApiOperation({ summary: 'Guruhga biriktirish' })
+    @ApiOperation({ summary: 'Sinfga biriktirish' })
     enroll(
     @Param('id')
     id: string, 
@@ -167,7 +167,7 @@ export class StudentsController {
     }
     @Post(':id/credentials/regenerate')
     @RequirePermissions(Permission.STUDENTS_MANAGE)
-    @ApiOperation({ summary: 'Guruh asosida login/parolni yaratish yoki ko‘rsatish' })
+    @ApiOperation({ summary: 'Sinf asosida login/parolni yaratish yoki ko‘rsatish' })
     regenerateCredentials(
     @Param('organizationId')
     organizationId: string, 

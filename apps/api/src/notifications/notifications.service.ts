@@ -193,12 +193,12 @@ export class NotificationsService {
         if (!admins.length) return { sent: 0, full: true };
 
         const smsText =
-            `"${group.name}" guruhida ${count} ta o‘quvchi yozildi. Tasdiqlashingizni kutmoqda.`;
+            `"${group.name}" sinfida ${count} ta o‘quvchi yozildi. Tasdiqlashingizni kutmoqda.`;
 
         await this.inApp.notifyUsers({
             organizationId,
             userIds: admins.map((a) => a.id),
-            title: 'Guruh to‘ldi',
+            title: 'Sinf to‘ldi',
             body: smsText,
             type: AppNotificationType.SYSTEM,
             payload: {
@@ -219,7 +219,7 @@ export class NotificationsService {
                 sent += 1;
             } catch (e) {
                 this.logger.warn(
-                    `Guruh to‘liq SMS yuborilmadi (${phone}): ${e instanceof Error ? e.message : e}`,
+                    `Sinf to‘liq SMS yuborilmadi (${phone}): ${e instanceof Error ? e.message : e}`,
                 );
             }
         }

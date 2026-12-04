@@ -32,6 +32,84 @@ export class GroupsService {
         private branchScope: BranchScopeService,
         private notifications: NotificationsService,
     ) { }
+    /** Sinf maydonlari: o‘quv yili (yo‘q bo‘lsa joriysi), xona, nom ("5-A"). */
+    private async resolveSchoolFields(
+        organizationId: string,
+        dto: { name?: string; gradeLevel?: number; letter?: string; academicYearId?: string; roomId?: string },
+        existing?: { name: string; gradeLevel: number | null; letter: string | null },
+    ) {
+        const out: {
+            name?: string;
+            letter?: string | null;
+            academicYearId?: string | null;
+            roomId?: string | null;
+            year?: { startDate: Date; endDate: Date } | null;
+        } = {};
+        if (dto.academicYearId !== undefined) {
+            if (dto.academicYearId === '') {
+                out.academicYearId = null;
+                out.year = null;
+            }
+            else {
+                const year = await this.prisma.academicYear.findFirst({
+                    where: { id: dto.academicYearId, organizationId },
+                    select: { id: true, startDate: true, endDate: true },
+                });
+                if (!year)
+                    throw new BadRequestException('O‘quv yili topilmadi');
+                out.academicYearId = year.id;
+                out.year = year;
+            }
+        }
+        else if (!existing) {
+            const current = await this.prisma.academicYear.findFirst({
+                where: { organizationId, isCurrent: true },
+                select: { id: true, startDate: true, endDate: true },
+            });
+            out.academicYearId = current?.id ?? null;
+            out.year = current ?? null;
+        }
+        if (dto.roomId !== undefined) {
+            if (dto.roomId === '') {
+                out.roomId = null;
+            }
+            else {
+                const room = await this.prisma.room.findFirst({ where: { id: dto.roomId, organizationId }, select: { id: true } });
+                if (!room)
+                    throw new BadRequestException('Xona topilmadi');
+                out.roomId = room.id;
+            }
+        }
+        if (dto.letter !== undefined)
+            out.letter = dto.letter.trim().toUpperCase() || null;
+        const grade = dto.gradeLevel ?? existing?.gradeLevel ?? null;
+        const letter = out.letter !== undefined ? out.letter : existing?.letter ?? null;
+        const explicitName = dto.name?.trim();
+        if (explicitName)
+            out.name = explicitName;
+        else if (grade && (dto.gradeLevel !== undefined || dto.letter !== undefined || !existing))
+            out.name = letter ? `${grade}-${letter}` : `${grade}-sinf`;
+        else if (!existing)
+            throw new BadRequestException('Sinf nomi yoki sinf darajasi kerak');
+        return out;
+    }
+    /** Bitta o‘quv yilida bir xil sinf (masalan ikkita faol "7-A") bo‘lmasin. */
+    private async assertUniqueClass(organizationId: string, academicYearId: string | null | undefined, name: string, exceptId?: string) {
+        if (!academicYearId)
+            return;
+        const dup = await this.prisma.group.findFirst({
+            where: {
+                organizationId,
+                academicYearId,
+                isActive: true,
+                name: { equals: name, mode: 'insensitive' },
+                ...(exceptId ? { id: { not: exceptId } } : {}),
+            },
+            select: { id: true },
+        });
+        if (dup)
+            throw new BadRequestException(`«${name}» sinfi bu o‘quv yilida allaqachon bor`);
+    }
     private async assertLeader(organizationId: string, leaderId?: string) {
         if (!leaderId)
             return;
@@ -45,7 +123,7 @@ export class GroupsService {
             select: { id: true },
         });
         if (!leader)
-            throw new BadRequestException('Faol guruh rahbari topilmadi');
+            throw new BadRequestException('Faol sinf rahbari topilmadi');
     }
     private parseDate(value: string, label: string): Date {
         const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim());
@@ -80,20 +158,29 @@ export class GroupsService {
         if (dto.branchId) {
             await this.branchScope.assertBranchInOrg(organizationId, dto.branchId);
         }
-        const startDate = this.parseDate(dto.startDate, 'Boshlanish sanasi');
-        const endDate = this.parseDate(dto.endDate, 'Tugash sanasi');
-        this.assertDateRange(startDate, endDate);
-        const { instructorIds, startDate: _s, endDate: _e, ...groupData } = dto;
+        const school = await this.resolveSchoolFields(organizationId, dto);
+        await this.assertUniqueClass(organizationId, school.academicYearId, school.name!);
+        const startDate = dto.startDate ? this.parseDate(dto.startDate, 'Boshlanish sanasi') : school.year?.startDate ?? null;
+        const endDate = dto.endDate ? this.parseDate(dto.endDate, 'Tugash sanasi') : school.year?.endDate ?? null;
+        if (startDate && endDate)
+            this.assertDateRange(startDate, endDate);
+        const { instructorIds, startDate: _s, endDate: _e, name: _n, letter: _l, academicYearId: _y, roomId: _r, ...groupData } = dto;
         const group = await this.prisma.group.create({
             data: {
                 ...groupData,
+                name: school.name!,
+                letter: school.letter ?? null,
+                academicYearId: school.academicYearId ?? null,
+                roomId: school.roomId ?? null,
+                category: dto.category ?? '',
                 kind: dto.kind ?? 'STANDARD',
                 startDate,
                 endDate,
                 organizationId,
                 maxStudents,
                 isActive: true,
-                confirmedAt: null,
+                // Maktab sinfi (daraja berilgan) darhol faol; aks holda eski "yig‘ish → tasdiqlash" oqimi.
+                confirmedAt: dto.gradeLevel ? new Date() : null,
                 confirmedById: null,
                 instructors: instructorIds?.length
                     ? {
@@ -158,9 +245,11 @@ export class GroupsService {
                 leader: { select: { id: true, firstName: true, lastName: true } },
                 instructors: { include: { instructor: { select: { id: true, firstName: true, lastName: true } } } },
                 confirmedBy: { select: { id: true, firstName: true, lastName: true } },
-                _count: { select: { students: true } },
+                academicYear: { select: { id: true, name: true, isCurrent: true } },
+                room: { select: { id: true, name: true } },
+                _count: { select: { students: true, subjects: true } },
             },
-            orderBy: { createdAt: 'desc' },
+            orderBy: [{ gradeLevel: { sort: 'asc', nulls: 'last' } }, { letter: 'asc' }, { createdAt: 'desc' }],
         });
     }
 
@@ -300,7 +389,7 @@ export class GroupsService {
             },
             select: { id: true, name: true, branchId: true },
         });
-        if (!group) throw new NotFoundException('Guruh topilmadi');
+        if (!group) throw new NotFoundException('Sinf topilmadi');
         this.branchScope.assertBranchAccess(user, group.branchId);
 
         const onlyNotPassed = dto.onlyNotPassed !== false;
@@ -313,7 +402,7 @@ export class GroupsService {
             select: { id: true, firstName: true, lastName: true, phone: true },
         });
         if (!students.length) {
-            throw new BadRequestException('Guruhda faol o‘quvchi yo‘q');
+            throw new BadRequestException('Sinfda faol o‘quvchi yo‘q');
         }
 
         let targets = students;
@@ -341,8 +430,8 @@ export class GroupsService {
         const typeLabel = this.examTypeLabel(dto.examType);
         const custom = dto.message?.trim();
         const defaultText = when
-            ? `Hurmatli o‘quvchi, "${group.name}" guruhi — ${typeLabel} imtihoni ${when}. Vaqtida yetib keling!`
-            : `Hurmatli o‘quvchi, "${group.name}" guruhi — ${typeLabel} imtihoniga tayyorlaning. Batafsil ma’lumot uchun maktabga murojaat qiling.`;
+            ? `Hurmatli o‘quvchi, "${group.name}" sinfi — ${typeLabel} imtihoni ${when}. Vaqtida yetib keling!`
+            : `Hurmatli o‘quvchi, "${group.name}" sinfi — ${typeLabel} imtihoniga tayyorlaning. Batafsil ma’lumot uchun maktabga murojaat qiling.`;
         const smsText = custom || defaultText;
 
         let smsSent = 0;
@@ -394,10 +483,12 @@ export class GroupsService {
                 instructors: { include: { instructor: true } },
                 schedules: { orderBy: { startAt: 'asc' }, take: 20 },
                 course: true,
+                academicYear: { select: { id: true, name: true, isCurrent: true } },
+                room: { select: { id: true, name: true } },
             },
         });
         if (!group)
-            throw new NotFoundException('Guruh topilmadi');
+            throw new NotFoundException('Sinf topilmadi');
         if (user)
             this.branchScope.assertBranchAccess(user, group.branchId);
         return group;
@@ -408,10 +499,27 @@ export class GroupsService {
         await this.assertTheoryTeacher(organizationId, dto.theoryTeacherId);
         await this.assertInstructors(organizationId, dto.instructorIds);
         if (dto.maxStudents && dto.maxStudents > MAX_GROUP_SIZE) {
-            throw new BadRequestException(`Maksimum guruh hajmi: ${MAX_GROUP_SIZE}`);
+            throw new BadRequestException(`Maksimum sinf hajmi: ${MAX_GROUP_SIZE}`);
         }
-        const { instructorIds, startDate, endDate, ...rest } = dto;
+        const school = await this.resolveSchoolFields(organizationId, dto, existing);
+        if (school.name !== undefined || school.academicYearId !== undefined) {
+            await this.assertUniqueClass(
+                organizationId,
+                school.academicYearId !== undefined ? school.academicYearId : existing.academicYearId,
+                school.name ?? existing.name,
+                id,
+            );
+        }
+        const { instructorIds, startDate, endDate, name: _n, letter: _l, academicYearId: _y, roomId: _r, ...rest } = dto;
         const data: Record<string, unknown> = { ...rest };
+        if (school.name !== undefined)
+            data.name = school.name;
+        if (school.letter !== undefined)
+            data.letter = school.letter;
+        if (school.academicYearId !== undefined)
+            data.academicYearId = school.academicYearId;
+        if (school.roomId !== undefined)
+            data.roomId = school.roomId;
         if (dto.leaderId === '')
             data.leaderId = null;
         if (dto.theoryTeacherId === '')
@@ -490,20 +598,20 @@ export class GroupsService {
                 select: { name: true },
             }),
         ]);
-        if (!group) throw new NotFoundException('Guruh topilmadi');
+        if (!group) throw new NotFoundException('Sinf topilmadi');
         const orgName = organization?.name?.trim();
         if (!orgName) {
             throw new BadRequestException('Tashkilot nomi topilmadi — sozlamalarda to‘ldiring');
         }
         this.branchScope.assertBranchAccess(user, group.branchId);
         if (group.confirmedAt) {
-            throw new BadRequestException('Guruh allaqachon tasdiqlangan');
+            throw new BadRequestException('Sinf allaqachon tasdiqlangan');
         }
         if (group.students.length < 1) {
-            throw new BadRequestException('Guruhda o‘quvchi yo‘q');
+            throw new BadRequestException('Sinfda o‘quvchi yo‘q');
         }
         if (!group.startDate) {
-            throw new BadRequestException('Guruh boshlanish sanasi kiritilmagan');
+            throw new BadRequestException('Sinf boshlanish sanasi kiritilmagan');
         }
 
         const now = new Date();
@@ -543,7 +651,7 @@ export class GroupsService {
                 smsSent += 1;
             } catch (e) {
                 this.logger.warn(
-                    `Guruh qabul SMS yuborilmadi (${phone}): ${e instanceof Error ? e.message : e}`,
+                    `Sinf qabul SMS yuborilmadi (${phone}): ${e instanceof Error ? e.message : e}`,
                 );
             }
         }
@@ -553,10 +661,10 @@ export class GroupsService {
     async removeStudent(organizationId: string, groupId: string, studentId: string, user: JwtPayload) {
         const group = await this.findOne(groupId, organizationId, user);
         if (user.role === UserRole.CLASS_TEACHER && group.leaderId !== user.sub) {
-            throw new ForbiddenException('Faqat o‘z guruhingizni boshqarishingiz mumkin');
+            throw new ForbiddenException('Faqat o‘z sinfingizni boshqarishingiz mumkin');
         }
         if (!group.students.find((s) => s.id === studentId)) {
-            throw new NotFoundException('O\'quvchi bu guruhda emas');
+            throw new NotFoundException('O\'quvchi bu sinfda emas');
         }
         return this.prisma.student.update({
             where: { id: studentId },

@@ -6,17 +6,17 @@ import { JwtPayload } from '../common/current-user.decorator';
 import { StudentsService } from './students.service';
 import { CreateStudentDto } from './students.dto';
 
-/** Yashirin "qayta tayyorlash" guruhi nomi (foydalanuvchi guruh yaratmaydi). */
+/** Yashirin "qayta tayyorlash" sinfi nomi (foydalanuvchi sinf yaratmaydi). */
 export const RETRAINING_POOL_NAME = 'Qayta tayyorlash';
-/** Pool guruh hech qachon "to‘lmasin". */
+/** Pool sinf hech qachon "to‘lmasin". */
 const POOL_CAPACITY = 100_000;
 
 /**
- * Qayta tayyorlash — guruhsiz oqim.
+ * Qayta tayyorlash — sinfsiz oqim.
  * O‘quvchi to‘g‘ridan-to‘g‘ri qo‘shiladi; texnik jihatdan u har filial uchun
- * bitta avtomatik yaratiladigan, darhol tasdiqlangan RETRAINING guruhiga
+ * bitta avtomatik yaratiladigan, darhol tasdiqlangan RETRAINING sinfiga
  * biriktiriladi. Shu tufayli amaliy darslar jadvalida oddiy o‘quvchilar kabi
- * tanlanadi, «Guruhlar» va imtihon ro‘yxatlariga esa aralashmaydi.
+ * tanlanadi, «Sinflar» va imtihon ro‘yxatlariga esa aralashmaydi.
  */
 @Injectable()
 export class RetrainingService {
@@ -78,7 +78,7 @@ export class RetrainingService {
         return branches.length === 1 ? branches[0].id : null;
     }
 
-    /** Filial uchun pool guruhni topadi yoki yaratadi (parallel so‘rovlarda bitta bo‘lishi uchun lock bilan). */
+    /** Filial uchun pool sinfni topadi yoki yaratadi (parallel so‘rovlarda bitta bo‘lishi uchun lock bilan). */
     private async ensurePool(organizationId: string, branchId: string | null, user: JwtPayload) {
         const where: Prisma.GroupWhereInput = {
             organizationId,
@@ -117,9 +117,9 @@ export class RetrainingService {
     }
 
     /**
-     * Eski oqimda yaratilib, tasdiqlanmay qolgan qayta tayyorlash guruhlari
+     * Eski oqimda yaratilib, tasdiqlanmay qolgan qayta tayyorlash sinflari
      * o‘quvchilarini pool'ga o‘tkazadi — aks holda ular amaliy darsga tanlanmay
-     * qolardi. Bunday guruh qolmagach, so‘rov bo‘sh o‘tadi.
+     * qolardi. Bunday sinf qolmagach, so‘rov bo‘sh o‘tadi.
      */
     private async absorbFormingGroups(organizationId: string, branchId: string | null, poolId: string) {
         const forming = await this.prisma.group.findMany({
@@ -129,7 +129,7 @@ export class RetrainingService {
                 confirmedAt: null,
                 isActive: true,
                 id: { not: poolId },
-                // Filialsiz pool — barcha filialsiz guruhlar; filialli — shu filial + filialsizlar
+                // Filialsiz pool — barcha filialsiz sinflar; filialli — shu filial + filialsizlar
                 ...(branchId ? { OR: [{ branchId }, { branchId: null }] } : { branchId: null }),
             },
             select: { id: true },

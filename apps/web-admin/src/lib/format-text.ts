@@ -90,7 +90,7 @@ const POSITION_ALIASES: Array<[RegExp, string]> = [
   [/^(avtobus[\s_-]*)?(haydovchi|haydovchisi|driver|bus[\s_-]*driver)$/i, 'Avtobus haydovchisi'],
   [/^(fan[\s_-]*|nazariy[\s_-]*)?o[‘'`ʻ’]?qituvchi(si)?$/i, 'O‘qituvchi'],
   [/^(teacher)$/i, 'O‘qituvchi'],
-  [/^(class[\s_-]*teacher|sinf[\s_-]*rahbari|guruh[\s_-]*rahbari)$/i, 'Sinf rahbari'],
+  [/^(class[\s_-]*teacher|sinf[\s_-]*rahbari|sinf[\s_-]*rahbari)$/i, 'Sinf rahbari'],
   [/^(zavuch|head[\s_-]*teacher|o[‘'`ʻ’]?quv[\s_-]*ishlari[\s_-]*bo[‘'`ʻ’]?yicha[\s_-]*o[‘'`ʻ’]?rinbosar)$/i, 'O‘quv ishlari bo‘yicha o‘rinbosar'],
   [/^(mexanik|mechanic)$/i, 'Mexanik'],
   [/^moderator$/i, 'Moderator'],
@@ -115,9 +115,9 @@ const CYRILLIC_LOOKALIKE: Record<string, string> = {
 };
 
 /**
- * Guruh nomini bir xil ko‘rinishga keltiradi (faqat ko‘rsatish uchun):
+ * Sinf nomini bir xil ko‘rinishga keltiradi (faqat ko‘rsatish uchun):
  * "29– E 2026" -> "29 E 2026", "28–Bc" -> "28 BC", "32 B-Amaliy" -> "32 B Amaliy",
- * "26 Вс Гурух" -> "26 BC guruh".
+ * "26 Вс Гурух" -> "26 BC sinf".
  */
 export function formatGroupName(value: string | null | undefined): string {
   if (!value) return '';
@@ -125,14 +125,14 @@ export function formatGroupName(value: string | null | undefined): string {
   // Kirillcha toifa harflari (Вс, Е ...) lotinga
   // JS dagi \b kirill harflarini "so'z" deb bilmaydi — shuning uchun \p{L} bilan chegaralaymiz.
   s = s.replace(/(?<!\p{L})[АВСЕКМНОРТХавсекмнортх]{1,3}(?!\p{L})/gu, (m) => m.split('').map((ch) => CYRILLIC_LOOKALIKE[ch] ?? ch).join('').toUpperCase());
-  s = s.replace(/гурух|группа/gi, 'guruh');
+  s = s.replace(/гурух|группа/gi, 'sinf');
   // Tire va ortiqcha probellar
   s = s.replace(/\s*[–—-]\s*/g, ' ').replace(/\s+/g, ' ');
   // Raqam va toifa yopishgan: "28Bc" -> "28 BC"
   s = s.replace(/^(\d+)([A-Za-z]{1,2})\b/, '$1 $2');
   return s
     .split(' ')
-    .map((w) => (/^[A-Za-z]{1,3}\d{0,2}$/.test(w) ? w.toUpperCase() : /^guruh$/i.test(w) ? 'guruh' : formatLabel(w)))
+    .map((w) => (/^[A-Za-z]{1,3}\d{0,2}$/.test(w) ? w.toUpperCase() : /^sinf$/i.test(w) ? 'sinf' : formatLabel(w)))
     .join(' ');
 }
 

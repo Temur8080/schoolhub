@@ -10,9 +10,9 @@ import '../../widgets/premium_card.dart';
 import 'admin_widgets.dart';
 
 class AdminGroupsScreen extends StatefulWidget {
-  /// `intake == true` — Guruh yig‘ish (yaratish + tasdiqlash).
-  /// aks holda — tasdiqlangan Guruhlar katalogi.
-  /// Qayta tayyorlash guruhsiz — `AdminRetrainingScreen`.
+  /// `intake == true` — Sinf yig‘ish (yaratish + tasdiqlash).
+  /// aks holda — tasdiqlangan Sinflar katalogi.
+  /// Qayta tayyorlash sinfsiz — `AdminRetrainingScreen`.
   const AdminGroupsScreen({
     super.key,
     this.intake = false,
@@ -97,7 +97,7 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
     });
   }
 
-  /// Tugash sanasi o‘tgan, lekin hali yopilmagan guruh.
+  /// Tugash sanasi o‘tgan, lekin hali yopilmagan sinf.
   bool _isOverdue(Map<String, dynamic> g) {
     if (g['isActive'] == false) return false;
     final end = DateTime.tryParse(g['endDate']?.toString() ?? '');

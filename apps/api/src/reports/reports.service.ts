@@ -20,7 +20,7 @@ export class ReportsService {
         const [totalStudents, activeStudents, totalGroups, monthlyRevenue, recentEnrollments, passRate, vehiclesActive, gpsOnline, practiceAreas, camerasOnline, camerasTotal, openLeads, todayPractical, todayTheory, polygonVisitsToday, metricsToday, alertsOpen,] = await Promise.all([
             this.prisma.student.count({ where: { organizationId } }),
             this.prisma.student.count({ where: { organizationId, status: { in: ['ENROLLED', 'ACTIVE'] } } }),
-            // Qayta tayyorlash pool'i guruh sifatida sanalmaydi («Guruhlar» sahifasi bilan bir xil)
+            // Qayta tayyorlash pool'i sinf sifatida sanalmaydi («Sinflar» sahifasi bilan bir xil)
             this.prisma.group.count({ where: { organizationId, isActive: true, kind: 'STANDARD' } }),
             this.getMonthlyRevenue(organizationId),
             this.prisma.student.count({

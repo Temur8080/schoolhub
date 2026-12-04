@@ -30,7 +30,7 @@ export class ResourceAccessService {
             throw new ForbiddenException('Boshqa tashkilot ma\'lumotlariga ruxsat yo\'q');
         }
         if (user.role === UserRole.CLASS_TEACHER && student.group?.leaderId !== user.sub) {
-            throw new ForbiddenException('Faqat o‘z guruhingizdagi o‘quvchilarga ruxsat bor');
+            throw new ForbiddenException('Faqat o‘z sinfingizdagi o‘quvchilarga ruxsat bor');
         }
         return student;
     }

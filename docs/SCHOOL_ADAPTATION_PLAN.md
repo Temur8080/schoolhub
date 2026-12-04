@@ -6,6 +6,21 @@
 
 ---
 
+## 4-bosqich, 2-qism: sinflar va fanlar (bajarildi)
+
+Yangi modellar: `AcademicYear` + `Term` (choraklar; berilmasa yil 4 ta teng chorakka bo‘linadi),
+`Subject`, `Room` (`RoomKind`), `ClassSubject` (sinf × fan × o‘qituvchi × haftalik soat).
+`Group` = sinf: `gradeLevel` (1–11), `letter`, `academicYearId`, `roomId`; nomi avtomatik “7-A”;
+bitta o‘quv yilida takroriy faol sinf rad etiladi; maktab sinfi darhol faol (yig‘ish/tasdiqlash shart emas).
+Sinf hajmi chegarasi 40. API: `academics` moduli (`/academic-years`, `/subjects`, `/rooms`,
+`/groups/:id/subjects`, `/teaching-staff`); boshqaruv — direktor, o‘rinbosar, moderator.
+Web: “O‘quv jarayoni” sahifasi, “Sinflar” sahifasi (yaratish, tahrir, fanlar oynasi);
+menyudan “Guruh yig‘ish” va “Qayta tayyorlash” olib tashlandi (sahifalar hali kodda).
+Matnlar: “guruh” → “sinf” (web, API, mobil uz/ru/en). Demo: 2026–2027 yil, 6 fan, 2 xona, 7-A.
+
+Qolgan: mobil sinf yaratish formasida daraja/harf/xona maydonlari yo‘q (nom bilan yaratadi);
+`Course`/`CourseModule` (eski nazariy kurs, LMS testlari) hali joyida — baholash/LMS qismida.
+
 ## 4-bosqich, 1-qism: rollar (bajarildi)
 
 Qarorlar: to‘lov **faqat oylik**; aka-uka chegirmasi — maktab sozlamasida foiz (standart 0%);

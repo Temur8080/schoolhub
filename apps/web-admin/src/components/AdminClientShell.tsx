@@ -71,9 +71,8 @@ const NAV_GROUPS: Array<{
     {
         label: "O'quv jarayoni",
         items: [
-            { href: '/group-intake', label: 'Guruh yig‘ish', permission: Permission.GROUPS_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'HEAD_TEACHER'], orgOnly: true },
-            { href: '/retraining', label: 'Qayta tayyorlash', permission: Permission.GROUPS_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR'], orgOnly: true },
-            { href: '/groups', label: 'Guruhlar', permission: Permission.GROUPS_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'CLASS_TEACHER', 'HEAD_TEACHER'], orgOnly: true },
+            { href: '/academics', label: 'O‘quv jarayoni', permission: [Permission.GROUPS_MANAGE, Permission.SCHEDULE_MANAGE], roles: ['DIRECTOR', 'MODERATOR', 'HEAD_TEACHER'], orgOnly: true },
+            { href: '/groups', label: 'Sinflar', permission: Permission.GROUPS_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'CLASS_TEACHER', 'HEAD_TEACHER'], orgOnly: true },
             { href: '/students', label: "O'quvchilar", permission: Permission.STUDENTS_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'CLASS_TEACHER', 'TEACHER', 'HEAD_TEACHER', 'MARKETOLOG'], orgOnly: true },
             { href: '/schedules', label: 'Jadval', permission: [Permission.SCHEDULE_MANAGE, Permission.SCHEDULE_VIEW], roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'DRIVER', 'TEACHER', 'CLASS_TEACHER', 'MECHANIC', 'ACCOUNTANT', 'MARKETOLOG', 'HEAD_TEACHER'], orgOnly: true },
             { href: '/exams', label: 'Imtihonlar', permission: Permission.STUDENTS_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'CLASS_TEACHER', 'HEAD_TEACHER'], orgOnly: true },

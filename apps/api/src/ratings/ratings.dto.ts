@@ -50,7 +50,7 @@ export class NotifyStudentsDto {
     @IsBoolean()
     all?: boolean;
 
-    @ApiPropertyOptional({ description: 'Guruhdagi barcha o‘quvchilar' })
+    @ApiPropertyOptional({ description: 'Sinfdagi barcha o‘quvchilar' })
     @IsOptional()
     @IsString()
     groupId?: string;

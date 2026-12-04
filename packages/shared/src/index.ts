@@ -1,4 +1,5 @@
-export const MAX_GROUP_SIZE = 24;
+/** Sinfdagi o‘quvchilar soni chegarasi. */
+export const MAX_GROUP_SIZE = 40;
 export enum UserRole {
     SUPER_ADMIN = 'SUPER_ADMIN',
     SUPPORT = 'SUPPORT',

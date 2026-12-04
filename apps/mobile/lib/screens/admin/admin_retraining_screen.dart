@@ -12,9 +12,9 @@ import '../../widgets/soft_action_icons.dart';
 import '../../widgets/typed_input_formatters.dart';
 import 'admin_widgets.dart';
 
-/// Qayta tayyorlash — guruhsiz oqim (web bilan bir xil).
+/// Qayta tayyorlash — sinfsiz oqim (web bilan bir xil).
 /// O‘quvchi to‘g‘ridan-to‘g‘ri qo‘shiladi; backend uni filialning yashirin
-/// «Qayta tayyorlash» guruhiga biriktiradi, shuning uchun amaliy darsga oddiy
+/// «Qayta tayyorlash» sinfiga biriktiradi, shuning uchun amaliy darsga oddiy
 /// o‘quvchilar kabi yoziladi.
 class AdminRetrainingScreen extends StatefulWidget {
   const AdminRetrainingScreen({super.key});

@@ -1286,7 +1286,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
                     <span style={{ fontSize: 12, color: '#0E7490' }}>
-                      {formatGroupName(s.group?.name) || 'Guruhsiz'}
+                      {formatGroupName(s.group?.name) || 'Sinfsiz'}
                       {s.inLesson ? ' · darsda' : ''}
                     </span>
                     <span style={{ fontSize: 12, color: liveColor }}>· {liveLabel}</span>

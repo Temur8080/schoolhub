@@ -239,7 +239,7 @@ div.empty.empty--loading {
   white-space: nowrap;
 }
 
-/* Muddati tugagan guruh */
+/* Muddati tugagan sinf */
 .badge-expired {
   background: #fef3c7;
   color: #92400e;
@@ -467,7 +467,7 @@ a.dash-kpi:hover {
   min-width: 64px;
 }
 
-/* ---------- Guruhlar ---------- */
+/* ---------- Sinflar ---------- */
 .teacher-cell {
   display: grid;
   gap: 3px;
@@ -670,7 +670,7 @@ a.dash-kpi:hover {
 .exp-delta--up { color: #dc2626; }
 .exp-delta--down { color: #059669; }
 
-/* Belgilar va guruh nomi bir qatorda */
+/* Belgilar va sinf nomi bir qatorda */
 .badge {
   white-space: nowrap;
 }

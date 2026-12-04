@@ -1,6 +1,6 @@
 export const STUDENT_STATUS_LABELS: Record<string, string> = {
     LEAD: 'Ariza',
-    ENROLLED: 'Guruhga yozilgan',
+    ENROLLED: 'Sinfga yozilgan',
     ACTIVE: 'Faol',
     GRADUATED: 'Tugatgan',
     DROPPED: 'Chiqarilgan',

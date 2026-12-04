@@ -25,7 +25,7 @@ export class RetrainingController {
 
     @Post('students')
     @RequirePermissions(Permission.STUDENTS_MANAGE)
-    @ApiOperation({ summary: 'Qayta tayyorlashga o‘quvchi qo‘shish (guruhsiz)' })
+    @ApiOperation({ summary: 'Qayta tayyorlashga o‘quvchi qo‘shish (sinfsiz)' })
     add(
         @Param('organizationId') organizationId: string,
         @Body() dto: CreateStudentDto,

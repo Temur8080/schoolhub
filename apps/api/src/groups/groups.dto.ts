@@ -4,13 +4,36 @@ import { Type } from 'class-transformer';
 import { GroupKind, OfficialExamType } from '@prisma/client';
 import { MAX_GROUP_SIZE } from '@schoolhub/shared';
 export class CreateGroupDto {
-    @ApiProperty()
+    @ApiPropertyOptional({ description: 'Berilmasa — sinf darajasi va harfidan ("5-A")' })
+    @IsOptional()
     @IsString()
-    name!: string;
-    @ApiProperty({ example: 'B' })
+    @MaxLength(60)
+    name?: string;
+    @ApiPropertyOptional({ example: 5, description: 'Sinf darajasi (1–11)' })
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    @Min(1)
+    @Max(11)
+    gradeLevel?: number;
+    @ApiPropertyOptional({ example: 'A', description: 'Sinf harfi' })
+    @IsOptional()
+    @IsString()
+    @MaxLength(4)
+    letter?: string;
+    @ApiPropertyOptional({ description: 'O‘quv yili ID (berilmasa — joriy o‘quv yili)' })
+    @IsOptional()
+    @IsString()
+    academicYearId?: string;
+    @ApiPropertyOptional({ description: 'Sinf xonasi ID' })
+    @IsOptional()
+    @IsString()
+    roomId?: string;
+    @ApiPropertyOptional({ description: 'Eski (avtomaktab) maydon — maktabda ishlatilmaydi' })
+    @IsOptional()
     @IsString()
     @MaxLength(16)
-    category!: string;
+    category?: string;
     @ApiPropertyOptional({ enum: GroupKind, default: GroupKind.STANDARD, description: 'STANDARD | RETRAINING (qayta tayyorlash)' })
     @IsOptional()
     @IsEnum(GroupKind)
@@ -27,7 +50,7 @@ export class CreateGroupDto {
     @IsOptional()
     @IsString()
     theoryTeacherId?: string;
-    @ApiPropertyOptional({ description: 'Guruh rahbari ID' })
+    @ApiPropertyOptional({ description: 'Sinf rahbari ID' })
     @IsOptional()
     @IsString()
     leaderId?: string;
@@ -43,23 +66,47 @@ export class CreateGroupDto {
     @Min(1)
     @Max(MAX_GROUP_SIZE)
     maxStudents?: number;
-    @ApiProperty({ example: '2026-09-01' })
+    @ApiPropertyOptional({ example: '2026-09-02', description: 'Berilmasa — o‘quv yili boshlanishi' })
+    @IsOptional()
     @IsDateString()
-    startDate!: string;
-    @ApiProperty({ example: '2026-12-31' })
+    startDate?: string;
+    @ApiPropertyOptional({ example: '2027-05-25', description: 'Berilmasa — o‘quv yili tugashi' })
+    @IsOptional()
     @IsDateString()
-    endDate!: string;
+    endDate?: string;
 }
 export class UpdateGroupDto {
     @ApiPropertyOptional()
     @IsOptional()
     @IsString()
+    @MaxLength(60)
     name?: string;
+    @ApiPropertyOptional({ example: 5, description: 'Sinf darajasi (1–11)' })
+    @IsOptional()
+    @Type(() => Number)
+    @IsInt()
+    @Min(1)
+    @Max(11)
+    gradeLevel?: number;
+    @ApiPropertyOptional({ example: 'A', description: 'Sinf harfi' })
+    @IsOptional()
+    @IsString()
+    @MaxLength(4)
+    letter?: string;
+    @ApiPropertyOptional({ description: 'O‘quv yili ID (berilmasa — joriy o‘quv yili)' })
+    @IsOptional()
+    @IsString()
+    academicYearId?: string;
+    @ApiPropertyOptional({ description: 'Sinf xonasi ID' })
+    @IsOptional()
+    @IsString()
+    roomId?: string;
+
     @ApiPropertyOptional()
     @IsOptional()
     @IsString()
     theoryTeacherId?: string;
-    @ApiPropertyOptional({ description: 'Guruh rahbari ID' })
+    @ApiPropertyOptional({ description: 'Sinf rahbari ID' })
     @IsOptional()
     @IsString()
     leaderId?: string;

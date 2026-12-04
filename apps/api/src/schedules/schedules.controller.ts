@@ -22,7 +22,7 @@ export class SchedulesController {
     }
     @Get()
     @RequirePermissions(Permission.SCHEDULE_VIEW, Permission.SCHEDULE_MANAGE)
-    @ApiOperation({ summary: 'Tashkilot dars jadvali (ixtiyoriy guruh/oy filtri)' })
+    @ApiOperation({ summary: 'Tashkilot dars jadvali (ixtiyoriy sinf/oy filtri)' })
     list(
     @CurrentUser()
     user: JwtPayload,

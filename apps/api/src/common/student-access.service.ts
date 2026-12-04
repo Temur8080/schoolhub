@@ -19,7 +19,7 @@ export function isGroupFinished(group: {
     return now.getTime() > tashkentDayBounds(group.endDate).end.getTime();
 }
 
-/** O‘qishi tugagan o‘quvchi: guruhi tugagan yoki holati «Tugatgan». */
+/** O‘qishi tugagan o‘quvchi: sinfi tugagan yoki holati «Tugatgan». */
 export function isStudyFinished(student: {
     status: StudentStatus | string;
     group?: { isActive: boolean; endDate?: Date | null } | null;
@@ -28,7 +28,7 @@ export function isStudyFinished(student: {
 }
 
 /**
- * Tugagan guruh o‘quvchisini nazariy/amaliy darsga qo‘yib bo‘lmaydi —
+ * Tugagan sinf o‘quvchisini nazariy/amaliy darsga qo‘yib bo‘lmaydi —
  * avval Direktor/Moderator uni «Qayta tayyorlash»ga o‘tkazishi kerak.
  */
 export async function assertStudentsCanBeScheduled(prisma: PrismaService, studentIds: string[]) {

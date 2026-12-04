@@ -636,7 +636,7 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
     showSheet(item);
   }
 
-  /// Tez tugmalar: tanlangan guruhni xaritada ko‘rsatadi.
+  /// Tez tugmalar: tanlangan sinfni xaritada ko‘rsatadi.
   void _focusGroup(String kind) {
     final source = switch (kind) {
       'vehicle' => _mapVehicles,

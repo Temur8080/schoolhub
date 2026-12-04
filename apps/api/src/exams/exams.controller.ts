@@ -80,7 +80,7 @@ export class ExamsController {
     @Post('schedule')
     @Roles(...EXAM_ROLES)
     @RequirePermissions(Permission.STUDENTS_MANAGE)
-    @ApiOperation({ summary: 'Guruh o‘quvchilarini imtihon kuniga yozish + SMS' })
+    @ApiOperation({ summary: 'Sinf o‘quvchilarini imtihon kuniga yozish + SMS' })
     schedule(
         @Param('organizationId') organizationId: string,
         @CurrentUser() user: JwtPayload,

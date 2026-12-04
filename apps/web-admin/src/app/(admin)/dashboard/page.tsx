@@ -356,7 +356,7 @@ export default function DashboardPage() {
         <section className="dsh-kpis">
           <KpiCard icon="groups" tone="blue" label="Maktablar" value={formatNumber(p?.organizations ?? 0)} foot="ro‘yxatdan o‘tgan" href="/platform/organizations" loading={busy} />
           <KpiCard icon="students" tone="green" label="O‘quvchilar" value={formatNumber(p?.students ?? 0)} foot="barcha maktablarda" href="/platform/organizations" loading={busy} />
-          <KpiCard icon="book" tone="amber" label="Guruhlar" value={formatNumber(p?.groups ?? 0)} foot="faol guruhlar" href="/platform/organizations" loading={busy} />
+          <KpiCard icon="book" tone="amber" label="Sinflar" value={formatNumber(p?.groups ?? 0)} foot="faol sinflar" href="/platform/organizations" loading={busy} />
           <KpiCard icon="money" tone="violet" label="Jami daromad" value={formatMoneyShort(p?.totalRevenue ?? 0, { currency: false })} foot="so‘m" href="/platform/organizations" loading={busy} />
         </section>
       </div>
@@ -443,9 +443,9 @@ export default function DashboardPage() {
           <KpiCard
             icon="groups"
             tone="violet"
-            label="Faol guruhlar"
+            label="Faol sinflar"
             value={formatNumber(data.totalGroups)}
-            foot={<span className="dsh-muted">Guruhlar va qayta tayyorlash</span>}
+            foot={<span className="dsh-muted">Sinflar va qayta tayyorlash</span>}
             href="/groups"
             loading={busy}
           />
@@ -477,7 +477,7 @@ export default function DashboardPage() {
           <header className="dsh-card__head">
             <div>
               <h2 className="dsh-card__title">Qabul dinamikasi</h2>
-              <p className="dsh-card__sub">Har oyda guruhlarga yozilgan o‘quvchilar</p>
+              <p className="dsh-card__sub">Har oyda sinflarga yozilgan o‘quvchilar</p>
             </div>
             <div className="dsh-seg" role="tablist" aria-label="Davr">
               {(['3', '6', '12'] as Period[]).map((p) => (
@@ -568,11 +568,11 @@ export default function DashboardPage() {
         <StatusCard
           icon="groups"
           tone="violet"
-          title="Guruhlar"
+          title="Sinflar"
           href="/groups"
           linkLabel="Ro‘yxat"
           main={formatNumber(data?.totalGroups ?? 0)}
-          mainLabel="faol guruh"
+          mainLabel="faol sinf"
           progress={data && data.passRate > 0 ? data.passRate : null}
           progressLabel={
             data && data.passRate > 0

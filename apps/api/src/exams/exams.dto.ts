@@ -47,7 +47,7 @@ export class CreateExamBatchDto {
     notes?: string;
 }
 
-/** Guruh + o‘quvchilar + kun: imtihonga yozish (3 tur PLANNED) + SMS */
+/** Sinf + o‘quvchilar + kun: imtihonga yozish (3 tur PLANNED) + SMS */
 export class ScheduleExamDto {
     @ApiProperty({ type: [String] })
     @IsArray()

@@ -215,7 +215,7 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
 
     private assertStaff(user: JwtPayload) {
         if (!this.canStaff(user)) {
-            throw new ForbiddenException('Faqat guruh rahbari, direktor yoki moderator jazosi mumkin');
+            throw new ForbiddenException('Faqat sinf rahbari, direktor yoki moderator jazosi mumkin');
         }
     }
 
@@ -261,7 +261,7 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
         });
         if (!student) throw new NotFoundException('O‘quvchi topilmadi');
         if (user.role === UserRole.CLASS_TEACHER && student.group?.leaderId !== user.sub) {
-            throw new ForbiddenException('Bu o‘quvchi sizning guruhingizda emas');
+            throw new ForbiddenException('Bu o‘quvchi sizning sinfingizda emas');
         }
         return student;
     }

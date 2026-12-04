@@ -11,8 +11,8 @@ import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
 export class GroupsController {
     constructor(private service: GroupsService) { }
     @Post()
-    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.MODERATOR)
-    @ApiOperation({ summary: 'Guruh yaratish (max 24)' })
+    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.HEAD_TEACHER)
+    @ApiOperation({ summary: 'Sinf yaratish' })
     create(
     @Param('organizationId')
     organizationId: string, 
@@ -37,7 +37,7 @@ export class GroupsController {
         return this.service.findAll(organizationId, user, branchId, status, kind, fields);
     }
     @Get('leader-candidates')
-    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.MODERATOR)
+    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.HEAD_TEACHER)
     leaderCandidates(
     @Param('organizationId')
     organizationId: string, 
@@ -48,7 +48,7 @@ export class GroupsController {
         return this.service.leaderCandidates(organizationId, user, branchId);
     }
     @Get('teacher-candidates')
-    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.MODERATOR)
+    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.HEAD_TEACHER)
     teacherCandidates(
     @Param('organizationId')
     organizationId: string,
@@ -68,7 +68,7 @@ export class GroupsController {
         UserRole.DRIVER,
         UserRole.TEACHER,
     )
-    @ApiOperation({ summary: 'Guruh imtihon progressi (nazariy / maydon / yo‘l)' })
+    @ApiOperation({ summary: 'Sinf imtihon progressi (nazariy / maydon / yo‘l)' })
     examProgress(
         @Param('organizationId') organizationId: string,
         @Param('id') id: string,
@@ -85,7 +85,7 @@ export class GroupsController {
         UserRole.REGISTRAR,
         UserRole.CLASS_TEACHER,
     )
-    @ApiOperation({ summary: 'Guruh o‘quvchilariga imtihon SMS eslatmasi' })
+    @ApiOperation({ summary: 'Sinf o‘quvchilariga imtihon SMS eslatmasi' })
     examReminder(
         @Param('organizationId') organizationId: string,
         @Param('id') id: string,
@@ -106,7 +106,7 @@ export class GroupsController {
         return this.service.findOne(id, organizationId, user);
     }
     @Patch(':id')
-    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.MODERATOR)
+    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.HEAD_TEACHER)
     update(
     @Param('organizationId')
     organizationId: string, 
@@ -117,8 +117,8 @@ export class GroupsController {
         return this.service.update(organizationId, id, dto);
     }
     @Post(':id/confirm')
-    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.MODERATOR)
-    @ApiOperation({ summary: 'Guruhni tasdiqlash — o‘quvchilarga qabul SMS' })
+    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.HEAD_TEACHER)
+    @ApiOperation({ summary: 'Sinfni tasdiqlash — o‘quvchilarga qabul SMS' })
     confirm(
     @Param('organizationId')
     organizationId: string,
@@ -129,8 +129,8 @@ export class GroupsController {
         return this.service.confirm(organizationId, id, user);
     }
     @Delete(':id')
-    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.MODERATOR)
-    @ApiOperation({ summary: 'Guruhni o\'chirish' })
+    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.HEAD_TEACHER)
+    @ApiOperation({ summary: 'Sinfni o\'chirish' })
     remove(
     @Param('organizationId')
     organizationId: string, 

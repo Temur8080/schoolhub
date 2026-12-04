@@ -331,7 +331,7 @@ export default function CameraRoomsPage() {
     <div>
       <PageHeader
         title="Xonalar"
-        description="Dars xonalari — guruh, kamera va jihozlar"
+        description="Dars xonalari — sinf, kamera va jihozlar"
         actions={canManage ? (
           <button type="button" className="btn btn-primary btn-sm" onClick={() => openModal()}>
             Xona qo‘shish
@@ -340,7 +340,7 @@ export default function CameraRoomsPage() {
       >
         <div className="page-head__stats">
           <div className="page-head__stat"><strong>{rooms.length}</strong><span>Jami xona</span></div>
-          <div className="page-head__stat"><strong>{withGroup}</strong><span>Guruh bog‘langan</span></div>
+          <div className="page-head__stat"><strong>{withGroup}</strong><span>Sinf bog‘langan</span></div>
           <div className="page-head__stat"><strong>{withCamera}</strong><span>Kamera bog‘langan</span></div>
           <div className="page-head__stat"><strong>{withEquipment}</strong><span>Jihoz yozilgan</span></div>
         </div>
@@ -356,7 +356,7 @@ export default function CameraRoomsPage() {
             <div className="camera-empty__icon">🏫</div>
             <div className="camera-empty__title">Xona yo&apos;q</div>
             <p className="camera-empty__text">
-              Avval PC agent orqali kameralarni toping, keyin xona yarating va guruh bilan bog&apos;lang.
+              Avval PC agent orqali kameralarni toping, keyin xona yarating va sinf bilan bog&apos;lang.
             </p>
             {canManage && (
               <button type="button" className="btn btn-primary btn-sm" onClick={() => openModal()}>
@@ -376,7 +376,7 @@ export default function CameraRoomsPage() {
             <tr>
               <th className="col-no">№</th>
               <th>Xona</th>
-              <th>Guruh</th>
+              <th>Sinf</th>
               <th>Mas’ul</th>
               <th>Jihozlar</th>
               <th>Kamera</th>
@@ -488,7 +488,7 @@ export default function CameraRoomsPage() {
                 <span className="org-modal__info-value">{viewing.name}</span>
               </div>
               <div className="org-modal__info-item">
-                <span className="org-modal__info-label">Guruh</span>
+                <span className="org-modal__info-label">Sinf</span>
                 <span className="org-modal__info-value">{formatGroupName(viewing.group?.name) || '—'}</span>
               </div>
               <div className="org-modal__info-item">
@@ -560,7 +560,7 @@ export default function CameraRoomsPage() {
       {showModal && (
         <Modal
           title={editing ? 'Xonani tahrirlash' : 'Yangi xona'}
-          subtitle={editing ? editing.name : 'Nom, guruh, mas’ul, kamera va jihozlarni kiriting.'}
+          subtitle={editing ? editing.name : 'Nom, sinf, mas’ul, kamera va jihozlarni kiriting.'}
           onClose={closeModal}
           size="md"
           footer={(
@@ -589,23 +589,23 @@ export default function CameraRoomsPage() {
               />
             </div>
             <div>
-              <label className="field-label">Guruh</label>
+              <label className="field-label">Sinf</label>
               <select
                 className="select"
                 value={form.groupId}
                 onChange={(e) => setForm({ ...form, groupId: e.target.value })}
                 disabled={saving || groups.length === 0}
               >
-                <option value="">{groups.length ? 'Tanlanmagan' : 'Avval guruh yarating'}</option>
+                <option value="">{groups.length ? 'Tanlanmagan' : 'Avval sinf yarating'}</option>
                 {groups.map((g) => (
                   <option key={g.id} value={g.id}>{g.name}</option>
                 ))}
               </select>
               {groups.length === 0 && (
                 <p className="form-modal__hint">
-                  Guruh yo&apos;q.{' '}
+                  Sinf yo&apos;q.{' '}
                   <Link href="/groups" className="camera-link-btn" onClick={closeModal}>
-                    Guruhlar →
+                    Sinflar →
                   </Link>
                 </p>
               )}

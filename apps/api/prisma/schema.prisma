@@ -410,6 +410,9 @@ model Organization {
   expenses                Expense[]
   fuelPrepaidLots         FuelPrepaidLot[]
   examResults             ExamResult[]
+  academicYears           AcademicYear[]
+  subjects                Subject[]
+  rooms                   Room[]
 }
 
 model Subscription {
@@ -445,6 +448,7 @@ model Branch {
   cameraRooms     CameraRoom[]
   expenses        Expense[]
   fuelPrepaidLots FuelPrepaidLot[]
+  rooms           Room[]
 }
 
 model User {
@@ -534,6 +538,8 @@ model User {
   expensesCreated           Expense[]                @relation("ExpenseCreatedBy")
   examResultsRecorded       ExamResult[]             @relation("ExamResultRecordedBy")
   responsibleCameraRooms    CameraRoom[]             @relation("CameraRoomResponsible")
+
+  classSubjects ClassSubject[] @relation("ClassSubjectTeacher")
 
   @@index([organizationId, role])
   @@index([organizationId, branchId])
@@ -700,7 +706,12 @@ model Group {
   branchId        String?
   courseId        String?
   name            String
-  category        String
+  /// Maktab: sinf darajasi (1–11) va harfi ("A"). Nomi odatda "5-A".
+  gradeLevel      Int?
+  letter          String?
+  academicYearId  String?
+  roomId          String?
+  category        String    @default("")
   kind            GroupKind @default(STANDARD)
   theoryTeacherId String?
   leaderId        String?
@@ -725,8 +736,12 @@ model Group {
   examResults   ExamResult[]
   cameraRooms   CameraRoom[]
   contracts     Contract[]
+  academicYear  AcademicYear?     @relation(fields: [academicYearId], references: [id], onDelete: SetNull)
+  room          Room?             @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  subjects      ClassSubject[]
 
   @@index([leaderId])
+  @@index([academicYearId, gradeLevel])
   @@index([confirmedAt])
   @@index([kind])
 }
@@ -1707,4 +1722,98 @@ model PermissionAudit {
 
   @@index([organizationId, createdAt])
   @@index([targetId, createdAt])
+}
+
+// ───────────── Maktab: o‘quv yili, fanlar, xonalar ─────────────
+
+/// O‘quv yili (masalan "2026–2027"). Tashkilotda bittasi joriy (`isCurrent`).
+model AcademicYear {
+  id             String   @id @default(uuid())
+  organizationId String
+  name           String
+  startDate      DateTime
+  endDate        DateTime
+  isCurrent      Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  terms        Term[]
+  classes      Group[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId, isCurrent])
+}
+
+/// Chorak / semestr.
+model Term {
+  id             String   @id @default(uuid())
+  academicYearId String
+  number         Int
+  name           String
+  startDate      DateTime
+  endDate        DateTime
+
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+
+  @@unique([academicYearId, number])
+}
+
+model Subject {
+  id             String   @id @default(uuid())
+  organizationId String
+  name           String
+  shortName      String?
+  color          String?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  classes      ClassSubject[]
+
+  @@unique([organizationId, name])
+}
+
+enum RoomKind {
+  CLASSROOM
+  LAB
+  GYM
+  OTHER
+}
+
+model Room {
+  id             String   @id @default(uuid())
+  organizationId String
+  branchId       String?
+  name           String
+  capacity       Int?
+  kind           RoomKind @default(CLASSROOM)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?      @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  classes      Group[]
+
+  @@unique([organizationId, name])
+}
+
+/// Sinfda o‘qitiladigan fan: o‘qituvchi va haftalik soat.
+model ClassSubject {
+  id           String   @id @default(uuid())
+  groupId      String
+  subjectId    String
+  teacherId    String?
+  hoursPerWeek Int      @default(1)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  group   Group   @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  teacher User?   @relation("ClassSubjectTeacher", fields: [teacherId], references: [id], onDelete: SetNull)
+
+  @@unique([groupId, subjectId])
+  @@index([teacherId])
 }

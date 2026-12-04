@@ -213,7 +213,7 @@ export class StudentsService {
             throw new ForbiddenException('Boshqa tashkilot ma’lumotiga ruxsat yo‘q');
         }
         if (user.role === UserRole.CLASS_TEACHER && student.group?.leaderId !== user.sub) {
-            throw new ForbiddenException('Faqat o‘z guruhingizdagi o‘quvchilarni boshqarishingiz mumkin');
+            throw new ForbiddenException('Faqat o‘z sinfingizdagi o‘quvchilarni boshqarishingiz mumkin');
         }
         this.branchScope.assertBranchAccess(user, student.branchId);
         return student;
@@ -305,12 +305,12 @@ export class StudentsService {
         group?: { name?: string | null } | null;
     }) {
         const name = this.formatPersonName(student);
-        const group = student.group?.name?.trim() || 'guruh biriktirilmagan';
+        const group = student.group?.name?.trim() || 'sinf biriktirilmagan';
         const status = this.studentStatusLabel(student.status);
         const phone = student.phone?.trim();
         return phone
-            ? `${name} · guruh: ${group} · holat: ${status} · tel: ${phone}`
-            : `${name} · guruh: ${group} · holat: ${status}`;
+            ? `${name} · sinf: ${group} · holat: ${status} · tel: ${phone}`
+            : `${name} · sinf: ${group} · holat: ${status}`;
     }
 
     private async conflictMessageForPhone(phone: string, opts?: {
@@ -501,16 +501,16 @@ export class StudentsService {
             })
             : null;
         if (dto.groupId && !group) {
-            throw new ForbiddenException('Guruh topilmadi yoki sizga biriktirilmagan');
+            throw new ForbiddenException('Sinf topilmadi yoki sizga biriktirilmagan');
         }
         if (user.role === UserRole.CLASS_TEACHER && !group) {
-            throw new BadRequestException('Guruh rahbari o‘quvchini o‘z guruhiga biriktirishi shart');
+            throw new BadRequestException('Sinf rahbari o‘quvchini o‘z sinfiga biriktirishi shart');
         }
         if (group && group._count.students >= group.maxStudents) {
-            throw new BadRequestException(`Guruh to‘liq (maksimum ${group.maxStudents} o‘quvchi)`);
+            throw new BadRequestException(`Sinf to‘liq (maksimum ${group.maxStudents} o‘quvchi)`);
         }
         if (group && isGroupFinished(group)) {
-            throw new BadRequestException('Tugatilgan guruhga o‘quvchi qo‘shib bo‘lmaydi');
+            throw new BadRequestException('Tugatilgan sinfga o‘quvchi qo‘shib bo‘lmaydi');
         }
         const referrerId = await this.resolveReferrerUserId(
             organizationId,
@@ -1035,10 +1035,10 @@ export class StudentsService {
             const scope = this.studentListScope(user);
             if (scope !== 'ALL') {
                 if (user.role === UserRole.CLASS_TEACHER && student.group?.leaderId !== user.sub) {
-                    throw new ForbiddenException('Faqat o‘z guruhingizdagi o‘quvchilarni ko‘rishingiz mumkin');
+                    throw new ForbiddenException('Faqat o‘z sinfingizdagi o‘quvchilarni ko‘rishingiz mumkin');
                 }
                 else if (user.role === UserRole.TEACHER && student.group?.theoryTeacherId !== user.sub) {
-                    throw new ForbiddenException('Faqat o‘z guruhingizdagi o‘quvchilarni ko‘rishingiz mumkin');
+                    throw new ForbiddenException('Faqat o‘z sinfingizdagi o‘quvchilarni ko‘rishingiz mumkin');
                 }
                 else if (user.role === UserRole.DRIVER) {
                     const inGroup = student.group?.instructors?.some((i) => i.instructorId === user.sub);
@@ -1419,12 +1419,12 @@ export class StudentsService {
             include: { _count: { select: { students: true } } },
         });
         if (!group)
-            throw new NotFoundException('Guruh topilmadi');
+            throw new NotFoundException('Sinf topilmadi');
         if (isGroupFinished(group)) {
-            throw new BadRequestException('Tugatilgan guruhga o‘quvchi qo‘shib bo‘lmaydi');
+            throw new BadRequestException('Tugatilgan sinfga o‘quvchi qo‘shib bo‘lmaydi');
         }
         if (group._count.students >= group.maxStudents) {
-            throw new BadRequestException(`Guruh to'liq (maksimum ${MAX_GROUP_SIZE} o'quvchi)`);
+            throw new BadRequestException(`Sinf to'liq (maksimum ${MAX_GROUP_SIZE} o'quvchi)`);
         }
         const previousGroupId = student.groupId ?? student.group?.id ?? null;
         const updated = await this.prisma.student.update({
@@ -1453,7 +1453,7 @@ export class StudentsService {
             catch (error) {
                 const message = error instanceof Error ? error.message : 'Shartnoma yuborilmadi';
                 throw new BadRequestException(
-                    `O‘quvchi guruhga qo‘shildi, lekin shartnoma yuborilmadi: ${message}`,
+                    `O‘quvchi sinfga qo‘shildi, lekin shartnoma yuborilmadi: ${message}`,
                 );
             }
         }
@@ -1528,7 +1528,7 @@ export class StudentsService {
             ({ login, password } = await this.resolveStudentCredentials(organizationId, {}, student.group.name));
         }
         else {
-            throw new BadRequestException('Avval o‘quvchini guruhga biriktiring');
+            throw new BadRequestException('Avval o‘quvchini sinfga biriktiring');
         }
         const passwordHash = await hashPassword(password);
         if (student.userId) {
@@ -1654,7 +1654,7 @@ export class StudentsService {
         if (user.role === UserRole.CLASS_TEACHER &&
             !isReferrer &&
             student.group?.leaderId !== user.sub) {
-            throw new ForbiddenException('Faqat o‘z guruhingizdagi o‘quvchilarni boshqarishingiz mumkin');
+            throw new ForbiddenException('Faqat o‘z sinfingizdagi o‘quvchilarni boshqarishingiz mumkin');
         }
         return student;
     }

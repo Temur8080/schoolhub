@@ -400,8 +400,8 @@ export default function PaymentsPage() {
   function exportCsv() {
     if (tab === 'debtors') {
       downloadCsv(
-        `guruh-qarz_${localToday()}`,
-        ['Guruh', "O'quvchi", 'Qarzi bor', 'Qisman', "To'liq", 'Umumiy qarz'],
+        `sinf-qarz_${localToday()}`,
+        ['Sinf', "O'quvchi", 'Qarzi bor', 'Qisman', "To'liq", 'Umumiy qarz'],
         groups.map((g) => [g.name, g.studentCount, g.debtors, g.partial, g.paid, Math.round(g.totalDebt)]),
       );
       return;
@@ -436,7 +436,7 @@ export default function PaymentsPage() {
     }
     downloadCsv(
       `oy-daromadi_${month}`,
-      ['Sana', "O'quvchi", 'Telefon', 'Guruh', 'Summa', 'Usul', 'Holat', 'Izoh'],
+      ['Sana', "O'quvchi", 'Telefon', 'Sinf', 'Summa', 'Usul', 'Holat', 'Izoh'],
       payments.map((p) => [
         formatDateTime(p.paidAt ?? p.createdAt),
         formatPersonDisplay(p.student),
@@ -610,12 +610,12 @@ export default function PaymentsPage() {
           <div className="pay-panel__head">
             <div>
               <h2>O‘quvchilar qarzi</h2>
-              <p>Qarzi bor, qisman va to‘liq to‘laganlar — guruh bo‘yicha</p>
+              <p>Qarzi bor, qisman va to‘liq to‘laganlar — sinf bo‘yicha</p>
             </div>
           </div>
           {groups.length === 0 ? (
             <div className="empty empty--state" style={{ padding: 24 }}>
-              Guruhlar yo‘q
+              Sinflar yo‘q
             </div>
           ) : (
             <div className="pay-table-wrap">
@@ -623,7 +623,7 @@ export default function PaymentsPage() {
                 <thead>
                   <tr>
                     <th className="col-no">№</th>
-                    <th>Guruh</th>
+                    <th>Sinf</th>
                     <th>O‘quvchi</th>
                     <th>Qarzi bor</th>
                     <th>Qisman</th>
@@ -655,7 +655,7 @@ export default function PaymentsPage() {
                         </tr>
                         {open && g.students.length === 0 && (
                           <tr key={`${g.id}-empty`} className="pay-group-sub">
-                            <td colSpan={7} className="cell-muted">Bu guruhda o‘quvchi yo‘q</td>
+                            <td colSpan={7} className="cell-muted">Bu sinfda o‘quvchi yo‘q</td>
                           </tr>
                         )}
                         {open && g.students.map((s, si) => (

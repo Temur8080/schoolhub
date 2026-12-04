@@ -367,9 +367,9 @@ export default function ExamsPage() {
               className="select students-filter-select"
               value={filterGroupId}
               onChange={(e) => setFilterGroupId(e.target.value)}
-              aria-label="Guruh"
+              aria-label="Sinf"
             >
-              <option value="">Barcha guruhlar</option>
+              <option value="">Barcha sinflar</option>
               {groups.map((g) => (
                 <option key={g.id} value={g.id}>{formatGroupName(g.name)}</option>
               ))}
@@ -408,7 +408,7 @@ export default function ExamsPage() {
             <thead>
               <tr>
                 <th>O‘quvchi</th>
-                <th>Guruh</th>
+                <th>Sinf</th>
                 <th>Kun</th>
                 {EXAM_TYPES.map((t) => (
                   <th key={t.value}>{t.label}</th>
@@ -476,7 +476,7 @@ export default function ExamsPage() {
       {sendOpen && (
         <Modal
           title="Imtihonga yozish"
-          subtitle="Guruh va o‘quvchilarni tanlang, kun belgilang. Kerak bo‘lsa SMS yuboriladi."
+          subtitle="Sinf va o‘quvchilarni tanlang, kun belgilang. Kerak bo‘lsa SMS yuboriladi."
           size="lg"
           onClose={() => setSendOpen(false)}
           closeDisabled={sendLoading}
@@ -500,7 +500,7 @@ export default function ExamsPage() {
           <FormSection title="Asosiy">
             <FormRow>
               <div>
-                <label className="field-label">Guruh</label>
+                <label className="field-label">Sinf</label>
                 <select
                   className="select"
                   value={sendGroupId}
@@ -510,7 +510,7 @@ export default function ExamsPage() {
                     void reloadCandidates(g);
                   }}
                 >
-                  <option value="">Barcha guruhlar</option>
+                  <option value="">Barcha sinflar</option>
                   {groups.map((g) => (
                     <option key={g.id} value={g.id}>{formatGroupName(g.name)}</option>
                   ))}
@@ -543,7 +543,7 @@ export default function ExamsPage() {
             {sendLoading ? (
               <p className="form-modal__hint">Yuklanmoqda...</p>
             ) : !candidates.length ? (
-              <p className="form-modal__hint">Nomzod yo‘q — guruhni tanlang yoki faol o‘quvchi qo‘shing.</p>
+              <p className="form-modal__hint">Nomzod yo‘q — sinfni tanlang yoki faol o‘quvchi qo‘shing.</p>
             ) : (
               <div className="form-modal__checks" style={{ maxHeight: 280, overflow: 'auto' }}>
                 {candidates.map((c) => (

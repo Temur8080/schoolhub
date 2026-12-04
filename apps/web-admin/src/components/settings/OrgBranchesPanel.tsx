@@ -119,7 +119,7 @@ export function OrgBranchesPanel() {
                             <th>Manzil</th>
                             <th>Telefon</th>
                             <th>O&apos;quvchilar</th>
-                            <th>Guruhlar</th>
+                            <th>Sinflar</th>
                             <th>Xodimlar</th>
                             <th>Holat</th>
                             {canEdit && <th className="col-actions">Amallar</th>}

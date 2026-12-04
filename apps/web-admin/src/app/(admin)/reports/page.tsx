@@ -273,7 +273,7 @@ export default function ReportsPage() {
       case 'students':
         downloadCsv(
           `oquvchilar_${stamp}`,
-          ['Ism', 'Familiya', 'Telefon', 'Holat', 'Guruh', 'Qabul sanasi'],
+          ['Ism', 'Familiya', 'Telefon', 'Holat', 'Sinf', 'Qabul sanasi'],
           data.students.enrollments.map((s) => [
             s.firstName,
             s.lastName,
@@ -323,7 +323,7 @@ export default function ReportsPage() {
       case 'lessons':
         downloadCsv(
           `darslar_${stamp}`,
-          ['Boshlanish', 'Turi', 'Sarlavha', 'Instruktor', "O'quvchi", 'Guruh', 'Mashina'],
+          ['Boshlanish', 'Turi', 'Sarlavha', 'Instruktor', "O'quvchi", 'Sinf', 'Mashina'],
           data.lessons.rows.map((r) => [
             formatDateTime(r.startAt),
             statusLabel(r.lessonType),
@@ -557,7 +557,7 @@ export default function ReportsPage() {
             </div>
             <ReportTable
               empty="Davrda yangi qabul yo‘q"
-              headers={['O‘quvchi', 'Telefon', 'Holat', 'Guruh', 'Sana']}
+              headers={['O‘quvchi', 'Telefon', 'Holat', 'Sinf', 'Sana']}
               rows={data.students.enrollments.map((s) => [
                 `${s.firstName} ${s.lastName}`,
                 s.phone,
@@ -748,7 +748,7 @@ export default function ReportsPage() {
             </div>
             <ReportTable
               empty="Davrda dars yo‘q"
-              headers={['Vaqt', 'Turi', 'Instruktor', 'O‘quvchi / guruh', 'Mashina']}
+              headers={['Vaqt', 'Turi', 'Instruktor', 'O‘quvchi / sinf', 'Mashina']}
               rows={data.lessons.rows.map((r) => [
                 formatDateTime(r.startAt),
                 statusLabel(r.lessonType),

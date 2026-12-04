@@ -927,7 +927,7 @@ export class CamerasService {
                 where: { id: dto.groupId, organizationId },
             });
             if (!group)
-                throw new NotFoundException('Guruh topilmadi');
+                throw new NotFoundException('Sinf topilmadi');
         }
         const responsibleStaffId = await assertResponsibleStaff(this.prisma, organizationId, dto.responsibleStaffId);
         const equipment = normalizeEquipment(dto.equipment as Record<string, unknown> | null | undefined);

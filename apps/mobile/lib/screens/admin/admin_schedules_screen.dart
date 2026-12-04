@@ -75,7 +75,7 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
       AdminOrg.getJson('/app/instructors'),
       AdminOrg.getJson('/app/vehicles'),
       AdminOrg.getJson(
-        // Oddiy + qayta tayyorlash guruhlari (nazariy/amaliy)
+        // Oddiy + qayta tayyorlash sinflari (nazariy/amaliy)
         '/organizations/$orgId/groups${bq.isEmpty ? '?' : '$bq&'}status=active',
       ),
     ]);
@@ -95,7 +95,7 @@ class _AdminSchedulesScreenState extends State<AdminSchedulesScreen>
       _vehicles = AdminOrg.asList(
         results[1].data,
       ).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
-      // Nazariy darsga faqat o‘qishi davom etayotgan guruhlar
+      // Nazariy darsga faqat o‘qishi davom etayotgan sinflar
       _groups = AdminOrg.asList(results[2].data)
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
