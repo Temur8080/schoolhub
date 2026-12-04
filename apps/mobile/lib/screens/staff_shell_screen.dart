@@ -45,8 +45,8 @@ class _StaffShellScreenState extends State<StaffShellScreen>
   final Map<String, Widget> _builtBodies = {};
   DateTime? _lastGpsRecheckAt;
 
-  bool get isInstructor => widget.role == 'INSTRUCTOR';
-  bool get isGroupLeader => widget.role == 'GROUP_LEADER';
+  bool get isInstructor => widget.role == 'DRIVER';
+  bool get isGroupLeader => widget.role == 'CLASS_TEACHER';
   bool get showFleet => RoleAccess.canFleet(_user);
   bool get showCameras => RoleAccess.canCamerasView(_user);
   bool get showAdmin => RoleAccess.showAdminHub(_user);

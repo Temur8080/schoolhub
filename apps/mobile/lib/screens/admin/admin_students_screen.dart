@@ -145,11 +145,11 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
           const roles = {
             'DIRECTOR',
             'MODERATOR',
-            'INSTRUCTOR',
+            'DRIVER',
             'REGISTRAR',
-            'GROUP_LEADER',
+            'CLASS_TEACHER',
             'ACCOUNTANT',
-            'THEORY_TEACHER',
+            'TEACHER',
             'MECHANIC',
             'MARKETOLOG',
           };

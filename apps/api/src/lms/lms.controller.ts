@@ -20,7 +20,7 @@ export class LmsController {
         return this.service.getModules(courseId, user);
     }
     @Get('students/:studentId/progress')
-    @Roles(UserRole.STUDENT, UserRole.DIRECTOR, UserRole.THEORY_TEACHER, UserRole.REGISTRAR)
+    @Roles(UserRole.STUDENT, UserRole.DIRECTOR, UserRole.TEACHER, UserRole.REGISTRAR)
     getProgress(
     @Param('studentId')
     studentId: string, 
@@ -40,7 +40,7 @@ export class LmsController {
         return this.service.updateProgress(studentId, dto, user);
     }
     @Get('questions')
-    @Roles(UserRole.STUDENT, UserRole.THEORY_TEACHER, UserRole.DIRECTOR, UserRole.INSTRUCTOR)
+    @Roles(UserRole.STUDENT, UserRole.TEACHER, UserRole.DIRECTOR, UserRole.DRIVER)
     @ApiOperation({ summary: 'YHQ test savollari' })
     getQuestions(
     @Query('category')
@@ -52,7 +52,7 @@ export class LmsController {
         return this.service.getQuestions(category, Number(limit) || 20, lang || 'uz');
     }
     @Get('mock-exam')
-    @Roles(UserRole.STUDENT, UserRole.THEORY_TEACHER, UserRole.DIRECTOR)
+    @Roles(UserRole.STUDENT, UserRole.TEACHER, UserRole.DIRECTOR)
     @ApiOperation({ summary: 'Mock imtihon' })
     getMockExam(
     @Query('category')
@@ -74,7 +74,7 @@ export class LmsController {
         return this.service.submitTest(studentId, dto, user);
     }
     @Get('students/:studentId/test-history')
-    @Roles(UserRole.STUDENT, UserRole.DIRECTOR, UserRole.THEORY_TEACHER)
+    @Roles(UserRole.STUDENT, UserRole.DIRECTOR, UserRole.TEACHER)
     getTestHistory(
     @Param('studentId')
     studentId: string, 
@@ -83,7 +83,7 @@ export class LmsController {
         return this.service.getTestHistory(studentId, user);
     }
     @Get('dyhxx-simulator')
-    @Roles(UserRole.STUDENT, UserRole.THEORY_TEACHER, UserRole.DIRECTOR)
+    @Roles(UserRole.STUDENT, UserRole.TEACHER, UserRole.DIRECTOR)
     @ApiOperation({ summary: 'DYHXX imtihon trenejyori' })
     getDyhxxSimulator(
     @Query('category')
@@ -91,7 +91,7 @@ export class LmsController {
         return this.service.getDyhxxSimulator(category || 'B');
     }
     @Get('video-library')
-    @Roles(UserRole.STUDENT, UserRole.THEORY_TEACHER, UserRole.DIRECTOR)
+    @Roles(UserRole.STUDENT, UserRole.TEACHER, UserRole.DIRECTOR)
     @ApiOperation({ summary: 'Video va 3D YHQ darslari' })
     getVideoLibrary(
     @Query('courseId')

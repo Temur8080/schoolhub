@@ -161,7 +161,7 @@ export class VehiclesService {
                 where: {
                     id: dto.assignedInstructorId,
                     organizationId,
-                    role: UserRole.INSTRUCTOR,
+                    role: UserRole.DRIVER,
                     isActive: true,
                 },
             });
@@ -226,7 +226,7 @@ export class VehiclesService {
                 where: {
                     id: dto.assignedInstructorId,
                     organizationId: vehicle.organizationId,
-                    role: UserRole.INSTRUCTOR,
+                    role: UserRole.DRIVER,
                     isActive: true,
                 },
             });

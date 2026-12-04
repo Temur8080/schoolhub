@@ -44,7 +44,7 @@ export class TelematicsService {
         private vehiclesService: VehiclesService,
     ) { }
     private async vehicleScopeWhere(organizationId: string, user?: JwtPayload, requestedBranchId?: string) {
-        if (user?.role === UserRole.INSTRUCTOR) {
+        if (user?.role === UserRole.DRIVER) {
             return {
                 organizationId,
                 assignedInstructorId: user.sub,
@@ -66,7 +66,7 @@ export class TelematicsService {
             isActive: true,
             role: { in: LIVE_STAFF_ROLES },
         };
-        if (user?.role === UserRole.INSTRUCTOR) {
+        if (user?.role === UserRole.DRIVER) {
             return { ...base, id: user.sub };
         }
         const branchId = user
@@ -75,8 +75,8 @@ export class TelematicsService {
         return { ...base, ...this.branchScope.listBranchWhere(branchId) };
     }
     private async instructorScopeWhere(organizationId: string, user?: JwtPayload) {
-        const base = { organizationId, role: UserRole.INSTRUCTOR, isActive: true };
-        if (user?.role === UserRole.INSTRUCTOR)
+        const base = { organizationId, role: UserRole.DRIVER, isActive: true };
+        if (user?.role === UserRole.DRIVER)
             return { ...base, id: user.sub };
         const branchId = user
             ? await this.branchScope.resolveListBranchIdForOrg(organizationId, user)
@@ -957,7 +957,7 @@ export class TelematicsService {
             throw new NotFoundException('Avtomobil topilmadi');
         if (instructorId) {
             const instructor = await this.prisma.user.findFirst({
-                where: { id: instructorId, organizationId, role: UserRole.INSTRUCTOR, isActive: true },
+                where: { id: instructorId, organizationId, role: UserRole.DRIVER, isActive: true },
             });
             if (!instructor)
                 throw new NotFoundException('Instruktor topilmadi');
@@ -1243,7 +1243,7 @@ export class TelematicsService {
                 }>;
             };
         } = { organizationId };
-        if (user?.role === UserRole.INSTRUCTOR) {
+        if (user?.role === UserRole.DRIVER) {
             deviceWhere.vehicle = { assignedInstructorId: user.sub };
         }
         else {
@@ -1622,7 +1622,7 @@ export class TelematicsService {
         if (!vehicle)
             throw new NotFoundException('Avtomobil topilmadi');
         this.branchScope.assertBranchAccess(user, vehicle.branchId);
-        if (user.role === UserRole.INSTRUCTOR && vehicle.assignedInstructor?.id !== user.sub) {
+        if (user.role === UserRole.DRIVER && vehicle.assignedInstructor?.id !== user.sub) {
             throw new BadRequestException('Bu avtomobil tarixi ko\'rish uchun ruxsat yo\'q');
         }
         const events = await this.prisma.vehicleEvent.findMany({
@@ -2150,7 +2150,7 @@ export class TelematicsService {
         }
     }
     async getStaffDailyMonitor(organizationId: string, userId: string, user?: JwtPayload, dateStr?: string) {
-        if (user?.role === UserRole.INSTRUCTOR &&
+        if (user?.role === UserRole.DRIVER &&
             user.sub !== userId) {
             throw new ForbiddenException('Faqat o‘z kuzatuvingizni ko‘ra olasiz');
         }

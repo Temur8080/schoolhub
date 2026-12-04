@@ -11,7 +11,7 @@ import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
 export class AttendanceController {
     constructor(private service: AttendanceService) { }
     @Post()
-    @Roles(UserRole.THEORY_TEACHER, UserRole.INSTRUCTOR, UserRole.MODERATOR, UserRole.DIRECTOR, UserRole.GROUP_LEADER)
+    @Roles(UserRole.TEACHER, UserRole.DRIVER, UserRole.MODERATOR, UserRole.DIRECTOR, UserRole.CLASS_TEACHER)
     @ApiOperation({ summary: 'Davomat belgilash' })
     mark(
     @Body()
@@ -21,7 +21,7 @@ export class AttendanceController {
         return this.service.mark(dto, user);
     }
     @Post('bulk')
-    @Roles(UserRole.THEORY_TEACHER, UserRole.INSTRUCTOR, UserRole.GROUP_LEADER)
+    @Roles(UserRole.TEACHER, UserRole.DRIVER, UserRole.CLASS_TEACHER)
     @ApiOperation({ summary: 'Ommaviy davomat (instruktor)' })
     markBulk(
     @Body()
@@ -31,7 +31,7 @@ export class AttendanceController {
         return this.service.markBulk(dto, user);
     }
     @Get('schedule/:scheduleId')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.ACCOUNTANT, UserRole.THEORY_TEACHER, UserRole.INSTRUCTOR, UserRole.MECHANIC, UserRole.MARKETOLOG, UserRole.PRACTICE_DESK)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.CLASS_TEACHER, UserRole.ACCOUNTANT, UserRole.TEACHER, UserRole.DRIVER, UserRole.MECHANIC, UserRole.MARKETOLOG, UserRole.HEAD_TEACHER)
     getBySchedule(
     @Param('scheduleId')
     scheduleId: string,
@@ -52,9 +52,9 @@ export class AttendanceController {
         UserRole.DIRECTOR,
         UserRole.MODERATOR,
         UserRole.REGISTRAR,
-        UserRole.GROUP_LEADER,
-        UserRole.THEORY_TEACHER,
-        UserRole.INSTRUCTOR,
+        UserRole.CLASS_TEACHER,
+        UserRole.TEACHER,
+        UserRole.DRIVER,
         UserRole.ACCOUNTANT,
     )
     @ApiOperation({ summary: 'O‘quvchi dars davomati tarixi (nazariy / amaliy)' })

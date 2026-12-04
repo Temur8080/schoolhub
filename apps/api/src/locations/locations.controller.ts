@@ -11,7 +11,7 @@ import { LocationsService } from './locations.service';
 export class LocationsController {
     constructor(private service: LocationsService) { }
     @Get('group-leader/today')
-    @Roles(UserRole.GROUP_LEADER)
+    @Roles(UserRole.CLASS_TEACHER)
     @ApiOperation({
         summary: 'Guruh rahbari: ish vaqti, darslar, kelgan/kelmagan',
     })
@@ -24,7 +24,7 @@ export class LocationsController {
         return this.service.getLeaderToday(user);
     }
     @Get('group-leader/students/:studentId/finance')
-    @Roles(UserRole.GROUP_LEADER)
+    @Roles(UserRole.CLASS_TEACHER)
     @ApiOperation({
         summary: 'Guruh rahbari: o‘quvchi qarzdorligi va to‘lovlar tarixi',
     })

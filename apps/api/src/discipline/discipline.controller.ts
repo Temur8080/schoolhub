@@ -7,7 +7,7 @@ import { DisciplineService } from './discipline.service';
 import { IssueDisciplineDto, RevokeDisciplineDto } from './discipline.dto';
 
 const STAFF = [
-    UserRole.GROUP_LEADER,
+    UserRole.CLASS_TEACHER,
     UserRole.DIRECTOR,
     UserRole.MODERATOR,
     UserRole.SUPER_ADMIN,

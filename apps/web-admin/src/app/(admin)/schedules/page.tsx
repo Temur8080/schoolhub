@@ -6,7 +6,7 @@ import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
 import { RowActions } from '@/components/ui/RowActions';
 import { IconDelete } from '@/components/ui/ToolbarIcons';
 import { statusLabel } from '@/lib/status-labels';
-import { canManageSchedule, canManageWalkIn, canOrganizePracticalSchedule } from '@/lib/permissions';
+import { canManageSchedule, canOrganizePracticalSchedule } from '@/lib/permissions';
 import { formatGroupName, formatPersonDisplay } from '@/lib/format-text';
 import { formatDayMonthShort, formatTime, formatPlate } from '@/lib/format';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
@@ -447,10 +447,10 @@ export default function SchedulesPage() {
     const user = getUser();
     const orgId = user?.organizationId;
     const canManage = canOrganizePracticalSchedule(user?.role, user?.permissions) || canManageSchedule(user?.permissions);
-    const canWalkIn = canManageWalkIn(user?.role, user?.permissions ?? []);
+    const canWalkIn = false; // tashqi amaliy olib tashlangan (4-bosqichda sahifa qayta yoziladi)
     const canSetWalkInPrice = user?.role === 'DIRECTOR' || user?.role === 'MODERATOR' || user?.role === 'SUPER_ADMIN';
     const canDeleteWalkIn = canSetWalkInPrice;
-    const isPracticeDesk = user?.role === 'PRACTICE_DESK';
+    const isPracticeDesk = false;
     const { activeBranchId, branchQuery, createBranchId, } = useBranchContext();
     const [groups, setGroups] = useState<Group[]>([]);
     /** Yangi dars qo‘yish mumkin bo‘lgan guruhlar — o‘qishi tugaganlar chiqmaydi */

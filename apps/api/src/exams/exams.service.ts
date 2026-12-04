@@ -76,7 +76,7 @@ export class ExamsService {
     }
 
     private async scopeGroupIds(user: JwtPayload, organizationId: string): Promise<string[] | undefined> {
-        if (user.role === UserRole.GROUP_LEADER) {
+        if (user.role === UserRole.CLASS_TEACHER) {
             const ids = await this.leaderGroupIds(organizationId, user.sub);
             if (!ids.length) return [];
             return ids;

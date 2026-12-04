@@ -83,19 +83,19 @@ export function comparePersonName(
 
 /**
  * Lavozim nomlarini bitta yozilishga keltiradi.
- * "Instruqtor", "Istruktor", "Instructor" -> "Instruktor"; "Group_leader" -> "Guruh rahbari" va h.k.
+ * "Haydovchi", "Driver" -> "Avtobus haydovchisi"; "Class teacher" -> "Sinf rahbari" va h.k.
  * Saqlashda ham ishlatiladi, shunda yangi xato variantlar paydo bo‘lmaydi.
  */
 const POSITION_ALIASES: Array<[RegExp, string]> = [
-  [/^(instruktor|instruqtor|istruktor|instructor|instuktor|instrukter|instruktr)$/i, 'Instruktor'],
-  [/^nazariy[\s_-]*o[‘'`ʻ’]?qituvchi$/i, 'Nazariy o‘qituvchi'],
-  [/^o[‘'`ʻ’]?qituvchi$/i, 'O‘qituvchi'],
-  [/^(group[\s_-]*leader|guruh[\s_-]*rahbari)$/i, 'Guruh rahbari'],
-  [/^poligon[\s_-]*operatori$/i, 'Poligon operatori'],
+  [/^(avtobus[\s_-]*)?(haydovchi|haydovchisi|driver|bus[\s_-]*driver)$/i, 'Avtobus haydovchisi'],
+  [/^(fan[\s_-]*|nazariy[\s_-]*)?o[‘'`ʻ’]?qituvchi(si)?$/i, 'O‘qituvchi'],
+  [/^(teacher)$/i, 'O‘qituvchi'],
+  [/^(class[\s_-]*teacher|sinf[\s_-]*rahbari|guruh[\s_-]*rahbari)$/i, 'Sinf rahbari'],
+  [/^(zavuch|head[\s_-]*teacher|o[‘'`ʻ’]?quv[\s_-]*ishlari[\s_-]*bo[‘'`ʻ’]?yicha[\s_-]*o[‘'`ʻ’]?rinbosar)$/i, 'O‘quv ishlari bo‘yicha o‘rinbosar'],
   [/^(mexanik|mechanic)$/i, 'Mexanik'],
   [/^moderator$/i, 'Moderator'],
   [/^(buxgalter|accountant|hisobchi)$/i, 'Buxgalter'],
-  [/^(registrator|registrar|qabulxona)$/i, 'Registrator'],
+  [/^(registrator|registrar|qabulxona|qabul[\s_-]*bo[‘'`ʻ’]?limi)$/i, 'Qabul bo‘limi'],
   [/^(direktor|director)$/i, 'Direktor'],
   [/^(marketolog|marketing)$/i, 'Marketolog'],
 ];

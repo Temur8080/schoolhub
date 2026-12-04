@@ -86,14 +86,14 @@ const ALL_STATUS_LABELS: Record<string, string> = {
     BANK: 'Bank',
     THEORY: 'Nazariy',
     PRACTICAL: 'Amaliy',
-    INSTRUCTOR: 'Instruktor',
+    DRIVER: 'Avtobus haydovchisi',
     TEACHER: 'O‘qituvchi',
-    THEORY_TEACHER: 'Nazariy o‘qituvchi',
+    HEAD_TEACHER: 'O‘quv ishlari bo‘yicha o‘rinbosar',
     DIRECTOR: 'Direktor',
     MODERATOR: 'Moderator',
-    GROUP_LEADER: 'Guruh rahbari',
+    CLASS_TEACHER: 'Sinf rahbari',
     ACCOUNTANT: 'Hisobchi',
-    REGISTRAR: 'Registrator',
+    REGISTRAR: 'Qabul bo‘limi',
     MECHANIC: 'Mexanik',
 };
 export function statusLabel(status: string | null | undefined): string {

@@ -120,11 +120,11 @@ export default function GroupIntakePage() {
     const [categoryFilter, setCategoryFilter] = useState('');
 
     const theoryTeachers = useMemo(
-        () => teachers.filter((t) => t.role === 'THEORY_TEACHER' || !t.role),
+        () => teachers.filter((t) => t.role === 'TEACHER' || !t.role),
         [teachers],
     );
     const instructors = useMemo(
-        () => teachers.filter((t) => t.role === 'INSTRUCTOR'),
+        () => teachers.filter((t) => t.role === 'DRIVER'),
         [teachers],
     );
 

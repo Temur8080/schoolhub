@@ -64,9 +64,9 @@ export class GroupsController {
         UserRole.DIRECTOR,
         UserRole.MODERATOR,
         UserRole.REGISTRAR,
-        UserRole.GROUP_LEADER,
-        UserRole.INSTRUCTOR,
-        UserRole.THEORY_TEACHER,
+        UserRole.CLASS_TEACHER,
+        UserRole.DRIVER,
+        UserRole.TEACHER,
     )
     @ApiOperation({ summary: 'Guruh imtihon progressi (nazariy / maydon / yo‘l)' })
     examProgress(
@@ -83,7 +83,7 @@ export class GroupsController {
         UserRole.DIRECTOR,
         UserRole.MODERATOR,
         UserRole.REGISTRAR,
-        UserRole.GROUP_LEADER,
+        UserRole.CLASS_TEACHER,
     )
     @ApiOperation({ summary: 'Guruh o‘quvchilariga imtihon SMS eslatmasi' })
     examReminder(
@@ -139,7 +139,7 @@ export class GroupsController {
         return this.service.remove(organizationId, id);
     }
     @Delete(':id/students/:studentId')
-    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER)
+    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.REGISTRAR, UserRole.CLASS_TEACHER)
     removeStudent(
     @Param('organizationId')
     organizationId: string, 

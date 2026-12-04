@@ -363,16 +363,16 @@ export class UsersService {
     async findInstructorsForApp(organizationId: string, user: JwtPayload) {
         const where: {
             organizationId: string;
-            role: typeof UserRole.INSTRUCTOR;
+            role: typeof UserRole.DRIVER;
             isActive: boolean;
             id?: string;
             branchId?: string;
         } = {
             organizationId,
-            role: UserRole.INSTRUCTOR,
+            role: UserRole.DRIVER,
             isActive: true,
         };
-        if (user.role === UserRole.INSTRUCTOR) {
+        if (user.role === UserRole.DRIVER) {
             where.id = user.sub;
         }
         else if (user.role === UserRole.STUDENT) {
@@ -425,16 +425,16 @@ export class UsersService {
     async findTheoryTeachersForApp(organizationId: string, user: JwtPayload) {
         const where: {
             organizationId: string;
-            role: typeof UserRole.THEORY_TEACHER;
+            role: typeof UserRole.TEACHER;
             isActive: boolean;
             id?: string;
             branchId?: string;
         } = {
             organizationId,
-            role: UserRole.THEORY_TEACHER,
+            role: UserRole.TEACHER,
             isActive: true,
         };
-        if (user.role === UserRole.THEORY_TEACHER) {
+        if (user.role === UserRole.TEACHER) {
             where.id = user.sub;
         }
         else if (!this.branchScope.isOrgWide(user)) {

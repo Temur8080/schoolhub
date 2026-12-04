@@ -7,7 +7,7 @@ import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
 import { ContractsService } from './contracts.service';
 import { RespondContractDto, SendContractDto, SendGroupContractDto, SignContractDto } from './contracts.dto';
 
-const SEND_ROLES = [UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.GROUP_LEADER, UserRole.SUPER_ADMIN] as UserRole[];
+const SEND_ROLES = [UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.CLASS_TEACHER, UserRole.SUPER_ADMIN] as UserRole[];
 
 @ApiTags('contracts')
 @ApiBearerAuth()

@@ -19,9 +19,9 @@ const MANAGER_RATER_ROLES: UserRole[] = [
 ];
 
 const TEACHER_NOTIFY_ROLES: UserRole[] = [
-    UserRole.INSTRUCTOR,
-    UserRole.THEORY_TEACHER,
-    UserRole.GROUP_LEADER,
+    UserRole.DRIVER,
+    UserRole.TEACHER,
+    UserRole.CLASS_TEACHER,
 ];
 
 const NON_STAFF_ROLES: UserRole[] = [
@@ -31,9 +31,9 @@ const NON_STAFF_ROLES: UserRole[] = [
 
 /** O‘quvchi baholashi mumkin bo‘lgan ustoz rollari. */
 const STUDENT_RATEABLE_ROLES: UserRole[] = [
-    UserRole.INSTRUCTOR,
-    UserRole.THEORY_TEACHER,
-    UserRole.GROUP_LEADER,
+    UserRole.DRIVER,
+    UserRole.TEACHER,
+    UserRole.CLASS_TEACHER,
 ];
 
 export function scoreBand(rating: number): 'yomon' | 'yaxshi' | 'alo' {
@@ -446,17 +446,17 @@ export class RatingsService {
             userId: { not: null },
             status: { not: 'DROPPED' },
         };
-        if (role === UserRole.INSTRUCTOR) {
+        if (role === UserRole.DRIVER) {
             whereStudents.OR = [
                 { group: { instructors: { some: { instructorId: user.sub } } } },
             ];
         }
-        else if (role === UserRole.THEORY_TEACHER) {
+        else if (role === UserRole.TEACHER) {
             whereStudents.OR = [
                 { group: { theoryTeacherId: user.sub } },
             ];
         }
-        else if (role === UserRole.GROUP_LEADER) {
+        else if (role === UserRole.CLASS_TEACHER) {
             whereStudents.OR = [
                 { group: { leaderId: user.sub } },
             ];
@@ -527,7 +527,7 @@ export class RatingsService {
             targets = allowed.filter((s) => ids.includes(s.id));
         }
         const userIds = targets.map((s) => s.userId).filter((id): id is string => !!id);
-        const sender = `${user.role === UserRole.THEORY_TEACHER ? 'Nazariy ustoz' : 'Ustoz'}`;
+        const sender = `${user.role === UserRole.TEACHER ? 'Nazariy ustoz' : 'Ustoz'}`;
         let inAppSent = 0;
         if (sendInApp) {
             const result = await this.notifications.notifyUsers({

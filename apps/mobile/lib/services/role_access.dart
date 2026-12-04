@@ -1,13 +1,14 @@
 class RoleAccess {
   static const staffRoles = {
     'DIRECTOR',
-    'INSTRUCTOR',
+    'DRIVER',
     'MECHANIC',
     'MARKETOLOG',
     'REGISTRAR',
-    'GROUP_LEADER',
+    'CLASS_TEACHER',
     'ACCOUNTANT',
-    'THEORY_TEACHER',
+    'TEACHER',
+    'HEAD_TEACHER',
     'MODERATOR',
   };
 
@@ -86,20 +87,21 @@ class RoleAccess {
           'DIRECTOR',
           'MODERATOR',
           'REGISTRAR',
-          'THEORY_TEACHER',
-          'GROUP_LEADER',
+          'TEACHER',
+          'CLASS_TEACHER',
+          'HEAD_TEACHER',
           'MARKETOLOG',
         ],
       );
 
   /// To‘liq boshqaruv yoki o‘ziga bog‘langan o‘quvchilarni ko‘rish
-  /// (guruh rahbari, instruktor, nazariy o‘qituvchi).
+  /// (sinf rahbari, o‘qituvchi, o‘quv ishlari bo‘yicha o‘rinbosar).
   static bool canViewStudents(Map<String, dynamic>? user) {
     if (canManageStudents(user)) return true;
     final role = user?['role'] as String? ?? '';
-    if (role == 'GROUP_LEADER' ||
-        role == 'INSTRUCTOR' ||
-        role == 'THEORY_TEACHER') {
+    if (role == 'CLASS_TEACHER' ||
+        role == 'HEAD_TEACHER' ||
+        role == 'TEACHER') {
       return true;
     }
     return canManageSchedule(user);
@@ -108,10 +110,10 @@ class RoleAccess {
   static bool canMutateStudents(Map<String, dynamic>? user) => _roleOrPerm(
         user,
         permissions: const ['STUDENTS_MANAGE'],
-        defaultRoles: const ['DIRECTOR', 'REGISTRAR', 'GROUP_LEADER'],
+        defaultRoles: const ['DIRECTOR', 'REGISTRAR', 'CLASS_TEACHER', 'HEAD_TEACHER'],
       );
 
-  /// Rasmiy GAI imtihonlari (yozish + natija)
+  /// Imtihonlar / baholash (yozish + natija)
   static bool canManageExams(Map<String, dynamic>? user) => _roleOrPerm(
         user,
         permissions: const ['STUDENTS_MANAGE'],
@@ -119,7 +121,8 @@ class RoleAccess {
           'DIRECTOR',
           'MODERATOR',
           'REGISTRAR',
-          'GROUP_LEADER',
+          'CLASS_TEACHER',
+          'HEAD_TEACHER',
         ],
       );
 
@@ -147,7 +150,8 @@ class RoleAccess {
           'DIRECTOR',
           'MODERATOR',
           'REGISTRAR',
-          'GROUP_LEADER',
+          'CLASS_TEACHER',
+          'HEAD_TEACHER',
         ],
       );
 
@@ -160,7 +164,7 @@ class RoleAccess {
   static bool canSendContract(Map<String, dynamic>? user) => _roleOrPerm(
         user,
         permissions: const ['GROUPS_MANAGE', 'STUDENTS_MANAGE'],
-        defaultRoles: const ['DIRECTOR', 'MODERATOR', 'GROUP_LEADER'],
+        defaultRoles: const ['DIRECTOR', 'MODERATOR', 'CLASS_TEACHER'],
       );
 
   static bool canViewSchedule(Map<String, dynamic>? user) => _roleOrPerm(
@@ -170,11 +174,12 @@ class RoleAccess {
           'DIRECTOR',
           'MODERATOR',
           'REGISTRAR',
-          'GROUP_LEADER',
+          'CLASS_TEACHER',
           'MECHANIC',
           'MARKETOLOG',
-          'INSTRUCTOR',
-          'THEORY_TEACHER',
+          'DRIVER',
+          'TEACHER',
+          'HEAD_TEACHER',
           'ACCOUNTANT',
         ],
       );
@@ -186,16 +191,9 @@ class RoleAccess {
           'DIRECTOR',
           'MODERATOR',
           'REGISTRAR',
-          'GROUP_LEADER',
-          'MECHANIC',
+          'CLASS_TEACHER',
+          'HEAD_TEACHER',
         ],
-      );
-
-  /// Tashqi amaliy (walk-in) — web `canManageWalkIn` bilan bir xil.
-  static bool canManageWalkIn(Map<String, dynamic>? user) => _roleOrPerm(
-        user,
-        permissions: const ['WALK_IN_MANAGE'],
-        defaultRoles: const ['DIRECTOR'],
       );
 
   static bool canManageCrm(Map<String, dynamic>? user) => _roleOrPerm(
@@ -267,7 +265,7 @@ class RoleAccess {
         defaultRoles: const [
           'DIRECTOR',
           'MODERATOR',
-          'INSTRUCTOR',
+          'DRIVER',
           'MECHANIC',
         ],
       );
@@ -310,13 +308,14 @@ class RoleAccess {
       'SUPER_ADMIN': 'Platforma administratori',
       'SUPPORT': 'Texnik yordam',
       'DIRECTOR': 'Direktor',
-      'INSTRUCTOR': 'Instruktor',
+      'DRIVER': 'Avtobus haydovchisi',
       'MECHANIC': 'Mexanik',
       'MARKETOLOG': 'Marketolog',
-      'REGISTRAR': 'Registrator',
-      'GROUP_LEADER': 'Guruh rahbari',
+      'REGISTRAR': 'Qabul bo\'limi',
+      'CLASS_TEACHER': 'Sinf rahbari',
       'ACCOUNTANT': 'Buxgalter',
-      'THEORY_TEACHER': 'Nazariy o\'qituvchi',
+      'TEACHER': 'O\'qituvchi',
+      'HEAD_TEACHER': 'O\'quv ishlari bo\'yicha o\'rinbosar',
       'MODERATOR': 'Moderator',
       'STUDENT': 'O\'quvchi',
       'PARENT': 'Ota-ona',
@@ -336,16 +335,16 @@ class RoleAccess {
     final role = user?['role'] as String? ?? '';
     return role == 'DIRECTOR' ||
         role == 'MODERATOR' ||
-        role == 'GROUP_LEADER' ||
+        role == 'CLASS_TEACHER' ||
         hasPerm(user, 'STUDENTS_MANAGE');
   }
 
   static bool canNotifyStudents(Map<String, dynamic>? user) {
     if (isPlatformAdmin(user)) return true;
     final role = user?['role'] as String? ?? '';
-    return role == 'INSTRUCTOR' ||
-        role == 'THEORY_TEACHER' ||
-        role == 'GROUP_LEADER' ||
+    return role == 'DRIVER' ||
+        role == 'TEACHER' ||
+        role == 'CLASS_TEACHER' ||
         role == 'DIRECTOR' ||
         role == 'MODERATOR' ||
         hasPerm(user, 'NOTIFICATIONS_SEND');

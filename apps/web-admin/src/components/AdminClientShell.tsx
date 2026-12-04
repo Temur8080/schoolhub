@@ -41,10 +41,10 @@ const ORG_ROUTES = [
     '/notifications',
 ];
 const FLEET_NAV_PERMS: Permission[] = [Permission.FLEET_MANAGE, Permission.STAFF_MANAGE, Permission.VEHICLES_MANAGE];
-const FLEET_NAV_ROLES = ['DIRECTOR', 'MODERATOR', 'INSTRUCTOR', 'MECHANIC', 'GROUP_LEADER', 'REGISTRAR'];
+const FLEET_NAV_ROLES = ['DIRECTOR', 'MODERATOR', 'DRIVER', 'MECHANIC', 'CLASS_TEACHER', 'REGISTRAR'];
 const PAYROLL_NAV_PERMS: Permission[] = [Permission.STAFF_MANAGE, Permission.PAYMENTS_MANAGE];
 const PAYROLL_NAV_ROLES = ['DIRECTOR', 'MODERATOR', 'ACCOUNTANT'];
-const SETTINGS_NAV_ROLES = ['DIRECTOR', 'MODERATOR', 'INSTRUCTOR', 'THEORY_TEACHER', 'GROUP_LEADER'];
+const SETTINGS_NAV_ROLES = ['DIRECTOR', 'MODERATOR', 'DRIVER', 'TEACHER', 'CLASS_TEACHER'];
 const STAFF_NAV_ROLES = ['DIRECTOR', 'MODERATOR'];
 const NAV_GROUPS: Array<{
     label: string;
@@ -71,12 +71,12 @@ const NAV_GROUPS: Array<{
     {
         label: "O'quv jarayoni",
         items: [
-            { href: '/group-intake', label: 'Guruh yig‘ish', permission: Permission.GROUPS_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR'], orgOnly: true },
+            { href: '/group-intake', label: 'Guruh yig‘ish', permission: Permission.GROUPS_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'HEAD_TEACHER'], orgOnly: true },
             { href: '/retraining', label: 'Qayta tayyorlash', permission: Permission.GROUPS_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR'], orgOnly: true },
-            { href: '/groups', label: 'Guruhlar', permission: Permission.GROUPS_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'GROUP_LEADER', 'INSTRUCTOR'], orgOnly: true },
-            { href: '/students', label: "O'quvchilar", permission: Permission.STUDENTS_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'GROUP_LEADER', 'THEORY_TEACHER', 'INSTRUCTOR', 'MECHANIC', 'MARKETOLOG'], orgOnly: true },
-            { href: '/schedules', label: 'Jadval', permission: [Permission.SCHEDULE_MANAGE, Permission.SCHEDULE_VIEW], roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'INSTRUCTOR', 'THEORY_TEACHER', 'GROUP_LEADER', 'MECHANIC', 'ACCOUNTANT', 'MARKETOLOG', 'PRACTICE_DESK'], orgOnly: true },
-            { href: '/exams', label: 'Imtihonlar', permission: Permission.STUDENTS_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'GROUP_LEADER'], orgOnly: true },
+            { href: '/groups', label: 'Guruhlar', permission: Permission.GROUPS_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'CLASS_TEACHER', 'HEAD_TEACHER'], orgOnly: true },
+            { href: '/students', label: "O'quvchilar", permission: Permission.STUDENTS_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'CLASS_TEACHER', 'TEACHER', 'HEAD_TEACHER', 'MARKETOLOG'], orgOnly: true },
+            { href: '/schedules', label: 'Jadval', permission: [Permission.SCHEDULE_MANAGE, Permission.SCHEDULE_VIEW], roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'DRIVER', 'TEACHER', 'CLASS_TEACHER', 'MECHANIC', 'ACCOUNTANT', 'MARKETOLOG', 'HEAD_TEACHER'], orgOnly: true },
+            { href: '/exams', label: 'Imtihonlar', permission: Permission.STUDENTS_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'CLASS_TEACHER', 'HEAD_TEACHER'], orgOnly: true },
         ],
     },
     {
@@ -111,7 +111,7 @@ const NAV_GROUPS: Array<{
     {
         label: 'Analitika',
         items: [
-            { href: '/reports', label: 'Hisobotlar', permission: Permission.REPORTS_VIEW, roles: ['ACCOUNTANT', 'MODERATOR', 'MECHANIC', 'MARKETOLOG'], orgOnly: true },
+            { href: '/reports', label: 'Hisobotlar', permission: Permission.REPORTS_VIEW, roles: ['ACCOUNTANT', 'MODERATOR', 'MECHANIC', 'MARKETOLOG', 'HEAD_TEACHER'], orgOnly: true },
         ],
     },
     {

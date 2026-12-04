@@ -17,7 +17,7 @@ export class BranchScopeService {
         if (this.isOrgWide(user)) {
             return requestedBranchId?.trim() || undefined;
         }
-        if (user.role === UserRole.INSTRUCTOR) {
+        if (user.role === UserRole.DRIVER) {
             if (requestedBranchId && user.branchId && requestedBranchId !== user.branchId) {
                 throw new ForbiddenException('Boshqa filial ma\'lumotlariga ruxsat yo\'q');
             }

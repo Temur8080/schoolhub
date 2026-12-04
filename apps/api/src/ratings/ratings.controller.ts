@@ -50,9 +50,9 @@ export class RatingsController {
 
     @Get('app/teacher/students')
     @Roles(
-        UserRole.INSTRUCTOR,
-        UserRole.THEORY_TEACHER,
-        UserRole.GROUP_LEADER,
+        UserRole.DRIVER,
+        UserRole.TEACHER,
+        UserRole.CLASS_TEACHER,
         UserRole.DIRECTOR,
         UserRole.MODERATOR,
         UserRole.SUPER_ADMIN,
@@ -64,9 +64,9 @@ export class RatingsController {
 
     @Post('app/teacher/notify-students')
     @Roles(
-        UserRole.INSTRUCTOR,
-        UserRole.THEORY_TEACHER,
-        UserRole.GROUP_LEADER,
+        UserRole.DRIVER,
+        UserRole.TEACHER,
+        UserRole.CLASS_TEACHER,
         UserRole.DIRECTOR,
         UserRole.MODERATOR,
         UserRole.SUPER_ADMIN,

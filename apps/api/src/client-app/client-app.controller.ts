@@ -90,7 +90,7 @@ export class ClientAppController {
         return this.students.addDocument(studentId, dto, file, user, user.organizationId ?? undefined);
     }
     @Get('instructors')
-    @Roles(UserRole.STUDENT, UserRole.INSTRUCTOR, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.THEORY_TEACHER, UserRole.MECHANIC, UserRole.PRACTICE_DESK)
+    @Roles(UserRole.STUDENT, UserRole.DRIVER, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.CLASS_TEACHER, UserRole.TEACHER, UserRole.MECHANIC, UserRole.HEAD_TEACHER)
     @ApiOperation({ summary: 'Tashkilot instruktorlari (mobil bandlov)' })
     instructors(
     @CurrentUser()
@@ -101,7 +101,7 @@ export class ClientAppController {
         return this.users.findInstructorsForApp(user.organizationId, user);
     }
     @Get('teachers')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.THEORY_TEACHER, UserRole.INSTRUCTOR, UserRole.MECHANIC)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.CLASS_TEACHER, UserRole.TEACHER, UserRole.DRIVER, UserRole.MECHANIC)
     @ApiOperation({ summary: 'Nazariy o‘qituvchilar (jadval)' })
     teachers(
     @CurrentUser()
@@ -112,7 +112,7 @@ export class ClientAppController {
         return this.users.findTheoryTeachersForApp(user.organizationId, user);
     }
     @Get('vehicles')
-    @Roles(UserRole.STUDENT, UserRole.INSTRUCTOR, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.MECHANIC, UserRole.PRACTICE_DESK)
+    @Roles(UserRole.STUDENT, UserRole.DRIVER, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.CLASS_TEACHER, UserRole.MECHANIC, UserRole.HEAD_TEACHER)
     @ApiOperation({ summary: 'Tashkilot avtomobillari (mobil bandlov)' })
     listVehicles(
     @CurrentUser()
@@ -123,7 +123,7 @@ export class ClientAppController {
         return this.vehiclesService.findAll(user.organizationId, user);
     }
     @Get('staff/gps-tracking')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.ACCOUNTANT, UserRole.THEORY_TEACHER, UserRole.INSTRUCTOR, UserRole.MECHANIC)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.CLASS_TEACHER, UserRole.ACCOUNTANT, UserRole.TEACHER, UserRole.DRIVER, UserRole.MECHANIC)
     @ApiOperation({ summary: 'Hodim GPS hozir kerakmi (ish/dars oynasi)' })
     staffGpsTracking(
     @CurrentUser()
@@ -134,7 +134,7 @@ export class ClientAppController {
         return this.telematics.getStaffGpsWindow(user.organizationId, user.sub);
     }
     @Post(['instructor/location', 'staff/location'])
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.ACCOUNTANT, UserRole.THEORY_TEACHER, UserRole.INSTRUCTOR, UserRole.MECHANIC)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.CLASS_TEACHER, UserRole.ACCOUNTANT, UserRole.TEACHER, UserRole.DRIVER, UserRole.MECHANIC)
     @ApiOperation({ summary: 'Hodim jonli joylashuvi (web xaritada real-time)' })
     instructorLocation(
     @CurrentUser()
@@ -147,7 +147,7 @@ export class ClientAppController {
         return this.telematics.updateStaffLocation(user.sub, user.organizationId, dto);
     }
     @Get('instructor/drive-today')
-    @Roles(UserRole.INSTRUCTOR)
+    @Roles(UserRole.DRIVER)
     @ApiOperation({
         summary: 'Instruktor: tezlik, kunlik km, marshrut, yoqilg‘i masofasi, bugungi o‘quvchilar',
     })

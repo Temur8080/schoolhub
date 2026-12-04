@@ -260,18 +260,20 @@ class AppLocalizations {
         return t('roleModerator');
       case 'REGISTRAR':
         return t('roleRegistrar');
-      case 'GROUP_LEADER':
+      case 'CLASS_TEACHER':
         return t('roleGroupLeader');
       case 'ACCOUNTANT':
         return t('roleAccountant');
-      case 'THEORY_TEACHER':
+      case 'TEACHER':
         return t('roleTheoryTeacher');
-      case 'INSTRUCTOR':
+      case 'DRIVER':
         return t('roleInstructor');
       case 'MECHANIC':
         return t('roleMechanic');
       case 'MARKETOLOG':
         return t('roleMarketolog');
+      case 'HEAD_TEACHER':
+        return t('roleHeadTeacher');
       case 'STUDENT':
         return t('roleStudent');
       case 'PARENT':

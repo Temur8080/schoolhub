@@ -13,7 +13,7 @@ import * as fs from 'fs';
 const STAFF_SEND_ROLES: UserRole[] = [
     UserRole.DIRECTOR,
     UserRole.MODERATOR,
-    UserRole.GROUP_LEADER,
+    UserRole.CLASS_TEACHER,
     UserRole.SUPER_ADMIN,
 ];
 
@@ -93,7 +93,7 @@ export class ContractsService {
         });
         if (!student)
             throw new NotFoundException('O‘quvchi topilmadi');
-        if (user.role === UserRole.GROUP_LEADER && student.group?.leaderId !== user.sub) {
+        if (user.role === UserRole.CLASS_TEACHER && student.group?.leaderId !== user.sub) {
             throw new ForbiddenException('Faqat o‘z guruhingiz o‘quvchisiga yuborishingiz mumkin');
         }
         if (student.status === StudentStatus.GRADUATED || isGroupFinished(student.group)) {
@@ -159,7 +159,7 @@ export class ContractsService {
         });
         if (!group)
             throw new NotFoundException('Guruh topilmadi');
-        if (user.role === UserRole.GROUP_LEADER && group.leaderId !== user.sub) {
+        if (user.role === UserRole.CLASS_TEACHER && group.leaderId !== user.sub) {
             throw new ForbiddenException('Faqat o‘z guruhingizga yuborishingiz mumkin');
         }
         if (isGroupFinished(group)) {
@@ -191,7 +191,7 @@ export class ContractsService {
             where: {
                 organizationId,
                 ...(studentId ? { studentId } : {}),
-                ...(user.role === UserRole.GROUP_LEADER
+                ...(user.role === UserRole.CLASS_TEACHER
                     ? { group: { leaderId: user.sub } }
                     : {}),
             },

@@ -11,7 +11,7 @@ const EXAM_ROLES = [
     UserRole.DIRECTOR,
     UserRole.MODERATOR,
     UserRole.REGISTRAR,
-    UserRole.GROUP_LEADER,
+    UserRole.CLASS_TEACHER,
 ] as const;
 
 @ApiTags('exams')

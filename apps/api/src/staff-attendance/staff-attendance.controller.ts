@@ -30,10 +30,10 @@ export class StaffAttendanceController {
         UserRole.MODERATOR,
         UserRole.SUPER_ADMIN,
         UserRole.MECHANIC,
-        UserRole.INSTRUCTOR,
+        UserRole.DRIVER,
         UserRole.REGISTRAR,
-        UserRole.GROUP_LEADER,
-        UserRole.THEORY_TEACHER,
+        UserRole.CLASS_TEACHER,
+        UserRole.TEACHER,
     )
     @RequirePermissions(Permission.STAFF_MANAGE, Permission.FLEET_MANAGE, Permission.SCHEDULE_MANAGE)
     @ApiOperation({ summary: 'Tashkilot ofis manzili (default)' })

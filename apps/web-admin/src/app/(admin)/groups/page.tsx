@@ -83,7 +83,7 @@ export default function GroupsPage() {
     const user = getUser();
     const orgId = user?.organizationId;
     const canManage = ['DIRECTOR', 'MODERATOR', 'SUPER_ADMIN'].includes(user?.role ?? '');
-    const canSendContract = ['DIRECTOR', 'MODERATOR', 'GROUP_LEADER', 'SUPER_ADMIN'].includes(user?.role ?? '');
+    const canSendContract = ['DIRECTOR', 'MODERATOR', 'CLASS_TEACHER', 'SUPER_ADMIN'].includes(user?.role ?? '');
     const { branchQuery } = useBranchContext();
     const [groups, setGroups] = useState<Group[]>([]);
     const [leaders, setLeaders] = useState<StaffCandidate[]>([]);
@@ -106,11 +106,11 @@ export default function GroupsPage() {
     const [statusFilter, setStatusFilter] = useState<'active' | 'completed' | ''>('active');
 
     const theoryTeachers = useMemo(
-        () => teachers.filter((t) => t.role === 'THEORY_TEACHER' || !t.role),
+        () => teachers.filter((t) => t.role === 'TEACHER' || !t.role),
         [teachers],
     );
     const instructors = useMemo(
-        () => teachers.filter((t) => t.role === 'INSTRUCTOR'),
+        () => teachers.filter((t) => t.role === 'DRIVER'),
         [teachers],
     );
 

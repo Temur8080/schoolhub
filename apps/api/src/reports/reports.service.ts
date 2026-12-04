@@ -244,7 +244,7 @@ export class ReportsService {
     }
     async getInstructorPerformance(organizationId: string) {
         const instructors = await this.prisma.user.findMany({
-            where: { organizationId, role: 'INSTRUCTOR', isActive: true },
+            where: { organizationId, role: 'DRIVER', isActive: true },
             select: { id: true, firstName: true, lastName: true },
         });
         const [scheduleCounts, attendanceCounts] = await Promise.all([
@@ -290,7 +290,7 @@ export class ReportsService {
         const [instructors, vehicles, todayByInstructor, weekByInstructor, todayByVehicle, gpsDevices] =
             await Promise.all([
                 this.prisma.user.findMany({
-                    where: { organizationId, role: 'INSTRUCTOR', isActive: true },
+                    where: { organizationId, role: 'DRIVER', isActive: true },
                     select: { id: true, firstName: true, lastName: true },
                 }),
                 this.prisma.vehicle.findMany({

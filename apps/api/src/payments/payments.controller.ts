@@ -81,7 +81,7 @@ export class PaymentsController {
     }
     @Get('student/:studentId')
     @ApiBearerAuth()
-    @Roles(UserRole.ACCOUNTANT, UserRole.DIRECTOR, UserRole.REGISTRAR, UserRole.MODERATOR, UserRole.GROUP_LEADER)
+    @Roles(UserRole.ACCOUNTANT, UserRole.DIRECTOR, UserRole.REGISTRAR, UserRole.MODERATOR, UserRole.CLASS_TEACHER)
     @RequirePermissions(Permission.PAYMENTS_MANAGE)
     @ApiOperation({ summary: "O‘quvchi to‘lovlari (balans + tarix)" })
     studentPayments(

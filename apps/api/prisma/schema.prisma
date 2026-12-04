@@ -12,15 +12,15 @@ enum UserRole {
   SUPPORT
   DIRECTOR
   REGISTRAR
-  GROUP_LEADER
+  CLASS_TEACHER
   ACCOUNTANT
-  THEORY_TEACHER
-  INSTRUCTOR
+  TEACHER
+  DRIVER
   MECHANIC
   MARKETOLOG
   MODERATOR
-  /// Poligon maydoni — tashqi amaliy / chek
-  PRACTICE_DESK
+  /// O‘quv ishlari bo‘yicha direktor o‘rinbosari (zavuch)
+  HEAD_TEACHER
   STUDENT
   PARENT
 }

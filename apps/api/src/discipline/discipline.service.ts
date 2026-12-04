@@ -32,7 +32,7 @@ const POLL_MS = 5 * 60 * 1000;
 const MANUAL_MAX_POINTS = 3;
 
 const STAFF_ROLES: UserRole[] = [
-    UserRole.GROUP_LEADER,
+    UserRole.CLASS_TEACHER,
     UserRole.DIRECTOR,
     UserRole.MODERATOR,
     UserRole.SUPER_ADMIN,
@@ -230,7 +230,7 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
             organizationId,
             status: { notIn: [StudentStatus.LEAD, StudentStatus.GRADUATED] },
         };
-        if (role === UserRole.GROUP_LEADER) {
+        if (role === UserRole.CLASS_TEACHER) {
             where.group = { leaderId: user.sub };
         }
         return this.prisma.student.findMany({
@@ -260,7 +260,7 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
             },
         });
         if (!student) throw new NotFoundException('O‘quvchi topilmadi');
-        if (user.role === UserRole.GROUP_LEADER && student.group?.leaderId !== user.sub) {
+        if (user.role === UserRole.CLASS_TEACHER && student.group?.leaderId !== user.sub) {
             throw new ForbiddenException('Bu o‘quvchi sizning guruhingizda emas');
         }
         return student;

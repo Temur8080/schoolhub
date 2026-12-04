@@ -477,11 +477,11 @@ class _NewGroupSheetState extends State<_NewGroupSheet> {
   }
 
   List<Map<String, dynamic>> get _theoryTeachers => _teachers
-      .where((t) => t['role'] == 'THEORY_TEACHER' || t['role'] == null)
+      .where((t) => t['role'] == 'TEACHER' || t['role'] == null)
       .toList();
 
   List<Map<String, dynamic>> get _instructors =>
-      _teachers.where((t) => t['role'] == 'INSTRUCTOR').toList();
+      _teachers.where((t) => t['role'] == 'DRIVER').toList();
 
   Future<void> _pickDate(TextEditingController c) async {
     final now = DateTime.now();

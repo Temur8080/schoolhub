@@ -15,7 +15,7 @@ export class OrgSettingsController {
     constructor(private service: OrgSettingsService) { }
 
     @Get()
-    @Roles(...SETTINGS_ROLES, UserRole.INSTRUCTOR, UserRole.THEORY_TEACHER, UserRole.GROUP_LEADER, UserRole.MECHANIC, UserRole.REGISTRAR)
+    @Roles(...SETTINGS_ROLES, UserRole.DRIVER, UserRole.TEACHER, UserRole.CLASS_TEACHER, UserRole.MECHANIC, UserRole.REGISTRAR)
     @ApiOperation({ summary: 'Tashkilot sozlamalari' })
     getSettings(
     @Param('organizationId') organizationId: string,

@@ -15,7 +15,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 type SettingsTab = 'tashkilot' | 'ish-haqqi' | 'filiallar' | 'toifalar' | 'darslar' | 'bildirishnoma' | 'sms';
 
 const ORG_ADMIN_ROLES = ['DIRECTOR', 'MODERATOR'];
-const NOTIFY_ROLES = ['DIRECTOR', 'MODERATOR', 'INSTRUCTOR', 'THEORY_TEACHER', 'GROUP_LEADER'];
+const NOTIFY_ROLES = ['DIRECTOR', 'MODERATOR', 'DRIVER', 'TEACHER', 'CLASS_TEACHER'];
 
 const ALL_TABS: Array<{
   id: SettingsTab;

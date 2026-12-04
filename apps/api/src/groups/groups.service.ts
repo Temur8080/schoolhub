@@ -39,7 +39,7 @@ export class GroupsService {
             where: {
                 id: leaderId,
                 organizationId,
-                role: UserRole.GROUP_LEADER,
+                role: UserRole.CLASS_TEACHER,
                 isActive: true,
             },
             select: { id: true },
@@ -140,7 +140,7 @@ export class GroupsService {
         const where = {
             organizationId,
             ...(scopedBranchId ? this.branchScope.listBranchWhere(scopedBranchId) : {}),
-            ...(user.role === UserRole.GROUP_LEADER ? { leaderId: user.sub } : {}),
+            ...(user.role === UserRole.CLASS_TEACHER ? { leaderId: user.sub } : {}),
             ...statusWhere,
             ...kindWhere,
         };
@@ -296,7 +296,7 @@ export class GroupsService {
             where: {
                 id: groupId,
                 organizationId,
-                ...(user.role === UserRole.GROUP_LEADER ? { leaderId: user.sub } : {}),
+                ...(user.role === UserRole.CLASS_TEACHER ? { leaderId: user.sub } : {}),
             },
             select: { id: true, name: true, branchId: true },
         });
@@ -385,7 +385,7 @@ export class GroupsService {
             where: {
                 id,
                 ...(organizationId ? { organizationId } : {}),
-                ...(user?.role === UserRole.GROUP_LEADER ? { leaderId: user.sub } : {}),
+                ...(user?.role === UserRole.CLASS_TEACHER ? { leaderId: user.sub } : {}),
             },
             include: {
                 students: true,
@@ -552,7 +552,7 @@ export class GroupsService {
     }
     async removeStudent(organizationId: string, groupId: string, studentId: string, user: JwtPayload) {
         const group = await this.findOne(groupId, organizationId, user);
-        if (user.role === UserRole.GROUP_LEADER && group.leaderId !== user.sub) {
+        if (user.role === UserRole.CLASS_TEACHER && group.leaderId !== user.sub) {
             throw new ForbiddenException('Faqat o‘z guruhingizni boshqarishingiz mumkin');
         }
         if (!group.students.find((s) => s.id === studentId)) {
@@ -568,7 +568,7 @@ export class GroupsService {
         return this.prisma.user.findMany({
             where: {
                 organizationId,
-                role: UserRole.GROUP_LEADER,
+                role: UserRole.CLASS_TEACHER,
                 isActive: true,
                 ...(scopedBranchId ? this.branchScope.listBranchWhere(scopedBranchId) : {}),
             },
@@ -581,7 +581,7 @@ export class GroupsService {
         return this.prisma.user.findMany({
             where: {
                 organizationId,
-                role: { in: [UserRole.THEORY_TEACHER, UserRole.INSTRUCTOR] },
+                role: { in: [UserRole.TEACHER, UserRole.DRIVER] },
                 isActive: true,
                 ...(scopedBranchId ? this.branchScope.listBranchWhere(scopedBranchId) : {}),
             },
@@ -596,7 +596,7 @@ export class GroupsService {
             where: {
                 id: theoryTeacherId,
                 organizationId,
-                role: { in: [UserRole.THEORY_TEACHER, UserRole.INSTRUCTOR] },
+                role: { in: [UserRole.TEACHER, UserRole.DRIVER] },
                 isActive: true,
             },
             select: { id: true },
@@ -611,7 +611,7 @@ export class GroupsService {
             where: {
                 id: { in: instructorIds },
                 organizationId,
-                role: UserRole.INSTRUCTOR,
+                role: UserRole.DRIVER,
                 isActive: true,
             },
             select: { id: true },

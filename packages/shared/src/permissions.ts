@@ -8,7 +8,6 @@ export enum Permission {
     GROUPS_MANAGE = 'GROUPS_MANAGE',
     SCHEDULE_MANAGE = 'SCHEDULE_MANAGE',
     SCHEDULE_VIEW = 'SCHEDULE_VIEW',
-    WALK_IN_MANAGE = 'WALK_IN_MANAGE',
     PAYMENTS_MANAGE = 'PAYMENTS_MANAGE',
     EXPENSES_MANAGE = 'EXPENSES_MANAGE',
     CRM_MANAGE = 'CRM_MANAGE',
@@ -30,9 +29,8 @@ export const SCHEDULE_ORGANIZER_ROLES: UserRole[] = [
     UserRole.DIRECTOR,
     UserRole.MODERATOR,
     UserRole.REGISTRAR,
-    UserRole.GROUP_LEADER,
-    UserRole.MECHANIC,
-    UserRole.PRACTICE_DESK,
+    UserRole.CLASS_TEACHER,
+    UserRole.HEAD_TEACHER,
 ];
 export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, Permission[]> = {
     [UserRole.SUPER_ADMIN]: ALL_PERMISSIONS,
@@ -45,7 +43,6 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, Permission[]> = {
         Permission.CRM_MANAGE,
         Permission.SCHEDULE_MANAGE,
         Permission.SCHEDULE_VIEW,
-        Permission.WALK_IN_MANAGE,
         Permission.REPORTS_VIEW,
         Permission.STUDENTS_MANAGE,
         Permission.GROUPS_MANAGE,
@@ -64,18 +61,25 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, Permission[]> = {
         Permission.EXPENSES_MANAGE,
         Permission.REPORTS_VIEW,
     ],
-    [UserRole.GROUP_LEADER]: [
+    [UserRole.CLASS_TEACHER]: [
         Permission.STUDENTS_MANAGE,
         Permission.GROUPS_MANAGE,
         Permission.SCHEDULE_MANAGE,
         Permission.SCHEDULE_VIEW,
-        Permission.FLEET_MANAGE,
     ],
-    [UserRole.INSTRUCTOR]: [
-        Permission.SCHEDULE_VIEW,
-        Permission.FLEET_MANAGE,
+    [UserRole.HEAD_TEACHER]: [
         Permission.STUDENTS_MANAGE,
         Permission.GROUPS_MANAGE,
+        Permission.SCHEDULE_MANAGE,
+        Permission.SCHEDULE_VIEW,
+        Permission.LMS_MANAGE,
+        Permission.REPORTS_VIEW,
+        Permission.NOTIFICATIONS_SEND,
+    ],
+    /** Avtobus haydovchisi: jadval va GPS (o‘z avtobusi). O‘quvchi/sinf boshqaruvi yo‘q. */
+    [UserRole.DRIVER]: [
+        Permission.SCHEDULE_VIEW,
+        Permission.FLEET_MANAGE,
     ],
     [UserRole.ACCOUNTANT]: [
         Permission.PAYMENTS_MANAGE,
@@ -83,7 +87,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, Permission[]> = {
         Permission.REPORTS_VIEW,
         Permission.SCHEDULE_VIEW,
     ],
-    [UserRole.THEORY_TEACHER]: [
+    [UserRole.TEACHER]: [
         Permission.LMS_MANAGE,
         Permission.SCHEDULE_VIEW,
         Permission.STUDENTS_MANAGE,
@@ -94,8 +98,6 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, Permission[]> = {
         Permission.EXPENSES_MANAGE,
         Permission.REPORTS_VIEW,
         Permission.SCHEDULE_VIEW,
-        Permission.SCHEDULE_MANAGE,
-        Permission.WALK_IN_MANAGE,
     ],
     [UserRole.MARKETOLOG]: [
         Permission.CRM_MANAGE,
@@ -103,11 +105,6 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, Permission[]> = {
         Permission.REPORTS_VIEW,
         Permission.STUDENTS_MANAGE,
         Permission.SCHEDULE_VIEW,
-    ],
-    [UserRole.PRACTICE_DESK]: [
-        Permission.SCHEDULE_VIEW,
-        Permission.SCHEDULE_MANAGE,
-        Permission.WALK_IN_MANAGE,
     ],
     [UserRole.STUDENT]: [],
     [UserRole.PARENT]: [],
@@ -118,17 +115,16 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
     [Permission.ORG_MANAGE]: 'Tashkilotlar va direktorlar',
     [Permission.STAFF_MANAGE]: 'Xodimlar',
     [Permission.STUDENTS_MANAGE]: 'O\'quvchilar',
-    [Permission.GROUPS_MANAGE]: 'Guruhlar',
+    [Permission.GROUPS_MANAGE]: 'Sinflar',
     [Permission.SCHEDULE_MANAGE]: 'Jadval (tashkil etish)',
     [Permission.SCHEDULE_VIEW]: 'Jadval (ko‘rish)',
-    [Permission.WALK_IN_MANAGE]: 'Tashqi amaliy',
     [Permission.PAYMENTS_MANAGE]: 'To\'lovlar',
     [Permission.EXPENSES_MANAGE]: 'Xarajatlar',
     [Permission.CRM_MANAGE]: 'CRM / Arizalar',
-    [Permission.FLEET_MANAGE]: 'GPS va marshrutlar',
+    [Permission.FLEET_MANAGE]: 'GPS va avtobus marshrutlari',
     [Permission.REPORTS_VIEW]: 'Hisobotlar',
-    [Permission.LMS_MANAGE]: 'LMS / Nazariya',
-    [Permission.VEHICLES_MANAGE]: 'Avtomobillar',
+    [Permission.LMS_MANAGE]: 'Testlar / uy vazifalari',
+    [Permission.VEHICLES_MANAGE]: 'Avtobuslar',
     [Permission.NOTIFICATIONS_SEND]: 'Bildirishnomalar',
     [Permission.CAMERAS_VIEW]: 'Kuzatuv kameralari',
 };
@@ -137,27 +133,27 @@ export const ROLE_LABELS: Record<UserRole, string> = {
     [UserRole.SUPPORT]: 'Texnik yordam',
     [UserRole.DIRECTOR]: 'Direktor',
     [UserRole.MODERATOR]: 'Moderator',
-    [UserRole.REGISTRAR]: 'Registrator',
-    [UserRole.GROUP_LEADER]: 'Guruh rahbari',
+    [UserRole.REGISTRAR]: 'Qabul bo‘limi',
+    [UserRole.CLASS_TEACHER]: 'Sinf rahbari',
     [UserRole.ACCOUNTANT]: 'Buxgalter',
-    [UserRole.THEORY_TEACHER]: 'Nazariy o‘qituvchi',
-    [UserRole.INSTRUCTOR]: 'Instruktor',
+    [UserRole.TEACHER]: 'O‘qituvchi',
+    [UserRole.DRIVER]: 'Avtobus haydovchisi',
     [UserRole.MECHANIC]: 'Mexanik',
     [UserRole.MARKETOLOG]: 'Marketolog',
-    [UserRole.PRACTICE_DESK]: 'Poligon operatori',
+    [UserRole.HEAD_TEACHER]: 'O‘quv ishlari bo‘yicha o‘rinbosar',
     [UserRole.STUDENT]: 'O‘quvchi',
     [UserRole.PARENT]: 'Ota-ona',
 };
 export const STAFF_ROLES: UserRole[] = [
     UserRole.MODERATOR,
     UserRole.REGISTRAR,
-    UserRole.GROUP_LEADER,
+    UserRole.CLASS_TEACHER,
     UserRole.ACCOUNTANT,
-    UserRole.THEORY_TEACHER,
-    UserRole.INSTRUCTOR,
+    UserRole.TEACHER,
+    UserRole.DRIVER,
     UserRole.MECHANIC,
     UserRole.MARKETOLOG,
-    UserRole.PRACTICE_DESK,
+    UserRole.HEAD_TEACHER,
 ];
 /**
  * Amaldagi huquqlar.
@@ -219,15 +215,6 @@ export function canViewSchedule(effective: Permission[] = []): boolean {
 export function canManageSchedule(effective: Permission[] = []): boolean {
     return hasPermission(effective, Permission.SCHEDULE_MANAGE);
 }
-/** Tashqi (walk-in) amaliy — alohida huquq; guruh rahbarida default yo‘q. */
-export function canManageWalkIn(
-    role: UserRole | string | undefined,
-    effective: Permission[] = [],
-): boolean {
-    if (role === UserRole.SUPER_ADMIN || role === UserRole.DIRECTOR)
-        return true;
-    return hasPermission(effective, Permission.WALK_IN_MANAGE);
-}
 /** Mexanik avtopark masʼuli — amaliy mashg‘ulotni mashina bilan belgilaydi. */
 export function canOrganizePracticalSchedule(
     role: UserRole | string | undefined,
@@ -236,7 +223,6 @@ export function canOrganizePracticalSchedule(
     if (role === UserRole.MECHANIC ||
         role === UserRole.DIRECTOR ||
         role === UserRole.MODERATOR ||
-        role === UserRole.PRACTICE_DESK ||
         role === UserRole.SUPER_ADMIN) {
         return true;
     }

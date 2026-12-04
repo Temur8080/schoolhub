@@ -9,7 +9,7 @@ export class AttendanceService {
     constructor(private prisma: PrismaService, private access: ResourceAccessService) { }
     async mark(dto: MarkAttendanceDto, user: JwtPayload) {
         await this.prisma.schedule.findUniqueOrThrow({ where: { id: dto.scheduleId } });
-        if (user.role === UserRole.GROUP_LEADER) {
+        if (user.role === UserRole.CLASS_TEACHER) {
             const student = await this.prisma.student.findFirst({
                 where: {
                     id: dto.studentId,

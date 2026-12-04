@@ -76,11 +76,11 @@ interface StaffOption {
 const REFERRAL_STAFF_ROLES = new Set([
     'DIRECTOR',
     'MODERATOR',
-    'INSTRUCTOR',
+    'DRIVER',
     'REGISTRAR',
-    'GROUP_LEADER',
+    'CLASS_TEACHER',
     'ACCOUNTANT',
-    'THEORY_TEACHER',
+    'TEACHER',
     'MECHANIC',
     'MARKETOLOG',
 ]);
@@ -196,7 +196,7 @@ export default function StudentsPage() {
     const canAccessStudents =
         hasPermission(perms, Permission.STUDENTS_MANAGE) ||
         hasPermission(perms, Permission.SCHEDULE_MANAGE) ||
-        ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'GROUP_LEADER', 'INSTRUCTOR', 'THEORY_TEACHER', 'MECHANIC', 'MARKETOLOG', 'SUPER_ADMIN'].includes(role);
+        ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'CLASS_TEACHER', 'DRIVER', 'TEACHER', 'MECHANIC', 'MARKETOLOG', 'SUPER_ADMIN'].includes(role);
     const canMutateStudents = hasPermission(perms, Permission.STUDENTS_MANAGE);
     const canAssignReferrer = ['DIRECTOR', 'MODERATOR', 'SUPER_ADMIN'].includes(role);
     const canSendContract = canMutateStudents;

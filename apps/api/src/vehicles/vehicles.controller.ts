@@ -18,9 +18,9 @@ export class LicenseCategoriesController {
         UserRole.DIRECTOR,
         UserRole.MODERATOR,
         UserRole.REGISTRAR,
-        UserRole.INSTRUCTOR,
-        UserRole.GROUP_LEADER,
-        UserRole.THEORY_TEACHER,
+        UserRole.DRIVER,
+        UserRole.CLASS_TEACHER,
+        UserRole.TEACHER,
         UserRole.MECHANIC,
         UserRole.ACCOUNTANT,
     )
@@ -161,7 +161,7 @@ export class VehiclesController {
         return this.service.findOne(id);
     }
     @Patch(':id')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.INSTRUCTOR)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.DRIVER)
     update(
     @Param('id')
     id: string, 

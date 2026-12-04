@@ -11,7 +11,7 @@ import { ReportsService } from './reports.service';
 export class ReportsController {
     constructor(private service: ReportsService) { }
     @Get('dashboard')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.ACCOUNTANT, UserRole.THEORY_TEACHER, UserRole.INSTRUCTOR, UserRole.MECHANIC, UserRole.MARKETOLOG, UserRole.PRACTICE_DESK)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.CLASS_TEACHER, UserRole.ACCOUNTANT, UserRole.TEACHER, UserRole.DRIVER, UserRole.MECHANIC, UserRole.MARKETOLOG, UserRole.HEAD_TEACHER)
     @ApiOperation({ summary: 'Dashboard KPI' })
     async getDashboard(
     @Param('organizationId')
@@ -32,7 +32,7 @@ export class ReportsController {
         return this.service.getDashboardOverview(organizationId);
     }
     @Get('enrollment-trend')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.ACCOUNTANT, UserRole.THEORY_TEACHER, UserRole.INSTRUCTOR, UserRole.MECHANIC, UserRole.MARKETOLOG, UserRole.PRACTICE_DESK)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.CLASS_TEACHER, UserRole.ACCOUNTANT, UserRole.TEACHER, UserRole.DRIVER, UserRole.MECHANIC, UserRole.MARKETOLOG, UserRole.HEAD_TEACHER)
     @ApiOperation({ summary: 'Enrollment trend' })
     getEnrollmentTrend(
     @Param('organizationId')
@@ -50,7 +50,7 @@ export class ReportsController {
         return this.service.getInstructorPerformance(organizationId);
     }
     @Get('workload')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.ACCOUNTANT, UserRole.THEORY_TEACHER, UserRole.INSTRUCTOR, UserRole.MECHANIC, UserRole.MARKETOLOG, UserRole.PRACTICE_DESK)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.CLASS_TEACHER, UserRole.ACCOUNTANT, UserRole.TEACHER, UserRole.DRIVER, UserRole.MECHANIC, UserRole.MARKETOLOG, UserRole.HEAD_TEACHER)
     @ApiOperation({ summary: 'Instruktor va mashina yuklamasi (real vaqt)' })
     getWorkload(
     @Param('organizationId')

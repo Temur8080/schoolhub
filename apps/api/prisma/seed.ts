@@ -8,11 +8,12 @@ const prisma = new PrismaClient();
 const DEMO_POSITION_SALARY: Record<string, number> = {
   Direktor: 8_000_000,
   Moderator: 5_000_000,
-  Registrator: 4_000_000,
+  'Qabul bo‘limi': 4_000_000,
   Buxgalter: 5_500_000,
-  "Nazariy o'qituvchi": 4_500_000,
-  'Guruh rahbari': 4_200_000,
-  Instruktor: 6_000_000,
+  'O‘qituvchi': 4_500_000,
+  'Sinf rahbari': 4_200_000,
+  'O‘quv ishlari bo‘yicha o‘rinbosar': 6_500_000,
+  'Avtobus haydovchisi': 4_000_000,
   Mexanik: 4_500_000,
 };
 
@@ -203,28 +204,29 @@ async function main() {
   const superHash = await bcrypt.hash('admin123', 10);
   const directorHash = await bcrypt.hash('Director123!', 10);
   const staffHash = await bcrypt.hash('Staff123!', 10);
-  const instructorHash = await bcrypt.hash('Instructor123!', 10);
+  const instructorHash = await bcrypt.hash('Driver123!', 10);
   const studentHash = await bcrypt.hash('Student123!', 10);
 
   const users = [
     { phone: '+998901000001', login: 'superadmin', passwordHash: superHash, firstName: 'Super', lastName: 'Admin', role: UserRole.SUPER_ADMIN, organizationId: null, position: 'Super Admin', permissions: [] },
     { phone: '+998901000002', login: 'demo-director', passwordHash: directorHash, firstName: 'Ali', lastName: 'Valiyev', role: UserRole.DIRECTOR, organizationId: org.id, branchId: branch.id, position: 'Direktor', baseSalary: demoSalary('Direktor'), salaryPeriod: 'MONTH' as const, permissions: ORG_PERMISSIONS },
     { phone: '+998901000017', login: 'demo-moderator', passwordHash: staffHash, firstName: 'Malika', lastName: 'Yusupova', role: UserRole.MODERATOR, organizationId: org.id, branchId: branch.id, position: 'Moderator', permissions: ['FLEET_MANAGE', 'VEHICLES_MANAGE', 'CRM_MANAGE', 'SCHEDULE_MANAGE', 'SCHEDULE_VIEW', 'REPORTS_VIEW', 'STUDENTS_MANAGE', 'GROUPS_MANAGE', 'CAMERAS_VIEW'] },
-    { phone: '+998901000003', login: 'demo-registrar', passwordHash: staffHash, firstName: 'Dilnoza', lastName: 'Karimova', role: UserRole.REGISTRAR, organizationId: org.id, branchId: branch.id, position: 'Registrator', permissions: ['STUDENTS_MANAGE', 'GROUPS_MANAGE', 'CRM_MANAGE', 'SCHEDULE_MANAGE', 'SCHEDULE_VIEW'] },
+    { phone: '+998901000003', login: 'demo-registrar', passwordHash: staffHash, firstName: 'Dilnoza', lastName: 'Karimova', role: UserRole.REGISTRAR, organizationId: org.id, branchId: branch.id, position: 'Qabul bo‘limi', permissions: ['STUDENTS_MANAGE', 'GROUPS_MANAGE', 'CRM_MANAGE', 'SCHEDULE_MANAGE', 'SCHEDULE_VIEW'] },
     { phone: '+998901000004', login: 'demo-accountant', passwordHash: staffHash, firstName: 'Sardor', lastName: 'Rahimov', role: UserRole.ACCOUNTANT, organizationId: org.id, branchId: branch.id, position: 'Buxgalter', permissions: ['PAYMENTS_MANAGE', 'REPORTS_VIEW', 'SCHEDULE_VIEW'] },
-    { phone: '+998901000005', login: 'demo-theory', passwordHash: staffHash, firstName: 'Nodira', lastName: 'Toshmatova', role: UserRole.THEORY_TEACHER, organizationId: org.id, branchId: branch.id, position: 'Nazariy o\'qituvchi', permissions: ['LMS_MANAGE', 'SCHEDULE_VIEW', 'STUDENTS_MANAGE'] },
-    { phone: '+998901000018', login: 'demo-group-leader', passwordHash: staffHash, firstName: 'Aziza', lastName: 'Nazarova', role: UserRole.GROUP_LEADER, organizationId: org.id, branchId: branch.id, position: 'Guruh rahbari', permissions: ['STUDENTS_MANAGE', 'GROUPS_MANAGE', 'SCHEDULE_MANAGE', 'SCHEDULE_VIEW'] },
-    { phone: '+998901000006', login: 'demo-instructor', passwordHash: instructorHash, firstName: 'Jasur', lastName: 'Mirzayev', role: UserRole.INSTRUCTOR, organizationId: org.id, branchId: branch.id, position: 'Instruktor', permissions: ['SCHEDULE_VIEW', 'FLEET_MANAGE'] },
-    { phone: '+998901000007', login: 'demo-instructor-2', passwordHash: instructorHash, firstName: 'Bobur', lastName: 'Saidov', role: UserRole.INSTRUCTOR, organizationId: org.id, branchId: branch.id, position: 'Instruktor', permissions: ['SCHEDULE_VIEW', 'FLEET_MANAGE'] },
+    { phone: '+998901000005', login: 'demo-teacher', passwordHash: staffHash, firstName: 'Nodira', lastName: 'Toshmatova', role: UserRole.TEACHER, organizationId: org.id, branchId: branch.id, position: 'O‘qituvchi', permissions: ['LMS_MANAGE', 'SCHEDULE_VIEW', 'STUDENTS_MANAGE'] },
+    { phone: '+998901000018', login: 'demo-class-teacher', passwordHash: staffHash, firstName: 'Aziza', lastName: 'Nazarova', role: UserRole.CLASS_TEACHER, organizationId: org.id, branchId: branch.id, position: 'Sinf rahbari', permissions: ['STUDENTS_MANAGE', 'GROUPS_MANAGE', 'SCHEDULE_MANAGE', 'SCHEDULE_VIEW'] },
+    { phone: '+998901000006', login: 'demo-driver', passwordHash: instructorHash, firstName: 'Jasur', lastName: 'Mirzayev', role: UserRole.DRIVER, organizationId: org.id, branchId: branch.id, position: 'Avtobus haydovchisi', permissions: ['SCHEDULE_VIEW', 'FLEET_MANAGE'] },
+    { phone: '+998901000007', login: 'demo-driver-2', passwordHash: instructorHash, firstName: 'Bobur', lastName: 'Saidov', role: UserRole.DRIVER, organizationId: org.id, branchId: branch.id, position: 'Avtobus haydovchisi', permissions: ['SCHEDULE_VIEW', 'FLEET_MANAGE'] },
     { phone: '+998901000016', login: 'demo-mechanic', passwordHash: instructorHash, firstName: 'Sardor', lastName: 'Umarov', role: UserRole.MECHANIC, organizationId: org.id, branchId: branch.id, position: 'Mexanik', permissions: ['VEHICLES_MANAGE', 'FLEET_MANAGE', 'REPORTS_VIEW', 'SCHEDULE_VIEW', 'SCHEDULE_MANAGE'] },
     { phone: '+998901000019', login: 'demo-marketolog', passwordHash: staffHash, firstName: 'Nilufar', lastName: 'Ergasheva', role: UserRole.MARKETOLOG, organizationId: org.id, branchId: branch.id, position: 'Marketolog', permissions: ['CRM_MANAGE', 'NOTIFICATIONS_SEND', 'REPORTS_VIEW', 'STUDENTS_MANAGE', 'SCHEDULE_VIEW'] },
-    { phone: '+998901000020', login: 'demo-practice-desk', passwordHash: staffHash, firstName: 'Dilshod', lastName: 'Qodirov', role: UserRole.PRACTICE_DESK, organizationId: org.id, branchId: branch.id, position: 'Poligon operatori', permissions: ['SCHEDULE_VIEW', 'SCHEDULE_MANAGE'] },
+    { phone: '+998901000020', login: 'demo-head-teacher', passwordHash: staffHash, firstName: 'Dilshod', lastName: 'Qodirov', role: UserRole.HEAD_TEACHER, organizationId: org.id, branchId: branch.id, position: 'O‘quv ishlari bo‘yicha o‘rinbosar', permissions: [] },
   ];
 
   for (const u of users) {
     await prisma.user.upsert({
       where: { phone: u.phone },
       update: {
+        role: u.role,
         position: u.position,
         baseSalary: demoSalary(u.position),
         salaryPeriod: 'MONTH',
@@ -518,10 +520,10 @@ async function main() {
   console.log('Seed completed!');
   console.log(`Organization: ${org.name} (${org.id})`);
   console.log('Panel: superadmin / admin123 | demo-director / Director123!');
-  console.log('Staff: demo-moderator|demo-registrar|demo-accountant|demo-theory|demo-group-leader / Staff123!');
+  console.log('Staff: demo-moderator|demo-registrar|demo-accountant|demo-teacher|demo-class-teacher|demo-head-teacher|demo-marketolog / Staff123!');
   console.log('Mobil o\'quvchi: demo-student-aziz / Student123!');
-  console.log('Mobil instruktor: demo-instructor / Instructor123!');
-  console.log('Mexanik: demo-mechanic / Instructor123!');
+  console.log('Avtobus haydovchisi: demo-driver / Driver123!');
+  console.log('Mexanik: demo-mechanic / Driver123!');
 
   const cameraUsers = await prisma.user.findMany({
     where: { role: { in: [UserRole.DIRECTOR, UserRole.MODERATOR] } },

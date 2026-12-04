@@ -6,6 +6,17 @@
 
 ---
 
+## 4-bosqich, 1-qism: rollar (bajarildi)
+
+Qarorlar: to‘lov **faqat oylik**; aka-uka chegirmasi — maktab sozlamasida foiz (standart 0%);
+baholash — **5 ballik**.
+
+Rollar: `THEORY_TEACHER`→`TEACHER` (O‘qituvchi), `GROUP_LEADER`→`CLASS_TEACHER` (Sinf rahbari),
+`INSTRUCTOR`→`DRIVER` (Avtobus haydovchisi), `PRACTICE_DESK` olib tashlandi (mavjudlari → `MODERATOR`),
+yangi `HEAD_TEACHER` (O‘quv ishlari bo‘yicha o‘rinbosar). `REGISTRAR` = “Qabul bo‘limi”.
+`WALK_IN_MANAGE` huquqi olib tashlandi. Haydovchida o‘quvchi/guruh huquqi yo‘q (faqat jadval + GPS).
+Migratsiya `20261204120000_school_roles` qiymatlarni qayta nomlaydi — mavjud xodimlarning roli saqlanadi.
+
 ## 3-bosqich holati (bajarildi)
 
 Eski 7 ta migratsiya, `migrations_archive/` (53 ta) va `upgrade-existing-db.mjs` olib tashlandi.

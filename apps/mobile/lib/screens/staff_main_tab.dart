@@ -68,10 +68,10 @@ class _StaffMainTabState extends State<StaffMainTab> {
 
   bool get _isDirectorLike => RoleAccess.isOrgAdmin(_user);
 
-  bool get _isGroupLeader => _role == 'GROUP_LEADER';
+  bool get _isGroupLeader => _role == 'CLASS_TEACHER';
   bool get _isRegistrar => _role == 'REGISTRAR';
   bool get _isAccountant => _role == 'ACCOUNTANT';
-  bool get _isTheory => _role == 'THEORY_TEACHER';
+  bool get _isTheory => _role == 'TEACHER';
   bool get _isMechanic => _role == 'MECHANIC';
   bool get _showOrgAnalytics =>
       _isDirectorLike || _isRegistrar || _isAccountant || _isTheory;

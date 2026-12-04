@@ -65,10 +65,7 @@ export default function LoginPage() {
                 setLoading(false);
                 return;
             }
-            const dest = result.user.role === 'PRACTICE_DESK' && nextPath === '/dashboard'
-                ? '/schedules'
-                : nextPath;
-            router.push(dest);
+            router.push(nextPath);
         }
         catch (err) {
             setError(err instanceof Error ? err.message : 'Xatolik yuz berdi');

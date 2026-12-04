@@ -29,17 +29,17 @@ export class ResourceAccessService {
         if (user.organizationId && student.organizationId !== user.organizationId) {
             throw new ForbiddenException('Boshqa tashkilot ma\'lumotlariga ruxsat yo\'q');
         }
-        if (user.role === UserRole.GROUP_LEADER && student.group?.leaderId !== user.sub) {
+        if (user.role === UserRole.CLASS_TEACHER && student.group?.leaderId !== user.sub) {
             throw new ForbiddenException('Faqat o‘z guruhingizdagi o‘quvchilarga ruxsat bor');
         }
         return student;
     }
     assertInstructorAccess(user: JwtPayload, instructorId: string) {
-        if (user.role === UserRole.INSTRUCTOR && user.sub !== instructorId) {
+        if (user.role === UserRole.DRIVER && user.sub !== instructorId) {
             throw new ForbiddenException('Faqat o\'z jadvalingizni ko\'rishingiz mumkin');
         }
         if (!isPlatformRole(user.role) &&
-            user.role !== UserRole.INSTRUCTOR &&
+            user.role !== UserRole.DRIVER &&
             user.role !== UserRole.DIRECTOR &&
             user.role !== UserRole.MODERATOR &&
             user.role !== UserRole.REGISTRAR) {
@@ -57,7 +57,7 @@ export class ResourceAccessService {
         if (user.role === UserRole.STUDENT && user.studentId !== studentId) {
             throw new ForbiddenException('Faqat o\'z nomingizga dars band qilishingiz mumkin');
         }
-        if (user.role === UserRole.GROUP_LEADER) {
+        if (user.role === UserRole.CLASS_TEACHER) {
             await this.assertStudentAccess(user, studentId);
         }
     }

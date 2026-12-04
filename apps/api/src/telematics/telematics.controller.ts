@@ -14,10 +14,10 @@ const FLEET_VIEW_ROLES: UserRole[] = [
     UserRole.DIRECTOR,
     UserRole.MODERATOR,
     UserRole.MECHANIC,
-    UserRole.INSTRUCTOR,
-    UserRole.GROUP_LEADER,
+    UserRole.DRIVER,
+    UserRole.CLASS_TEACHER,
     UserRole.REGISTRAR,
-    UserRole.THEORY_TEACHER,
+    UserRole.TEACHER,
     UserRole.SUPER_ADMIN,
     UserRole.SUPPORT,
 ];
@@ -69,7 +69,7 @@ export class TelematicsController {
         return this.service.getLiveStream(organizationId);
     }
     @Get('avatar/:kind/:id')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.INSTRUCTOR, UserRole.SUPER_ADMIN, UserRole.SUPPORT, UserRole.REGISTRAR, UserRole.GROUP_LEADER)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.DRIVER, UserRole.SUPER_ADMIN, UserRole.SUPPORT, UserRole.REGISTRAR, UserRole.CLASS_TEACHER)
     @ApiOperation({ summary: 'Xarita avatar (hodim/o‘quvchi)' })
     async mapAvatar(
     @Param('organizationId')
@@ -91,7 +91,7 @@ export class TelematicsController {
         return new StreamableFile(buf);
     }
     @Get('routes')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.REGISTRAR, UserRole.GROUP_LEADER, UserRole.INSTRUCTOR, UserRole.SUPER_ADMIN)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.REGISTRAR, UserRole.CLASS_TEACHER, UserRole.DRIVER, UserRole.SUPER_ADMIN)
     @ApiOperation({ summary: 'Marshrutlar ro\'yxati' })
     listRoutes(
     @Param('organizationId')
@@ -99,7 +99,7 @@ export class TelematicsController {
         return this.service.listRoutes(organizationId);
     }
     @Post('routes')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.INSTRUCTOR)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.DRIVER)
     @ApiOperation({ summary: 'Yangi marshrut yaratish' })
     createRoute(
     @Param('organizationId')
@@ -109,7 +109,7 @@ export class TelematicsController {
         return this.service.createRoute(organizationId, dto);
     }
     @Patch('routes/:routeId')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.INSTRUCTOR)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.DRIVER)
     @ApiOperation({ summary: 'Marshrutni tahrirlash' })
     updateRoute(
     @Param('organizationId')
@@ -372,7 +372,7 @@ export class TelematicsController {
         return this.service.updateStaffMonitoringSettings(organizationId, userId, dto, user);
     }
     @Get('staff/:userId/daily-monitor')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.INSTRUCTOR)
+    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC, UserRole.DRIVER)
     @ApiOperation({ summary: 'Hodim kunlik kuzatuvi (km, tezlik, marshrut, yoqilg‘i)' })
     getStaffDailyMonitor(
     @Param('organizationId')

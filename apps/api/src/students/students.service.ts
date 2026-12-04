@@ -49,11 +49,11 @@ function groupNameToSlug(name: string): string {
 export const STAFF_REFERRAL_ROLES: UserRole[] = [
     UserRole.DIRECTOR,
     UserRole.MODERATOR,
-    UserRole.INSTRUCTOR,
+    UserRole.DRIVER,
     UserRole.REGISTRAR,
-    UserRole.GROUP_LEADER,
+    UserRole.CLASS_TEACHER,
     UserRole.ACCOUNTANT,
-    UserRole.THEORY_TEACHER,
+    UserRole.TEACHER,
     UserRole.MECHANIC,
     UserRole.MARKETOLOG,
 ];
@@ -212,7 +212,7 @@ export class StudentsService {
         if (user.organizationId && student.organizationId !== user.organizationId) {
             throw new ForbiddenException('Boshqa tashkilot ma’lumotiga ruxsat yo‘q');
         }
-        if (user.role === UserRole.GROUP_LEADER && student.group?.leaderId !== user.sub) {
+        if (user.role === UserRole.CLASS_TEACHER && student.group?.leaderId !== user.sub) {
             throw new ForbiddenException('Faqat o‘z guruhingizdagi o‘quvchilarni boshqarishingiz mumkin');
         }
         this.branchScope.assertBranchAccess(user, student.branchId);
@@ -229,13 +229,13 @@ export class StudentsService {
         if (hasPermission(perms, Permission.SCHEDULE_MANAGE)) {
             return 'ALL';
         }
-        if (user.role === UserRole.GROUP_LEADER) {
+        if (user.role === UserRole.CLASS_TEACHER) {
             return { group: { leaderId: user.sub } };
         }
-        if (user.role === UserRole.THEORY_TEACHER) {
+        if (user.role === UserRole.TEACHER) {
             return { group: { theoryTeacherId: user.sub } };
         }
-        if (user.role === UserRole.INSTRUCTOR) {
+        if (user.role === UserRole.DRIVER) {
             return {
                 OR: [
                     { group: { instructors: { some: { instructorId: user.sub } } } },
@@ -495,7 +495,7 @@ export class StudentsService {
                     id: dto.groupId,
                     organizationId,
                     isActive: true,
-                    ...(user.role === UserRole.GROUP_LEADER ? { leaderId: user.sub } : {}),
+                    ...(user.role === UserRole.CLASS_TEACHER ? { leaderId: user.sub } : {}),
                 },
                 include: { _count: { select: { students: true } } },
             })
@@ -503,7 +503,7 @@ export class StudentsService {
         if (dto.groupId && !group) {
             throw new ForbiddenException('Guruh topilmadi yoki sizga biriktirilmagan');
         }
-        if (user.role === UserRole.GROUP_LEADER && !group) {
+        if (user.role === UserRole.CLASS_TEACHER && !group) {
             throw new BadRequestException('Guruh rahbari o‘quvchini o‘z guruhiga biriktirishi shart');
         }
         if (group && group._count.students >= group.maxStudents) {
@@ -916,7 +916,7 @@ export class StudentsService {
         const where: Prisma.StudentWhereInput = { AND: andParts };
         const canSeeAppPassword =
             hasPermission((user.permissions ?? []) as Permission[], Permission.STUDENTS_MANAGE) ||
-            user.role === UserRole.GROUP_LEADER;
+            user.role === UserRole.CLASS_TEACHER;
         const canSeeReferrer = this.canSeeReferrer(user.role);
         const [data, total] = await Promise.all([
             this.prisma.student.findMany({
@@ -1034,13 +1034,13 @@ export class StudentsService {
         if (user) {
             const scope = this.studentListScope(user);
             if (scope !== 'ALL') {
-                if (user.role === UserRole.GROUP_LEADER && student.group?.leaderId !== user.sub) {
+                if (user.role === UserRole.CLASS_TEACHER && student.group?.leaderId !== user.sub) {
                     throw new ForbiddenException('Faqat o‘z guruhingizdagi o‘quvchilarni ko‘rishingiz mumkin');
                 }
-                else if (user.role === UserRole.THEORY_TEACHER && student.group?.theoryTeacherId !== user.sub) {
+                else if (user.role === UserRole.TEACHER && student.group?.theoryTeacherId !== user.sub) {
                     throw new ForbiddenException('Faqat o‘z guruhingizdagi o‘quvchilarni ko‘rishingiz mumkin');
                 }
-                else if (user.role === UserRole.INSTRUCTOR) {
+                else if (user.role === UserRole.DRIVER) {
                     const inGroup = student.group?.instructors?.some((i) => i.instructorId === user.sub);
                     const inSchedule = student.schedules?.some(
                         (s) => s.instructorId === user.sub || s.vehicle?.assignedInstructorId === user.sub,
@@ -1414,7 +1414,7 @@ export class StudentsService {
             where: {
                 id: dto.groupId,
                 organizationId: student.organizationId,
-                ...(user.role === UserRole.GROUP_LEADER ? { leaderId: user.sub } : {}),
+                ...(user.role === UserRole.CLASS_TEACHER ? { leaderId: user.sub } : {}),
             },
             include: { _count: { select: { students: true } } },
         });
@@ -1651,7 +1651,7 @@ export class StudentsService {
         if (user.role !== UserRole.STUDENT && !isReferrer) {
             this.branchScope.assertBranchAccess(user, student.branchId);
         }
-        if (user.role === UserRole.GROUP_LEADER &&
+        if (user.role === UserRole.CLASS_TEACHER &&
             !isReferrer &&
             student.group?.leaderId !== user.sub) {
             throw new ForbiddenException('Faqat o‘z guruhingizdagi o‘quvchilarni boshqarishingiz mumkin');
