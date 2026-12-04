@@ -223,7 +223,7 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
     );
     if (ok != true) return;
     final orgId = await AdminOrg.orgId();
-    if (orgId == null) return;
+    if (orgId == null || !mounted || _busy) return;
     setState(() => _busy = true);
     final res = await AdminOrg.deleteJson(
       '/organizations/$orgId/bookings/session',
@@ -983,7 +983,7 @@ class _MechanicPracticalScreenState extends State<MechanicPracticalScreen> {
       return;
     }
     final orgId = await AdminOrg.orgId();
-    if (orgId == null) return;
+    if (orgId == null || !mounted || _busy) return;
     setState(() => _busy = true);
     final payload = <String, dynamic>{
       'instructorId': instructorId,

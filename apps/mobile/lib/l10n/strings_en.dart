@@ -383,6 +383,7 @@ const stringsEn = <String, String>{
   'attendanceFingerprintReason': 'Confirm {action} with fingerprint',
   'checkInRecorded': 'Check-in recorded',
   'checkOutRecorded': 'Check-out recorded',
+  'checkOutAvailableIn': 'Check-out available in {time} (at least 1 hour after check-in)',
   'mockLocationDetected': '⚠ Mock location detected! Turn off Fake GPS.',
   'scheduleNotAssigned': 'Work schedule is not assigned yet.',
   'notWorkDayToday': 'Today ({day}) is not a workday.',

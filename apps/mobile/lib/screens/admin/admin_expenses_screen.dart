@@ -11,6 +11,7 @@ import '../../widgets/list_no.dart';
 import '../../widgets/premium_card.dart';
 import '../../widgets/typed_input_formatters.dart';
 import 'admin_widgets.dart';
+import '../../utils/dispose_later.dart';
 
 class AdminExpensesScreen extends StatefulWidget {
   const AdminExpensesScreen({super.key});
@@ -292,10 +293,7 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> {
       ),
     );
     if (ok != true) {
-      titleCtrl.dispose();
-      amountCtrl.dispose();
-      noteCtrl.dispose();
-      quantityCtrl.dispose();
+      disposeLater([titleCtrl, amountCtrl, noteCtrl, quantityCtrl]);
       return;
     }
     final orgId = await AdminOrg.orgId();
@@ -303,10 +301,7 @@ class _AdminExpensesScreenState extends State<AdminExpensesScreen> {
     final amount = parseGroupedAmount(amountCtrl.text) ?? 0;
     final note = noteCtrl.text.trim();
     final quantityM3 = double.tryParse(quantityCtrl.text.trim().replaceAll(',', '.'));
-    titleCtrl.dispose();
-    amountCtrl.dispose();
-    noteCtrl.dispose();
-    quantityCtrl.dispose();
+    disposeLater([titleCtrl, amountCtrl, noteCtrl, quantityCtrl]);
     if (!mounted) return;
     if (orgId == null || title.isEmpty || amount <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.adminGenericError)));

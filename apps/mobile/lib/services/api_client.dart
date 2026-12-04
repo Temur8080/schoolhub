@@ -124,6 +124,39 @@ class ApiClient {
     throw lastNetworkError ?? StateError('API manzili topilmadi');
   }
 
+  /// Ekranlar uchun: tarmoq xatosi (internet yo'q, timeout) exception emas,
+  /// 503 javob sifatida qaytadi. Aks holda try/catch'siz ekranlarda
+  /// `_loading`/`_saving` holati `true`da qotib qolardi (cheksiz spinner, o'chiq tugma).
+  static Future<http.Response> _sendSafe(
+    Future<http.Response> Function(String baseUrl) request, {
+    String? path,
+    String? token,
+  }) async {
+    try {
+      return await _send(request, path: path, token: token);
+    } on SocketException {
+      return _networkErrorResponse();
+    } on http.ClientException {
+      return _networkErrorResponse();
+    } on TimeoutException {
+      return _networkErrorResponse();
+    } on StateError {
+      return _networkErrorResponse();
+    }
+  }
+
+  static const networkErrorStatus = 503;
+
+  static http.Response _networkErrorResponse() => http.Response(
+        jsonEncode({
+          'message':
+              "Serverga ulanib bo'lmadi. Internet aloqasini tekshirib, qayta urinib ko'ring",
+          'networkError': true,
+        }),
+        networkErrorStatus,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+
   static Future<bool> ping() async {
     try {
       final res = await _send(
@@ -284,7 +317,7 @@ class ApiClient {
 
   static Future<http.Response> get(String path, {Duration? timeout}) async {
     final token = await getToken();
-    return _send(
+    return _sendSafe(
       (base) => http
           .get(
             Uri.parse('$base$path'),
@@ -307,7 +340,7 @@ class ApiClient {
     Duration? timeout,
   }) async {
     final token = await getToken();
-    return _send(
+    return _sendSafe(
       (base) => http
           .post(
             Uri.parse('$base$path'),
@@ -329,7 +362,7 @@ class ApiClient {
     Map<String, dynamic> body,
   ) async {
     final token = await getToken();
-    return _send(
+    return _sendSafe(
       (base) => http
           .patch(
             Uri.parse('$base$path'),
@@ -350,7 +383,7 @@ class ApiClient {
     Map<String, dynamic>? body,
   ]) async {
     final token = await getToken();
-    return _send(
+    return _sendSafe(
       (base) => http
           .delete(
             Uri.parse('$base$path'),
@@ -373,7 +406,7 @@ class ApiClient {
     required Map<String, String> fields,
   }) async {
     final token = await getToken();
-    return _send((base) async {
+    return _sendSafe((base) async {
       final request = http.MultipartRequest('POST', Uri.parse('$base$path'));
       if (token != null) {
         request.headers['Authorization'] = 'Bearer $token';

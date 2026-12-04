@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/l10n.dart';
@@ -71,7 +72,7 @@ class _StudentPaymentsScreenState extends State<StudentPaymentsScreen> {
     final debt = (_data?['debt'] is num)
         ? (_data!['debt'] as num).toDouble()
         : double.tryParse('${_data?['debt']}') ?? 0;
-    if (debt <= 0) return;
+    if (debt <= 0 || _paying) return;
 
     setState(() => _paying = true);
     final payload = <String, dynamic>{
@@ -81,7 +82,17 @@ class _StudentPaymentsScreenState extends State<StudentPaymentsScreen> {
     if (nasiyaMonths != null) {
       payload['nasiyaPeriodMonths'] = nasiyaMonths;
     }
-    final res = await ApiClient.post('/app/student/payments/initiate', payload);
+    final http.Response res;
+    try {
+      res = await ApiClient.post('/app/student/payments/initiate', payload);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _paying = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.paymentInitFailed)),
+      );
+      return;
+    }
     if (!mounted) return;
     setState(() => _paying = false);
 
@@ -99,7 +110,8 @@ class _StudentPaymentsScreenState extends State<StudentPaymentsScreen> {
       return;
     }
 
-    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    final decoded = jsonDecode(res.body);
+    final body = decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
     final paymentId = '${body['id'] ?? ''}';
     final url = '${body['paymentUrl'] ?? ''}';
     if (url.isEmpty) {
@@ -140,13 +152,16 @@ class _StudentPaymentsScreenState extends State<StudentPaymentsScreen> {
       );
       if (confirmed == true && mounted) {
         setState(() => _paying = true);
-        final conf = await ApiClient.post(
-          '/app/student/payments/$paymentId/confirm-nasiya',
-          {},
-        );
+        http.Response? conf;
+        try {
+          conf = await ApiClient.post(
+            '/app/student/payments/$paymentId/confirm-nasiya',
+            {},
+          );
+        } catch (_) {}
         if (!mounted) return;
         setState(() => _paying = false);
-        if (conf.statusCode >= 200 && conf.statusCode < 300) {
+        if (conf != null && conf.statusCode >= 200 && conf.statusCode < 300) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text(l10n.paymentNasiyaConfirmed)),
           );
@@ -160,7 +175,9 @@ class _StudentPaymentsScreenState extends State<StudentPaymentsScreen> {
     } else if (provider == 'UZUM' && paymentId.isNotEmpty) {
       await Future<void>.delayed(const Duration(seconds: 2));
       if (mounted) {
-        await ApiClient.post('/app/student/payments/$paymentId/sync-uzum', {});
+        try {
+          await ApiClient.post('/app/student/payments/$paymentId/sync-uzum', {});
+        } catch (_) {}
       }
     }
 

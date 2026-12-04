@@ -30,7 +30,21 @@ class OfflineSyncService {
   ///
   /// Sinxron paytida yangi qo'shilgan yozuvlar yo'qolmaydi: faqat qayta ishlangan
   /// boshlang'ich qism olib tashlanadi.
+  static Future<int>? _inFlight;
+
+  /// Bir vaqtda faqat bitta sinxron ishlaydi: parallel chaqiruvlar o‘sha natijani kutadi.
+  /// (Aks holda bir xil yozuvlar ikki marta yuboriladi va navbatdan ikki barobar ko‘p o‘chiriladi.)
   static Future<int> syncPending(
+    Future<bool> Function(Map<String, dynamic>) syncFn,
+  ) {
+    final running = _inFlight;
+    if (running != null) return running;
+    final f = _syncPending(syncFn);
+    _inFlight = f;
+    return f.whenComplete(() => _inFlight = null);
+  }
+
+  static Future<int> _syncPending(
     Future<bool> Function(Map<String, dynamic>) syncFn,
   ) async {
     final pending = await getPending();

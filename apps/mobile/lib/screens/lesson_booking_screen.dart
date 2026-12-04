@@ -8,6 +8,7 @@ import '../widgets/premium_card.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/score_picker.dart';
 import '../utils/format_text.dart';
+import '../utils/dispose_later.dart';
 
 class LessonBookingScreen extends StatefulWidget {
   const LessonBookingScreen({super.key});
@@ -251,6 +252,7 @@ class _LessonBookingScreenState extends State<LessonBookingScreen> {
   }
 
   Future<void> _bookSlot(Map<String, dynamic> slot) async {
+    if (_submitting) return;
     final l10n = context.l10n;
     final orgId = _user?['organizationId'];
     final studentId = _user?['studentId'];
@@ -288,7 +290,13 @@ class _LessonBookingScreenState extends State<LessonBookingScreen> {
       await _load();
     } else {
       messenger.showSnackBar(
-        SnackBar(content: Text(l10n.bookingError(res.body))),
+        SnackBar(
+          content: Text(
+            l10n.bookingError(
+              ApiClient.messageFromBody(res.body) ?? '${res.statusCode}',
+            ),
+          ),
+        ),
       );
     }
   }
@@ -463,7 +471,7 @@ class _LessonBookingScreenState extends State<LessonBookingScreen> {
       ),
     );
     if (submitted != true || !mounted) {
-      controller.dispose();
+      disposeLater([controller]);
       return;
     }
     final messenger = ScaffoldMessenger.of(context);
@@ -471,7 +479,7 @@ class _LessonBookingScreenState extends State<LessonBookingScreen> {
       'rating': rating,
       if (controller.text.trim().isNotEmpty) 'comment': controller.text.trim(),
     });
-    controller.dispose();
+    disposeLater([controller]);
     if (!mounted) return;
     if (response.statusCode == 200 || response.statusCode == 201) {
       messenger.showSnackBar(
@@ -480,7 +488,14 @@ class _LessonBookingScreenState extends State<LessonBookingScreen> {
       await _load();
     } else {
       messenger.showSnackBar(
-        SnackBar(content: Text(l10n.bookingRatingFailed(response.body))),
+        SnackBar(
+          content: Text(
+            l10n.bookingRatingFailed(
+              ApiClient.messageFromBody(response.body) ??
+                  '${response.statusCode}',
+            ),
+          ),
+        ),
       );
     }
   }

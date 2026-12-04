@@ -22,6 +22,7 @@ class _QrAttendanceDialogState extends State<QrAttendanceDialog> {
   bool _loading = false;
 
   Future<void> _submit() async {
+    if (_loading) return;
     final l10n = context.l10n;
     setState(() => _loading = true);
     final navigator = Navigator.of(context);
@@ -31,8 +32,8 @@ class _QrAttendanceDialogState extends State<QrAttendanceDialog> {
       'studentId': widget.studentId,
       'qrCode': _controller.text.trim().toUpperCase(),
     });
-    setState(() => _loading = false);
     if (!mounted) return;
+    setState(() => _loading = false);
     if (res.statusCode == 200 || res.statusCode == 201) {
       messenger.showSnackBar(
         SnackBar(content: Text(l10n.qrAttendanceConfirmed)),

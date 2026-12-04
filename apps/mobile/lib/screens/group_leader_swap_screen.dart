@@ -236,6 +236,7 @@ class _GroupLeaderSwapScreenState extends State<GroupLeaderSwapScreen> {
 
     setState(() => _busy = true);
     final orgId = await AdminOrg.orgId();
+    if (!mounted) return;
     if (orgId == null) {
       setState(() => _busy = false);
       return;

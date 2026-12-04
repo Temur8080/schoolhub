@@ -411,6 +411,10 @@ class _StaffMainTabState extends State<StaffMainTab> {
       return;
     }
 
+    final key = 'gps:$scheduleId:$studentId';
+    if (_markingIds.contains(key)) return;
+    final errorText = context.l10n.error;
+    setState(() => _markingIds.add(key));
     try {
       final pos = await LocationService.getVerifiedPosition();
       final record = {
@@ -422,7 +426,22 @@ class _StaffMainTabState extends State<StaffMainTab> {
       };
 
       if (_isOnline) {
-        await ApiClient.post('/attendance', record);
+        final res = await ApiClient.post('/attendance', record);
+        if (res.statusCode == ApiClient.networkErrorStatus) {
+          // Internet uzildi — yozuv yo‘qolmasin, keyin sinxron qilinadi.
+          await OfflineSyncService.queueAttendance(record);
+          if (!mounted) return;
+          setState(() => _pendingSync++);
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(context.l10n.savedOffline)));
+          return;
+        }
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          throw Exception(
+            ApiClient.messageFromBody(res.body) ?? errorText,
+          );
+        }
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text(context.l10n.attendanceMarked)),
@@ -430,7 +449,7 @@ class _StaffMainTabState extends State<StaffMainTab> {
         }
       } else {
         await OfflineSyncService.queueAttendance(record);
-        setState(() => _pendingSync++);
+        if (mounted) setState(() => _pendingSync++);
         if (mounted) {
           ScaffoldMessenger.of(
             context,
@@ -448,6 +467,8 @@ class _StaffMainTabState extends State<StaffMainTab> {
           backgroundColor: AppColors.danger,
         ),
       );
+    } finally {
+      if (mounted) setState(() => _markingIds.remove(key));
     }
   }
 
@@ -2042,12 +2063,16 @@ class _StaffMainTabState extends State<StaffMainTab> {
                     children: [
                       Expanded(
                         child: ElevatedButton.icon(
-                          onPressed: () => _markAttendance(
-                            map['scheduleId'] as String? ??
-                                map['schedule']?['id'] as String? ??
-                                '',
-                            student?['id'] as String? ?? '',
-                          ),
+                          onPressed: _markingIds.contains(
+                            'gps:${map['scheduleId'] as String? ?? map['schedule']?['id'] as String? ?? ''}:${student?['id'] as String? ?? ''}',
+                          )
+                              ? null
+                              : () => _markAttendance(
+                                  map['scheduleId'] as String? ??
+                                      map['schedule']?['id'] as String? ??
+                                      '',
+                                  student?['id'] as String? ?? '',
+                                ),
                           icon: const Icon(Icons.location_on_rounded, size: 18),
                           label: const Text('GPS'),
                           style: ElevatedButton.styleFrom(

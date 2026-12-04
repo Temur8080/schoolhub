@@ -229,6 +229,7 @@ class _MechanicDepartureScreenState extends State<MechanicDepartureScreen> {
 
     setState(() => _busy = true);
     final orgId = await AdminOrg.orgId();
+    if (!mounted) return;
     if (orgId == null) {
       setState(() => _busy = false);
       return;
@@ -278,6 +279,7 @@ class _MechanicDepartureScreenState extends State<MechanicDepartureScreen> {
 
     setState(() => _busy = true);
     final orgId = await AdminOrg.orgId();
+    if (!mounted) return;
     if (orgId == null) {
       setState(() => _busy = false);
       return;

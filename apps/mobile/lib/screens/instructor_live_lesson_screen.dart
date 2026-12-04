@@ -96,6 +96,7 @@ class _InstructorLiveLessonScreenState extends State<InstructorLiveLessonScreen>
   }
 
   Future<void> _confirmNearby() async {
+    if (_confirming) return;
     final l10n = context.l10n;
     setState(() => _confirming = true);
     try {

@@ -479,6 +479,8 @@ class AppLocalizations {
       tr('attendanceFingerprintReason', {'action': action});
   String get checkInRecorded => t('checkInRecorded');
   String get checkOutRecorded => t('checkOutRecorded');
+  String checkOutAvailableIn(String time) =>
+      tr('checkOutAvailableIn', {'time': time});
   String get mockLocationDetected => t('mockLocationDetected');
   String get scheduleNotAssigned => t('scheduleNotAssigned');
   String notWorkDayToday(String day) => tr('notWorkDayToday', {'day': day});

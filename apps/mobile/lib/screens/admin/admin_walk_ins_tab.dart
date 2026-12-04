@@ -13,6 +13,7 @@ import '../../widgets/list_no.dart';
 import '../../widgets/premium_card.dart';
 import '../../widgets/typed_input_formatters.dart';
 import 'admin_widgets.dart';
+import '../../utils/dispose_later.dart';
 
 /// «Tashqi amaliy» (walk-in) — web «Dars jadvali → Tashqi» bilan bir xil:
 /// ro‘yxat (oy bo‘yicha), checkout (Naqd / Click, soat yoki krug), tahrirlash,
@@ -556,7 +557,7 @@ class _WalkInFormState extends State<_WalkInForm> {
         ],
       ),
     );
-    ctrl.dispose();
+    disposeLater([ctrl]);
     if (value == null || !mounted) return;
     setState(() => _minutes = value.clamp(15, 480));
     await _loadAvail();

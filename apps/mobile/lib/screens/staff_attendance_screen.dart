@@ -37,6 +37,12 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
   Timer? _clockTimer;
   bool _hasMultipleBranches = false;
 
+  /// Server vaqti − qurilma vaqti (qurilma soati noto‘g‘ri bo‘lsa ham hisob to‘g‘ri chiqsin).
+  Duration _serverOffset = Duration.zero;
+
+  /// API bilan bir xil: kirishdan keyin chiqishgacha minimal vaqt.
+  static const _minCheckOutAfterCheckIn = Duration(hours: 1);
+
   @override
   void initState() {
     super.initState();
@@ -209,6 +215,12 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
               (data['todayDayOfWeek'] as num?)?.toInt() ??
               (DateTime.now().weekday % 7);
           _todayRecords = data['todayRecords'] as List<dynamic>? ?? [];
+          final serverTime = DateTime.tryParse(
+            data['serverTime'] as String? ?? '',
+          );
+          if (serverTime != null) {
+            _serverOffset = serverTime.difference(DateTime.now());
+          }
           _error = null;
         });
       } else if (res.statusCode == 403) {
@@ -246,6 +258,29 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
           r['checkType'] == type &&
           r['isVerified'] == true,
     );
+  }
+
+  /// Chiqishgacha qolgan vaqt (null — cheklov yo‘q yoki kirish qilinmagan).
+  Duration? _checkOutWaitLeft(String scheduleId) {
+    DateTime? checkInAt;
+    for (final r in _todayRecords) {
+      if (r['scheduleId'] == scheduleId &&
+          r['checkType'] == 'CHECK_IN' &&
+          r['isVerified'] == true) {
+        checkInAt = DateTime.tryParse(r['checkedAt'] as String? ?? '');
+        break;
+      }
+    }
+    if (checkInAt == null) return null;
+    final now = DateTime.now().add(_serverOffset);
+    final left = checkInAt.add(_minCheckOutAfterCheckIn).difference(now);
+    return left > Duration.zero ? left : null;
+  }
+
+  String _formatWait(Duration d) {
+    final m = d.inMinutes;
+    final s = d.inSeconds % 60;
+    return '${AppDateTime.two(m)}:${AppDateTime.two(s)}';
   }
 
   bool _inRadius(Map<String, dynamic> schedule) {
@@ -367,6 +402,9 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
     final checkedOut =
         schedule != null && _hasRecord(schedule['id'] as String, 'CHECK_OUT');
     final inZone = schedule != null && _inRadius(schedule);
+    final checkOutWait = schedule != null && checkedIn && !checkedOut
+        ? _checkOutWaitLeft(schedule['id'] as String)
+        : null;
     final canCheckIn =
         schedule != null &&
         !checkedIn &&
@@ -377,6 +415,7 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
         schedule != null &&
         checkedIn &&
         !checkedOut &&
+        checkOutWait == null &&
         !_mockDetected &&
         inZone &&
         !_checking;
@@ -536,8 +575,19 @@ class _StaffAttendanceScreenState extends State<StaffAttendanceScreen> {
                               schedule['id'] as String,
                               checkedIn ? 'CHECK_OUT' : 'CHECK_IN',
                             ),
-                          )
-                        else
+                          ),
+                        if (checkOutWait != null) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            l10n.checkOutAvailableIn(_formatWait(checkOutWait)),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                        ],
+                        if (checkedOut)
                           CheckInCircleButton(
                             label: l10n.finishedLabel,
                             timeText: _clockText,

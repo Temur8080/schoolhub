@@ -382,6 +382,7 @@ const stringsUz = <String, String>{
   'attendanceFingerprintReason': 'Barmoq izi bilan {action} tasdiqlang',
   'checkInRecorded': 'Kirish qayd etildi',
   'checkOutRecorded': 'Chiqish qayd etildi',
+  'checkOutAvailableIn': 'Chiqish {time} dan keyin mumkin (kirishdan kamida 1 soat)',
   'mockLocationDetected': '⚠ Soxta joylashuv aniqlandi! Fake GPS o‘chiring.',
   'scheduleNotAssigned': 'Ish grafigi hali biriktirilmagan.',
   'notWorkDayToday': 'Bugun ({day}) ish kuni emas.',

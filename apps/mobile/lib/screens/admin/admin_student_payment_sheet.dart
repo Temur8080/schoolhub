@@ -114,6 +114,7 @@ class _StudentPaymentSheetState extends State<_StudentPaymentSheet> {
     }
     setState(() => _saving = true);
     final orgId = await AdminOrg.orgId();
+    if (!mounted) return;
     if (orgId == null) {
       setState(() => _saving = false);
       return;

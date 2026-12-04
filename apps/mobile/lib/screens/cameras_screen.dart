@@ -49,6 +49,7 @@ class _CamerasScreenState extends State<CamerasScreen> {
     final user = await ApiClient.getUser();
     _orgId = user?['organizationId'] as String?;
     await _branchScope.ensureLoaded(user: user);
+    if (!mounted) return;
     if (_orgId == null || !RoleAccess.canCamerasView(user)) {
       setState(() => _loading = false);
       return;

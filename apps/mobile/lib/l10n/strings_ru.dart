@@ -383,6 +383,7 @@ const stringsRu = <String, String>{
   'attendanceFingerprintReason': 'Подтвердите {action} отпечатком',
   'checkInRecorded': 'Приход зарегистрирован',
   'checkOutRecorded': 'Уход зарегистрирован',
+  'checkOutAvailableIn': 'Уход можно отметить через {time} (минимум 1 час после прихода)',
   'mockLocationDetected': '⚠ Обнаружена подмена GPS! Отключите Fake GPS.',
   'scheduleNotAssigned': 'Рабочий график ещё не назначен.',
   'notWorkDayToday': 'Сегодня ({day}) не рабочий день.',

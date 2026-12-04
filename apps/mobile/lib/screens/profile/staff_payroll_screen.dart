@@ -152,7 +152,7 @@ class _StaffPayrollScreenState extends State<StaffPayrollScreen> {
         );
       },
     );
-    if (ok == true) {
+    if (ok == true && mounted) {
       setState(() {
         _year = y;
         _month = m;

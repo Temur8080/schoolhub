@@ -12,6 +12,7 @@ import '../widgets/loading_view.dart';
 import '../widgets/premium_card.dart';
 import '../widgets/soft_action_icons.dart';
 import '../utils/format_text.dart';
+import '../utils/dispose_later.dart';
 
 class FleetFuelScreen extends StatefulWidget {
   final bool embedded;
@@ -233,6 +234,14 @@ class _FleetFuelScreenState extends State<FleetFuelScreen> {
                                   _load();
                                 } else {
                                   setSheet(() => saving = false);
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        ApiClient.messageFromBody(res.body) ??
+                                            l10n.fleetSaveFailed,
+                                      ),
+                                    ),
+                                  );
                                 }
                               },
                         style: FilledButton.styleFrom(
@@ -252,9 +261,7 @@ class _FleetFuelScreenState extends State<FleetFuelScreen> {
         );
       },
     );
-    nameCtrl.dispose();
-    addressCtrl.dispose();
-    radiusCtrl.dispose();
+    disposeLater([nameCtrl, addressCtrl, radiusCtrl]);
   }
 
   @override

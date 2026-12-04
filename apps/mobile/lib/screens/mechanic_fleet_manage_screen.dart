@@ -11,6 +11,7 @@ import '../widgets/typed_input_formatters.dart';
 import '../widgets/soft_action_icons.dart';
 import 'admin/admin_widgets.dart';
 import '../utils/format_text.dart';
+import '../utils/dispose_later.dart';
 
 class MechanicFleetManageScreen extends StatefulWidget {
   final bool embedded;
@@ -518,10 +519,7 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
       },
     );
 
-    plate.dispose();
-    brand.dispose();
-    model.dispose();
-    mileage.dispose();
+    disposeLater([plate, brand, model, mileage]);
     if (ok == true) {
       _snack(l10n.mechanicSaved);
       await _load();
@@ -915,12 +913,7 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
       },
     );
 
-    title.dispose();
-    description.dispose();
-    cost.dispose();
-    liters.dispose();
-    odometer.dispose();
-    fuelLevel.dispose();
+    disposeLater([title, description, cost, liters, odometer, fuelLevel]);
     if (ok == true) {
       _snack(l10n.mechanicSaved);
       await _load();

@@ -408,6 +408,7 @@ class _ReferralFormSheetState extends State<_ReferralFormSheet> {
     );
     if (file == null) return;
     final bytes = await file.readAsBytes();
+    if (!mounted) return;
     setState(() {
       if (which == 'passport') {
         _passportBytes = bytes;

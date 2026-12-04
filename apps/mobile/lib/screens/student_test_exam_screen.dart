@@ -78,7 +78,20 @@ class _StudentTestExamScreenState extends State<StudentTestExamScreen> {
     return const [];
   }
 
+  /// Butun topshirish jarayoni (dialog ham) davomida qayta kirishni bloklaydi.
+  bool _submitFlow = false;
+
   Future<void> _submit() async {
+    if (_submitFlow || _submitting) return;
+    _submitFlow = true;
+    try {
+      await _submitInner();
+    } finally {
+      _submitFlow = false;
+    }
+  }
+
+  Future<void> _submitInner() async {
     final l10n = context.l10n;
     final user = await ApiClient.getUser();
     if (!mounted) return;

@@ -106,10 +106,11 @@ class _ContractSignScreenState extends State<ContractSignScreen> {
   }
 
   Future<void> _submit() async {
+    if (_saving) return;
     final l10n = context.l10n;
     if (_signature == null) {
       await _drawSignature();
-      if (_signature == null) return;
+      if (_signature == null || !mounted) return;
     }
     setState(() => _saving = true);
     final res = await ApiClient.post(
