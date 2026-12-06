@@ -1,0 +1,6 @@
+#include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"
+#include "Generated.xcconfig"
+
+// Keep products under ios/ (Xcode SRCROOT) to avoid "stale file outside allowed roots"
+FLUTTER_BUILD_DIR=ios/Flutter/ephemeral/flutter_build
+EXCLUDED_ARCHS[sdk=iphonesimulator*]=i386

@@ -1,0 +1,19 @@
+{
+  "apiUrl": "https://DOMAIN/api/v1",
+  "wgIp": "10.67.0.2",
+  "streamPort": 9191,
+  "streamPublicHost": "10.67.0.2",
+  "heartbeatIntervalMs": 30000,
+  "discoveryIntervalMs": 120000,
+  "configPollIntervalMs": 15000,
+  "discoveryTimeoutMs": 4000,
+  "maxScanIps": 128,
+  "extraScanIps": [],
+  "excludeScanIps": [],
+  "streamWidth": 1280,
+  "hlsSegmentSec": 1,
+  "hlsListSize": 4,
+  "enableThumbnails": true,
+  "thumbnailIntervalSec": 15,
+  "ffmpegPath": "ffmpeg"
+}

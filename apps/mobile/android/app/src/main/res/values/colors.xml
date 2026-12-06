@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#F4F6FB</color>
+    <!-- Flutter SplashView (kunduzgi) bilan bir xil -->
+    <color name="splash_background">#F4F6FB</color>
+</resources>

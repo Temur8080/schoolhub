@@ -1,0 +1,23 @@
+# Example: ethernet → brcam (DHCP). WiFi alohida (bridge qilinmasin).
+# IFACE_ETH ni `ip -br link` dan oling (masalan enp1s0f1).
+# WiFi SSID/PSK ni bu faylga commit qilmang — faqat agentda to‘ldiring.
+
+auto lo
+iface lo inet loopback
+
+# Bridge for camera LAN (cable can move between sites)
+auto brcam
+iface brcam inet dhcp
+    bridge_ports IFACE_ETH
+    bridge_stp off
+    bridge_fd 0
+
+# Physical ethernet enslaved to brcam (no own IP)
+auto IFACE_ETH
+iface IFACE_ETH inet manual
+
+# Optional WiFi STA for internet if ethernet has no WAN
+# allow-hotplug wlp2s0
+# iface wlp2s0 inet dhcp
+#     wpa-ssid YOUR_SSID
+#     wpa-psk  YOUR_PSK

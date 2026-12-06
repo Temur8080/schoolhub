@@ -1,0 +1,92 @@
+import { Controller, Get, Post, Patch, Delete, Body, Param, Query } from '@nestjs/common';
+import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
+import { UserRole } from '@prisma/client';
+import { GroupsService } from './groups.service';
+import { CreateGroupDto, UpdateGroupDto } from './groups.dto';
+import { Roles } from '../common/decorators';
+import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
+@ApiTags('groups')
+@ApiBearerAuth()
+@Controller('organizations/:organizationId/groups')
+export class GroupsController {
+    constructor(private service: GroupsService) { }
+    @Post()
+    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.HEAD_TEACHER)
+    @ApiOperation({ summary: 'Sinf yaratish' })
+    create(
+    @Param('organizationId')
+    organizationId: string, 
+    @Body()
+    dto: CreateGroupDto) {
+        return this.service.create(organizationId, dto);
+    }
+    @Get()
+    findAll(
+    @Param('organizationId')
+    organizationId: string, 
+    @CurrentUser()
+    user: JwtPayload, 
+    @Query('branchId')
+    branchId?: string,
+    @Query('status')
+    status?: string,
+    @Query('fields')
+    fields?: string) {
+        return this.service.findAll(organizationId, user, branchId, status, fields);
+    }
+    @Get('leader-candidates')
+    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.HEAD_TEACHER)
+    leaderCandidates(
+    @Param('organizationId')
+    organizationId: string, 
+    @CurrentUser()
+    user: JwtPayload, 
+    @Query('branchId')
+    branchId?: string) {
+        return this.service.leaderCandidates(organizationId, user, branchId);
+    }
+    @Get(':id')
+    findOne(
+    @Param('organizationId')
+    organizationId: string, 
+    @Param('id')
+    id: string, 
+    @CurrentUser()
+    user: JwtPayload) {
+        return this.service.findOne(id, organizationId, user);
+    }
+    @Patch(':id')
+    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.HEAD_TEACHER)
+    update(
+    @Param('organizationId')
+    organizationId: string, 
+    @Param('id')
+    id: string, 
+    @Body()
+    dto: UpdateGroupDto) {
+        return this.service.update(organizationId, id, dto);
+    }
+    @Delete(':id')
+    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.HEAD_TEACHER)
+    @ApiOperation({ summary: 'Sinfni o\'chirish' })
+    remove(
+    @Param('organizationId')
+    organizationId: string, 
+    @Param('id')
+    id: string) {
+        return this.service.remove(organizationId, id);
+    }
+    @Delete(':id/students/:studentId')
+    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.REGISTRAR, UserRole.CLASS_TEACHER)
+    removeStudent(
+    @Param('organizationId')
+    organizationId: string, 
+    @Param('id')
+    groupId: string, 
+    @Param('studentId')
+    studentId: string, 
+    @CurrentUser()
+    user: JwtPayload) {
+        return this.service.removeStudent(organizationId, groupId, studentId, user);
+    }
+}

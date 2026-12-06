@@ -1,0 +1,203 @@
+import { IsString, IsOptional, IsEnum, IsNumber, IsDateString, IsBoolean, MaxLength, Min, ValidateIf, } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { StudentStatus, DocumentType } from '@prisma/client';
+import { Type } from 'class-transformer';
+export class CreateStudentDto {
+    @ApiProperty()
+    @IsString()
+    firstName!: string;
+    @ApiProperty()
+    @IsString()
+    lastName!: string;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    middleName?: string;
+    @ApiPropertyOptional({ description: 'Telefon (ixtiyoriy)' })
+    @IsOptional()
+    @IsString()
+    phone?: string;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    pinfl?: string;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    branchId?: string;
+    @ApiPropertyOptional({ description: 'Darhol biriktiriladigan sinf ID' })
+    @IsOptional()
+    @IsString()
+    groupId?: string;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    address?: string;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsDateString()
+    birthDate?: string;
+    @ApiPropertyOptional({ description: 'Mobil ilova login' })
+    @IsOptional()
+    @IsString()
+    login?: string;
+    @ApiPropertyOptional({ description: 'Mobil ilova paroli (min 6)' })
+    @IsOptional()
+    @IsString()
+    password?: string;
+    @ApiPropertyOptional({ description: 'Kurs / shartnoma to‘lov summasi (so‘m)' })
+    @IsOptional()
+    @Type(() => Number)
+    @IsNumber()
+    @Min(0)
+    totalFee?: number;
+    @ApiPropertyOptional({ description: 'Shaxsiy oylik to‘lov (bo‘sh — sinf narxi)' })
+    @IsOptional()
+    @Type(() => Number)
+    @IsNumber()
+    @Min(0)
+    monthlyFee?: number;
+    @ApiPropertyOptional({ description: 'Boshlang‘ich to‘langan summa (so‘m)' })
+    @IsOptional()
+    @Type(() => Number)
+    @IsNumber()
+    @Min(0)
+    paidAmount?: number;
+    @ApiPropertyOptional({ description: 'Olib kelgan hodim (ixtiyoriy, faqat direktor/moderator)' })
+    @IsOptional()
+    @IsString()
+    referredByUserId?: string;
+}
+export class StaffReferralStudentDto {
+    @ApiProperty()
+    @IsString()
+    firstName!: string;
+    @ApiProperty()
+    @IsString()
+    lastName!: string;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    middleName?: string;
+    @ApiPropertyOptional({ description: 'Telefon (ixtiyoriy)' })
+    @IsOptional()
+    @IsString()
+    phone?: string;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    pinfl?: string;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    address?: string;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsDateString()
+    birthDate?: string;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    branchId?: string;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    notes?: string;
+}
+export class UpdateStudentDto {
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    firstName?: string;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    lastName?: string;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    middleName?: string | null;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    phone?: string;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    pinfl?: string | null;
+    @ApiPropertyOptional({ enum: StudentStatus })
+    @IsOptional()
+    @IsEnum(StudentStatus)
+    status?: StudentStatus;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    address?: string | null;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsDateString()
+    birthDate?: string | null;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    notes?: string;
+    @ApiPropertyOptional({ description: 'Kurs / shartnoma to‘lov summasi (so‘m)' })
+    @IsOptional()
+    @Type(() => Number)
+    @IsNumber()
+    @Min(0)
+    totalFee?: number;
+    @ApiPropertyOptional({ description: 'Shaxsiy oylik to‘lov; null — sinf narxi', nullable: true })
+    @IsOptional()
+    @ValidateIf((_, v) => v !== null)
+    @Type(() => Number)
+    @IsNumber()
+    @Min(0)
+    monthlyFee?: number | null;
+    @ApiPropertyOptional({ description: 'To‘langan summa (so‘m)' })
+    @IsOptional()
+    @Type(() => Number)
+    @IsNumber()
+    @Min(0)
+    paidAmount?: number;
+    @ApiPropertyOptional({ description: 'Olib kelgan hodim (ixtiyoriy). null — olib tashlash', nullable: true })
+    @IsOptional()
+    @ValidateIf((_, v) => v !== null)
+    @IsString()
+    referredByUserId?: string | null;
+}
+export class EnrollStudentDto {
+    @ApiProperty()
+    @IsString()
+    groupId!: string;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @Type(() => Number)
+    @IsNumber()
+    totalFee?: number;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsBoolean()
+    createContract?: boolean;
+}
+export class UploadDocumentDto {
+    @ApiProperty({ enum: DocumentType })
+    @IsEnum(DocumentType)
+    type!: DocumentType;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    fileUrl?: string;
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    fileName?: string;
+}
+export class SetStudentCredentialsDto {
+    @ApiProperty()
+    @IsString()
+    login!: string;
+    @ApiProperty()
+    @IsString()
+    password!: string;
+}

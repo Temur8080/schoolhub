@@ -1,0 +1,54 @@
+/*
+ * Yagona o‘lcham: barcha tugmalar, ikonkali tugmalar, matn maydonlari va
+ * tanlash ro‘yxatlari bir xil balandlik, burchak va shriftda.
+ * Bu fayl eng oxirida yuklanadi — sahifalardagi alohida o‘lchamlarni bekor qiladi.
+ */
+:root {
+  --control-h: 36px;
+  --control-r: 10px;
+  --control-fs: 13px;
+}
+
+.btn,
+.btn-sm,
+.icon-btn,
+.report-month-picker-trigger,
+.input:not(textarea),
+.select {
+  box-sizing: border-box !important;
+  height: var(--control-h) !important;
+  min-height: var(--control-h) !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  border-radius: var(--control-r) !important;
+  font-size: var(--control-fs) !important;
+  line-height: 1 !important;
+}
+
+.btn,
+.btn-sm,
+.report-month-picker-trigger {
+  padding-left: 14px !important;
+  padding-right: 14px !important;
+}
+
+.input:not(textarea),
+.select {
+  padding-left: 12px !important;
+  padding-right: 12px !important;
+}
+
+/* Faqat ikonkadan iborat tugmalar — kvadrat */
+.icon-btn,
+.btn:has(> svg:only-child),
+.btn[aria-label="Yopish"] {
+  width: var(--control-h) !important;
+  min-width: var(--control-h) !important;
+  padding: 0 !important;
+}
+
+.icon-btn svg,
+.btn:has(> svg:only-child) svg {
+  width: 18px;
+  height: 18px;
+}

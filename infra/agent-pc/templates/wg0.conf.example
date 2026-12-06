@@ -1,0 +1,12 @@
+[Interface]
+# Agent PC WireGuard — Address ni inventardan oling (10.67.0.N/32)
+Address = 10.67.0.N/32
+PrivateKey = AGENT_PRIVATE_KEY_HERE
+ListenPort = 51820
+
+[Peer]
+# VPS hub
+PublicKey = VPS_PUBLIC_KEY_HERE
+Endpoint = <VPS_IP>:<wgschool listen-port>
+AllowedIPs = 10.67.0.0/24
+PersistentKeepalive = 25
