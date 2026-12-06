@@ -3,7 +3,7 @@ import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { Permission } from '@schoolhub/shared';
 import { PaymentsService } from './payments.service';
-import { CreatePaymentDto, CreateInstallmentPlanDto } from './payments.dto';
+import { CreatePaymentDto } from './payments.dto';
 import { Roles, RequirePermissions } from '../common/decorators';
 @ApiTags('payments')
 @Controller('organizations/:organizationId/payments')
@@ -20,16 +20,6 @@ export class PaymentsController {
     @Body()
     dto: CreatePaymentDto) {
         return this.service.create(organizationId, dto);
-    }
-    @Post('installments')
-    @ApiBearerAuth()
-    @Roles(UserRole.ACCOUNTANT, UserRole.DIRECTOR, UserRole.MODERATOR)
-    @RequirePermissions(Permission.PAYMENTS_MANAGE)
-    @ApiOperation({ summary: "Bo'lib to'lash rejasi (maktab ichki)" })
-    createInstallment(
-    @Body()
-    dto: CreateInstallmentPlanDto) {
-        return this.service.createInstallmentPlan(dto);
     }
     @Get('providers')
     @ApiBearerAuth()

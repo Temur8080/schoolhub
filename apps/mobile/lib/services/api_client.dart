@@ -380,6 +380,27 @@ class ApiClient {
     );
   }
 
+  static Future<http.Response> put(
+    String path,
+    Map<String, dynamic> body,
+  ) async {
+    final token = await getToken();
+    return _sendSafe(
+      (base) => http
+          .put(
+            Uri.parse('$base$path'),
+            headers: {
+              'Content-Type': 'application/json',
+              if (token != null) 'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode(body),
+          )
+          .timeout(_defaultTimeout),
+      path: path,
+      token: token,
+    );
+  }
+
   static Future<http.Response> delete(
     String path, [
     Map<String, dynamic>? body,

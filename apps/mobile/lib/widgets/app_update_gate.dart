@@ -202,11 +202,6 @@ class _UpdateBanner extends StatelessWidget {
                 style: TextButton.styleFrom(
                   foregroundColor: fg,
                   backgroundColor: fg.withValues(alpha: 0.18),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  minimumSize: const Size(0, 34),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
                 ),
                 child: Text(
                   l10n.appUpdateNow,

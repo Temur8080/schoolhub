@@ -1,6 +1,6 @@
 import { IsString, IsOptional, IsEnum, IsNumber, IsDateString, IsBoolean, MaxLength, Min, ValidateIf, } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { StudentStatus, DocumentType, TransmissionType, FuelType, DriverGenderPreference, } from '@prisma/client';
+import { StudentStatus, DocumentType } from '@prisma/client';
 import { Type } from 'class-transformer';
 export class CreateStudentDto {
     @ApiProperty()
@@ -21,23 +21,6 @@ export class CreateStudentDto {
     @IsOptional()
     @IsString()
     pinfl?: string;
-    @ApiPropertyOptional({ example: 'B' })
-    @IsOptional()
-    @IsString()
-    @MaxLength(16)
-    category?: string;
-    @ApiPropertyOptional({ enum: TransmissionType })
-    @IsOptional()
-    @IsEnum(TransmissionType)
-    preferredTransmission?: TransmissionType;
-    @ApiPropertyOptional({ enum: FuelType })
-    @IsOptional()
-    @IsEnum(FuelType)
-    preferredFuelType?: FuelType;
-    @ApiPropertyOptional({ enum: DriverGenderPreference })
-    @IsOptional()
-    @IsEnum(DriverGenderPreference)
-    preferredDriverGender?: DriverGenderPreference;
     @ApiPropertyOptional()
     @IsOptional()
     @IsString()
@@ -68,6 +51,12 @@ export class CreateStudentDto {
     @IsNumber()
     @Min(0)
     totalFee?: number;
+    @ApiPropertyOptional({ description: 'Shaxsiy oylik to‘lov (bo‘sh — sinf narxi)' })
+    @IsOptional()
+    @Type(() => Number)
+    @IsNumber()
+    @Min(0)
+    monthlyFee?: number;
     @ApiPropertyOptional({ description: 'Boshlang‘ich to‘langan summa (so‘m)' })
     @IsOptional()
     @Type(() => Number)
@@ -98,23 +87,6 @@ export class StaffReferralStudentDto {
     @IsOptional()
     @IsString()
     pinfl?: string;
-    @ApiPropertyOptional({ example: 'B' })
-    @IsOptional()
-    @IsString()
-    @MaxLength(16)
-    category?: string;
-    @ApiPropertyOptional({ enum: TransmissionType })
-    @IsOptional()
-    @IsEnum(TransmissionType)
-    preferredTransmission?: TransmissionType;
-    @ApiPropertyOptional({ enum: FuelType })
-    @IsOptional()
-    @IsEnum(FuelType)
-    preferredFuelType?: FuelType;
-    @ApiPropertyOptional({ enum: DriverGenderPreference })
-    @IsOptional()
-    @IsEnum(DriverGenderPreference)
-    preferredDriverGender?: DriverGenderPreference;
     @ApiPropertyOptional()
     @IsOptional()
     @IsString()
@@ -153,23 +125,6 @@ export class UpdateStudentDto {
     @IsOptional()
     @IsString()
     pinfl?: string | null;
-    @ApiPropertyOptional({ example: 'B' })
-    @IsOptional()
-    @IsString()
-    @MaxLength(16)
-    category?: string;
-    @ApiPropertyOptional({ enum: TransmissionType, nullable: true })
-    @IsOptional()
-    @IsEnum(TransmissionType)
-    preferredTransmission?: TransmissionType | null;
-    @ApiPropertyOptional({ enum: FuelType, nullable: true })
-    @IsOptional()
-    @IsEnum(FuelType)
-    preferredFuelType?: FuelType | null;
-    @ApiPropertyOptional({ enum: DriverGenderPreference, nullable: true })
-    @IsOptional()
-    @IsEnum(DriverGenderPreference)
-    preferredDriverGender?: DriverGenderPreference | null;
     @ApiPropertyOptional({ enum: StudentStatus })
     @IsOptional()
     @IsEnum(StudentStatus)
@@ -192,6 +147,13 @@ export class UpdateStudentDto {
     @IsNumber()
     @Min(0)
     totalFee?: number;
+    @ApiPropertyOptional({ description: 'Shaxsiy oylik to‘lov; null — sinf narxi', nullable: true })
+    @IsOptional()
+    @ValidateIf((_, v) => v !== null)
+    @Type(() => Number)
+    @IsNumber()
+    @Min(0)
+    monthlyFee?: number | null;
     @ApiPropertyOptional({ description: 'To‘langan summa (so‘m)' })
     @IsOptional()
     @Type(() => Number)

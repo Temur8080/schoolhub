@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsNumber, MaxLength, IsIn } from 'class-validator';
+import { IsString, IsOptional, IsNumber, IsIn } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 
@@ -28,11 +28,6 @@ export class CreateLeadDto {
     @IsOptional()
     @IsString()
     source?: string;
-    @ApiPropertyOptional({ example: 'B' })
-    @IsOptional()
-    @IsString()
-    @MaxLength(16)
-    category?: string;
     @ApiPropertyOptional()
     @IsOptional()
     @IsString()
@@ -43,11 +38,6 @@ export class CreateLeadDto {
     assignedToId?: string;
 }
 export class ConvertLeadDto {
-    @ApiPropertyOptional({ example: 'B' })
-    @IsOptional()
-    @IsString()
-    @MaxLength(16)
-    category?: string;
     @ApiPropertyOptional()
     @IsOptional()
     @Type(() => Number)

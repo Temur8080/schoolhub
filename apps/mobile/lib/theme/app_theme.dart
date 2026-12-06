@@ -128,10 +128,10 @@ abstract final class AppTheme {
           backgroundColor: scheme.accent,
           foregroundColor: Colors.white,
           elevation: 0,
-          minimumSize: const Size(0, 50),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          minimumSize: const Size(0, AppSpacing.controlHeight),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           shape: RoundedRectangleBorder(borderRadius: radiusSm),
-          textStyle: _jakarta(fontWeight: FontWeight.w700, fontSize: 15),
+          textStyle: _jakarta(fontWeight: FontWeight.w700, fontSize: AppSpacing.controlFontSize),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
@@ -140,26 +140,38 @@ abstract final class AppTheme {
           foregroundColor: Colors.white,
           elevation: 0,
           shadowColor: Colors.transparent,
-          minimumSize: const Size(0, 50),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          minimumSize: const Size(0, AppSpacing.controlHeight),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           shape: RoundedRectangleBorder(borderRadius: radiusSm),
-          textStyle: _jakarta(fontWeight: FontWeight.w700, fontSize: 15),
+          textStyle: _jakarta(fontWeight: FontWeight.w700, fontSize: AppSpacing.controlFontSize),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: scheme.text,
           side: BorderSide(color: scheme.border),
-          minimumSize: const Size(0, 50),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          minimumSize: const Size(0, AppSpacing.controlHeight),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           shape: RoundedRectangleBorder(borderRadius: radiusSm),
-          textStyle: _jakarta(fontWeight: FontWeight.w700, fontSize: 15),
+          textStyle: _jakarta(fontWeight: FontWeight.w700, fontSize: AppSpacing.controlFontSize),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: scheme.accent,
-          textStyle: _jakarta(fontWeight: FontWeight.w700, fontSize: 14),
+          minimumSize: const Size(0, AppSpacing.controlHeight),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          shape: RoundedRectangleBorder(borderRadius: radiusSm),
+          textStyle: _jakarta(fontWeight: FontWeight.w700, fontSize: AppSpacing.controlFontSize),
+        ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(
+          fixedSize: const Size.square(AppSpacing.controlHeight),
+          minimumSize: const Size.square(AppSpacing.controlHeight),
+          iconSize: AppSpacing.controlIconSize,
+          padding: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(borderRadius: radiusSm),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -181,9 +193,19 @@ abstract final class AppTheme {
           borderRadius: radiusSm,
           borderSide: BorderSide(color: scheme.danger),
         ),
+        // 12 + matn + 12 ≈ controlHeight (44)
+        constraints: const BoxConstraints(minHeight: AppSpacing.controlHeight),
+        prefixIconConstraints: const BoxConstraints(
+          minWidth: AppSpacing.controlHeight,
+          minHeight: AppSpacing.controlHeight,
+        ),
+        suffixIconConstraints: const BoxConstraints(
+          minWidth: AppSpacing.controlHeight,
+          minHeight: AppSpacing.controlHeight,
+        ),
         contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 15,
+          horizontal: 14,
+          vertical: 12,
         ),
         labelStyle: TextStyle(
           color: scheme.textMuted,

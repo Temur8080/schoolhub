@@ -5,11 +5,12 @@ import { PrismaService } from '../prisma/prisma.service';
 import { PlatformSettingsService } from '../platform/platform-settings.service';
 import { recordStudentBalanceAdjustment } from './student-balance.util';
 import { tashkentDateTime, tashkentParts } from '../common/geo.util';
-import { CreatePaymentDto, CreateInstallmentPlanDto, InitiateStudentPaymentDto, } from './payments.dto';
+import { CreatePaymentDto, InitiateStudentPaymentDto, } from './payments.dto';
 import { ClickPaymentService } from './providers/click.service';
 import { PaymePaymentService } from './providers/payme.service';
 import { UzumCheckoutService } from './providers/uzum-checkout.service';
 import { UzumNasiyaService } from './providers/uzum-nasiya.service';
+import { allocateStudentInvoices } from '../billing/invoice-allocation.util';
 const GATEWAY_PROVIDERS: PaymentProvider[] = [
     PaymentProvider.PAYME,
     PaymentProvider.CLICK,
@@ -247,30 +248,6 @@ export class PaymentsService {
         if (!payment)
             throw new NotFoundException("To'lov topilmadi");
         return this.uzum.syncStatus(paymentId);
-    }
-    async createInstallmentPlan(dto: CreateInstallmentPlanDto) {
-        const student = await this.prisma.student.findUnique({ where: { id: dto.studentId } });
-        if (!student)
-            throw new NotFoundException("O'quvchi topilmadi");
-        const installmentAmount = dto.totalAmount / dto.installments;
-        const records = [];
-        for (let i = 0; i < dto.installments; i++) {
-            const dueDate = new Date(dto.startDate);
-            dueDate.setMonth(dueDate.getMonth() + i);
-            records.push(await this.prisma.paymentInstallment.create({
-                data: {
-                    studentId: dto.studentId,
-                    amount: installmentAmount,
-                    dueDate,
-                    status: PaymentStatus.PENDING,
-                },
-            }));
-        }
-        await this.prisma.student.update({
-            where: { id: dto.studentId },
-            data: { totalFee: dto.totalAmount },
-        });
-        return records;
     }
     async findByOrg(organizationId: string, page = 1, limit = 20, opts?: {
         status?: string;
@@ -576,7 +553,7 @@ export class PaymentsService {
         const [groups, students] = await Promise.all([
             this.prisma.group.findMany({
                 where: { organizationId, ...branchWhere },
-                select: { id: true, name: true, category: true, isActive: true },
+                select: { id: true, name: true, isActive: true },
                 orderBy: [{ isActive: 'desc' }, { name: 'asc' }],
             }),
             this.prisma.student.findMany({
@@ -627,7 +604,7 @@ export class PaymentsService {
             };
         };
 
-        const summarize = (id: string, name: string, category: string | null, isActive: boolean, rows: typeof students) => {
+        const summarize = (id: string, name: string, isActive: boolean, rows: typeof students) => {
             const list = rows.map(mapStudent);
             const debtors = list.filter((s) => s.debt > 0).length;
             const partial = list.filter((s) => s.payStatus === 'PARTIAL').length;
@@ -636,7 +613,6 @@ export class PaymentsService {
             return {
                 id,
                 name,
-                category,
                 isActive,
                 studentCount: list.length,
                 debtors,
@@ -647,9 +623,9 @@ export class PaymentsService {
             };
         };
 
-        const result = groups.map((g) => summarize(g.id, g.name, g.category, g.isActive, byGroup.get(g.id) ?? []));
+        const result = groups.map((g) => summarize(g.id, g.name, g.isActive, byGroup.get(g.id) ?? []));
         if (ungrouped.length) {
-            result.push(summarize('__none__', 'Sinfsiz', null, true, ungrouped));
+            result.push(summarize('__none__', 'Sinfsiz', true, ungrouped));
         }
         return { groups: result };
     }
@@ -724,5 +700,6 @@ export class PaymentsService {
             where: { id: studentId },
             data: { paidAmount: result._sum.amount || 0 },
         });
+        await allocateStudentInvoices(this.prisma, studentId);
     }
 }

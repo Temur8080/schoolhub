@@ -8,6 +8,7 @@ import '../l10n/l10n.dart';
 import '../services/api_client.dart';
 import '../theme/app_colors.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/invoice_list.dart';
 import '../widgets/loading_view.dart';
 import '../widgets/premium_card.dart';
 import '../widgets/premium_scaffold.dart';
@@ -259,14 +260,26 @@ class _StudentPaymentsScreenState extends State<StudentPaymentsScreen> {
                       PremiumCard(
                         child: Column(
                           children: [
-                            _row(l10n.coursePrice, _money(_data?['totalFee'])),
+                            if (_data?['monthlyFee'] != null) ...[
+                              _row(l10n.coursePrice, _money(_data?['monthlyFee'])),
+                              const Divider(height: 20),
+                            ],
+                            _row(l10n.t('billedTotal'), _money(_data?['totalFee'])),
                             const Divider(height: 20),
                             _row(l10n.paid, _money(_data?['paidAmount']), color: AppColors.success),
                             const Divider(height: 20),
                             _row(l10n.debt, _money(_data?['debt']), color: AppColors.danger),
+                            if ((_data?['credit'] is num) && (_data!['credit'] as num) > 0) ...[
+                              const Divider(height: 20),
+                              _row(l10n.t('advanceCredit'), _money(_data?['credit']), color: AppColors.success),
+                            ],
                           ],
                         ),
                       ),
+                      const SizedBox(height: 20),
+                      Text(l10n.t('monthlyInvoices'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                      const SizedBox(height: 10),
+                      InvoiceList(invoices: InvoiceList.parse(_data?['invoices'])),
                       if (debt > 0 && _providers.isNotEmpty) ...[
                         const SizedBox(height: 16),
                         PremiumCard(

@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { PaymentProvider, PaymentStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PlatformSettingsService } from '../../platform/platform-settings.service';
+import { allocateStudentInvoices } from '../../billing/invoice-allocation.util';
 export type OrgUzumCreds = {
     slug: string;
     terminalId: string;
@@ -236,6 +237,7 @@ export class UzumCheckoutService {
                     where: { id: studentId },
                     data: { paidAmount: sum._sum.amount || 0 },
                 });
+                await allocateStudentInvoices(tx, studentId);
             }
         });
         return { ok: true, completed: true };

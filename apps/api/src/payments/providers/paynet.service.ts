@@ -8,6 +8,7 @@ import {
 import { normalizePhone } from '@schoolhub/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PlatformSettingsService } from '../../platform/platform-settings.service';
+import { allocateStudentInvoices } from '../../billing/invoice-allocation.util';
 
 /**
  * Paynet merchant API (JSON-RPC 2.0, HTTP Basic auth).
@@ -219,6 +220,7 @@ export class PaynetPaymentService {
                     where: { id: student.id },
                     data: { paidAmount: { increment: amountSom } },
                 });
+                await allocateStudentInvoices(tx, student.id);
                 return created;
             });
             const fresh = await this.prisma.student.findUniqueOrThrow({ where: { id: student.id } });
@@ -450,6 +452,7 @@ export class PaynetPaymentService {
         if (Number(st.paidAmount) < 0) {
             await tx.student.update({ where: { id: studentId }, data: { paidAmount: 0 } });
         }
+        await allocateStudentInvoices(tx, studentId);
     }
 
     /** "yyyy-MM-dd HH:mm:ss" Toshkent vaqti */

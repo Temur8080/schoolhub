@@ -154,7 +154,7 @@ export class TelematicsController {
     }
     @Patch('vehicles/:vehicleId/instructor')
     @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.MECHANIC)
-    @ApiOperation({ summary: 'Mashinaga instruktor biriktirish' })
+    @ApiOperation({ summary: 'Avtobusga haydovchi biriktirish' })
     assignInstructor(
     @Param('organizationId')
     organizationId: string, 
@@ -167,7 +167,7 @@ export class TelematicsController {
     @Get('assignments')
     @Roles(...FLEET_VIEW_ROLES)
     @RequirePermissions(...FLEET_VIEW_PERMS)
-    @ApiOperation({ summary: 'Mashina — instruktor — marshrut biriktirish' })
+    @ApiOperation({ summary: 'Avtobus — haydovchi — marshrut biriktirish' })
     getAssignments(
     @Param('organizationId')
     organizationId: string, 

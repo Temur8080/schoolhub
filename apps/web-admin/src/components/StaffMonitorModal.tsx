@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, getUser } from '@/lib/api';
 import { formatDateTime, formatTime, formatPlate } from '@/lib/format';
-import { CloseIcon } from '@/components/ui/Modal';
+import { Modal } from '@/components/ui/Modal';
 interface StaffRef {
     id: string;
     firstName: string;
@@ -188,36 +188,27 @@ export default function StaffMonitorModal({ staff, onClose, }: {
     const modeLabel = s?.mode === 'vehicle' || s?.inVehicleNow
         ? `Avtomobilda (≥ ${s?.thresholdKmh ?? 10} km/soat)`
         : 'Piyoda / kutish';
-    return (<div className="modal-overlay" onClick={onClose}>
-      <div className="modal-panel modal-panel-lg" style={{ maxHeight: '92vh', overflow: 'auto' }} onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <div>
-            <h2 style={{ margin: 0, fontSize: 18 }}>
-              Kuzatish · {staff.firstName} {staff.lastName}
-            </h2>
-            <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
-              Kunlik km, max tezlik, marshrut, yoqilg‘i · sozlamalar shaxsiy
-            </p>
+    return (<Modal
+        title={`Kuzatish · ${staff.firstName} ${staff.lastName}`}
+        subtitle="Kunlik km, maks. tezlik, marshrut va yoqilg‘i"
+        onClose={onClose}
+        size="xl"
+        autoFocus={false}
+      >
+        <div className="modal-toolbar">
+          <div className="sch-tabs" role="tablist" aria-label="Bo‘lim">
+            {([['day', 'Kunlik kuzatuv'], ['history', 'GPS tarixi'], ['settings', 'Sozlamalar']] as const).map(([key, label]) => (
+              <button key={key} type="button" role="tab" aria-selected={tab === key} className={`sch-tab${tab === key ? ' is-active' : ''}`} onClick={() => setTab(key)}>
+                {label}
+              </button>
+            ))}
           </div>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="Yopish" title="Yopish (Esc)"><CloseIcon /></button>
+          {tab === 'day' && (<input className="input" type="date" aria-label="Sana" value={date} onChange={(e) => setDate(e.target.value)} style={{ width: 170 }}/>)}
         </div>
 
-        <div style={{ display: 'flex', gap: 8, padding: '0 20px 12px', flexWrap: 'wrap' }}>
-          <button type="button" className={`btn ${tab === 'day' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('day')}>
-            Kunlik kuzatuv
-          </button>
-          <button type="button" className={`btn ${tab === 'history' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('history')}>
-            GPS tarixi
-          </button>
-          <button type="button" className={`btn ${tab === 'settings' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('settings')}>
-            Sozlamalar
-          </button>
-          {tab === 'day' && (<input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} style={{ width: 160, marginLeft: 'auto' }}/>)}
-        </div>
+        {error && <div className="alert alert-error">{error}</div>}
 
-        {error && <div className="alert-error" style={{ margin: '0 20px 12px' }}>{error}</div>}
-
-        <div className="modal-body" style={{ padding: '0 20px 20px' }}>
+        <div>
           {tab === 'day' && (<>
               {loading && !data ? (<div style={{ padding: 24, color: 'var(--text-muted)' }}>Yuklanmoqda...</div>) : (<>
                   <div style={{
@@ -241,10 +232,10 @@ export default function StaffMonitorModal({ staff, onClose, }: {
                         ● Jonli GPS
                       </span>)}
                     {data?.staff.vehicles?.length ? (<span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                        Mashina:{' '}
+                        Avtobus:{' '}
                         {data.staff.vehicles.map((v) => v.plateNumber).join(', ')}
                       </span>) : (<span style={{ fontSize: 12, color: '#DC2626' }}>
-                        Mashina biriktirilmagan — telefon GPS yig‘iladi
+                        Avtobus biriktirilmagan — telefon GPS yig‘iladi
                       </span>)}
                   </div>
 
@@ -404,6 +395,5 @@ export default function StaffMonitorModal({ staff, onClose, }: {
               </div>
             </div>)}
         </div>
-      </div>
-    </div>);
+      </Modal>);
 }

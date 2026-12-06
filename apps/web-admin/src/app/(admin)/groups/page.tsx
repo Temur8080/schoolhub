@@ -1,4 +1,5 @@
 'use client';
+import { MoneyInput } from '@/components/ui/FormattedInputs';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { api, getUser } from '@/lib/api';
@@ -8,7 +9,7 @@ import { RowActions } from '@/components/ui/RowActions';
 import { ROLE_LABELS } from '@/lib/permissions';
 import { formatPersonName } from '@/lib/format-text';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
-import { CloseIcon } from '@/components/ui/Modal';
+import { CloseIcon, FormRow, FormSection, Modal } from '@/components/ui/Modal';
 
 function IconContract() {
     return (
@@ -21,6 +22,23 @@ function IconContract() {
     );
 }
 
+function IconArchive() {
+    return (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <rect x="3" y="4" width="18" height="4" rx="1" />
+            <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8" />
+            <path d="M10 12h4" />
+        </svg>
+    );
+}
+function IconRestore() {
+    return (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M3 12a9 9 0 1 0 3-6.7" />
+            <polyline points="3 4 3 10 9 10" />
+        </svg>
+    );
+}
 function IconBook() {
     return (
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
@@ -38,11 +56,13 @@ interface PersonRef {
 }
 
 interface SchoolClass {
+    endDate?: string | null;
     id: string;
     name: string;
     gradeLevel?: number | null;
     letter?: string | null;
     maxStudents: number;
+    monthlyFee?: string | number | null;
     isActive?: boolean;
     leader?: PersonRef | null;
     academicYear?: { id: string; name: string; isCurrent: boolean } | null;
@@ -68,6 +88,7 @@ const EMPTY_FORM = {
     roomId: '',
     leaderId: '',
     maxStudents: 30,
+    monthlyFee: '',
 };
 
 function personName(p?: PersonRef | null) {
@@ -96,6 +117,9 @@ export default function ClassesPage() {
     const [gradeFilter, setGradeFilter] = useState('');
     const [statusFilter, setStatusFilter] = useState<'active' | 'completed' | ''>('active');
     const [sendingId, setSendingId] = useState<string | null>(null);
+    /** Sinfni yopish / qayta ochish oynasi */
+    const [statusChange, setStatusChange] = useState<null | { cls: SchoolClass; action: 'close' | 'reopen' }>(null);
+    const [statusAck, setStatusAck] = useState(false);
 
     const [editing, setEditing] = useState<SchoolClass | 'new' | null>(null);
     const [form, setForm] = useState(EMPTY_FORM);
@@ -112,7 +136,6 @@ export default function ClassesPage() {
             new URLSearchParams(branchQuery.slice(1)).forEach((v, k) => params.set(k, v));
         }
         params.set('status', 'confirmed');
-        params.set('kind', 'STANDARD');
         api<SchoolClass[]>(`/organizations/${orgId}/groups?${params}`)
             .then(setClasses)
             .catch((e) => setError(e instanceof Error ? e.message : 'Sinflar yuklanmadi'));
@@ -163,6 +186,7 @@ export default function ClassesPage() {
             roomId: c.room?.id ?? '',
             leaderId: c.leader?.id ?? '',
             maxStudents: c.maxStudents,
+            monthlyFee: c.monthlyFee != null ? String(Math.round(Number(c.monthlyFee))) : '',
         });
         setError('');
     }
@@ -181,6 +205,7 @@ export default function ClassesPage() {
             roomId: form.roomId,
             leaderId: form.leaderId,
             maxStudents: Number(form.maxStudents) || 30,
+            monthlyFee: form.monthlyFee.trim() ? Number(form.monthlyFee) : null,
         };
         try {
             if (editing === 'new') {
@@ -200,16 +225,29 @@ export default function ClassesPage() {
         }
     }
 
-    async function completeClass(id: string) {
-        if (!orgId) return;
-        await api(`/organizations/${orgId}/groups/${id}`, { method: 'DELETE' });
-        load();
+    function askStatusChange(cls: SchoolClass, action: 'close' | 'reopen') {
+        setError('');
+        setStatusAck(false);
+        setStatusChange({ cls, action });
     }
 
-    async function reactivateClass(id: string) {
-        if (!orgId) return;
-        await api(`/organizations/${orgId}/groups/${id}`, { method: 'PATCH', body: JSON.stringify({ isActive: true }) });
-        load();
+    async function applyStatusChange() {
+        if (!orgId || !statusChange) return;
+        const { cls, action } = statusChange;
+        setSaving(true);
+        setError('');
+        try {
+            if (action === 'close') await api(`/organizations/${orgId}/groups/${cls.id}`, { method: 'DELETE' });
+            else await api(`/organizations/${orgId}/groups/${cls.id}`, { method: 'PATCH', body: JSON.stringify({ isActive: true }) });
+            setStatusChange(null);
+            load();
+        }
+        catch (e) {
+            setError(e instanceof Error ? e.message : 'Holat o‘zgarmadi');
+        }
+        finally {
+            setSaving(false);
+        }
     }
 
     async function sendContract(c: SchoolClass) {
@@ -300,7 +338,7 @@ export default function ClassesPage() {
                         <select className="select students-filter-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as 'active' | 'completed' | '')} aria-label="Holat">
                             <option value="">Barcha holat</option>
                             <option value="active">Faol</option>
-                            <option value="completed">Tugatilgan</option>
+                            <option value="completed">Yopilgan</option>
                         </select>
                         {canManage && (
                             <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>+ Sinf</button>
@@ -339,7 +377,10 @@ export default function ClassesPage() {
                                             {c.name}
                                         </Link>
                                     </td>
-                                    <td className="cell-muted">{c.academicYear?.name ?? '—'}</td>
+                                    <td className="cell-muted">
+                                        {c.academicYear?.name ?? '—'}
+                                        {c.monthlyFee != null ? <div>{Math.round(Number(c.monthlyFee)).toLocaleString('ru-RU')} so‘m/oy</div> : null}
+                                    </td>
                                     <td>{c.room?.name ?? <span className="cell-muted">—</span>}</td>
                                     <td>{c.leader ? personName(c.leader) : <span className="cell-muted">Biriktirilmagan</span>}</td>
                                     <td style={{ minWidth: 160 }}>
@@ -347,13 +388,31 @@ export default function ClassesPage() {
                                         <div className="cell-muted" style={{ marginTop: 6 }}>{c._count.students} / {c.maxStudents}</div>
                                     </td>
                                     <td>
-                                        {canManage ? (
-                                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => void openSubjects(c)} title="Fanlar va o‘qituvchilar">
-                                                <IconBook /> {c._count.subjects ?? 0}
-                                            </button>
-                                        ) : (c._count.subjects ?? 0)}
+                                        {(() => {
+                                            const n = c._count.subjects ?? 0;
+                                            const inner = (
+                                                <>
+                                                    <span className="subj-chip__icon" aria-hidden><IconBook /></span>
+                                                    {n > 0 ? (
+                                                        <span className="subj-chip__text"><b>{n}</b></span>
+                                                    ) : (
+                                                        <span className="subj-chip__text">{canManage ? 'Biriktirish' : 'Fan yo‘q'}</span>
+                                                    )}
+                                                </>
+                                            );
+                                            const cls = `subj-chip${n === 0 ? ' subj-chip--empty' : ''}`;
+                                            return canManage ? (
+                                                <button type="button" className={cls} onClick={() => void openSubjects(c)} title="Fanlar va o‘qituvchilar">{inner}</button>
+                                            ) : (
+                                                <span className={cls}>{inner}</span>
+                                            );
+                                        })()}
                                     </td>
-                                    <td><span className={`badge ${active ? 'badge-green' : 'badge-gray'}`}>{active ? 'Faol' : 'Tugatilgan'}</span></td>
+                                    <td>
+                                        <span className={`badge ${active ? 'badge-green' : 'badge-gray'}`} title={active ? 'Sinf joriy o‘quv jarayonida' : `Yopilgan${c.endDate ? ` · ${String(c.endDate).slice(0, 10).split('-').reverse().join('.')}` : ''}`}>
+                                            {active ? 'Faol' : 'Yopilgan'}
+                                        </span>
+                                    </td>
                                     <td className="col-actions">
                                         <div className="row-actions" onClick={(e) => e.stopPropagation()}>
                                             {canSendContract && active && (
@@ -361,11 +420,20 @@ export default function ClassesPage() {
                                                     {sendingId === c.id ? <span className="icon-btn__spin" aria-hidden /> : <IconContract />}
                                                 </button>
                                             )}
-                                            {canManage && (active ? (
-                                                <RowActions onEdit={() => openEdit(c)} onDelete={() => completeClass(c.id)} deleteTitle="Tugatish" confirmMessage="Sinfni tugatilgan deb belgilaysizmi? O‘quvchilar bitiruvchi bo‘ladi." />
-                                            ) : (
-                                                <RowActions onEdit={() => openEdit(c)} onDelete={() => reactivateClass(c.id)} deleteTitle="Qayta faollashtirish" confirmMessage="Sinfni qayta faollashtirasizmi?" />
-                                            ))}
+                                            {canManage && (
+                                                <>
+                                                    <RowActions onEdit={() => openEdit(c)} showDelete={false} />
+                                                    {active ? (
+                                                        <button type="button" className="icon-btn icon-btn-archive" title="Sinfni yopish" aria-label={`${c.name} sinfini yopish`} onClick={() => askStatusChange(c, 'close')}>
+                                                            <IconArchive />
+                                                        </button>
+                                                    ) : (
+                                                        <button type="button" className="icon-btn icon-btn-restore" title="Sinfni qayta ochish" aria-label={`${c.name} sinfini qayta ochish`} onClick={() => askStatusChange(c, 'reopen')}>
+                                                            <IconRestore />
+                                                        </button>
+                                                    )}
+                                                </>
+                                            )}
                                         </div>
                                     </td>
                                 </tr>
@@ -379,140 +447,184 @@ export default function ClassesPage() {
             </PageBody>
 
             {editing && (
-                <div className="modal-overlay" onClick={() => setEditing(null)} role="presentation">
-                    <div className="modal-panel group-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="class-title">
-                        <div className="modal-header">
-                            <div>
-                                <h2 id="class-title" style={{ margin: 0, fontWeight: 700 }}>{editing === 'new' ? 'Yangi sinf' : 'Sinfni tahrirlash'}</h2>
-                                <p className="group-modal__sub">{previewName || '—'}</p>
-                            </div>
-                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditing(null)} aria-label="Yopish"><CloseIcon /></button>
-                        </div>
-                        <div className="group-modal__body">
-                            {error && <div className="alert alert-error">{error}</div>}
-                            <section className="group-modal__section">
-                                <div className="group-modal__row">
-                                    <div>
-                                        <label className="field-label">Sinf <span className="req">*</span></label>
-                                        <select className="select" value={form.gradeLevel === '' ? '' : String(form.gradeLevel)} onChange={(e) => setForm((f) => ({ ...f, gradeLevel: e.target.value ? Number(e.target.value) : '' }))}>
-                                            <option value="">Boshqa (nom bilan)</option>
-                                            {GRADES.map((g) => <option key={g} value={g}>{g}-sinf</option>)}
-                                        </select>
-                                    </div>
-                                    {form.gradeLevel ? (
-                                        <div>
-                                            <label className="field-label">Harfi</label>
-                                            <input className="input" maxLength={4} value={form.letter} onChange={(e) => setForm((f) => ({ ...f, letter: e.target.value }))} placeholder="A" />
-                                        </div>
-                                    ) : (
-                                        <div>
-                                            <label className="field-label">Nomi <span className="req">*</span></label>
-                                            <input className="input" maxLength={60} value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Masalan: Tayyorlov sinfi" />
-                                        </div>
-                                    )}
-                                </div>
-                                <div className="group-modal__row">
-                                    <div>
-                                        <label className="field-label">O‘quv yili</label>
-                                        <select className="select" value={form.academicYearId} onChange={(e) => setForm((f) => ({ ...f, academicYearId: e.target.value }))}>
-                                            <option value="">—</option>
-                                            {years.map((y) => <option key={y.id} value={y.id}>{y.name}{y.isCurrent ? ' (joriy)' : ''}</option>)}
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label className="field-label">Xona</label>
-                                        <select className="select" value={form.roomId} onChange={(e) => setForm((f) => ({ ...f, roomId: e.target.value }))}>
-                                            <option value="">—</option>
-                                            {rooms.filter((r) => r.isActive || r.id === form.roomId).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-                                        </select>
-                                    </div>
-                                </div>
-                                <div className="group-modal__row">
-                                    <div>
-                                        <label className="field-label">Sinf rahbari</label>
-                                        <select className="select" value={form.leaderId} onChange={(e) => setForm((f) => ({ ...f, leaderId: e.target.value }))}>
-                                            <option value="">Biriktirilmagan</option>
-                                            {classTeachers.map((t) => <option key={t.id} value={t.id}>{personName(t)}</option>)}
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label className="field-label">Maks. o‘quvchilar</label>
-                                        <input className="input" type="number" min={1} max={40} value={form.maxStudents} onChange={(e) => setForm((f) => ({ ...f, maxStudents: Number(e.target.value) }))} />
-                                    </div>
-                                </div>
-                            </section>
-                        </div>
-                        <div className="group-modal__footer">
+                <Modal
+                    title={editing === 'new' ? 'Yangi sinf' : 'Sinfni tahrirlash'}
+                    subtitle={previewName || 'Sinf darajasi va harfini tanlang'}
+                    onClose={() => setEditing(null)}
+                    closeDisabled={saving}
+                    size="md"
+                    footer={(
+                        <>
+                            <button type="button" className="btn btn-secondary" onClick={() => setEditing(null)} disabled={saving}>Bekor</button>
                             <button type="button" className="btn btn-primary" onClick={saveClass} disabled={saving || !previewName}>
-                                {saving ? 'Saqlanmoqda...' : 'Saqlash'}
+                                {saving ? 'Saqlanmoqda...' : editing === 'new' ? 'Sinf yaratish' : 'Saqlash'}
                             </button>
+                        </>
+                    )}
+                >
+                    {error && <div className="alert alert-error">{error}</div>}
+                    <FormSection title="Sinf">
+                        <FormRow>
+                            <div>
+                                <label className="field-label">Sinf <span className="req">*</span></label>
+                                <select className="select" value={form.gradeLevel === '' ? '' : String(form.gradeLevel)} onChange={(e) => setForm((f) => ({ ...f, gradeLevel: e.target.value ? Number(e.target.value) : '' }))}>
+                                    <option value="">Boshqa (nom bilan)</option>
+                                    {GRADES.map((g) => <option key={g} value={g}>{g}-sinf</option>)}
+                                </select>
+                            </div>
+                            {form.gradeLevel ? (
+                                <div>
+                                    <label className="field-label">Harfi</label>
+                                    <input className="input" maxLength={4} value={form.letter} onChange={(e) => setForm((f) => ({ ...f, letter: e.target.value }))} placeholder="A" />
+                                </div>
+                            ) : (
+                                <div>
+                                    <label className="field-label">Nomi <span className="req">*</span></label>
+                                    <input className="input" maxLength={60} value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Masalan: Tayyorlov sinfi" />
+                                </div>
+                            )}
+                        </FormRow>
+                        <FormRow>
+                            <div>
+                                <label className="field-label">O‘quv yili</label>
+                                <select className="select" value={form.academicYearId} onChange={(e) => setForm((f) => ({ ...f, academicYearId: e.target.value }))}>
+                                    <option value="">—</option>
+                                    {years.map((y) => <option key={y.id} value={y.id}>{y.name}{y.isCurrent ? ' (joriy)' : ''}</option>)}
+                                </select>
+                            </div>
+                            <div>
+                                <label className="field-label">Xona</label>
+                                <select className="select" value={form.roomId} onChange={(e) => setForm((f) => ({ ...f, roomId: e.target.value }))}>
+                                    <option value="">—</option>
+                                    {rooms.filter((r) => r.isActive || r.id === form.roomId).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                                </select>
+                            </div>
+                        </FormRow>
+                    </FormSection>
+                    <FormSection title="Boshqaruv va to‘lov">
+                        <div>
+                            <label className="field-label">Sinf rahbari</label>
+                            <select className="select" value={form.leaderId} onChange={(e) => setForm((f) => ({ ...f, leaderId: e.target.value }))}>
+                                <option value="">Biriktirilmagan</option>
+                                {classTeachers.map((t) => <option key={t.id} value={t.id}>{personName(t)}</option>)}
+                            </select>
                         </div>
-                    </div>
-                </div>
+                        <FormRow>
+                            <div>
+                                <label className="field-label">Maks. o‘quvchilar</label>
+                                <input className="input" type="number" min={1} max={40} value={form.maxStudents} onChange={(e) => setForm((f) => ({ ...f, maxStudents: Number(e.target.value) }))} />
+                            </div>
+                            <div>
+                                <label className="field-label">Oylik to‘lov (so‘m)</label>
+                                <MoneyInput className="input" placeholder="Belgilanmagan" value={form.monthlyFee} onChange={(monthlyFee) => setForm((f) => ({ ...f, monthlyFee }))} />
+                            </div>
+                        </FormRow>
+                    </FormSection>
+                </Modal>
             )}
 
+            {statusChange && (() => {
+                const { cls, action } = statusChange;
+                const n = cls._count.students;
+                const closing = action === 'close';
+                const needsAck = closing && n > 0;
+                return (
+                    <Modal
+                        title={closing ? `${cls.name} sinfini yopish` : `${cls.name} sinfini qayta ochish`}
+                        subtitle={cls.academicYear?.name ? `${cls.academicYear.name} o‘quv yili` : undefined}
+                        onClose={() => setStatusChange(null)}
+                        closeDisabled={saving}
+                        size="sm"
+                        tone={closing ? 'danger' : undefined}
+                        autoFocus={false}
+                        footer={(
+                            <>
+                                <button type="button" className="btn btn-secondary" onClick={() => setStatusChange(null)} disabled={saving}>Bekor qilish</button>
+                                <button type="button" className={`btn ${closing ? 'btn-danger' : 'btn-primary'}`} onClick={() => void applyStatusChange()} disabled={saving || (needsAck && !statusAck)}>
+                                    {saving ? 'Bajarilmoqda...' : closing ? 'Sinfni yopish' : 'Qayta ochish'}
+                                </button>
+                            </>
+                        )}
+                    >
+                        {error && <div className="alert alert-error">{error}</div>}
+                        <ul className="status-change__list">
+                            {closing ? (
+                                <>
+                                    <li><b>Holat:</b> «Faol» → «Yopilgan». Sinf faol sinflar ro‘yxatidan chiqadi, «Yopilgan» filtrida qoladi.</li>
+                                    <li>{n > 0 ? <><b>{n} ta o‘quvchi</b> «Bitiruvchi» holatiga o‘tadi.</> : 'Sinfda o‘quvchi yo‘q.'}</li>
+                                    <li><b>Tugash sanasi</b> bugungi kun qilib yoziladi.</li>
+                                    <li>Sinf o‘chirilmaydi — tarix, baholar va to‘lovlar saqlanadi.</li>
+                                </>
+                            ) : (
+                                <>
+                                    <li><b>Holat:</b> «Yopilgan» → «Faol».</li>
+                                    <li>Yopishda «Bitiruvchi» bo‘lgan o‘quvchilar <b>avtomatik qaytmaydi</b> — ularni O‘quvchilar bo‘limida alohida o‘zgartiring.</li>
+                                </>
+                            )}
+                        </ul>
+                        {needsAck && (
+                            <label className="form-modal__check">
+                                <input type="checkbox" checked={statusAck} onChange={(e) => setStatusAck(e.target.checked)} />
+                                <span>Tushundim: {n} ta o‘quvchi bitiruvchi bo‘ladi</span>
+                            </label>
+                        )}
+                    </Modal>
+                );
+            })()}
+
             {subjectsFor && (
-                <div className="modal-overlay" onClick={() => setSubjectsFor(null)} role="presentation">
-                    <div className="modal-panel group-modal" style={{ maxWidth: 720 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="class-subjects-title">
-                        <div className="modal-header">
-                            <div>
-                                <h2 id="class-subjects-title" style={{ margin: 0, fontWeight: 700 }}>{subjectsFor.name} — fanlar</h2>
-                                <p className="group-modal__sub">Haftasiga jami {weeklyHours} soat</p>
-                            </div>
-                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSubjectsFor(null)} aria-label="Yopish"><CloseIcon /></button>
-                        </div>
-                        <div className="group-modal__body">
-                            {error && <div className="alert alert-error">{error}</div>}
-                            {subjects.length === 0 && (
-                                <div className="alert">Fanlar yo‘q — avval <Link href="/academics?tab=fanlar">O‘quv jarayoni → Fanlar</Link> bo‘limida qo‘shing.</div>
-                            )}
-                            {subjectsLoading ? <p className="cell-muted">Yuklanmoqda...</p> : (
-                                <table className="table" style={{ width: '100%' }}>
-                                    <thead>
-                                        <tr><th>Fan</th><th>O‘qituvchi</th><th style={{ width: 110 }}>Soat/hafta</th><th style={{ width: 40 }} /></tr>
-                                    </thead>
-                                    <tbody>
-                                        {subjectRows.map((row, i) => (
-                                            <tr key={i}>
-                                                <td>
-                                                    <select className="select" value={row.subjectId} onChange={(e) => setSubjectRows((rs) => rs.map((r, j) => j === i ? { ...r, subjectId: e.target.value } : r))}>
-                                                        <option value="">Fan tanlang</option>
-                                                        {subjects.filter((s) => s.id === row.subjectId || (!usedSubjectIds.has(s.id) && s.isActive)).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                                                    </select>
-                                                </td>
-                                                <td>
-                                                    <select className="select" value={row.teacherId} onChange={(e) => setSubjectRows((rs) => rs.map((r, j) => j === i ? { ...r, teacherId: e.target.value } : r))}>
-                                                        <option value="">Biriktirilmagan</option>
-                                                        {teachingStaff.map((t) => (
-                                                            <option key={t.id} value={t.id}>
-                                                                {personName(t)}{t.role && t.role !== 'TEACHER' ? ` · ${ROLE_LABELS[t.role as keyof typeof ROLE_LABELS] ?? t.role}` : ''}
-                                                            </option>
-                                                        ))}
-                                                    </select>
-                                                </td>
-                                                <td>
-                                                    <input className="input" type="number" min={1} max={20} value={row.hoursPerWeek} onChange={(e) => setSubjectRows((rs) => rs.map((r, j) => j === i ? { ...r, hoursPerWeek: Math.max(1, Math.min(20, Number(e.target.value) || 1)) } : r))} />
-                                                </td>
-                                                <td>
-                                                    <button type="button" className="btn btn-secondary btn-sm" aria-label="Olib tashlash" onClick={() => setSubjectRows((rs) => rs.filter((_, j) => j !== i))}>×</button>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                        {!subjectRows.length && <tr><td colSpan={4} className="cell-muted">Hali fan biriktirilmagan</td></tr>}
-                                    </tbody>
-                                </table>
-                            )}
-                            <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 10 }} disabled={subjectRows.length >= subjects.length} onClick={() => setSubjectRows((rs) => [...rs, { subjectId: '', teacherId: '', hoursPerWeek: 2 }])}>
-                                + Fan qo‘shish
-                            </button>
-                        </div>
-                        <div className="group-modal__footer">
+                <Modal
+                    title={`${subjectsFor.name} — fanlar`}
+                    subtitle={`Haftasiga jami ${weeklyHours} soat · ${subjectRows.length} ta fan`}
+                    onClose={() => setSubjectsFor(null)}
+                    closeDisabled={saving}
+                    size="lg"
+                    autoFocus={false}
+                    footer={(
+                        <>
+                            <button type="button" className="btn btn-secondary" onClick={() => setSubjectsFor(null)} disabled={saving}>Bekor</button>
                             <button type="button" className="btn btn-primary" onClick={saveSubjects} disabled={saving || subjectRows.some((r) => !r.subjectId)}>
                                 {saving ? 'Saqlanmoqda...' : 'Saqlash'}
                             </button>
+                        </>
+                    )}
+                >
+                    {error && <div className="alert alert-error">{error}</div>}
+                    {subjects.length === 0 && (
+                        <div className="alert">Fanlar yo‘q — avval <Link href="/academics?tab=fanlar">O‘quv jarayoni → Fanlar</Link> bo‘limida qo‘shing.</div>
+                    )}
+                    {subjectsLoading ? <p className="cell-muted">Yuklanmoqda...</p> : (
+                        <div className="assign-list">
+                            <div className="assign-list__head" aria-hidden>
+                                <span>Fan</span><span>O‘qituvchi</span><span>Soat/hafta</span><span />
+                            </div>
+                            {subjectRows.map((row, i) => (
+                                <div key={i} className="assign-list__row">
+                                    <select className="select" aria-label="Fan" value={row.subjectId} onChange={(e) => setSubjectRows((rs) => rs.map((r, j) => j === i ? { ...r, subjectId: e.target.value } : r))}>
+                                        <option value="">Fan tanlang</option>
+                                        {subjects.filter((s) => s.id === row.subjectId || (!usedSubjectIds.has(s.id) && s.isActive)).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                                    </select>
+                                    <select className="select" aria-label="O‘qituvchi" value={row.teacherId} onChange={(e) => setSubjectRows((rs) => rs.map((r, j) => j === i ? { ...r, teacherId: e.target.value } : r))}>
+                                        <option value="">Biriktirilmagan</option>
+                                        {teachingStaff.map((t) => (
+                                            <option key={t.id} value={t.id}>
+                                                {personName(t)}{t.role && t.role !== 'TEACHER' ? ` · ${ROLE_LABELS[t.role as keyof typeof ROLE_LABELS] ?? t.role}` : ''}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <input className="input" type="number" aria-label="Soat/hafta" min={1} max={20} value={row.hoursPerWeek} onChange={(e) => setSubjectRows((rs) => rs.map((r, j) => j === i ? { ...r, hoursPerWeek: Math.max(1, Math.min(20, Number(e.target.value) || 1)) } : r))} />
+                                    <button type="button" className="icon-btn icon-btn-delete" aria-label="Olib tashlash" title="Olib tashlash" onClick={() => setSubjectRows((rs) => rs.filter((_, j) => j !== i))}>
+                                        <CloseIcon />
+                                    </button>
+                                </div>
+                            ))}
+                            {!subjectRows.length && <p className="assign-list__empty">Hali fan biriktirilmagan</p>}
+                            <button type="button" className="assign-list__add" disabled={subjectRows.length >= subjects.length} onClick={() => setSubjectRows((rs) => [...rs, { subjectId: '', teacherId: '', hoursPerWeek: 2 }])}>
+                                + Fan qo‘shish
+                            </button>
                         </div>
-                    </div>
-                </div>
+                    )}
+                </Modal>
             )}
         </PageShell>
     );

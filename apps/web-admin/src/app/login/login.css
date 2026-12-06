@@ -68,13 +68,13 @@
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
 }
 
-/* Logotipdan faqat mashina qismini ko‘rsatamiz (yozuv kichik o‘lchamda o‘qilmaydi) */
 .auth-brand-logo img {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  transform: scale(1.55) translateY(10%);
+  padding: 6px;
+  box-sizing: border-box;
+  object-fit: contain;
 }
 
 .auth-brand-name {

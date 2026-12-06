@@ -24,6 +24,15 @@ export class ResourceAccessService {
             }
             return student;
         }
+        if (user.role === UserRole.PARENT) {
+            const link = await this.prisma.studentGuardian.findUnique({
+                where: { studentId_guardianId: { studentId, guardianId: user.sub } },
+                select: { id: true },
+            });
+            if (!link)
+                throw new ForbiddenException('Faqat o‘z farzandingiz ma’lumotlarini ko‘rishingiz mumkin');
+            return student;
+        }
         if (isPlatformRole(user.role))
             return student;
         if (user.organizationId && student.organizationId !== user.organizationId) {

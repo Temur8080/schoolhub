@@ -286,6 +286,20 @@ export class TimetableService {
 
     // ───────────── Mobil: shaxsiy jadval ─────────────
 
+    /** Sinfning haftalik jadvali (ota-ona kabineti). */
+    async classWeek(organizationId: string, groupId: string | null) {
+        const yearId = await this.resolveYearId(organizationId);
+        const periods = await this.listPeriods(organizationId);
+        if (!yearId || !groupId)
+            return { periods, entries: [] };
+        const entries = await this.prisma.timetableEntry.findMany({
+            where: { academicYearId: yearId, groupId },
+            include: ENTRY_INCLUDE,
+            orderBy: [{ dayOfWeek: 'asc' }, { periodNumber: 'asc' }],
+        });
+        return { periods, entries };
+    }
+
     async mine(user: JwtPayload) {
         if (!user.organizationId)
             return { mode: 'none' as const, periods: [], entries: [] };

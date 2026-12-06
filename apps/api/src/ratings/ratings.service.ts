@@ -19,7 +19,6 @@ const MANAGER_RATER_ROLES: UserRole[] = [
 ];
 
 const TEACHER_NOTIFY_ROLES: UserRole[] = [
-    UserRole.DRIVER,
     UserRole.TEACHER,
     UserRole.CLASS_TEACHER,
 ];
@@ -31,9 +30,9 @@ const NON_STAFF_ROLES: UserRole[] = [
 
 /** O‘quvchi baholashi mumkin bo‘lgan ustoz rollari. */
 const STUDENT_RATEABLE_ROLES: UserRole[] = [
-    UserRole.DRIVER,
     UserRole.TEACHER,
     UserRole.CLASS_TEACHER,
+    UserRole.HEAD_TEACHER,
 ];
 
 export function scoreBand(rating: number): 'yomon' | 'yaxshi' | 'alo' {
@@ -78,7 +77,6 @@ export class RatingsService {
             return {
                 overall: { average: 0, count: 0, band: scoreBand(0) },
                 staff: { average: 0, count: 0, band: scoreBand(0), items: [] },
-                lessons: { average: 0, count: 0, band: scoreBand(0), items: [] },
                 summary: {
                     studentCount: 0,
                     uniqueStudents: 0,
@@ -87,54 +85,30 @@ export class RatingsService {
             };
         }
         const organizationId = user.organizationId;
-        const [staffRows, lessonRows] = await Promise.all([
-            this.prisma.staffRating.findMany({
-                where: { organizationId, subjectUserId: user.sub },
-                include: {
-                    rater: {
-                        select: {
-                            id: true,
-                            firstName: true,
-                            lastName: true,
-                            role: true,
-                        },
+        const staffRows = await this.prisma.staffRating.findMany({
+            where: { organizationId, subjectUserId: user.sub },
+            include: {
+                rater: {
+                    select: {
+                        id: true,
+                        firstName: true,
+                        lastName: true,
+                        role: true,
                     },
                 },
-                orderBy: { updatedAt: 'desc' },
-                take: 100,
-            }),
-            this.prisma.lessonReview.findMany({
-                where: { organizationId, instructorId: user.sub },
-                include: {
-                    student: {
-                        select: { id: true, firstName: true, lastName: true },
-                    },
-                    schedule: {
-                        select: { id: true, title: true, lessonType: true, startAt: true },
-                    },
-                },
-                orderBy: { createdAt: 'desc' },
-                take: 100,
-            }),
-        ]);
-
+            },
+            orderBy: { updatedAt: 'desc' },
+            take: 100,
+        });
         const studentStaffRatings = staffRows.filter((r) => r.rater.role === UserRole.STUDENT);
         const managerStaffRatings = staffRows.filter((r) => r.rater.role !== UserRole.STUDENT);
-        const uniqueStudentIds = new Set<string>([
-            ...lessonRows.map((r) => r.student.id),
-            ...studentStaffRatings.map((r) => r.rater.id),
-        ]);
+        const uniqueStudentIds = new Set<string>(studentStaffRatings.map((r) => r.rater.id));
 
         const staffAvg = staffRows.length
             ? staffRows.reduce((s, r) => s + r.rating, 0) / staffRows.length
             : 0;
-        const lessonAvg = lessonRows.length
-            ? lessonRows.reduce((s, r) => s + r.rating, 0) / lessonRows.length
-            : 0;
-        const all = [...staffRows.map((r) => r.rating), ...lessonRows.map((r) => r.rating)];
-        const overall = all.length
-            ? all.reduce((s, n) => s + n, 0) / all.length
-            : 0;
+        const all = staffRows.map((r) => r.rating);
+        const overall = staffAvg;
 
         return {
             overall: {
@@ -157,29 +131,10 @@ export class RatingsService {
                     source: row.rater.role === UserRole.STUDENT ? 'student' : 'manager',
                 })),
             },
-            lessons: {
-                average: round1(lessonAvg),
-                count: lessonRows.length,
-                band: scoreBand(lessonAvg || 0),
-                items: lessonRows.map((row) => ({
-                    id: row.id,
-                    rating: row.rating,
-                    band: scoreBand(row.rating),
-                    comment: row.comment,
-                    createdAt: row.createdAt,
-                    lessonType: row.schedule?.lessonType ?? 'PRACTICAL',
-                    title: row.schedule?.title ?? null,
-                    startAt: row.schedule?.startAt ?? null,
-                    student: row.student,
-                })),
-            },
             summary: {
-                /** Dars baholari + o‘quvchi bergan umumiy baholar */
-                studentCount: lessonRows.length + studentStaffRatings.length,
+                studentCount: studentStaffRatings.length,
                 uniqueStudents: uniqueStudentIds.size,
                 managerCount: managerStaffRatings.length,
-                lessonCount: lessonRows.length,
-                overallStaffCount: studentStaffRatings.length,
             },
         };
     }
@@ -201,8 +156,7 @@ export class RatingsService {
                 group: {
                     select: {
                         leaderId: true,
-                        theoryTeacherId: true,
-                        instructors: { select: { instructorId: true } },
+                        subjects: { select: { teacherId: true } },
                     },
                 },
             },
@@ -213,32 +167,9 @@ export class RatingsService {
         const ids = new Set<string>();
         if (student.group?.leaderId)
             ids.add(student.group.leaderId);
-        if (student.group?.theoryTeacherId)
-            ids.add(student.group.theoryTeacherId);
-        for (const row of student.group?.instructors ?? []) {
-            ids.add(row.instructorId);
-        }
-
-        const [bookingInstructors, scheduleInstructors] = await Promise.all([
-            Promise.resolve([] as { instructorId: string }[]),
-            this.prisma.schedule.findMany({
-                where: {
-                    instructorId: { not: null },
-                    OR: [
-                        { studentId: student.id },
-                        { group: { students: { some: { id: student.id } } } },
-                    ],
-                },
-                select: { instructorId: true },
-                distinct: ['instructorId'],
-                take: 50,
-            }),
-        ]);
-        for (const b of bookingInstructors)
-            ids.add(b.instructorId);
-        for (const s of scheduleInstructors) {
-            if (s.instructorId)
-                ids.add(s.instructorId);
+        for (const row of student.group?.subjects ?? []) {
+            if (row.teacherId)
+                ids.add(row.teacherId);
         }
 
         ids.delete(user.sub);
@@ -261,16 +192,10 @@ export class RatingsService {
         if (!staff.length)
             return [];
         const ids = staff.map((s) => s.id);
-        const [staffGrouped, lessonGrouped, mine] = await Promise.all([
+        const [staffGrouped, mine] = await Promise.all([
             this.prisma.staffRating.groupBy({
                 by: ['subjectUserId'],
                 where: { organizationId, subjectUserId: { in: ids } },
-                _avg: { rating: true },
-                _count: { rating: true },
-            }),
-            this.prisma.lessonReview.groupBy({
-                by: ['instructorId'],
-                where: { organizationId, instructorId: { in: ids } },
                 _avg: { rating: true },
                 _count: { rating: true },
             }),
@@ -286,18 +211,12 @@ export class RatingsService {
                 : Promise.resolve([]),
         ]);
         const staffMap = new Map(staffGrouped.map((g) => [g.subjectUserId, g]));
-        const lessonMap = new Map(lessonGrouped.map((g) => [g.instructorId, g]));
         const mineMap = new Map(mine.map((m) => [m.subjectUserId, m]));
         return staff.map((person) => {
             const staffAgg = staffMap.get(person.id);
-            const lessonAgg = lessonMap.get(person.id);
             const staffCount = staffAgg?._count.rating ?? 0;
-            const lessonCount = lessonAgg?._count.rating ?? 0;
-            const total = staffCount + lessonCount;
-            const sum =
-                (staffAgg?._avg.rating ?? 0) * staffCount +
-                (lessonAgg?._avg.rating ?? 0) * lessonCount;
-            const average = total ? sum / total : 0;
+            const total = staffCount;
+            const average = staffAgg?._avg.rating ?? 0;
             const my = mineMap.get(person.id);
             return {
                 ...person,
@@ -305,7 +224,6 @@ export class RatingsService {
                 count: total,
                 band: scoreBand(average || 0),
                 staffCount,
-                lessonCount,
                 myRating: my
                     ? { rating: my.rating, comment: my.comment, band: scoreBand(my.rating) }
                     : null,
@@ -446,14 +364,9 @@ export class RatingsService {
             userId: { not: null },
             status: { not: 'DROPPED' },
         };
-        if (role === UserRole.DRIVER) {
+        if (role === UserRole.TEACHER) {
             whereStudents.OR = [
-                { group: { instructors: { some: { instructorId: user.sub } } } },
-            ];
-        }
-        else if (role === UserRole.TEACHER) {
-            whereStudents.OR = [
-                { group: { theoryTeacherId: user.sub } },
+                { group: { subjects: { some: { teacherId: user.sub } } } },
             ];
         }
         else if (role === UserRole.CLASS_TEACHER) {
@@ -527,7 +440,7 @@ export class RatingsService {
             targets = allowed.filter((s) => ids.includes(s.id));
         }
         const userIds = targets.map((s) => s.userId).filter((id): id is string => !!id);
-        const sender = `${user.role === UserRole.TEACHER ? 'Nazariy ustoz' : 'Ustoz'}`;
+        const sender = user.role === UserRole.CLASS_TEACHER ? 'Sinf rahbari' : 'O‘qituvchi';
         let inAppSent = 0;
         if (sendInApp) {
             const result = await this.notifications.notifyUsers({

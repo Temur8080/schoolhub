@@ -8,7 +8,6 @@ import { ROLE_LABELS, isPlatformRole } from '@schoolhub/shared';
 import { Spinner } from '@/components/ui/Spinner';
 import { APP_BRAND } from '@/lib/brand';
 import { BranchProvider, useBranchContext } from '@/lib/branch-context';
-import { ensureLicenseCategoriesLoaded } from '@/lib/license-categories';
 import { ConfirmHost } from '@/components/ui/ConfirmDialog';
 type NavItem = {
     href: string;
@@ -24,16 +23,13 @@ const ORG_ROUTES = [
     '/payroll',
     '/students',
     '/groups',
-    '/group-intake',
-    '/retraining',
-    '/schedules',
     '/timetable',
+    '/attendance',
     '/academics',
-    '/exams',
     '/fleet',
     '/avtopark',
     '/cameras',
-    '/camera-rooms',
+    '/rooms',
     '/crm',
     '/payments',
     '/expenses',
@@ -74,17 +70,17 @@ const NAV_GROUPS: Array<{
         label: "O'quv jarayoni",
         items: [
             { href: '/academics', label: 'O‘quv jarayoni', permission: [Permission.GROUPS_MANAGE, Permission.SCHEDULE_MANAGE], roles: ['DIRECTOR', 'MODERATOR', 'HEAD_TEACHER'], orgOnly: true },
+            { href: '/rooms', label: 'Xonalar', permission: [Permission.GROUPS_MANAGE, Permission.SCHEDULE_MANAGE], roles: ['DIRECTOR', 'MODERATOR', 'HEAD_TEACHER'], orgOnly: true },
             { href: '/groups', label: 'Sinflar', permission: Permission.GROUPS_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'CLASS_TEACHER', 'HEAD_TEACHER'], orgOnly: true },
             { href: '/students', label: "O'quvchilar", permission: Permission.STUDENTS_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'CLASS_TEACHER', 'TEACHER', 'HEAD_TEACHER', 'MARKETOLOG'], orgOnly: true },
             { href: '/timetable', label: 'Dars jadvali', permission: [Permission.SCHEDULE_MANAGE, Permission.SCHEDULE_VIEW], roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'DRIVER', 'TEACHER', 'CLASS_TEACHER', 'MECHANIC', 'ACCOUNTANT', 'MARKETOLOG', 'HEAD_TEACHER'], orgOnly: true },
-            { href: '/exams', label: 'Imtihonlar', permission: Permission.STUDENTS_MANAGE, roles: ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'CLASS_TEACHER', 'HEAD_TEACHER'], orgOnly: true },
+            { href: '/attendance', label: 'Jurnal', permission: [Permission.SCHEDULE_MANAGE, Permission.SCHEDULE_VIEW, Permission.STUDENTS_MANAGE], roles: ['DIRECTOR', 'MODERATOR', 'HEAD_TEACHER', 'CLASS_TEACHER', 'TEACHER', 'REGISTRAR', 'ACCOUNTANT'], orgOnly: true },
         ],
     },
     {
         label: 'Kuzatuv',
         items: [
             { href: '/cameras', label: 'Kameralar', permission: Permission.CAMERAS_VIEW, roles: ['DIRECTOR', 'MODERATOR'], orgOnly: true },
-            { href: '/camera-rooms', label: 'Xonalar', permission: Permission.CAMERAS_VIEW, roles: ['DIRECTOR', 'MODERATOR'], orgOnly: true },
             {
                 href: '/fleet',
                 label: 'Xarita',
@@ -94,7 +90,7 @@ const NAV_GROUPS: Array<{
             },
             {
                 href: '/avtopark',
-                label: 'Avtopark',
+                label: 'Avtobuslar',
                 permission: FLEET_NAV_PERMS,
                 roles: FLEET_NAV_ROLES,
                 orgOnly: true,
@@ -175,16 +171,13 @@ function isNavHrefActive(href: string, pathname: string, search: string) {
 const NAV_ICON_PATHS: Record<string, string> = {
     '/dashboard': 'M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z',
     '/staff': 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
-    '/group-intake': 'M12 5v14M5 12h14',
-    '/retraining': 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5',
     '/groups': 'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.87',
     '/students': 'M22 10 12 5 2 10l10 5 10-5ZM6 12v5c3 2 9 2 12 0v-5',
-    '/schedules': 'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z',
     '/timetable': 'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z',
+    '/attendance': 'M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11',
     '/academics': 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z',
-    '/exams': 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9',
     '/cameras': 'M23 7l-7 5 7 5V7ZM3 5h11a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z',
-    '/camera-rooms': 'M3 21h18M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16M10 12h.01',
+    '/rooms': 'M3 21h18M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16M10 12h.01',
     '/fleet': 'M1 6v16l7-4 8 4 7-4V2l-7 4-8-4-7 4ZM8 2v16M16 6v16',
     '/avtopark': 'M5 17h14M6 17l1.5-6h9L18 17M7 17v2M17 17v2M7.5 14h.01M16.5 14h.01M8 11l1-4h6l1 4',
     '/crm': 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',
@@ -282,11 +275,6 @@ function AdminShell({ user, children }: {
         });
         return () => window.cancelAnimationFrame(id);
     }, [pathname]);
-    useEffect(() => {
-        if (user.organizationId) {
-            void ensureLicenseCategoriesLoaded(user.organizationId);
-        }
-    }, [user.organizationId]);
     useEffect(() => {
         if (!canPollUnread)
             return;

@@ -41,17 +41,17 @@ export class ReportsController {
     months?: string) {
         return this.service.getEnrollmentTrend(organizationId, Number(months) || 6);
     }
-    @Get('instructor-performance')
+    @Get('teacher-performance')
     @RequirePermissions(Permission.REPORTS_VIEW)
-    @ApiOperation({ summary: 'Instruktor samaradorligi' })
-    getInstructorPerformance(
+    @ApiOperation({ summary: 'O‘qituvchilar: haftalik yuklama, o‘tilgan darslar, davomat' })
+    getTeacherPerformance(
     @Param('organizationId')
     organizationId: string) {
-        return this.service.getInstructorPerformance(organizationId);
+        return this.service.getTeacherPerformance(organizationId);
     }
     @Get('workload')
     @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.CLASS_TEACHER, UserRole.ACCOUNTANT, UserRole.TEACHER, UserRole.DRIVER, UserRole.MECHANIC, UserRole.MARKETOLOG, UserRole.HEAD_TEACHER)
-    @ApiOperation({ summary: 'Instruktor va mashina yuklamasi (real vaqt)' })
+    @ApiOperation({ summary: 'O‘qituvchilar (jadval) va avtobuslar yuklamasi' })
     getWorkload(
     @Param('organizationId')
     organizationId: string) {

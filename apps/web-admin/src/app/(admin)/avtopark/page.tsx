@@ -12,13 +12,13 @@ const VehicleServicePanel = dynamic(() => import('@/components/VehicleServicePan
 type AvtoparkTab = 'mashinalar' | 'servis' | 'yoqilgi';
 
 const TABS: Array<{ id: AvtoparkTab; label: string }> = [
-    { id: 'mashinalar', label: 'Mashinalar' },
+    { id: 'mashinalar', label: 'Avtobuslar' },
     { id: 'servis', label: 'Servis / Nazorat' },
     { id: 'yoqilgi', label: "Yoqilg'i joylari" },
 ];
 
 const TAB_TITLES: Record<AvtoparkTab, string> = {
-    mashinalar: 'Mashinalar',
+    mashinalar: 'Maktab avtobuslari, haydovchi va marshrut',
     servis: 'Yoqilg‘i, ta’mir va texnik yozuvlar',
     yoqilgi: "Yoqilg'i joylari",
 };
@@ -58,8 +58,8 @@ export default function AvtoparkPage() {
 
     return (
         <div className="avtopark-page">
-            <PageHeader title="Avtopark" description={TAB_TITLES[tab]}>
-              <div className="sch-tabs" role="tablist" aria-label="Avtopark bo‘limlari">
+            <PageHeader title="Avtobuslar" description={TAB_TITLES[tab]}>
+              <div className="sch-tabs" role="tablist" aria-label="Avtobus bo‘limlari">
                 {TABS.map((item) => (
                   <button
                     key={item.id}

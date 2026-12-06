@@ -12,7 +12,14 @@ import '../widgets/premium_scaffold.dart';
 
 /// Haftalik dars jadvali: o‘quvchi — o‘z sinfi, o‘qituvchi — o‘zining darslari (`GET /app/timetable`).
 class TimetableScreen extends StatefulWidget {
-  const TimetableScreen({super.key});
+  const TimetableScreen({super.key, this.apiPath, this.subtitleOverride});
+
+  /// Ota-ona kabineti: farzand endpointi (masalan `/app/parent/children/{id}/grades`).
+  final String? apiPath;
+
+  /// Sarlavha ostidagi matn (farzand ismi).
+  final String? subtitleOverride;
+
 
   @override
   State<TimetableScreen> createState() => _TimetableScreenState();
@@ -42,7 +49,7 @@ class _TimetableScreenState extends State<TimetableScreen> {
       _loading = true;
       _error = null;
     });
-    final response = await ApiClient.get('/app/timetable');
+    final response = await ApiClient.get(widget.apiPath ?? '/app/timetable');
     if (!mounted) return;
     if (response.statusCode != 200) {
       setState(() {

@@ -15,6 +15,7 @@ import { StaffPayPanel, type StaffPayRow, type StaffPayoutItem } from '@/compone
 import { formatPersonDisplay } from '@/lib/format-text';
 import { ProviderBadge } from '@/lib/payment-providers';
 import { formatMoney } from '@/lib/format';
+import { ToolbarDownloadButton } from '@/components/ui/ToolbarIcons';
 
 function periodLabel(month: string, from: string, to: string) {
   const full = monthRange(month);
@@ -66,7 +67,6 @@ interface GroupStudent {
 interface PayGroup {
   id: string;
   name: string;
-  category: string | null;
   isActive: boolean;
   studentCount: number;
   debtors: number;
@@ -459,7 +459,6 @@ export default function PaymentsPage() {
     <div className="page-shell page-shell--flow pay-page">
       <PageHeader
         title="To‘lovlar"
-        description={`${period} · o‘quvchi va xodim to‘lovlari`}
         actions={(
           <div className="pay-header-actions">
             <ReportMonthPicker
@@ -473,36 +472,8 @@ export default function PaymentsPage() {
                 applyRange({ month, from: full.from, to: full.to });
               }}
             />
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => {
-                const m = localMonthValue();
-                const full = defaultMonthRange(m);
-                applyRange({ month: m, from: full.from, to: full.to });
-              }}
-              disabled={month === localMonthValue() && isFullMonth}
-              title="Joriy oyga o‘tish"
-            >
-              Joriy oy
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => {
-                loadSummary();
-                loadPayments();
-                if (tab === 'debtors') loadDebtorsAndGroups();
-                if (tab === 'staff' || tab === 'payouts') loadStaff();
-              }}
-              title="Ma’lumotlarni yangilash"
-            >
-              Yangilash
-            </button>
             <span className="pay-header-actions__sep" aria-hidden />
-            <button type="button" className="btn btn-secondary btn-sm" onClick={exportCsv} disabled={loading}>
-              CSV
-            </button>
+            <ToolbarDownloadButton label="CSV yuklab olish" onClick={exportCsv} disabled={loading} />
             <button
               type="button"
               className="btn btn-primary btn-sm"
@@ -643,7 +614,6 @@ export default function PaymentsPage() {
                           <td className="col-no">{gi + 1}</td>
                           <td>
                             <strong>{g.name}</strong>
-                            {g.category ? <span className="cell-muted"> · {g.category}</span> : null}
                           </td>
                           <td>{g.studentCount}</td>
                           <td>{g.debtors > 0 ? <span className="pay-debt">{g.debtors}</span> : 0}</td>
@@ -830,7 +800,7 @@ export default function PaymentsPage() {
                     <span className="list-no">{i + 1}</span>
                     <PersonCell name={formatPersonDisplay(s)} />
                     <span className={debt > 0 ? 'pay-debt' : 'cell-muted'}>
-                      {debt > 0 ? `${formatSom(debt)} so‘m qarz` : 'Qarz yo‘q'}
+                      {debt > 0 ? `${formatSom(debt)} qarz` : 'Qarz yo‘q'}
                     </span>
                   </button>
                 );
@@ -849,9 +819,11 @@ export default function PaymentsPage() {
       {payFor && (
         <Modal
           title={`To‘lov — ${formatPersonDisplay(payFor)}`}
-          subtitle={`Qarz: ${formatSom(payFor.debt)} so‘m`}
+          subtitle={`Qarz: ${formatSom(payFor.debt)}`}
           onClose={() => setPayFor(null)}
           footer={(
+            <>
+            <button type="button" className="btn btn-secondary" onClick={() => setPayFor(null)} disabled={saving}>Bekor</button>
             <button type="button" className="btn btn-primary" onClick={submitPayment} disabled={saving}>
               {saving
                 ? 'Saqlanmoqda...'
@@ -859,6 +831,7 @@ export default function PaymentsPage() {
                   ? 'Qabul qilish'
                   : 'To‘lov linki yaratish'}
             </button>
+            </>
           )}
         >
           {modalError && <div className="alert alert-error">{modalError}</div>}

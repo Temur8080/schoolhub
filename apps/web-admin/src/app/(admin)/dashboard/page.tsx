@@ -10,15 +10,13 @@ import { formatPersonName } from '@/lib/format-text';
 interface DashboardOps {
   vehiclesActive: number;
   gpsOnline: number;
-  practiceAreas: number;
   camerasOnline: number;
   camerasTotal: number;
   openLeads: number;
-  todayPractical: number;
-  todayTheory: number;
-  polygonVisitsToday: number;
-  driveDistanceKmToday: number;
-  trackedLessonsToday: number;
+  lessonsToday: number;
+  presentToday: number;
+  absentToday: number;
+  attendanceRateToday: number | null;
   alertsOpen: number;
 }
 
@@ -29,7 +27,6 @@ interface DashboardData {
   /** null — foydalanuvchida moliya / hisobot huquqi yo'q */
   monthlyRevenue: number | null;
   recentEnrollments: number;
-  passRate: number;
   ops?: DashboardOps;
 }
 
@@ -46,7 +43,7 @@ interface Trend {
 }
 
 interface Workload {
-  instructors: Array<{
+  teachers: Array<{
     firstName: string;
     lastName: string;
     todayLessons: number;
@@ -55,7 +52,6 @@ interface Workload {
   }>;
   vehicles: Array<{
     plateNumber: string;
-    todayLessons: number;
   }>;
 }
 
@@ -78,15 +74,13 @@ type Period = '3' | '6' | '12';
 const EMPTY_OPS: DashboardOps = {
   vehiclesActive: 0,
   gpsOnline: 0,
-  practiceAreas: 0,
   camerasOnline: 0,
   camerasTotal: 0,
   openLeads: 0,
-  todayPractical: 0,
-  todayTheory: 0,
-  polygonVisitsToday: 0,
-  driveDistanceKmToday: 0,
-  trackedLessonsToday: 0,
+  lessonsToday: 0,
+  presentToday: 0,
+  absentToday: 0,
+  attendanceRateToday: null,
   alertsOpen: 0,
 };
 
@@ -369,7 +363,7 @@ export default function DashboardPage() {
   const totalStudents = data?.totalStudents ?? 0;
   const studying = data?.activeStudents ?? 0;
   const otherStudents = Math.max(0, totalStudents - studying);
-  const lessonsToday = ops.todayPractical + ops.todayTheory;
+  const lessonsToday = ops.lessonsToday;
 
   const att = attendance;
   const attScheduled = att ? att.total - (att.noSchedule ?? 0) : 0;
@@ -384,7 +378,7 @@ export default function DashboardPage() {
       ? `${att.total} xodim · dam olish kuni`
       : [att.late ? `${att.late} kechikkan` : null, att.absent ? `${att.absent} kelmagan` : null].filter(Boolean).join(' · ') || 'Hammasi joyida';
 
-  const instructors = (workload?.instructors ?? [])
+  const instructors = (workload?.teachers ?? [])
     .slice()
     .sort((a, b) => b.weekLessons - a.weekLessons || b.todayLessons - a.todayLessons);
   const anyWorkload = instructors.some((i) => i.weekLessons > 0 || i.todayLessons > 0);
@@ -465,7 +459,7 @@ export default function DashboardPage() {
           tone="amber"
           label="Bugungi darslar"
           value={formatNumber(lessonsToday)}
-          foot={<span className="dsh-muted">{ops.todayPractical} amaliy · {ops.todayTheory} nazariy</span>}
+          foot={<span className="dsh-muted">Dars jadvali bo‘yicha</span>}
           href="/timetable"
           loading={busy}
         />
@@ -525,9 +519,8 @@ export default function DashboardPage() {
             </div>
           </header>
           <div className="dsh-today__list">
-            <TodayRow icon="car" tone="amber" label="Amaliy darslar" value={busy ? <Skel w={24} /> : ops.todayPractical} sub={`${ops.trackedLessonsToday} ta trek yozilgan`} href="/timetable" />
-            <TodayRow icon="book" tone="blue" label="Nazariy darslar" value={busy ? <Skel w={24} /> : ops.todayTheory} href="/timetable" />
-            <TodayRow icon="flag" tone="teal" label="Poligon kirishlari" value={busy ? <Skel w={24} /> : ops.polygonVisitsToday} sub={`${formatNumber(ops.driveDistanceKmToday, 1)} km yurilgan`} href="/avtopark?tab=poligon" />
+            <TodayRow icon="book" tone="blue" label="Darslar" value={busy ? <Skel w={24} /> : ops.lessonsToday} sub="Bugungi jadval" href="/timetable" />
+            <TodayRow icon="students" tone="teal" label="O‘quvchilar davomati" value={busy ? <Skel w={24} /> : (ops.attendanceRateToday == null ? '—' : `${ops.attendanceRateToday}%`)} sub={ops.absentToday ? `${ops.absentToday} ta dars qoldirilgan` : 'Kelmaganlar yo‘q'} href="/attendance" />
             <TodayRow icon="users" tone="green" label="Xodimlar ishda" value={busy ? <Skel w={24} /> : attLabel} sub={attSub} href="/staff-attendance" />
             <TodayRow icon="alert" tone={ops.alertsOpen > 0 ? 'rose' : 'slate'} label="Ochiq ogohlantirishlar" value={busy ? <Skel w={24} /> : ops.alertsOpen} sub="GPS: tezlik, geozona" href="/notifications" />
             <TodayRow icon="chat" tone="violet" label="Yangi arizalar (CRM)" value={busy ? <Skel w={24} /> : ops.openLeads} href="/crm" />
@@ -540,13 +533,13 @@ export default function DashboardPage() {
         <StatusCard
           icon="gps"
           tone="teal"
-          title="Avtopark"
+          title="Avtobuslar"
           href="/avtopark"
           linkLabel="Ochish"
           main={formatNumber(ops.vehiclesActive)}
-          mainLabel="faol mashina"
+          mainLabel="faol avtobus"
           progress={ops.vehiclesActive ? pctOf(ops.gpsOnline, ops.vehiclesActive) : null}
-          progressLabel={<><b>{ops.gpsOnline}</b> tasida GPS jonli · {ops.practiceAreas} ta poligon</>}
+          progressLabel={<><b>{ops.gpsOnline}</b> tasida GPS jonli</>}
           loading={busy}
         />
         <StatusCard
@@ -573,23 +566,23 @@ export default function DashboardPage() {
           linkLabel="Ro‘yxat"
           main={formatNumber(data?.totalGroups ?? 0)}
           mainLabel="faol sinf"
-          progress={data && data.passRate > 0 ? data.passRate : null}
+          progress={ops.attendanceRateToday}
           progressLabel={
-            data && data.passRate > 0
-              ? <><b>{data.passRate}%</b> imtihondan o‘tish ko‘rsatkichi</>
-              : 'Imtihon natijalari hali kiritilmagan'
+            ops.attendanceRateToday != null
+              ? <><b>{ops.attendanceRateToday}%</b> bugungi davomat</>
+              : 'Bugun davomat hali belgilanmagan'
           }
           loading={busy}
         />
       </section>
 
-      {/* ---------- instructors + students ---------- */}
+      {/* ---------- teachers + students ---------- */}
       <section className="dsh-row dsh-row--main">
         <section className="dsh-card dsh-instr">
           <header className="dsh-card__head">
             <div>
-              <h2 className="dsh-card__title">Instruktorlar yuklamasi</h2>
-              <p className="dsh-card__sub">Bugungi va haftalik amaliy darslar</p>
+              <h2 className="dsh-card__title">O‘qituvchilar yuklamasi</h2>
+              <p className="dsh-card__sub">Bugungi va haftalik darslar (jadval bo‘yicha)</p>
             </div>
             <Link href="/timetable" className="dsh-link">Jadval <Icon name="arrow" size={14} /></Link>
           </header>
@@ -598,11 +591,11 @@ export default function DashboardPage() {
               {Array.from({ length: 4 }, (_, i) => <div key={i} className="dsh-chart-skel" style={{ height: 36 }} />)}
             </div>
           ) : instructors.length === 0 ? (
-            <div className="dsh-empty">Instruktorlar topilmadi</div>
+            <div className="dsh-empty">O‘qituvchilar topilmadi</div>
           ) : (
             <>
               {!anyWorkload && (
-                <p className="dsh-note">Bu hafta hali amaliy dars rejalashtirilmagan.</p>
+                <p className="dsh-note">Dars jadvali hali tuzilmagan.</p>
               )}
               <ul className="dsh-instr__list">
                 {instructors.slice(0, 8).map((i, idx) => {

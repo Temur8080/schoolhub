@@ -13,7 +13,7 @@ export class LocationsController {
     @Get('group-leader/today')
     @Roles(UserRole.CLASS_TEACHER)
     @ApiOperation({
-        summary: 'Sinf rahbari: ish vaqti, darslar, kelgan/kelmagan',
+        summary: 'Sinf rahbari: ish vaqti, bugungi darslar va davomat, qarzdorlar',
     })
     async leaderToday(
     @CurrentUser()

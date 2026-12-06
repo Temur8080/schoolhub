@@ -3,17 +3,10 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { VehicleServiceKind, VehicleStatus } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 
-const CATEGORY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9+/\-]{0,15}$/;
-
 export class CreateVehicleDto {
     @ApiProperty()
     @IsString()
     plateNumber!: string;
-    @ApiProperty({ example: 'B' })
-    @IsString()
-    @MaxLength(16)
-    @Matches(CATEGORY_PATTERN, { message: 'Kategoriya noto‘g‘ri formatda' })
-    category!: string;
     @ApiPropertyOptional()
     @IsOptional()
     @IsString()
@@ -36,12 +29,12 @@ export class CreateVehicleDto {
     @Type(() => Number)
     @IsInt()
     @Min(1)
-    @Max(8)
+    @Max(80)
     studentCapacity?: number;
-    @ApiPropertyOptional({ description: 'Biriktiriladigan instruktor/hodim ID' })
+    @ApiPropertyOptional({ description: 'Biriktiriladigan haydovchi ID' })
     @IsOptional()
     @IsString()
-    assignedInstructorId?: string;
+    assignedDriverId?: string;
     @ApiPropertyOptional({ description: 'Default marshrut ID' })
     @IsOptional()
     @IsString()
@@ -52,12 +45,6 @@ export class UpdateVehicleDto {
     @IsOptional()
     @IsString()
     plateNumber?: string;
-    @ApiPropertyOptional({ example: 'B' })
-    @IsOptional()
-    @IsString()
-    @MaxLength(16)
-    @Matches(CATEGORY_PATTERN, { message: 'Kategoriya noto‘g‘ri formatda' })
-    category?: string;
     @ApiPropertyOptional()
     @IsOptional()
     @IsString()
@@ -73,7 +60,7 @@ export class UpdateVehicleDto {
     @ApiPropertyOptional()
     @IsOptional()
     @IsString()
-    assignedInstructorId?: string | null;
+    assignedDriverId?: string | null;
     @ApiPropertyOptional()
     @IsOptional()
     @IsString()
@@ -93,7 +80,7 @@ export class UpdateVehicleDto {
     @Type(() => Number)
     @IsInt()
     @Min(1)
-    @Max(8)
+    @Max(80)
     studentCapacity?: number;
     @ApiPropertyOptional({ description: 'Har necha km da yoqilg‘i quyish (null = o‘chirish)', nullable: true })
     @IsOptional()
@@ -111,28 +98,6 @@ export class UpdateVehicleFuelRefillDto {
     @Min(0)
     @Max(50000)
     intervalKm?: number | null;
-}
-export class AddLicenseCategoryDto {
-    @ApiProperty({ example: 'BC' })
-    @IsString()
-    @MaxLength(16)
-    @Matches(CATEGORY_PATTERN, { message: 'Kategoriya noto‘g‘ri formatda (masalan: B, A1, BC)' })
-    category!: string;
-}
-
-export class SetLicenseCategoryPriceDto {
-    @ApiProperty({ example: 'B' })
-    @IsString()
-    @MaxLength(16)
-    @Matches(CATEGORY_PATTERN, { message: 'Kategoriya noto‘g‘ri formatda (masalan: B, A1, BC)' })
-    category!: string;
-
-    @ApiProperty({ example: 3500000, description: 'Kurs narxi (so‘m). 0 yoki null — narxni olib tashlash' })
-    @IsOptional()
-    @Type(() => Number)
-    @IsNumber({ maxDecimalPlaces: 2 })
-    @Min(0)
-    price?: number | null;
 }
 
 export class CreateVehicleServiceRecordDto {

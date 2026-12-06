@@ -14,6 +14,7 @@ import { Permission, hasPermission } from '@/lib/permissions';
 import { MoneyInput } from '@/components/ui/FormattedInputs';
 import { formatMoney, formatPercentDelta } from '@/lib/format';
 import { formatPersonName } from '@/lib/format-text';
+import { ToolbarDownloadButton } from '@/components/ui/ToolbarIcons';
 
 type ExpenseSource = 'MANUAL' | 'VEHICLE_SERVICE' | 'PAYROLL';
 type Tab = 'list' | 'analysis';
@@ -426,12 +427,9 @@ export default function ExpensesPage() {
     <div>
       <PageHeader
         title="Xarajatlar"
-        description={`Umumiy chiqimlar, avtoservis va ish haqi — ${period}`}
         actions={(
           <>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => void exportCsv()} disabled={exporting || loading || !total}>
-              {exporting ? 'CSV...' : 'CSV'}
-            </button>
+            <ToolbarDownloadButton label="CSV yuklab olish" onClick={() => void exportCsv()} disabled={exporting || loading || !total} />
             <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>
               + Xarajat
             </button>
@@ -517,18 +515,6 @@ export default function ExpensesPage() {
               applyRange({ month, from: full.from, to: full.to });
             }}
           />
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => {
-              const m = localMonthValue();
-              const full = defaultMonthRange(m);
-              applyRange({ month: m, from: full.from, to: full.to });
-            }}
-            disabled={month === localMonthValue() && isFullMonth}
-          >
-            Joriy oy
-          </button>
         </div>
       </div>
 
@@ -557,7 +543,7 @@ export default function ExpensesPage() {
           <input
             className="input students-filter-select exp-search"
             type="search"
-            placeholder="Sarlavha, izoh, mashina, xodim"
+            placeholder="Sarlavha, izoh, avtobus, xodim"
             aria-label="Qidiruv"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -627,7 +613,7 @@ export default function ExpensesPage() {
                       {item.refLabel ? ` · ${item.refLabel}` : ''}
                       {item.description ? ` · ${item.description}` : ''}
                       {item.source === 'VEHICLE_SERVICE' && (
-                        <> · <Link href="/avtopark">Avtopark</Link></>
+                        <> · <Link href="/avtopark">Avtobuslar</Link></>
                       )}
                       {item.source === 'PAYROLL' && (
                         <> · <Link href="/payroll">Ish haqi</Link></>
@@ -665,8 +651,7 @@ export default function ExpensesPage() {
       {tab === 'analysis' && (
         <div className="pay-stack">
           <section className="card card-pad">
-            <h2 style={{ margin: '0 0 4px', fontSize: 16 }}>Kunlik chiqim</h2>
-            <p className="cell-muted" style={{ margin: '0 0 16px' }}>{period} · so‘m</p>
+            <h2 style={{ margin: '0 0 16px', fontSize: 16 }}>Kunlik chiqim</h2>
             {dayPoints.every((p) => p.value === 0) ? (
               <div className="empty empty--state">Bu davrda xarajat yo‘q</div>
             ) : (
@@ -783,7 +768,7 @@ export default function ExpensesPage() {
                     onChange={(e) => setForm((f) => ({ ...f, quantityM3: e.target.value }))}
                     placeholder="Masalan: 100"
                   />
-                  <small className="field-hint">Oldindan to‘langan metan — keyin servisda mashinalarga taqsimlanadi</small>
+                  <small className="field-hint">Oldindan to‘langan metan — keyin servisda avtobuslarga taqsimlanadi</small>
                 </div>
                 <div>
                   <label className="field-label">Quyish shaxobchasi</label>

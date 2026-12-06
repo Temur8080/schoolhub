@@ -114,18 +114,6 @@ class RoleAccess {
       );
 
   /// Imtihonlar / baholash (yozish + natija)
-  static bool canManageExams(Map<String, dynamic>? user) => _roleOrPerm(
-        user,
-        permissions: const ['STUDENTS_MANAGE'],
-        defaultRoles: const [
-          'DIRECTOR',
-          'MODERATOR',
-          'REGISTRAR',
-          'CLASS_TEACHER',
-          'HEAD_TEACHER',
-        ],
-      );
-
   /// Boshqaruv (admin) tab — berilgan huquqlarga qarab (rol bloklanmaydi).
   static bool showAdminHub(Map<String, dynamic>? user) {
     if (isOrgAdmin(user)) return true;
@@ -195,6 +183,20 @@ class RoleAccess {
           'HEAD_TEACHER',
         ],
       );
+
+  /// Dars davomati (API: `/app/attendance/*`). O‘qituvchi — o‘z darslari, sinf rahbari — o‘z sinfi.
+  static bool canViewLessonAttendance(Map<String, dynamic>? user) {
+    const roles = [
+      'DIRECTOR',
+      'MODERATOR',
+      'HEAD_TEACHER',
+      'CLASS_TEACHER',
+      'TEACHER',
+      'REGISTRAR',
+      'ACCOUNTANT',
+    ];
+    return roles.contains(user?['role']) || isPlatformAdmin(user);
+  }
 
   static bool canManageCrm(Map<String, dynamic>? user) => _roleOrPerm(
         user,

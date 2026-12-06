@@ -648,10 +648,6 @@ class _FaceIdVerifyDialogState extends State<FaceIdVerifyDialog>
                           ),
                           backgroundColor:
                               Colors.black.withValues(alpha: 0.28),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
                         ),
                       ),
                     ),

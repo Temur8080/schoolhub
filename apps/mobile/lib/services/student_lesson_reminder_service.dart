@@ -46,7 +46,7 @@ class StudentLessonReminderService {
         const AndroidNotificationChannel(
           _channelId,
           _channelName,
-          description: 'Amaliy va nazariy dars oldidan eslatmalar',
+          description: 'Darslar boshlanishidan oldin eslatma',
           importance: Importance.high,
         ),
       );
@@ -85,24 +85,23 @@ class StudentLessonReminderService {
       final when = localStart.subtract(remindBefore);
       if (!when.isAfter(now)) continue;
 
-      final isPractical = lesson['type'] == 'PRACTICAL';
-      final kind = isPractical ? 'Amaliy' : 'Nazariy';
-      final title = lesson['title']?.toString().trim();
+      final subject = lesson['title']?.toString().trim() ?? '';
       final hh = localStart.hour.toString().padLeft(2, '0');
       final mm = localStart.minute.toString().padLeft(2, '0');
-      final body =
-          '$kind darsingiz $hh:$mm da boshlanadi. ${remindBefore.inMinutes} daqiqadan so‘ng keling.';
+      final body = subject.isEmpty
+          ? 'Darslar $hh:$mm da boshlanadi.'
+          : 'Birinchi dars — $subject, $hh:$mm da boshlanadi.';
 
       await _plugin.zonedSchedule(
         id: id++,
-        title: title?.isNotEmpty == true ? title! : '$kind dars eslatmasi',
+        title: 'Dars eslatmasi',
         body: body,
         scheduledDate: tz.TZDateTime.from(when, tz.local),
         notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
             _channelId,
             _channelName,
-            channelDescription: 'Amaliy va nazariy dars oldidan eslatmalar',
+            channelDescription: 'Darslar boshlanishidan oldin eslatma',
             importance: Importance.high,
             priority: Priority.high,
             icon: '@mipmap/ic_launcher',
@@ -114,7 +113,7 @@ class StudentLessonReminderService {
           ),
         ),
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        payload: '${lesson['type']}:${lesson['id']}',
+        payload: 'LESSON:${lesson['id']}',
       );
     }
   }

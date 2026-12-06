@@ -1,12 +1,13 @@
 'use client';
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from 'react';
 
+/** O‘lcham app/controls.css dagi --control-h / --control-r bilan bir xil. */
 const squareStyle: CSSProperties = {
-  width: 44,
-  height: 44,
+  width: 'var(--control-h)',
+  height: 'var(--control-h)',
   padding: 0,
-  borderRadius: 12,
-  fontSize: 24,
+  borderRadius: 'var(--control-r)',
+  fontSize: 18,
   lineHeight: 1,
   flexShrink: 0,
   display: 'inline-flex',

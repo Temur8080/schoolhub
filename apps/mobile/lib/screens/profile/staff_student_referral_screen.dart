@@ -334,63 +334,12 @@ class _ReferralFormSheetState extends State<_ReferralFormSheet> {
   final _last = TextEditingController();
   final _phone = TextEditingController(text: uzPhonePrefix);
   final _pinfl = TextEditingController();
-  List<String> _categories = const ['B'];
-  String _category = 'B';
-  bool _categoriesLoading = true;
-  String? _transmission;
-  String? _fuel;
-  String? _driverGender;
   bool _saving = false;
   String? _error;
   Uint8List? _passportBytes;
   String? _passportName;
   Uint8List? _medBytes;
   String? _medName;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadCategories();
-  }
-
-  Future<void> _loadCategories() async {
-    try {
-      final res = await ApiClient.get('/app/license-categories');
-      if (!mounted) return;
-      if (res.statusCode == 200) {
-        final body = jsonDecode(res.body);
-        final list = <String>[];
-        if (body is Map) {
-          final cats = body['categories'];
-          if (cats is List) {
-            for (final e in cats) {
-              final s = e?.toString().trim() ?? '';
-              if (s.isNotEmpty) list.add(s);
-            }
-          }
-          if (list.isEmpty) {
-            final defaults = body['defaults'];
-            if (defaults is List) {
-              for (final e in defaults) {
-                final s = e?.toString().trim() ?? '';
-                if (s.isNotEmpty) list.add(s);
-              }
-            }
-          }
-        }
-        if (list.isNotEmpty) {
-          setState(() {
-            _categories = list;
-            _category = list.contains(_category) ? _category : list.first;
-            _categoriesLoading = false;
-          });
-          return;
-        }
-      }
-    } catch (_) {}
-    if (!mounted) return;
-    setState(() => _categoriesLoading = false);
-  }
 
   @override
   void dispose() {
@@ -438,10 +387,6 @@ class _ReferralFormSheetState extends State<_ReferralFormSheet> {
       'lastName': last,
       if (phone.isNotEmpty) 'phone': phone,
       if (_pinfl.text.trim().isNotEmpty) 'pinfl': _pinfl.text.trim(),
-      'category': _category,
-      if (_transmission != null) 'preferredTransmission': _transmission,
-      if (_fuel != null) 'preferredFuelType': _fuel,
-      if (_driverGender != null) 'preferredDriverGender': _driverGender,
     });
     if (!mounted) return;
     if (res.statusCode != 200 && res.statusCode != 201) {
@@ -553,65 +498,6 @@ class _ReferralFormSheetState extends State<_ReferralFormSheet> {
                 keyboardType: TextInputType.number,
               ),
               const SizedBox(height: 10),
-              DropdownButtonFormField<String>(
-                key: ValueKey('cat-${_categories.join(',')}-$_category'),
-                initialValue: _categories.contains(_category)
-                    ? _category
-                    : (_categories.isNotEmpty ? _categories.first : null),
-                decoration: InputDecoration(
-                  labelText: l10n.category,
-                  suffixIcon: _categoriesLoading
-                      ? const Padding(
-                          padding: EdgeInsets.all(12),
-                          child: SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                        )
-                      : null,
-                ),
-                items: [
-                  for (final c in _categories)
-                    DropdownMenuItem(value: c, child: Text(c)),
-                ],
-                onChanged: _categoriesLoading
-                    ? null
-                    : (v) {
-                        if (v != null) setState(() => _category = v);
-                      },
-              ),
-              const SizedBox(height: 14),
-              _PrefChipRow(
-                label: 'Mashina',
-                value: _transmission,
-                options: const [
-                  ('AUTOMATIC', 'Avtomat'),
-                  ('MANUAL', 'Mexanik'),
-                ],
-                onChanged: (v) => setState(() => _transmission = v),
-              ),
-              const SizedBox(height: 8),
-              _PrefChipRow(
-                label: 'Yoqilg‘i',
-                value: _fuel,
-                options: const [
-                  ('PETROL', 'Metan'),
-                  ('ELECTRIC', 'Elektr'),
-                ],
-                onChanged: (v) => setState(() => _fuel = v),
-              ),
-              const SizedBox(height: 8),
-              _PrefChipRow(
-                label: 'Haydovchi',
-                value: _driverGender,
-                options: const [
-                  ('FEMALE', 'Ayol'),
-                  ('MALE', 'Erkak'),
-                ],
-                onChanged: (v) => setState(() => _driverGender = v),
-              ),
-              const SizedBox(height: 14),
               Text(
                 l10n.referralDocsHint,
                 style: TextStyle(fontSize: 12, color: AppColors.textMuted),
@@ -657,54 +543,6 @@ class _ReferralFormSheetState extends State<_ReferralFormSheet> {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _PrefChipRow extends StatelessWidget {
-  const _PrefChipRow({
-    required this.label,
-    required this.value,
-    required this.options,
-    required this.onChanged,
-  });
-
-  final String label;
-  final String? value;
-  final List<(String, String)> options;
-  final ValueChanged<String?> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        SizedBox(
-          width: 78,
-          child: Text(
-            label,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-          ),
-        ),
-        Expanded(
-          child: Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            alignment: WrapAlignment.end,
-            children: [
-              for (final opt in options)
-                ChoiceChip(
-                  label: Text(opt.$2),
-                  selected: value == opt.$1,
-                  onSelected: (selected) {
-                    onChanged(selected ? opt.$1 : null);
-                  },
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }

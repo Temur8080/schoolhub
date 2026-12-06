@@ -6,7 +6,7 @@ import { Observable } from 'rxjs';
 import type { Request, Response } from 'express';
 import { CamerasService } from './cameras.service';
 import { CamerasHlsProxyService } from './cameras-hls-proxy.service';
-import { AgentCameraStatusDto, AgentHeartbeatDto, AgentSnapshotDto, AgentSyncCamerasDto, CreateCameraAgentDto, CreateSecurityCameraDto, UpdateCameraAgentDto, CreateCameraRoomDto, UpdateCameraCredentialsDto, UpdateCameraRoomDto, UpdateSecurityCameraDto, } from './cameras.dto';
+import { AgentCameraStatusDto, AgentHeartbeatDto, AgentSnapshotDto, AgentSyncCamerasDto, CreateCameraAgentDto, CreateSecurityCameraDto, UpdateCameraAgentDto, UpdateCameraCredentialsDto, UpdateSecurityCameraDto, } from './cameras.dto';
 import { Roles, RequirePermissions, Public } from '../common/decorators';
 import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
 
@@ -54,7 +54,7 @@ export class CamerasAgentController {
         return this.service.agentGetStreamConfig(agentAuthFromRequest(req, token, wgIp));
     }
     @Get('monitor/board')
-    @ApiOperation({ summary: 'TV monitor: bugungi amaliy jadval + kameralar' })
+    @ApiOperation({ summary: 'TV monitor: kameralar' })
     monitorBoard(
     @Req()
     req: Request, 
@@ -123,56 +123,6 @@ export class CamerasController {
         data: string;
     }> {
         return this.service.getLiveStream(organizationId);
-    }
-    @Get('rooms/list')
-    @RequirePermissions(Permission.CAMERAS_VIEW)
-    @ApiOperation({ summary: 'Xonalar ro\'yxati' })
-    listRooms(
-    @Param('organizationId')
-    organizationId: string, 
-    @CurrentUser()
-    user: JwtPayload, 
-    @Query('branchId')
-    branchId?: string) {
-        return this.service.listRooms(organizationId, user, branchId);
-    }
-    @Post('rooms')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.SUPER_ADMIN)
-    @RequirePermissions(Permission.CAMERAS_VIEW)
-    createRoom(
-    @Param('organizationId')
-    organizationId: string, 
-    @CurrentUser()
-    user: JwtPayload, 
-    @Body()
-    dto: CreateCameraRoomDto) {
-        return this.service.createRoom(organizationId, user, dto);
-    }
-    @Patch('rooms/:roomId')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.SUPER_ADMIN)
-    @RequirePermissions(Permission.CAMERAS_VIEW)
-    updateRoom(
-    @Param('organizationId')
-    organizationId: string, 
-    @Param('roomId')
-    roomId: string, 
-    @CurrentUser()
-    user: JwtPayload, 
-    @Body()
-    dto: UpdateCameraRoomDto) {
-        return this.service.updateRoom(organizationId, roomId, user, dto);
-    }
-    @Delete('rooms/:roomId')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.SUPER_ADMIN)
-    @RequirePermissions(Permission.CAMERAS_VIEW)
-    deleteRoom(
-    @Param('organizationId')
-    organizationId: string, 
-    @Param('roomId')
-    roomId: string, 
-    @CurrentUser()
-    user: JwtPayload) {
-        return this.service.deleteRoom(organizationId, roomId, user);
     }
     @Get('agents/list')
     @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.SUPER_ADMIN)

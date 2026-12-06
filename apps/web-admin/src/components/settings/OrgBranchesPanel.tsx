@@ -165,10 +165,13 @@ export function OrgBranchesPanel() {
                     onClose={() => setEditing(null)}
                     size="sm"
                     footer={(
+                        <>
+                        <button type="button" className="btn btn-secondary" onClick={() => setEditing(null)} disabled={saving}>Bekor</button>
                         <button type="button" className="btn btn-primary" onClick={saveEdit} disabled={saving || !form.name.trim()}>
                             {saving ? 'Saqlanmoqda...' : 'Saqlash'}
                         </button>
-                    )}
+                        </>
+                      )}
                 >
                     {error && <div className="alert alert-error">{error}</div>}
                     <FormSection title="Asosiy">

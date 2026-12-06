@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException, ForbiddenException, } from '@nestjs/common';
-import { Prisma, DocumentType, StaffPayrollAdjustmentType, StudentStatus, UserRole, AttendanceStatus, LessonType, ContractStatus, } from '@prisma/client';
+import { Prisma, DocumentType, StaffPayrollAdjustmentType, StudentStatus, UserRole, AttendanceStatus, ContractStatus, InvoiceStatus, } from '@prisma/client';
 import { Permission, hasPermission, isPlatformRole, normalizePhone, MAX_GROUP_SIZE, ROLE_LABELS } from '@schoolhub/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { recordStudentBalanceAdjustment } from '../payments/student-balance.util';
@@ -10,7 +10,7 @@ import { JwtPayload } from '../common/current-user.decorator';
 import { InAppNotificationsService } from '../notifications/in-app-notifications.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ContractsService } from '../contracts/contracts.service';
-import { isGroupFinished, isStudyFinished } from '../common/student-access.service';
+import { isGroupFinished } from '../common/student-access.service';
 import { v4 as uuidv4 } from 'uuid';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -233,20 +233,8 @@ export class StudentsService {
             return { group: { leaderId: user.sub } };
         }
         if (user.role === UserRole.TEACHER) {
-            return { group: { theoryTeacherId: user.sub } };
-        }
-        if (user.role === UserRole.DRIVER) {
-            return {
-                OR: [
-                    { group: { instructors: { some: { instructorId: user.sub } } } },
-                    { schedules: { some: { instructorId: user.sub } } },
-                    {
-                        schedules: {
-                            some: { vehicle: { assignedInstructorId: user.sub } },
-                        },
-                    },
-                ],
-            };
+            // O‘qituvchi — o‘zi dars beradigan sinflar o‘quvchilari
+            return { group: { subjects: { some: { teacherId: user.sub } } } };
         }
         throw new ForbiddenException('O‘quvchilar ro‘yxatiga ruxsat yo‘q');
     }
@@ -531,10 +519,6 @@ export class StudentsService {
                         middleName: dto.middleName,
                         phone,
                         pinfl: dto.pinfl,
-                        category: dto.category ?? group?.category,
-                        preferredTransmission: dto.preferredTransmission,
-                        preferredFuelType: dto.preferredFuelType,
-                        preferredDriverGender: dto.preferredDriverGender,
                         branchId: group?.branchId ?? dto.branchId,
                         groupId: group?.id ?? null,
                         address: dto.address,
@@ -542,7 +526,7 @@ export class StudentsService {
                         status: group ? StudentStatus.ENROLLED : StudentStatus.LEAD,
                         enrolledAt: group ? new Date() : null,
                         graduatedAt: group ? null : undefined,
-                        ...(dto.totalFee != null ? { totalFee: dto.totalFee } : {}),
+                        ...(dto.monthlyFee != null ? { monthlyFee: dto.monthlyFee } : {}),
                         ...(dto.paidAmount != null ? { paidAmount: dto.paidAmount } : {}),
                         ...(referrerId !== undefined ? { referredByUserId: referrerId } : {}),
                     },
@@ -640,10 +624,6 @@ export class StudentsService {
                     middleName: dto.middleName,
                     phone,
                     pinfl: dto.pinfl,
-                    category: dto.category ?? group?.category,
-                    preferredTransmission: dto.preferredTransmission,
-                    preferredFuelType: dto.preferredFuelType,
-                    preferredDriverGender: dto.preferredDriverGender,
                     branchId,
                     groupId: group?.id,
                     address: dto.address,
@@ -652,7 +632,7 @@ export class StudentsService {
                     userId: createdUser.id,
                     status: group ? StudentStatus.ENROLLED : StudentStatus.LEAD,
                     enrolledAt: group ? new Date() : undefined,
-                    ...(dto.totalFee != null ? { totalFee: dto.totalFee } : {}),
+                    ...(dto.monthlyFee != null ? { monthlyFee: dto.monthlyFee } : {}),
                     ...(dto.paidAmount != null ? { paidAmount: dto.paidAmount } : {}),
                     ...(referrerId ? { referredByUserId: referrerId } : {}),
                 },
@@ -768,10 +748,6 @@ export class StudentsService {
                     middleName: dto.middleName?.trim(),
                     phone,
                     pinfl: dto.pinfl?.trim() || null,
-                    category: dto.category ?? undefined,
-                    preferredTransmission: dto.preferredTransmission,
-                    preferredFuelType: dto.preferredFuelType,
-                    preferredDriverGender: dto.preferredDriverGender,
                     address: dto.address,
                     birthDate: dto.birthDate ? new Date(dto.birthDate) : undefined,
                     notes: dto.notes,
@@ -931,10 +907,6 @@ export class StudentsService {
                     phone: true,
                     birthDate: true,
                     address: true,
-                    category: true,
-                    preferredTransmission: true,
-                    preferredFuelType: true,
-                    preferredDriverGender: true,
                     status: true,
                     totalFee: true,
                     paidAmount: true,
@@ -986,10 +958,7 @@ export class StudentsService {
             include: {
                 group: {
                     include: {
-                        theoryTeacher: { select: { id: true, firstName: true, lastName: true, phone: true } },
-                        instructors: {
-                            include: { instructor: { select: { id: true, firstName: true, lastName: true, phone: true } } },
-                        },
+                        leader: { select: { id: true, firstName: true, lastName: true, phone: true } },
                     },
                 },
                 ...(canSeeReferrer
@@ -1012,18 +981,6 @@ export class StudentsService {
                 },
                 contracts: true,
                 payments: { orderBy: { createdAt: 'desc' } },
-                attendances: { take: 20, orderBy: { markedAt: 'desc' } },
-                testAttempts: { take: 10, orderBy: { completedAt: 'desc' } },
-                lessonProgress: { include: { module: true } },
-                certificates: true,
-                schedules: {
-                    select: {
-                        instructorId: true,
-                        vehicle: { select: { assignedInstructorId: true } },
-                    },
-                    take: 50,
-                    orderBy: { startAt: 'desc' },
-                },
             },
         });
         if (!student)
@@ -1037,17 +994,12 @@ export class StudentsService {
                 if (user.role === UserRole.CLASS_TEACHER && student.group?.leaderId !== user.sub) {
                     throw new ForbiddenException('Faqat o‘z sinfingizdagi o‘quvchilarni ko‘rishingiz mumkin');
                 }
-                else if (user.role === UserRole.TEACHER && student.group?.theoryTeacherId !== user.sub) {
-                    throw new ForbiddenException('Faqat o‘z sinfingizdagi o‘quvchilarni ko‘rishingiz mumkin');
-                }
-                else if (user.role === UserRole.DRIVER) {
-                    const inGroup = student.group?.instructors?.some((i) => i.instructorId === user.sub);
-                    const inSchedule = student.schedules?.some(
-                        (s) => s.instructorId === user.sub || s.vehicle?.assignedInstructorId === user.sub,
-                    );
-                    if (!inGroup && !inSchedule) {
-                        throw new ForbiddenException('Faqat sizga biriktirilgan o‘quvchilarni ko‘rishingiz mumkin');
-                    }
+                else if (user.role === UserRole.TEACHER) {
+                    const teaches = student.groupId
+                        ? await this.prisma.classSubject.count({ where: { groupId: student.groupId, teacherId: user.sub } })
+                        : 0;
+                    if (!teaches)
+                        throw new ForbiddenException('Faqat o‘zingiz dars beradigan sinf o‘quvchilarini ko‘rishingiz mumkin');
                 }
             }
             this.branchScope.assertBranchAccess(user, student.branchId);
@@ -1069,6 +1021,7 @@ export class StudentsService {
             where: { id },
             select: {
                 id: true,
+                organizationId: true,
                 firstName: true,
                 lastName: true,
                 middleName: true,
@@ -1076,7 +1029,6 @@ export class StudentsService {
                 pinfl: true,
                 birthDate: true,
                 address: true,
-                category: true,
                 status: true,
                 enrolledAt: true,
                 graduatedAt: true,
@@ -1085,21 +1037,19 @@ export class StudentsService {
                 paidAmount: true,
                 disciplineScore: true,
                 notes: true,
-                preferredTransmission: true,
                 branch: { select: { id: true, name: true } },
                 user: { select: { login: true } },
                 group: {
                     select: {
                         id: true,
                         name: true,
-                        category: true,
-                        kind: true,
+                        gradeLevel: true,
+                        letter: true,
                         startDate: true,
                         endDate: true,
                         isActive: true,
-                        theoryTeacher: person,
                         leader: person,
-                        instructors: { select: { instructor: person } },
+                        room: { select: { id: true, name: true } },
                     },
                 },
                 documents: {
@@ -1111,19 +1061,6 @@ export class StudentsService {
                     orderBy: { createdAt: 'desc' },
                     take: 1,
                 },
-                examResults: {
-                    select: {
-                        id: true,
-                        examType: true,
-                        status: true,
-                        score: true,
-                        passed: true,
-                        protocolNo: true,
-                        examinedAt: true,
-                        notes: true,
-                    },
-                    orderBy: { examinedAt: 'desc' },
-                },
                 disciplineEvents: {
                     select: { id: true, type: true, points: true, reason: true, createdAt: true, revokedAt: true },
                     orderBy: { createdAt: 'desc' },
@@ -1134,36 +1071,20 @@ export class StudentsService {
         if (!student)
             throw new NotFoundException('O‘quvchi topilmadi');
 
-        const now = new Date();
-        const groupId = student.group?.id;
-        const [theorySchedules, attendanceByStatus, bookings] = await Promise.all([
-            groupId
-                ? this.prisma.schedule.findMany({
-                    where: { groupId, lessonType: LessonType.THEORY },
-                    select: { startAt: true, endAt: true },
-                    orderBy: { startAt: 'desc' },
-                    take: 120,
-                })
-                : Promise.resolve([] as Array<{ startAt: Date; endAt: Date }>),
-            this.prisma.attendance.groupBy({
-                by: ['status'],
-                where: { studentId: id, schedule: { lessonType: LessonType.THEORY } },
-                _count: { _all: true },
-            }),
-            Promise.resolve([] as Array<{ startAt: Date; endAt: Date; status: string }>),
-        ]);
-
+        const year = await this.prisma.academicYear.findFirst({
+            where: { organizationId: student.organizationId, isCurrent: true },
+            select: { id: true },
+        });
+        const attendanceByStatus = await this.prisma.lessonAttendance.groupBy({
+            by: ['status'],
+            where: { studentId: id, ...(year ? { lesson: { academicYearId: year.id } } : {}) },
+            _count: { _all: true },
+        });
         const attendance = { PRESENT: 0, ABSENT: 0, LATE: 0, EXCUSED: 0 } as Record<string, number>;
         for (const row of attendanceByStatus)
             attendance[row.status] = row._count._all;
-        const theoryPast = theorySchedules.filter((s) => s.startAt < now).length;
         const attended = attendance.PRESENT + attendance.LATE;
-        const practical = {
-            total: bookings.filter((b) => b.status !== 'CANCELLED').length,
-            completed: bookings.filter((b) => b.status === 'COMPLETED').length,
-            upcoming: bookings.filter((b) => b.status !== 'CANCELLED' && b.status !== 'COMPLETED' && b.startAt >= now).length,
-            cancelled: bookings.filter((b) => b.status === 'CANCELLED').length,
-        };
+        const counted = attended + attendance.ABSENT;
 
         const totalFee = Number(student.totalFee) || 0;
         const paid = Number(student.paidAmount) || 0;
@@ -1176,66 +1097,28 @@ export class StudentsService {
                 login: account?.login ?? null,
                 group: undefined,
                 documents: undefined,
-                examResults: undefined,
                 disciplineEvents: undefined,
             },
-            group: student.group
-                ? {
-                    ...student.group,
-                    instructors: student.group.instructors.map((i) => i.instructor),
-                }
-                : null,
-            schedule: {
-                theory: StudentsService.weeklyPattern(theorySchedules),
-                practical: StudentsService.weeklyPattern(
-                    bookings.filter((b) => b.status !== 'CANCELLED'),
-                ),
-            },
+            group: student.group ?? null,
             finance: { totalFee, paid, debt: Math.max(0, totalFee - paid) },
             contract: contracts[0] ?? null,
             documents: student.documents,
-            exams: student.examResults,
             stats: {
-                theory: {
-                    lessonsHeld: theoryPast,
+                /** Joriy o‘quv yili bo‘yicha dars davomati */
+                attendance: {
                     marked: attendance.PRESENT + attendance.ABSENT + attendance.LATE + attendance.EXCUSED,
                     present: attendance.PRESENT,
                     late: attendance.LATE,
                     absent: attendance.ABSENT,
                     excused: attendance.EXCUSED,
-                    rate: theoryPast > 0 ? Math.round((attended / theoryPast) * 100) : 0,
+                    rate: counted > 0 ? Math.round((attended / counted) * 100) : null,
                 },
-                practical,
             },
             discipline: {
                 score: student.disciplineScore,
                 events: student.disciplineEvents,
             },
-            /** O‘qishi tugagan — darsga qo‘yib bo‘lmaydi, avval qayta tayyorlashga o‘tkaziladi */
-            studyFinished: student.group?.kind !== 'RETRAINING' && isStudyFinished(student),
         };
-    }
-
-    /** Darslardan haftalik naqsh: hafta kunlari (1=Du…7=Ya) va eng ko‘p uchragan vaqt (Toshkent). */
-    private static weeklyPattern(rows: Array<{ startAt: Date; endAt: Date }>) {
-        if (!rows.length)
-            return null;
-        const TZ_MS = 5 * 60 * 60 * 1000;
-        const days = new Set<number>();
-        const slots = new Map<string, number>();
-        const hm = (d: Date) => {
-            const t = new Date(d.getTime() + TZ_MS);
-            return `${String(t.getUTCHours()).padStart(2, '0')}:${String(t.getUTCMinutes()).padStart(2, '0')}`;
-        };
-        for (const r of rows) {
-            const local = new Date(r.startAt.getTime() + TZ_MS);
-            days.add(local.getUTCDay() === 0 ? 7 : local.getUTCDay());
-            const key = `${hm(r.startAt)}-${hm(r.endAt)}`;
-            slots.set(key, (slots.get(key) ?? 0) + 1);
-        }
-        const [top] = [...slots.entries()].sort((a, b) => b[1] - a[1]);
-        const [startTime, endTime] = top[0].split('-');
-        return { days: [...days].sort((a, b) => a - b), startTime, endTime };
     }
 
     async update(id: string, dto: UpdateStudentDto, user: JwtPayload) {
@@ -1306,16 +1189,6 @@ export class StudentsService {
                     ...(dto.pinfl !== undefined
                         ? { pinfl: dto.pinfl?.trim() || null }
                         : {}),
-                    ...(dto.category !== undefined ? { category: dto.category } : {}),
-                    ...(dto.preferredTransmission !== undefined
-                        ? { preferredTransmission: dto.preferredTransmission }
-                        : {}),
-                    ...(dto.preferredFuelType !== undefined
-                        ? { preferredFuelType: dto.preferredFuelType }
-                        : {}),
-                    ...(dto.preferredDriverGender !== undefined
-                        ? { preferredDriverGender: dto.preferredDriverGender }
-                        : {}),
                     ...(dto.status !== undefined ? { status: dto.status } : {}),
                     ...(dto.address !== undefined
                         ? { address: dto.address?.trim() || null }
@@ -1328,7 +1201,7 @@ export class StudentsService {
                         }
                         : {}),
                     ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
-                    ...(dto.totalFee !== undefined ? { totalFee: dto.totalFee } : {}),
+                    ...(dto.monthlyFee !== undefined ? { monthlyFee: dto.monthlyFee } : {}),
                     ...(dto.paidAmount !== undefined ? { paidAmount: dto.paidAmount } : {}),
                     ...(referrerId !== undefined ? { referredByUserId: referrerId } : {}),
                 },
@@ -1434,7 +1307,6 @@ export class StudentsService {
                 status: StudentStatus.ENROLLED,
                 enrolledAt: new Date(),
                 graduatedAt: null,
-                totalFee: dto.totalFee ?? student.totalFee,
                 branchId: group.branchId,
             },
         });
@@ -1812,12 +1684,18 @@ export class StudentsService {
     async getStudentFinance(user: JwtPayload) {
         if (!user.studentId)
             throw new BadRequestException('O‘quvchi profili topilmadi');
+        return this.financeForStudent(user.studentId);
+    }
+    /** O‘quvchi moliyasi (o‘quvchi va ota-ona kabineti uchun). Ruxsat chaqiruvchida tekshiriladi. */
+    async financeForStudent(studentId: string) {
         const student = await this.prisma.student.findUnique({
-            where: { id: user.studentId },
+            where: { id: studentId },
             select: {
                 id: true,
                 totalFee: true,
                 paidAmount: true,
+                monthlyFee: true,
+                group: { select: { monthlyFee: true } },
                 payments: {
                     orderBy: { createdAt: 'desc' },
                     take: 30,
@@ -1837,10 +1715,39 @@ export class StudentsService {
             throw new NotFoundException('O‘quvchi topilmadi');
         const totalFee = Number(student.totalFee);
         const paidAmount = Number(student.paidAmount);
+        // Oylik hisoblar (billing): totalFee = hisoblar yig‘indisi, qarz = to‘lanmagan qoldiq
+        const invoices = await this.prisma.invoice.findMany({
+            where: { studentId, status: { not: InvoiceStatus.CANCELLED } },
+            orderBy: { period: 'desc' },
+            take: 24,
+            select: {
+                id: true, period: true, baseAmount: true, discountAmount: true, discountReason: true,
+                amount: true, paidAmount: true, status: true, dueDate: true, paidAt: true,
+            },
+        });
+        const now = new Date();
+        const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
         return {
             totalFee,
             paidAmount,
             debt: Math.max(0, totalFee - paidAmount),
+            credit: Math.max(0, paidAmount - totalFee),
+            monthlyFee: student.monthlyFee != null
+                ? Number(student.monthlyFee)
+                : student.group?.monthlyFee != null ? Number(student.group.monthlyFee) : null,
+            invoices: invoices.map((i) => {
+                const open = i.status === InvoiceStatus.UNPAID || i.status === InvoiceStatus.PARTIAL;
+                return {
+                    ...i,
+                    baseAmount: Number(i.baseAmount),
+                    discountAmount: Number(i.discountAmount),
+                    amount: Number(i.amount),
+                    paidAmount: Number(i.paidAmount),
+                    remaining: Math.max(0, Number(i.amount) - Number(i.paidAmount)),
+                    dueDate: i.dueDate.toISOString().slice(0, 10),
+                    overdue: open && i.dueDate < today,
+                };
+            }),
             payments: student.payments.map((p) => ({
                 ...p,
                 amount: Number(p.amount),
@@ -1857,7 +1764,6 @@ export class StudentsService {
                     select: {
                         id: true,
                         name: true,
-                        category: true,
                         startDate: true,
                         endDate: true,
                         isActive: true,
@@ -1870,23 +1776,13 @@ export class StudentsService {
         const finished = student.status === StudentStatus.GRADUATED
             || Boolean(student.graduatedAt)
             || isGroupFinished(student.group);
-        const attendances = await this.prisma.attendance.findMany({
-            where: {
-                studentId: student.id,
-                status: { in: [AttendanceStatus.PRESENT, AttendanceStatus.LATE] },
-            },
-            select: {
-                schedule: { select: { lessonType: true } },
-            },
+        const attendanceRows = await this.prisma.lessonAttendance.groupBy({
+            by: ['status'],
+            where: { studentId: student.id },
+            _count: { _all: true },
         });
-        let theoryAttended = 0;
-        let practicalAttended = 0;
-        for (const row of attendances) {
-            if (row.schedule.lessonType === LessonType.THEORY)
-                theoryAttended += 1;
-            else if (row.schedule.lessonType === LessonType.PRACTICAL)
-                practicalAttended += 1;
-        }
+        const count = (st: AttendanceStatus) => attendanceRows.find((r) => r.status === st)?._count._all ?? 0;
+        const lessonsAttended = count(AttendanceStatus.PRESENT) + count(AttendanceStatus.LATE);
         const pendingContracts = await this.prisma.contract.count({
             where: { studentId: student.id, status: ContractStatus.SENT },
         });
@@ -1895,13 +1791,11 @@ export class StudentsService {
             status: student.status,
             groupId: student.group?.id ?? null,
             groupName: student.group?.name ?? null,
-            category: student.category,
             startDate: student.group?.startDate ?? student.enrolledAt ?? null,
             endDate: student.group?.endDate ?? student.graduatedAt ?? null,
             finished,
-            lessonsAttended: theoryAttended + practicalAttended,
-            theoryAttended,
-            practicalAttended,
+            lessonsAttended,
+            lessonsMissed: count(AttendanceStatus.ABSENT),
             pendingContracts,
             disciplineScore: student.disciplineScore,
             expelledAt: student.expelledAt,

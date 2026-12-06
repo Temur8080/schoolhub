@@ -11,6 +11,8 @@ type PassportContact = {
 
 type PassportStatOverrides = {
     vehicles?: number;
+    teachers?: number;
+    /** eski kalit */
     instructors?: number;
     groups?: number;
     studentsTotal?: number;
@@ -33,11 +35,6 @@ type PublicPassportConfig = {
 function asPassport(raw: unknown): PublicPassportConfig | null {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
     return raw as PublicPassportConfig;
-}
-
-function asStringArray(raw: unknown): string[] {
-    if (!Array.isArray(raw)) return [];
-    return raw.map((v) => String(v)).filter(Boolean);
 }
 
 function pickStat(override: unknown, live: number): number {
@@ -75,7 +72,6 @@ export class PublicOrgService {
                 licenseNo: true,
                 logoUrl: true,
                 primaryColor: true,
-                licenseCategories: true,
                 publicPassport: true,
                 region: { select: { name: true } },
                 district: { select: { name: true } },
@@ -121,7 +117,7 @@ export class PublicOrgService {
     async getPassport(slug: string) {
         const { org, passport } = await this.loadEnabledOrg(slug);
 
-        const [vehicles, instructors, groups, studentGroups] = await Promise.all([
+        const [vehicles, teachers, groups, studentGroups] = await Promise.all([
             this.prisma.vehicle.count({
                 where: { organizationId: org.id, status: VehicleStatus.ACTIVE },
             }),
@@ -129,10 +125,10 @@ export class PublicOrgService {
                 where: {
                     organizationId: org.id,
                     isActive: true,
-                    role: { in: [UserRole.DRIVER, UserRole.TEACHER] },
+                    role: { in: [UserRole.TEACHER, UserRole.CLASS_TEACHER, UserRole.HEAD_TEACHER] },
                 },
             }),
-            this.prisma.group.count({ where: { organizationId: org.id, isActive: true, kind: 'STANDARD' } }),
+            this.prisma.group.count({ where: { organizationId: org.id, isActive: true } }),
             this.prisma.student.groupBy({
                 by: ['status'],
                 where: { organizationId: org.id },
@@ -178,7 +174,6 @@ export class PublicOrgService {
             licenseNo: org.licenseNo,
             logoUrl: org.logoUrl,
             primaryColor: org.primaryColor || '#0f766e',
-            licenseCategories: asStringArray(org.licenseCategories),
             tagline:
                 passport.tagline?.trim() ||
                 'Zamonaviy xususiy maktab — sifatli ta’lim va ishonchli natija',
@@ -191,7 +186,7 @@ export class PublicOrgService {
             branches: org.branches,
             stats: {
                 vehicles: pickStat(passport.statsOverrides?.vehicles, vehicles),
-                instructors: pickStat(passport.statsOverrides?.instructors, instructors),
+                teachers: pickStat(passport.statsOverrides?.teachers ?? passport.statsOverrides?.instructors, teachers),
                 groups: pickStat(passport.statsOverrides?.groups, groups),
                 studentsTotal: pickStat(passport.statsOverrides?.studentsTotal, studentsTotal),
                 studentsLearning: pickStat(passport.statsOverrides?.studentsLearning, studentsLearning),

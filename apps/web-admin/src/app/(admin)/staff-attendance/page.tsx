@@ -501,7 +501,7 @@ export default function StaffAttendancePage() {
                           showDelete={false}
                           showMonitor={canViewFleetHistory}
                           onMonitor={() => setFleetHistoryStaff(row)}
-                          monitorTitle="Avtopark"
+                          monitorTitle="Avtobuslar"
                         />
                       </div>
                     </td>

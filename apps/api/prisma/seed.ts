@@ -1,6 +1,7 @@
-import { PrismaClient, UserRole, StudentStatus, LessonType } from '@prisma/client';
+import { PrismaClient, UserRole, StudentStatus } from '@prisma/client';
 import { ORG_PERMISSIONS } from '@schoolhub/shared';
 import * as bcrypt from 'bcrypt';
+import { allocateStudentInvoices } from '../src/billing/invoice-allocation.util';
 
 const prisma = new PrismaClient();
 
@@ -76,49 +77,6 @@ async function ensureDemoAttendance(organizationId: string) {
     }
   }
 }
-
-const YHQ_QUESTIONS = [
-  {
-    topic: 'Umumiy qoidalar',
-    textUz: 'Qizil chiroq yonganda haydovchi nima qilishi kerak?',
-    textRu: 'Что должен делать водитель при красном сигнале светофора?',
-    textEn: 'What should a driver do at a red traffic light?',
-    options: ['To\'xtashi kerak', 'Sekin harakatlanishi mumkin', 'Boshqa yo\'nalishga burilishi mumkin', 'Signal berib o\'tishi mumkin'],
-    correctIndex: 0,
-  },
-  {
-    topic: 'Belgilar',
-    textUz: '"To\'xtash taqiqlangan" belgisi qanday ko\'rinishda?',
-    textRu: 'Как выглядит знак "Остановка запрещена"?',
-    textEn: 'What does the "No stopping" sign look like?',
-    options: ['Ko\'k doira', 'Qizil doira', 'Sariq uchburchak', 'Yashil kvadrat'],
-    correctIndex: 1,
-  },
-  {
-    topic: 'Tezlik',
-    textUz: 'Aholi punktlarida yengil avtomobillar uchun maksimal tezlik?',
-    textRu: 'Максимальная скорость легковых автомобилей в населённых пунктах?',
-    textEn: 'Max speed for cars in residential areas?',
-    options: ['40 km/s', '60 km/s', '70 km/s', '90 km/s'],
-    correctIndex: 2,
-  },
-  {
-    topic: 'Chorraha',
-    textUz: 'Chorraxada birinchi o\'tish huquqiga ega bo\'ladi:',
-    textRu: 'На перекрёстке право проезда первым имеет:',
-    textEn: 'At an intersection, who has the right of way first?',
-    options: ['O\'ngdan kelgan', 'Chapdan kelgan', 'Asosiy yo\'ldan kelgan', 'Tezroq kelgan'],
-    correctIndex: 2,
-  },
-  {
-    topic: 'Tibbiy yordam',
-    textUz: 'YHQda birinchi tibbiy yordamda nafas olishni tiklash usuli?',
-    textRu: 'Метод восстановления дыхания при первой помощи на ДТП?',
-    textEn: 'First aid breathing recovery method?',
-    options: ['Yuzga suv sepish', 'Sun\'iy nafas olish', 'Ko\'tarib yurish', 'Issiq choy berish'],
-    correctIndex: 1,
-  },
-];
 
 async function main() {
   console.log('Seeding database...');
@@ -204,7 +162,7 @@ async function main() {
   const superHash = await bcrypt.hash('admin123', 10);
   const directorHash = await bcrypt.hash('Director123!', 10);
   const staffHash = await bcrypt.hash('Staff123!', 10);
-  const instructorHash = await bcrypt.hash('Driver123!', 10);
+  const driverHash = await bcrypt.hash('Driver123!', 10);
   const studentHash = await bcrypt.hash('Student123!', 10);
 
   const users = [
@@ -215,9 +173,9 @@ async function main() {
     { phone: '+998901000004', login: 'demo-accountant', passwordHash: staffHash, firstName: 'Sardor', lastName: 'Rahimov', role: UserRole.ACCOUNTANT, organizationId: org.id, branchId: branch.id, position: 'Buxgalter', permissions: ['PAYMENTS_MANAGE', 'REPORTS_VIEW', 'SCHEDULE_VIEW'] },
     { phone: '+998901000005', login: 'demo-teacher', passwordHash: staffHash, firstName: 'Nodira', lastName: 'Toshmatova', role: UserRole.TEACHER, organizationId: org.id, branchId: branch.id, position: 'O‘qituvchi', permissions: ['LMS_MANAGE', 'SCHEDULE_VIEW', 'STUDENTS_MANAGE'] },
     { phone: '+998901000018', login: 'demo-class-teacher', passwordHash: staffHash, firstName: 'Aziza', lastName: 'Nazarova', role: UserRole.CLASS_TEACHER, organizationId: org.id, branchId: branch.id, position: 'Sinf rahbari', permissions: ['STUDENTS_MANAGE', 'GROUPS_MANAGE', 'SCHEDULE_MANAGE', 'SCHEDULE_VIEW'] },
-    { phone: '+998901000006', login: 'demo-driver', passwordHash: instructorHash, firstName: 'Jasur', lastName: 'Mirzayev', role: UserRole.DRIVER, organizationId: org.id, branchId: branch.id, position: 'Avtobus haydovchisi', permissions: ['SCHEDULE_VIEW', 'FLEET_MANAGE'] },
-    { phone: '+998901000007', login: 'demo-driver-2', passwordHash: instructorHash, firstName: 'Bobur', lastName: 'Saidov', role: UserRole.DRIVER, organizationId: org.id, branchId: branch.id, position: 'Avtobus haydovchisi', permissions: ['SCHEDULE_VIEW', 'FLEET_MANAGE'] },
-    { phone: '+998901000016', login: 'demo-mechanic', passwordHash: instructorHash, firstName: 'Sardor', lastName: 'Umarov', role: UserRole.MECHANIC, organizationId: org.id, branchId: branch.id, position: 'Mexanik', permissions: ['VEHICLES_MANAGE', 'FLEET_MANAGE', 'REPORTS_VIEW', 'SCHEDULE_VIEW', 'SCHEDULE_MANAGE'] },
+    { phone: '+998901000006', login: 'demo-driver', passwordHash: driverHash, firstName: 'Jasur', lastName: 'Mirzayev', role: UserRole.DRIVER, organizationId: org.id, branchId: branch.id, position: 'Avtobus haydovchisi', permissions: ['SCHEDULE_VIEW', 'FLEET_MANAGE'] },
+    { phone: '+998901000007', login: 'demo-driver-2', passwordHash: driverHash, firstName: 'Bobur', lastName: 'Saidov', role: UserRole.DRIVER, organizationId: org.id, branchId: branch.id, position: 'Avtobus haydovchisi', permissions: ['SCHEDULE_VIEW', 'FLEET_MANAGE'] },
+    { phone: '+998901000016', login: 'demo-mechanic', passwordHash: driverHash, firstName: 'Sardor', lastName: 'Umarov', role: UserRole.MECHANIC, organizationId: org.id, branchId: branch.id, position: 'Mexanik', permissions: ['VEHICLES_MANAGE', 'FLEET_MANAGE', 'REPORTS_VIEW', 'SCHEDULE_VIEW', 'SCHEDULE_MANAGE'] },
     { phone: '+998901000019', login: 'demo-marketolog', passwordHash: staffHash, firstName: 'Nilufar', lastName: 'Ergasheva', role: UserRole.MARKETOLOG, organizationId: org.id, branchId: branch.id, position: 'Marketolog', permissions: ['CRM_MANAGE', 'NOTIFICATIONS_SEND', 'REPORTS_VIEW', 'STUDENTS_MANAGE', 'SCHEDULE_VIEW'] },
     { phone: '+998901000020', login: 'demo-head-teacher', passwordHash: staffHash, firstName: 'Dilshod', lastName: 'Qodirov', role: UserRole.HEAD_TEACHER, organizationId: org.id, branchId: branch.id, position: 'O‘quv ishlari bo‘yicha o‘rinbosar', permissions: [] },
   ];
@@ -248,32 +206,8 @@ async function main() {
   }
 
   const teacher = await prisma.user.findUnique({ where: { phone: '+998901000005' } });
-  const instructor1 = await prisma.user.findUnique({ where: { phone: '+998901000006' } });
-  const instructor2 = await prisma.user.findUnique({ where: { phone: '+998901000007' } });
+  const busDriver = await prisma.user.findUnique({ where: { phone: '+998901000006' } });
   const groupLeader = await prisma.user.findUnique({ where: { phone: '+998901000018' } });
-
-  const course = await prisma.course.upsert({
-    where: { id: '00000000-0000-0000-0000-000000000001' },
-    update: {},
-    create: {
-      id: '00000000-0000-0000-0000-000000000001',
-      organizationId: org.id,
-      category: 'B',
-      name: 'B toifa — Yengil avtomobil',
-      theoryHours: 40,
-      practicalHours: 20,
-      price: 2500000,
-      modules: {
-        create: [
-          { title: 'YHQ umumiy qoidalar', orderIndex: 1, content: 'Yo\'l harakati qoidalari asoslari', durationMin: 45 },
-          { title: 'Yo\'l belgilari', orderIndex: 2, content: 'Ogohlantiruvchi va taqiqlovchi belgilar', durationMin: 60 },
-          { title: 'Chorraha qoidalari', orderIndex: 3, content: 'Chorrahalarda harakatlanish tartibi', durationMin: 40 },
-          { title: 'Birinchi tibbiy yordam', orderIndex: 4, content: 'YHQda tibbiy yordam ko\'rsatish', durationMin: 30 },
-        ],
-      },
-    },
-    include: { modules: true },
-  });
 
   // ── Maktab: o‘quv yili, fanlar, xonalar ──
   const now = new Date();
@@ -333,14 +267,13 @@ async function main() {
       name: '7-A',
       gradeLevel: 7,
       letter: 'A',
-      category: '',
       academicYearId: academicYear.id,
       roomId: room.id,
       startDate: academicYear.startDate,
       endDate: academicYear.endDate,
       leaderId: groupLeader?.id,
-      theoryTeacherId: teacher!.id,
       maxStudents: 30,
+      monthlyFee: 2500000,
       confirmedAt: new Date(),
     },
     create: {
@@ -350,12 +283,11 @@ async function main() {
       name: '7-A',
       gradeLevel: 7,
       letter: 'A',
-      category: '',
       academicYearId: academicYear.id,
       roomId: room.id,
-      theoryTeacherId: teacher!.id,
       leaderId: groupLeader?.id,
       maxStudents: 30,
+      monthlyFee: 2500000,
       confirmedAt: new Date(),
       startDate: academicYear.startDate,
       endDate: academicYear.endDate,
@@ -413,10 +345,10 @@ async function main() {
       organizationId: org.id,
       branchId: branch.id,
       plateNumber: '01A123BC',
-      category: 'B',
-      brand: 'Chevrolet',
-      model: 'Cobalt',
+      brand: 'Isuzu',
+      model: 'Avtobus (30 o‘rin)',
       year: 2022,
+      studentCapacity: 30,
     },
   });
 
@@ -440,8 +372,8 @@ async function main() {
     create: {
       id: '00000000-0000-0000-0000-000000000030',
       organizationId: org.id,
-      name: 'Hazorasp amaliy marshrut',
-      description: 'Hazorasp tumani yo\'llari',
+      name: '1-avtobus marshruti',
+      description: 'Maktab avtobusi: Chilonzor → maktab',
       waypoints: [
         { lat: 41.3194, lng: 61.0742 },
         { lat: 41.3280, lng: 61.0920 },
@@ -455,23 +387,14 @@ async function main() {
     where: { id: '00000000-0000-0000-0000-000000000020' },
     data: {
       defaultRouteId: '00000000-0000-0000-0000-000000000030',
-      assignedInstructorId: instructor1!.id,
+      assignedDriverId: busDriver!.id,
     },
   });
 
   await prisma.crmLead.createMany({
     data: [
-      { organizationId: org.id, firstName: 'Rustam', lastName: 'Aliyev', phone: '+998901111111', source: 'Instagram', category: 'B', status: 'LEAD', assignedToId: instructor1!.id },
-      { organizationId: org.id, firstName: 'Gulnora', lastName: 'Ergasheva', phone: '+998902222222', source: 'Telegram', category: 'B', status: 'LEAD' },
-    ],
-    skipDuplicates: true,
-  });
-
-  await prisma.courseModule.createMany({
-    data: [
-      { courseId: course.id, title: 'YHQ 3D animatsiya — Chiroqlar', orderIndex: 10, contentType: 'ANIMATION_3D', videoUrl: 'https://example.com/yhq/chiroqlar-3d.mp4', durationMin: 15 },
-      { courseId: course.id, title: 'DYHXX imtihon trenejyori', orderIndex: 11, contentType: 'SIMULATOR', isSimulator: true, dyhxxStandard: true, durationMin: 120 },
-      { courseId: course.id, title: 'Video dars — Yo\'l belgilari', orderIndex: 12, contentType: 'VIDEO', videoUrl: 'https://example.com/yhq/belgilar.mp4', durationMin: 45 },
+      { organizationId: org.id, firstName: 'Rustam', lastName: 'Aliyev', phone: '+998901111111', source: 'Instagram', status: 'LEAD', notes: '5-sinfga qabul' },
+      { organizationId: org.id, firstName: 'Gulnora', lastName: 'Ergasheva', phone: '+998902222222', source: 'Telegram', status: 'LEAD', notes: '1-sinfga qabul' },
     ],
     skipDuplicates: true,
   });
@@ -511,12 +434,35 @@ async function main() {
         firstName: ['Aziz', 'Malika', 'Sherzod'][i],
         lastName: ['Karimov', 'Nazarova', 'Tursunov'][i],
         phone,
-        category: 'B',
         status: StudentStatus.ACTIVE,
         enrolledAt: new Date(),
-        totalFee: 2500000,
         paidAmount: i === 0 ? 2500000 : i === 1 ? 1250000 : 0,
       },
+    });
+  }
+
+  // Ota-ona kabineti: bitta ota-ona — 7-A dagi ikki farzand (Aziz, Malika) — aka-uka chegirmasini sinash uchun
+  const parentHash = await bcrypt.hash('Parent123!', 10);
+  const parent = await prisma.user.upsert({
+    where: { phone: '+998901000030' },
+    update: { login: 'demo-parent', passwordHash: parentHash, appPasswordPlain: 'Parent123!', role: UserRole.PARENT, isActive: true },
+    create: {
+      phone: '+998901000030',
+      login: 'demo-parent',
+      passwordHash: parentHash,
+      appPasswordPlain: 'Parent123!',
+      firstName: 'Gulnora',
+      lastName: 'Karimova',
+      role: UserRole.PARENT,
+      organizationId: org.id,
+      branchId: branch.id,
+    },
+  });
+  for (const studentId of ['00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000101']) {
+    await prisma.studentGuardian.upsert({
+      where: { studentId_guardianId: { studentId, guardianId: parent.id } },
+      update: {},
+      create: { organizationId: org.id, studentId, guardianId: parent.id, relation: 'MOTHER', isPrimary: true },
     });
   }
 
@@ -544,49 +490,94 @@ async function main() {
           provider: 'CASH',
           status: 'COMPLETED',
           paidAt,
-          description: 'Seed — kurs to‘lovi',
+          description: 'Seed — oylik to‘lov',
         },
       });
     }
   }
 
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  tomorrow.setHours(9, 0, 0, 0);
-  const tomorrowEnd = new Date(tomorrow);
-  tomorrowEnd.setHours(11, 0, 0, 0);
-
-  await prisma.schedule.create({
-    data: {
-      branchId: branch.id,
-      groupId: group.id,
-      instructorId: instructor1!.id,
-      vehicleId: '00000000-0000-0000-0000-000000000020',
-      lessonType: LessonType.THEORY,
-      title: 'YHQ umumiy qoidalar',
-      startAt: tomorrow,
-      endAt: tomorrowEnd,
-      location: 'Auditoriya 1',
-    },
-  });
-
-  for (const q of YHQ_QUESTIONS) {
-    await prisma.testQuestion.create({ data: { ...q, category: 'B' } });
+  // ── Oylik to‘lov (billing): 7-A — 2 500 000 so‘m/oy, aka-uka chegirmasi 10% (Malika — 2-farzand).
+  // Joriy oy hisoblari; Aziz — to‘langan, Malika — qisman, Sherzod — to‘lanmagan.
+  await prisma.organization.update({ where: { id: org.id }, data: { siblingDiscountPercent: 10, invoiceDueDay: 10 } });
+  {
+    const now = new Date(Date.now() + 5 * 60 * 60 * 1000);
+    const period = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+    const dueDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 10));
+    const demoStudents = ['00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000101', '00000000-0000-0000-0000-000000000102'];
+    for (const [i, studentId] of demoStudents.entries()) {
+      const discount = i === 1 ? 250000 : 0;
+      await prisma.invoice.upsert({
+        where: { studentId_period: { studentId, period } },
+        update: {},
+        create: {
+          organizationId: org.id,
+          studentId,
+          groupId: group.id,
+          period,
+          baseAmount: 2500000,
+          discountAmount: discount,
+          discountReason: discount ? 'Aka-uka chegirmasi 10%' : null,
+          amount: 2500000 - discount,
+          dueDate,
+        },
+      });
+      const sum = await prisma.payment.aggregate({ where: { studentId, status: 'COMPLETED' }, _sum: { amount: true } });
+      await prisma.student.update({ where: { id: studentId }, data: { paidAmount: sum._sum.amount ?? 0 } });
+      await allocateStudentInvoices(prisma, studentId);
+    }
   }
 
-  for (let i = 0; i < 15; i++) {
-    const base = YHQ_QUESTIONS[i % YHQ_QUESTIONS.length];
-    await prisma.testQuestion.create({
-      data: {
-        topic: base.topic,
-        textUz: `${base.textUz} (savol ${i + 6})`,
-        textRu: base.textRu,
-        textEn: base.textEn,
-        options: base.options,
-        correctIndex: base.correctIndex,
-        category: 'B',
-      },
+  // ── Davomat: oxirgi o‘tgan ish kunidagi 1-dars (7-A) ──
+  {
+    const last = new Date(Date.now() + 5 * 60 * 60 * 1000); // Toshkent
+    do {
+      last.setUTCDate(last.getUTCDate() - 1);
+    } while (last.getUTCDay() === 0 || last.getUTCDay() === 6);
+    const date = new Date(Date.UTC(last.getUTCFullYear(), last.getUTCMonth(), last.getUTCDate()));
+    const entry = await prisma.timetableEntry.findUnique({
+      where: { groupId_dayOfWeek_periodNumber: { groupId: group.id, dayOfWeek: date.getUTCDay(), periodNumber: 1 } },
     });
+    if (entry && date >= academicYear.startDate && date <= academicYear.endDate) {
+      const lesson = await prisma.lesson.upsert({
+        where: { groupId_date_periodNumber: { groupId: group.id, date, periodNumber: 1 } },
+        update: {},
+        create: {
+          organizationId: org.id,
+          academicYearId: academicYear.id,
+          groupId: group.id,
+          subjectId: entry.subjectId,
+          teacherId: entry.teacherId,
+          timetableEntryId: entry.id,
+          date,
+          periodNumber: 1,
+          topic: 'Kasrlarni qo‘shish',
+        },
+      });
+      const marks: Array<[string, 'PRESENT' | 'LATE' | 'ABSENT', string | null]> = [
+        ['00000000-0000-0000-0000-000000000100', 'PRESENT', null],
+        ['00000000-0000-0000-0000-000000000101', 'LATE', '10 daqiqa'],
+        ['00000000-0000-0000-0000-000000000102', 'ABSENT', null],
+      ];
+      for (const [studentId, status, notes] of marks) {
+        await prisma.lessonAttendance.upsert({
+          where: { lessonId_studentId: { lessonId: lesson.id, studentId } },
+          update: {},
+          create: { lessonId: lesson.id, studentId, status, notes, markedById: entry.teacherId, notifiedAt: status === 'ABSENT' ? new Date() : null },
+        });
+      }
+      // Baholar: kelganlarga (kelmaganga baho qo‘yilmaydi)
+      const demoGrades: Array<[string, number]> = [
+        ['00000000-0000-0000-0000-000000000100', 5],
+        ['00000000-0000-0000-0000-000000000101', 4],
+      ];
+      for (const [studentId, value] of demoGrades) {
+        await prisma.lessonGrade.upsert({
+          where: { lessonId_studentId: { lessonId: lesson.id, studentId } },
+          update: {},
+          create: { lessonId: lesson.id, studentId, value, markedById: entry.teacherId },
+        });
+      }
+    }
   }
 
   for (let day = 1; day <= 5; day++) {
@@ -603,7 +594,7 @@ async function main() {
       create: {
         id: `00000000-0000-0000-0000-00000000005${day}`,
         organizationId: org.id,
-        userId: instructor1!.id,
+        userId: busDriver!.id,
         branchId: branch.id,
         dayOfWeek: day,
         startTime: '09:00',
@@ -623,6 +614,7 @@ async function main() {
   console.log('Panel: superadmin / admin123 | demo-director / Director123!');
   console.log('Staff: demo-moderator|demo-registrar|demo-accountant|demo-teacher|demo-class-teacher|demo-head-teacher|demo-marketolog / Staff123!');
   console.log('Mobil o\'quvchi: demo-student-aziz / Student123!');
+  console.log('Ota-ona (mobil): demo-parent / Parent123!');
   console.log('Avtobus haydovchisi: demo-driver / Driver123!');
   console.log('Mexanik: demo-mechanic / Driver123!');
 

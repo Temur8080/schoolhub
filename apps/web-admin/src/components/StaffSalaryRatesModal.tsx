@@ -275,7 +275,7 @@ export function StaffSalaryRatesModal({
                                         style={{ flex: 1, minWidth: 0 }}
                                         list="salary-position-hints"
                                         autoComplete="off"
-                                        placeholder="Masalan: Instructor"
+                                        placeholder="Masalan: O‘qituvchi"
                                         value={row.position}
                                         disabled={saving}
                                         onChange={(e) =>

@@ -47,7 +47,7 @@ export class TelematicsService {
         if (user?.role === UserRole.DRIVER) {
             return {
                 organizationId,
-                assignedInstructorId: user.sub,
+                assignedDriverId: user.sub,
                 status: { not: VehicleStatus.INACTIVE },
             };
         }
@@ -122,7 +122,7 @@ export class TelematicsService {
                 where: vehicleWhere,
                 include: {
                     defaultRoute: { select: { id: true, name: true, waypoints: true, geofenceRadius: true } },
-                    assignedInstructor: { select: { id: true, firstName: true, lastName: true, phone: true } },
+                    assignedDriver: { select: { id: true, firstName: true, lastName: true, phone: true } },
                 },
                 orderBy: { plateNumber: 'asc' },
             }),
@@ -136,10 +136,7 @@ export class TelematicsService {
         const mapCenter = this.resolveMapCenter(devices, allVehicles);
         const staffMarkers = await this.buildStaffMarkers(organizationId, devices, user);
         const studentMarkers = await this.buildStudentMarkers(organizationId, user, requestedBranchId);
-        const [fuelLocations, practiceAreas] = await Promise.all([
-            this.listFuelLocations(organizationId, user, requestedBranchId),
-            Promise.resolve([] as any[]),
-        ]);
+        const fuelLocations = await this.listFuelLocations(organizationId, user, requestedBranchId);
         const phoneByVehicle = new Map<string, (typeof staffMarkers)[0]>();
         const phoneByStaffId = new Map<string, (typeof staffMarkers)[0]>();
         for (const s of staffMarkers) {
@@ -171,7 +168,7 @@ export class TelematicsService {
                 d?.lastLng != null &&
                 this.isFreshGpsTimestamp(deviceSeenAt, nowMs);
             const linked = staffByVehicle.get(v.id);
-            const assigned = v.assignedInstructor;
+            const assigned = v.assignedDriver;
             const phoneLive = phoneByVehicle.get(v.id) ??
                 (assigned ? phoneByStaffId.get(assigned.id) : undefined) ??
                 null;
@@ -291,12 +288,6 @@ export class TelematicsService {
                 lng: f.lng,
                 radiusMeters: f.radiusMeters,
             })),
-            practiceAreas: practiceAreas.map((a) => ({
-                id: a.id,
-                name: a.name,
-                polygon: a.polygon,
-                isActive: a.isActive,
-            })),
             summary: {
                 total: vehicles.length,
                 online: vehicles.filter((v) => v.hasGps && !v.isApproximate).length,
@@ -356,7 +347,7 @@ export class TelematicsService {
         if (dto.accuracyMeters == null || dto.accuracyMeters > STAFF_GPS_MAX_ACCURACY_M) {
             return { ok: true, tracking: true, skipped: true, reason: 'accuracy' };
         }
-        const prevLive = await this.prisma.instructorLiveLocation.findUnique({
+        const prevLive = await this.prisma.staffLiveLocation.findUnique({
             where: { userId },
         });
         if (prevLive && isImplausibleGpsJump({
@@ -369,7 +360,7 @@ export class TelematicsService {
         })) {
             return { ok: true, tracking: true, skipped: true, reason: 'jump' };
         }
-        const live = await this.prisma.instructorLiveLocation.upsert({
+        const live = await this.prisma.staffLiveLocation.upsert({
             where: { userId },
             create: {
                 userId,
@@ -473,20 +464,14 @@ export class TelematicsService {
         const assigned = await this.prisma.vehicle.findFirst({
             where: {
                 organizationId,
-                assignedInstructorId: userId,
+                assignedDriverId: userId,
                 status: 'ACTIVE',
             },
             select: { id: true, plateNumber: true },
         });
         if (assigned)
             return assigned;
-        const now = new Date();
-        const startOfDay = new Date(now);
-        startOfDay.setHours(0, 0, 0, 0);
-        const endOfDay = new Date(now);
-        endOfDay.setHours(23, 59, 59, 999);
-        const booking = (null as null | { vehicle: { id: string; plateNumber: string } | null });
-        return booking?.vehicle ?? null;
+        return null;
     }
     private async ensurePhoneGpsDevice(organizationId: string, vehicleId: string) {
         const existing = await this.prisma.gpsDevice.findUnique({
@@ -495,7 +480,7 @@ export class TelematicsService {
                 vehicle: {
                     include: {
                         defaultRoute: true,
-                        assignedInstructor: {
+                        assignedDriver: {
                             select: { id: true, firstName: true, lastName: true },
                         },
                     },
@@ -511,7 +496,7 @@ export class TelematicsService {
                         vehicle: {
                             include: {
                                 defaultRoute: true,
-                                assignedInstructor: {
+                                assignedDriver: {
                                     select: { id: true, firstName: true, lastName: true },
                                 },
                             },
@@ -533,7 +518,7 @@ export class TelematicsService {
                 vehicle: {
                     include: {
                         defaultRoute: true,
-                        assignedInstructor: {
+                        assignedDriver: {
                             select: { id: true, firstName: true, lastName: true },
                         },
                     },
@@ -552,7 +537,7 @@ export class TelematicsService {
             lastInsideFuelLocationId: string | null;
             vehicle: {
                 plateNumber: string;
-                assignedInstructorId: string | null;
+                assignedDriverId: string | null;
                 defaultRoute: {
                     id: string;
                     name: string;
@@ -617,13 +602,13 @@ export class TelematicsService {
             const moved = distanceMeters(device.lastLat, device.lastLng, params.lat, params.lng);
             if (moved < 5 && (speed ?? 0) < 1) {
                 const now = new Date();
-                const instructorId = params.userId ??
-                    device.vehicle.assignedInstructorId ??
+                const blockDriverId = params.userId ??
+                    device.vehicle.assignedDriverId ??
                     null;
-                if (instructorId && moved >= 2) {
+                if (blockDriverId && moved >= 2) {
                     await this.recordStaffMotion({
                         organizationId: device.organizationId,
-                        userId: instructorId,
+                        userId: blockDriverId,
                         lat: params.lat,
                         lng: params.lng,
                         speedMs: speed ?? 0,
@@ -649,7 +634,7 @@ export class TelematicsService {
                     deviceId: device.id,
                     vehicleId: device.vehicleId,
                     plateNumber: device.vehicle.plateNumber,
-                    staffId: instructorId,
+                    staffId: blockDriverId,
                     lat: params.lat,
                     lng: params.lng,
                     speed: speed ?? 0,
@@ -687,35 +672,24 @@ export class TelematicsService {
                 void this.vehiclesService.accumulateFuelRefillDrivenM(device.vehicleId, stepM).catch(() => undefined);
             }
         }
-        const activeSchedule = await this.prisma.schedule.findFirst({
-            where: {
-                vehicleId: device.vehicleId,
-                lessonType: 'PRACTICAL',
-                startAt: { lte: new Date() },
-                endAt: { gte: new Date() },
-            },
-            include: { trainingRoute: true },
-        });
-        const routeForCheck = activeSchedule?.trainingRoute ?? null;
-        const instructorId = params.userId ??
-            device.vehicle.assignedInstructorId ??
-            activeSchedule?.instructorId ??
+        const routeForCheck = device.vehicle.defaultRoute ?? null;
+        const driverId = params.userId ??
+            device.vehicle.assignedDriverId ??
             null;
         void this.evaluateRoadAdherence({
             organizationId: device.organizationId,
             deviceId: device.id,
             vehicleId: device.vehicleId,
-            userId: instructorId,
-            scheduleId: activeSchedule?.id,
+            userId: driverId,
             lat: params.lat,
             lng: params.lng,
             speedMs: speed ?? 0,
         });
-        await this.checkFuelLocationVisit(device, params.lat, params.lng, instructorId);
-        if (instructorId) {
+        await this.checkFuelLocationVisit(device, params.lat, params.lng, driverId);
+        if (driverId) {
             await this.recordStaffMotion({
                 organizationId: device.organizationId,
-                userId: instructorId,
+                userId: driverId,
                 lat: params.lat,
                 lng: params.lng,
                 speedMs: speed ?? null,
@@ -737,7 +711,7 @@ export class TelematicsService {
             deviceId: device.id,
             vehicleId: device.vehicleId,
             plateNumber: device.vehicle.plateNumber,
-            staffId: instructorId,
+            staffId: driverId,
             lat: display.lat,
             lng: display.lng,
             speed: speed ?? undefined,
@@ -782,7 +756,7 @@ export class TelematicsService {
                 lastName: true,
                 phone: true,
                 role: true,
-                instructorLiveLocation: true,
+                liveLocation: true,
                 assignedVehicles: { select: { id: true, plateNumber: true }, take: 1 },
             },
             orderBy: { firstName: 'asc' },
@@ -792,16 +766,15 @@ export class TelematicsService {
             staffUsers.map((p) => p.id),
         );
         return staffUsers.map((person) => {
-            const booking = undefined as undefined | { vehicle: { id: string; plateNumber: string } | null; student: { firstName: string; lastName: string } | null };
             const assignedVehicle = person.assignedVehicles[0];
-            const vehicleId = assignedVehicle?.id ?? booking?.vehicle?.id ?? null;
+            const vehicleId = assignedVehicle?.id ?? null;
             let lat: number | null = null;
             let lng: number | null = null;
             let source: string | null = null;
             let hasLiveGps = false;
             let liveUpdatedAt: Date | null = null;
             let isApproximate = true;
-            const live = person.instructorLiveLocation;
+            const live = person.liveLocation;
             const liveFresh = live != null && this.isFreshGpsTimestamp(live.updatedAt, nowMs);
             if (liveFresh) {
                 lat = live.lat;
@@ -822,7 +795,6 @@ export class TelematicsService {
             const roleLabel = ROLE_LABELS[person.role as keyof typeof ROLE_LABELS] ?? person.role;
             return {
                 staffId: person.id,
-                instructorId: person.id,
                 firstName: person.firstName,
                 lastName: person.lastName,
                 phone: person.phone,
@@ -836,15 +808,11 @@ export class TelematicsService {
                 liveUpdatedAt,
                 vehicleId,
                 vehiclePlate: assignedVehicle?.plateNumber ??
-                    booking?.vehicle?.plateNumber ??
                     gpsByVehicle.get(vehicleId ?? '')?.plate ??
                     null,
                 hasPhoto: photoUserIds.has(person.id),
                 photoUrl: photoUserIds.has(person.id)
                     ? `/organizations/${organizationId}/telematics/avatar/staff/${person.id}`
-                    : null,
-                studentName: booking?.student
-                    ? `${booking.student.firstName} ${booking.student.lastName}`
                     : null,
             };
         });
@@ -855,7 +823,6 @@ export class TelematicsService {
             orderBy: { createdAt: 'desc' },
             include: {
                 vehicles: { select: { id: true, plateNumber: true } },
-                _count: { select: { schedules: true } },
             },
         });
     }
@@ -901,10 +868,6 @@ export class TelematicsService {
                 where: { defaultRouteId: routeId },
                 data: { defaultRouteId: null },
             });
-            await tx.schedule.updateMany({
-                where: { routeId },
-                data: { routeId: null },
-            });
             await tx.trainingRoute.delete({ where: { id: routeId } });
         });
         return { deleted: true, id: routeId };
@@ -928,7 +891,7 @@ export class TelematicsService {
             include: {
                 defaultRoute: true,
                 gpsDevice: true,
-                assignedInstructor: { select: { id: true, firstName: true, lastName: true, phone: true } },
+                assignedDriver: { select: { id: true, firstName: true, lastName: true, phone: true } },
             },
         });
     }
@@ -960,22 +923,22 @@ export class TelematicsService {
                 where: { id: instructorId, organizationId, role: UserRole.DRIVER, isActive: true },
             });
             if (!instructor)
-                throw new NotFoundException('Instruktor topilmadi');
+                throw new NotFoundException('Haydovchi topilmadi');
             await this.prisma.vehicle.updateMany({
                 where: {
                     organizationId,
-                    assignedInstructorId: instructorId,
+                    assignedDriverId: instructorId,
                     id: { not: vehicleId },
                 },
-                data: { assignedInstructorId: null },
+                data: { assignedDriverId: null },
             });
         }
         return this.prisma.vehicle.update({
             where: { id: vehicleId },
-            data: { assignedInstructorId: instructorId ?? null },
+            data: { assignedDriverId: instructorId ?? null },
             include: {
                 defaultRoute: { select: { id: true, name: true } },
-                assignedInstructor: { select: { id: true, firstName: true, lastName: true, phone: true } },
+                assignedDriver: { select: { id: true, firstName: true, lastName: true, phone: true } },
                 gpsDevice: { select: { id: true, lastLat: true, lastLng: true, lastSeenAt: true } },
             },
         });
@@ -987,7 +950,7 @@ export class TelematicsService {
                 where: vehicleWhere,
                 include: {
                     defaultRoute: { select: { id: true, name: true, geofenceRadius: true } },
-                    assignedInstructor: { select: { id: true, firstName: true, lastName: true, phone: true } },
+                    assignedDriver: { select: { id: true, firstName: true, lastName: true, phone: true } },
                     gpsDevice: { select: { id: true, imei: true, lastLat: true, lastLng: true, lastSeenAt: true, isActive: true } },
                 },
                 orderBy: { plateNumber: 'asc' },
@@ -1009,11 +972,11 @@ export class TelematicsService {
             routes,
             summary: {
                 total: vehicles.length,
-                withInstructor: vehicles.filter((v) => v.assignedInstructor).length,
+                withInstructor: vehicles.filter((v) => v.assignedDriver).length,
                 withRoute: vehicles.filter((v) => v.defaultRouteId).length,
                 gpsOnline: vehicles.filter((v) => !!v.gpsDevice && v.gpsDevice.isActive !== false && !!v.gpsDevice.lastSeenAt && Date.now() - v.gpsDevice.lastSeenAt.getTime() < 15 * 60 * 1000).length,
                 gpsLinked: vehicles.filter((v) => v.gpsDevice).length,
-                incomplete: vehicles.filter((v) => !v.assignedInstructor || !v.defaultRouteId).length,
+                incomplete: vehicles.filter((v) => !v.assignedDriver || !v.defaultRouteId).length,
             },
         };
     }
@@ -1065,7 +1028,7 @@ export class TelematicsService {
             where: await this.vehicleScopeWhere(organizationId, user, requestedBranchId),
             include: {
                 defaultRoute: true,
-                assignedInstructor: { select: { id: true, firstName: true, lastName: true, phone: true } },
+                assignedDriver: { select: { id: true, firstName: true, lastName: true, phone: true } },
                 gpsDevice: true,
             },
             orderBy: { plateNumber: 'asc' },
@@ -1092,7 +1055,7 @@ export class TelematicsService {
                     waypoints,
                     geofenceRadius: v.defaultRoute!.geofenceRadius,
                 },
-                instructor: v.assignedInstructor,
+                instructor: v.assignedDriver,
                 hasGps,
                 lat: current?.lat ?? null,
                 lng: current?.lng ?? null,
@@ -1131,7 +1094,7 @@ export class TelematicsService {
                 vehicle: {
                     include: {
                         defaultRoute: true,
-                        assignedInstructor: { select: { id: true, firstName: true, lastName: true } },
+                        assignedDriver: { select: { id: true, firstName: true, lastName: true } },
                     },
                 },
             },
@@ -1235,7 +1198,7 @@ export class TelematicsService {
         const deviceWhere: {
             organizationId: string;
             vehicle?: {
-                assignedInstructorId?: string;
+                assignedDriverId?: string;
                 id?: string;
                 branchId?: string;
                 OR?: Array<{
@@ -1244,7 +1207,7 @@ export class TelematicsService {
             };
         } = { organizationId };
         if (user?.role === UserRole.DRIVER) {
-            deviceWhere.vehicle = { assignedInstructorId: user.sub };
+            deviceWhere.vehicle = { assignedDriverId: user.sub };
         }
         else {
             const branchId = user
@@ -1273,7 +1236,6 @@ export class TelematicsService {
             },
             include: {
                 device: { include: { vehicle: { select: { id: true, plateNumber: true, brand: true, model: true } } } },
-                schedule: { select: { id: true, title: true, startAt: true } },
             },
             orderBy: { createdAt: 'desc' },
             take: 100,
@@ -1290,7 +1252,7 @@ export class TelematicsService {
             data: { resolved: true },
         });
     }
-    private async createAlert(deviceId: string, alertType: GpsAlertType, message: string, lat?: number, lng?: number, scheduleId?: string, vehicleId?: string, userId?: string | null) {
+    private async createAlert(deviceId: string, alertType: GpsAlertType, message: string, lat?: number, lng?: number, vehicleId?: string, userId?: string | null) {
         const recent = await this.prisma.gpsAlert.findFirst({
             where: {
                 deviceId,
@@ -1301,7 +1263,7 @@ export class TelematicsService {
         });
         const alert = recent ??
             (await this.prisma.gpsAlert.create({
-                data: { deviceId, alertType, message, lat, lng, scheduleId, vehicleId, userId },
+                data: { deviceId, alertType, message, lat, lng, vehicleId, userId },
             }));
         if (recent)
             return alert;
@@ -1314,7 +1276,7 @@ export class TelematicsService {
                         select: {
                             branchId: true,
                             plateNumber: true,
-                            assignedInstructorId: true,
+                            assignedDriverId: true,
                         },
                     },
                 },
@@ -1334,7 +1296,7 @@ export class TelematicsService {
                     lng: lng ?? null,
                     targetUserIds: [
                         userId,
-                        device.vehicle?.assignedInstructorId,
+                        device.vehicle?.assignedDriverId,
                     ],
                 });
             }
@@ -1348,7 +1310,6 @@ export class TelematicsService {
         deviceId: string;
         vehicleId: string;
         userId: string | null;
-        scheduleId?: string;
         lat: number;
         lng: number;
         routeName: string;
@@ -1357,7 +1318,7 @@ export class TelematicsService {
         const message = params.routeName === 'yo‘l tarmog‘i'
             ? `Avtomobil yo‘lidan ${params.deviationM} m uzoqlikda`
             : `${params.routeName} marshrutidan ${params.deviationM} m uzoqlikda`;
-        await this.createAlert(params.deviceId, GpsAlertType.OFF_ROUTE, message, params.lat, params.lng, params.scheduleId, params.vehicleId, params.userId);
+        await this.createAlert(params.deviceId, GpsAlertType.OFF_ROUTE, message, params.lat, params.lng, params.vehicleId, params.userId);
         const recentEvent = await this.prisma.vehicleEvent.findFirst({
             where: {
                 vehicleId: params.vehicleId,
@@ -1418,7 +1379,7 @@ export class TelematicsService {
                     metadata: { locationName: loc.name },
                 },
             });
-            await this.createAlert(device.id, GpsAlertType.FUEL_VISIT, fuelMsg, lat, lng, undefined, device.vehicleId, userId);
+            await this.createAlert(device.id, GpsAlertType.FUEL_VISIT, fuelMsg, lat, lng, device.vehicleId, userId);
             if (userId) {
                 await this.bumpDailyCounter(userId, device.organizationId, 'fuelVisitCount');
             }
@@ -1615,14 +1576,14 @@ export class TelematicsService {
                 brand: true,
                 model: true,
                 branchId: true,
-                assignedInstructor: { select: { id: true, firstName: true, lastName: true } },
+                assignedDriver: { select: { id: true, firstName: true, lastName: true } },
                 defaultRoute: { select: { id: true, name: true } },
             },
         });
         if (!vehicle)
             throw new NotFoundException('Avtomobil topilmadi');
         this.branchScope.assertBranchAccess(user, vehicle.branchId);
-        if (user.role === UserRole.DRIVER && vehicle.assignedInstructor?.id !== user.sub) {
+        if (user.role === UserRole.DRIVER && vehicle.assignedDriver?.id !== user.sub) {
             throw new BadRequestException('Bu avtomobil tarixi ko\'rish uchun ruxsat yo\'q');
         }
         const events = await this.prisma.vehicleEvent.findMany({
@@ -1957,7 +1918,6 @@ export class TelematicsService {
         deviceId: string;
         vehicleId: string;
         userId: string | null;
-        scheduleId?: string;
         lat: number;
         lng: number;
         speedMs: number;
@@ -1996,7 +1956,6 @@ export class TelematicsService {
             deviceId: params.deviceId,
             vehicleId: params.vehicleId,
             userId: params.userId,
-            scheduleId: params.scheduleId,
             lat: params.lat,
             lng: params.lng,
             routeName: 'yo‘l tarmog‘i',
@@ -2140,7 +2099,7 @@ export class TelematicsService {
                         },
                     });
                     if (params.deviceId) {
-                        await this.createAlert(params.deviceId, GpsAlertType.SPEEDING, `Tezlik: ${Math.round(speedKmh)} km/soat`, params.lat, params.lng, undefined, params.vehicleId, params.userId);
+                        await this.createAlert(params.deviceId, GpsAlertType.SPEEDING, `Tezlik: ${Math.round(speedKmh)} km/soat`, params.lat, params.lng, params.vehicleId, params.userId);
                     }
                     await this.bumpDailyCounter(params.userId, params.organizationId, 'speedingCount');
                 }
@@ -2199,7 +2158,7 @@ export class TelematicsService {
                 where: { organizationId, userId, isActive: true, dayOfWeek: start.getDay() },
                 orderBy: { startTime: 'asc' },
             }),
-            this.prisma.instructorLiveLocation.findUnique({ where: { userId } }),
+            this.prisma.staffLiveLocation.findUnique({ where: { userId } }),
         ]);
         const vehicleIds = staff.assignedVehicles.map((v) => v.id);
         const devices = vehicleIds.length
@@ -2418,59 +2377,7 @@ export class TelematicsService {
                 };
             }
         }
-        const day = this.dayStart();
-        const end = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 23, 59, 59, 999);
-        const bookings = ([] as any[]);
-        const students = bookings.map((b) => {
-            const att = b.schedule?.attendances?.find((a: { studentId: string }) => a.studentId === b.studentId);
-            const boarded = !!att?.checkedInAt && !att?.checkedOutAt;
-            const done = !!att?.checkedOutAt || b.status === 'COMPLETED';
-            return {
-                bookingId: b.id,
-                scheduleId: b.schedule?.id ?? null,
-                studentId: b.student.id,
-                firstName: b.student.firstName,
-                lastName: b.student.lastName,
-                phone: b.student.phone,
-                startAt: b.startAt.toISOString(),
-                endAt: b.endAt.toISOString(),
-                status: b.status,
-                plateNumber: b.vehicle?.plateNumber ?? vehicle?.plateNumber ?? null,
-                routeName: b.trainingRoute?.name ?? route?.name ?? null,
-                checkedInAt: att?.checkedInAt?.toISOString() ?? null,
-                checkedOutAt: att?.checkedOutAt?.toISOString() ?? null,
-                boarded,
-                completed: done,
-                departureCleared: !!b.departureClearedAt,
-                departureClearedAt: b.departureClearedAt?.toISOString() ?? null,
-            };
-        });
         const speedLimitKmh = monitor.settings?.speedLimitKmh ?? 60;
-        const activeOrTodayScheduleIds = [
-            ...new Set(bookings.map((b) => b.schedule?.id).filter((id): id is string => !!id)),
-        ];
-        const now = new Date();
-        const liveSchedule = await this.prisma.schedule.findFirst({
-            where: {
-                instructorId: userId,
-                lessonType: 'PRACTICAL',
-                startAt: { lte: now },
-                endAt: { gte: now },
-            },
-            select: { id: true },
-        });
-        if (liveSchedule?.id && !activeOrTodayScheduleIds.includes(liveSchedule.id))
-            activeOrTodayScheduleIds.push(liveSchedule.id);
-        // Poligon/amaliy dars kuzatuvi maktab versiyasida yo‘q.
-        const trackingMap = new Map<string, { insideNow?: boolean; reached?: boolean } & Record<string, unknown>>();
-        const preferredScheduleId = liveSchedule?.id
-            ?? activeOrTodayScheduleIds.find((id) => trackingMap.get(id)?.insideNow)
-            ?? activeOrTodayScheduleIds.find((id) => trackingMap.get(id)?.reached)
-            ?? activeOrTodayScheduleIds[0]
-            ?? null;
-        const practice = preferredScheduleId
-            ? trackingMap.get(preferredScheduleId) ?? null
-            : null;
         return {
             date: monitor.date,
             vehicle,
@@ -2493,21 +2400,6 @@ export class TelematicsService {
             route,
             nearestFuel,
             allowedFuel,
-            practice: practice
-                ? {
-                    scheduleId: practice.scheduleId,
-                    reached: practice.reached,
-                    insideNow: practice.insideNow,
-                    enteredAt: practice.enteredAt,
-                    exitedAt: practice.exitedAt,
-                    dwellSeconds: practice.dwellSeconds,
-                    dwellMinutes: practice.dwellMinutes,
-                    totalKm: practice.totalKm,
-                    inAreaKm: practice.inAreaKm,
-                    areaName: practice.areaName,
-                }
-                : null,
-            students,
             events: monitor.events.slice(0, 12),
         };
     }

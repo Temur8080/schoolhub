@@ -1,7 +1,7 @@
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { PlatformSettingsService } from '../platform/platform-settings.service';
-import { AppNotificationType, SmsTemplate, StudentStatus, UserRole } from '@prisma/client';
+import { AppNotificationType, InvoiceStatus, SmsTemplate, StudentStatus, UserRole } from '@prisma/client';
 import { sendEskizSms } from './eskiz-sms.client';
 import { InAppNotificationsService } from './in-app-notifications.service';
 @Injectable()
@@ -110,33 +110,67 @@ export class NotificationsService {
             },
         });
     }
-    async sendPaymentDueReminders(organizationId: string) {
-        const debtors = await this.prisma.student.findMany({
-            where: { organizationId, status: { in: ['ENROLLED', 'ACTIVE'] } },
+    /**
+     * Qarzdorlarga SMS: to‘lanmagan oylik hisoblar (billing) bo‘yicha. Raqam — asosiy vasiy, bo‘lmasa o‘quvchi.
+     * Bir o‘quvchiga kuniga bittadan ko‘p yuborilmaydi.
+     */
+    async sendPaymentDueReminders(organizationId: string, opts: { overdueOnly?: boolean } = {}) {
+        const now = new Date();
+        const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+        const rows = await this.prisma.invoice.findMany({
+            where: {
+                organizationId,
+                status: { in: [InvoiceStatus.UNPAID, InvoiceStatus.PARTIAL] },
+                ...(opts.overdueOnly !== false ? { dueDate: { lt: today } } : {}),
+                student: { status: { in: [StudentStatus.ENROLLED, StudentStatus.ACTIVE] } },
+            },
+            select: {
+                studentId: true,
+                amount: true,
+                paidAmount: true,
+                student: {
+                    select: {
+                        firstName: true,
+                        lastName: true,
+                        phone: true,
+                        guardians: {
+                            where: { isPrimary: true, guardian: { isActive: true } },
+                            select: { guardian: { select: { phone: true } } },
+                            take: 1,
+                        },
+                    },
+                },
+            },
         });
+        const byStudent = new Map<string, { debt: number; phone: string | null; name: string }>();
+        for (const r of rows) {
+            const cur = byStudent.get(r.studentId) ?? {
+                debt: 0,
+                phone: r.student.guardians[0]?.guardian.phone || r.student.phone,
+                name: `${r.student.firstName} ${r.student.lastName}`.trim(),
+            };
+            cur.debt += Number(r.amount) - Number(r.paidAmount);
+            byStudent.set(r.studentId, cur);
+        }
+        const dayStart = new Date(now.getTime() - 24 * 60 * 60 * 1000);
         let sent = 0;
-        for (const s of debtors) {
-            const debt = Number(s.totalFee) - Number(s.paidAmount);
-            if (debt > 0 && s.phone) {
-                await this.sendSms(organizationId, s.phone, SmsTemplate.PAYMENT_DUE, `Hurmatli ${s.firstName}, ${debt.toLocaleString()} so'm to'lov qoldig'i mavjud. Iltimos, muddatida to'lang.`);
+        let skipped = 0;
+        for (const s of byStudent.values()) {
+            if (s.debt <= 0 || !s.phone) { skipped++; continue; }
+            const recent = await this.prisma.smsLog.count({
+                where: { organizationId, phone: s.phone, template: SmsTemplate.PAYMENT_DUE, sentAt: { gte: dayStart } },
+            });
+            if (recent) { skipped++; continue; }
+            const debt = String(Math.round(s.debt)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+            try {
+                await this.sendSms(organizationId, s.phone, SmsTemplate.PAYMENT_DUE, `Hurmatli ota-ona, ${s.name} uchun ${debt} so‘m to‘lanmagan oylik to‘lov bor. Iltimos, muddatida to‘lang.`);
                 sent++;
             }
+            catch {
+                skipped++;
+            }
         }
-        return { sent };
-    }
-    async sendLessonReminders(organizationId: string) {
-        const tomorrow = new Date();
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        tomorrow.setHours(0, 0, 0, 0);
-        const dayAfter = new Date(tomorrow);
-        dayAfter.setDate(dayAfter.getDate() + 1);
-        const bookings = ([] as any[]);
-        for (const b of bookings) {
-            if (!b.student.phone)
-                continue;
-            await this.sendSms(organizationId, b.student.phone, SmsTemplate.LESSON_REMINDER, `Ertaga soat ${b.startAt.getHours()}:00 da amaliy darsingiz bor. Vaqtida keling!`);
-        }
-        return { sent: bookings.length };
+        return { sent, skipped, debtors: byStudent.size };
     }
     async getLogs(organizationId: string, limit = 50) {
         return this.prisma.smsLog.findMany({

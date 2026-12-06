@@ -4,39 +4,26 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import { formatPersonDisplay } from '@/lib/format-text';
 import { Modal } from '@/components/ui/Modal';
-import { statusLabel } from '@/lib/status-labels';
 import { localMonthValue, monthRange } from '@/lib/csv';
-import { formatDateTime, formatMonthYear } from '@/lib/format';
+import { formatMonthYear } from '@/lib/format';
 
-type LessonTypeFilter = '' | 'THEORY' | 'PRACTICAL';
+type Status = 'PRESENT' | 'LATE' | 'ABSENT' | 'EXCUSED';
 
 interface HistoryItem {
   id: string;
-  status: string;
-  markedAt: string | null;
+  status: Status;
   notes?: string | null;
-  scheduleId?: string | null;
-  bookingId?: string | null;
-  lessonType: string;
-  title?: string | null;
-  startAt: string;
-  endAt: string;
-  location?: string | null;
+  date: string;
+  periodNumber: number;
+  topic?: string | null;
+  subject: { id: string; name: string; color?: string | null };
+  teacher?: { id: string; firstName: string; lastName: string } | null;
   group?: { id: string; name: string } | null;
-  instructor?: { id: string; firstName: string; lastName: string } | null;
 }
 
 interface HistoryData {
   student: { id: string; firstName: string; lastName: string; middleName?: string | null };
-  summary: {
-    total: number;
-    present: number;
-    absent: number;
-    theoryTotal: number;
-    theoryPresent: number;
-    practicalTotal: number;
-    practicalPresent: number;
-  };
+  summary: { total: number; present: number; late: number; absent: number; excused: number; rate: number | null };
   items: HistoryItem[];
 }
 
@@ -46,15 +33,17 @@ interface Props {
   onClose: () => void;
 }
 
-function formatWhen(iso: string) {
-  const d = new Date(iso);
-  return formatDateTime(d);
-}
+const STATUS: Record<Status, { label: string; className: string }> = {
+  PRESENT: { label: 'Keldi', className: 'badge badge-green' },
+  LATE: { label: 'Kechikdi', className: 'badge badge-amber' },
+  ABSENT: { label: 'Kelmadi', className: 'badge badge-red' },
+  EXCUSED: { label: 'Sababli', className: 'badge badge-blue' },
+};
 
-/** Dars tarixi (modal va o‘quvchi kartasi «Davomat» tabi uchun umumiy). */
+/** Dars davomati (modal va o‘quvchi kartasi «Davomat» tabi uchun umumiy). */
 export function StudentAttendanceHistory({ studentId }: { studentId: string }) {
   const [month, setMonth] = useState(localMonthValue);
-  const [lessonType, setLessonType] = useState<LessonTypeFilter>('');
+  const [onlyMissed, setOnlyMissed] = useState(false);
   const [data, setData] = useState<HistoryData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -76,12 +65,7 @@ export function StudentAttendanceHistory({ studentId }: { studentId: string }) {
     setLoading(true);
     setError('');
     const range = monthRange(month);
-    const params = new URLSearchParams({
-      from: new Date(`${range.from}T00:00:00`).toISOString(),
-      to: new Date(`${range.to}T23:59:59`).toISOString(),
-    });
-    if (lessonType) params.set('lessonType', lessonType);
-    api<HistoryData>(`/attendance/student/${studentId}/history?${params}`)
+    api<HistoryData>(`/attendance/student/${studentId}/history?from=${range.from}&to=${range.to}`)
       .then((res) => {
         if (!cancelled) setData(res);
       })
@@ -94,9 +78,10 @@ export function StudentAttendanceHistory({ studentId }: { studentId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [studentId, month, lessonType]);
+  }, [studentId, month]);
 
   const summary = data?.summary;
+  const items = (data?.items ?? []).filter((r) => !onlyMissed || r.status !== 'PRESENT');
 
   return (
     <>
@@ -106,16 +91,10 @@ export function StudentAttendanceHistory({ studentId }: { studentId: string }) {
             <option key={m.value} value={m.value}>{m.label}</option>
           ))}
         </select>
-        <select
-          className="select"
-          value={lessonType}
-          onChange={(e) => setLessonType(e.target.value as LessonTypeFilter)}
-          aria-label="Dars turi"
-        >
-          <option value="">Barcha darslar</option>
-          <option value="THEORY">Nazariy</option>
-          <option value="PRACTICAL">Amaliy</option>
-        </select>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <input type="checkbox" checked={onlyMissed} onChange={(e) => setOnlyMissed(e.target.checked)} />
+          Faqat kelmagan / kechikkan
+        </label>
       </div>
 
       {error && <div className="alert alert-error">{error}</div>}
@@ -124,16 +103,20 @@ export function StudentAttendanceHistory({ studentId }: { studentId: string }) {
       {!loading && summary && (
         <div className="page-head__stats" style={{ marginBottom: 16 }}>
           <div className="page-head__stat">
-            <strong>{summary.total}</strong>
-            <span>Jami · {summary.present} qatnashgan</span>
+            <strong>{summary.rate ?? '—'}{summary.rate != null ? '%' : ''}</strong>
+            <span>Qatnashish · {summary.total} dars</span>
           </div>
           <div className="page-head__stat">
-            <strong>{summary.theoryPresent}/{summary.theoryTotal}</strong>
-            <span>Nazariy</span>
+            <strong>{summary.absent}</strong>
+            <span>Kelmagan</span>
           </div>
           <div className="page-head__stat">
-            <strong>{summary.practicalPresent}/{summary.practicalTotal}</strong>
-            <span>Amaliy</span>
+            <strong>{summary.late}</strong>
+            <span>Kechikkan</span>
+          </div>
+          <div className="page-head__stat">
+            <strong>{summary.excused}</strong>
+            <span>Sababli</span>
           </div>
         </div>
       )}
@@ -145,31 +128,33 @@ export function StudentAttendanceHistory({ studentId }: { studentId: string }) {
               <tr>
                 <th className="col-no">№</th>
                 <th>Sana</th>
-                <th>Tur</th>
-                <th>Dars</th>
-                <th>Instruktor</th>
+                <th>Fan</th>
+                <th>O‘qituvchi</th>
                 <th>Holat</th>
               </tr>
             </thead>
             <tbody>
-              {data.items.length === 0 ? (
+              {items.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="empty empty--state">Bu davrda dars yo‘q</td>
+                  <td colSpan={5} className="empty empty--state">Bu davrda belgilangan dars yo‘q</td>
                 </tr>
               ) : (
-                data.items.map((row, i) => (
+                items.map((row, i) => (
                   <tr key={row.id}>
                     <td className="col-no">{i + 1}</td>
-                    <td>{formatWhen(row.startAt)}</td>
-                    <td>{row.lessonType === 'THEORY' ? 'Nazariy' : 'Amaliy'}</td>
                     <td>
-                      <div className="cell-primary">{row.title || row.group?.name || '—'}</div>
-                      {row.location ? <div className="cell-muted">{row.location}</div> : null}
+                      {row.date.split('-').reverse().join('.')}
+                      <div className="cell-muted">{row.periodNumber}-dars</div>
                     </td>
-                    <td className="cell-muted">
-                      {row.instructor ? formatPersonDisplay(row.instructor) : '—'}
+                    <td>
+                      <div className="cell-primary">{row.subject.name}</div>
+                      {row.topic ? <div className="cell-muted">{row.topic}</div> : null}
                     </td>
-                    <td>{statusLabel(row.status)}</td>
+                    <td className="cell-muted">{row.teacher ? formatPersonDisplay(row.teacher) : '—'}</td>
+                    <td>
+                      <span className={STATUS[row.status].className}>{STATUS[row.status].label}</span>
+                      {row.notes ? <div className="cell-muted">{row.notes}</div> : null}
+                    </td>
                   </tr>
                 ))
               )}
@@ -183,12 +168,7 @@ export function StudentAttendanceHistory({ studentId }: { studentId: string }) {
 
 export function StudentAttendanceHistoryModal({ studentId, studentName, onClose }: Props) {
   return (
-    <Modal
-      title="Dars tarixi"
-      subtitle={studentName}
-      onClose={onClose}
-      size="xl"
-    >
+    <Modal title="Davomat" subtitle={studentName} onClose={onClose} size="xl">
       <StudentAttendanceHistory studentId={studentId} />
     </Modal>
   );

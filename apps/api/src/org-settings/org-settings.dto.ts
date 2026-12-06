@@ -244,12 +244,4 @@ export class UpdateOrgSettingsDto {
     @Max(14)
     terminalTimezoneOffsetHours?: number;
 
-    @ApiPropertyOptional({
-        description: 'Amaliy mashg‘ulot qo‘shish oxirgi vaqti (HH:mm, Toshkent). Bo‘sh matn = cheklov yo‘q.',
-        example: '14:00',
-    })
-    @IsOptional()
-    @IsString()
-    @Matches(/^(|([01]\d|2[0-3]):[0-5]\d)$/, { message: 'Vaqt HH:mm ko‘rinishida bo‘lishi kerak (masalan 14:00)' })
-    practicalCreateDeadline?: string;
 }

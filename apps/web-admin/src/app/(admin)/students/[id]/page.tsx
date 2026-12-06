@@ -1,20 +1,22 @@
 'use client';
+import { StudentInvoicesTable, type InvoiceRow } from '@/components/BillingPanel';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { api, apiBlob, getUser } from '@/lib/api';
 import { hasPermission, Permission } from '@/lib/permissions';
-import { formatDate, formatDateTime, formatMoney, formatPhone, formatPlate, formatTime } from '@/lib/format';
+import { formatDate, formatDateTime, formatMoney, formatPhone } from '@/lib/format';
 import { formatGroupName, formatPersonDisplay } from '@/lib/format-text';
 import { STUDENT_STATUS_LABELS } from '@/lib/status-labels';
 import { StudentPaymentModal } from '@/components/StudentPaymentModal';
 import { StudentAttendanceHistory } from '@/components/StudentAttendanceHistoryModal';
+import { StudentGrades } from '@/components/StudentGrades';
+import { StudentGuardians } from '@/components/StudentGuardians';
 import { Modal } from '@/components/ui/Modal';
 import { PhoneInput, phonePayload } from '@/components/ui/FormattedInputs';
 import '../student-card.css';
 
 type Person = { id: string; firstName: string; lastName: string; phone?: string | null };
-type WeeklyPattern = { days: number[]; startTime: string; endTime: string } | null;
 
 interface StudentProfile {
     student: {
@@ -26,7 +28,6 @@ interface StudentProfile {
         pinfl?: string | null;
         birthDate?: string | null;
         address?: string | null;
-        category: string;
         status: string;
         enrolledAt?: string | null;
         graduatedAt?: string | null;
@@ -39,32 +40,19 @@ interface StudentProfile {
     group: {
         id: string;
         name: string;
-        category: string;
-        kind: string;
+        gradeLevel?: number | null;
+        letter?: string | null;
         startDate?: string | null;
         endDate?: string | null;
         isActive: boolean;
-        theoryTeacher?: Person | null;
         leader?: Person | null;
-        instructors: Person[];
+        room?: { id: string; name: string } | null;
     } | null;
-    schedule: { theory: WeeklyPattern; practical: WeeklyPattern };
     finance: { totalFee: number; paid: number; debt: number };
     contract: { id: string; number: string; status: string; signedAt?: string | null; createdAt: string } | null;
     documents: Array<{ id: string; type: string; fileName: string; mimeType?: string | null; uploadedAt: string }>;
-    exams: Array<{
-        id: string;
-        examType: string;
-        status: string;
-        score?: number | null;
-        passed: boolean;
-        protocolNo?: string | null;
-        examinedAt: string;
-        notes?: string | null;
-    }>;
     stats: {
-        theory: { lessonsHeld: number; marked: number; present: number; late: number; absent: number; excused: number; rate: number };
-        practical: { total: number; completed: number; upcoming: number; cancelled: number };
+        attendance: { marked: number; present: number; late: number; absent: number; excused: number; rate: number | null };
     };
     discipline: {
         score: number;
@@ -82,23 +70,8 @@ interface PaymentRow {
     createdAt: string;
 }
 
-type Tab = 'attendance' | 'exams' | 'payments' | 'documents' | 'discipline';
+type Tab = 'attendance' | 'grades' | 'payments' | 'documents' | 'discipline';
 
-const WEEKDAYS = ['', 'Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'];
-const EXAM_TYPE_LABELS: Record<string, string> = { THEORY: 'Nazariy', AREA: 'Avtodrom', ROAD: 'Shahar yo‘li' };
-const EXAM_STATUS: Record<string, { label: string; tone: string }> = {
-    PLANNED: { label: 'Rejalashtirilgan', tone: 'badge-blue' },
-    ATTENDED: { label: 'Qatnashdi', tone: 'badge-amber' },
-    PASSED: { label: 'O‘tdi', tone: 'badge-green' },
-    FAILED: { label: 'Yiqildi', tone: 'badge-red' },
-    NO_SHOW: { label: 'Kelmadi', tone: 'badge-gray' },
-};
-const BOOKING_STATUS: Record<string, { label: string; tone: string }> = {
-    PENDING: { label: 'Kutilmoqda', tone: 'badge-amber' },
-    CONFIRMED: { label: 'Tasdiqlangan', tone: 'badge-blue' },
-    COMPLETED: { label: 'O‘tkazildi', tone: 'badge-green' },
-    CANCELLED: { label: 'Bekor', tone: 'badge-gray' },
-};
 const PAYMENT_PROVIDERS: Record<string, string> = {
     CASH: 'Naqd', CARD: 'Karta', PAYME: 'Payme', CLICK: 'Click', UZUM: 'Uzum',
     UZUM_NASIYA: 'Uzum Nasiya', APELSIN: 'Apelsin', PAYNET: 'Paynet',
@@ -112,9 +85,9 @@ const PAYMENT_STATUS: Record<string, { label: string; tone: string }> = {
 };
 const DOC_SLOTS: Array<{ type: string; label: string; accept: string }> = [
     { type: 'PHOTO', label: 'Rasm (3×4)', accept: 'image/jpeg,image/png,image/webp' },
-    { type: 'PASSPORT', label: 'Pasport', accept: 'image/jpeg,image/png,image/webp' },
+    { type: 'BIRTH_CERTIFICATE', label: 'Tug‘ilganlik guvohnomasi (metrika)', accept: 'application/pdf,.pdf,image/jpeg,image/png,image/webp' },
     { type: 'MEDICAL_086', label: '086-shakl tibbiy ma’lumotnoma', accept: 'image/jpeg,image/png,image/webp' },
-    { type: 'MEDICAL_083', label: '083-shakl (eski tur)', accept: 'image/jpeg,image/png,image/webp' },
+    { type: 'PREV_SCHOOL_REPORT', label: 'Oldingi maktab tabeli', accept: 'application/pdf,.pdf,image/jpeg,image/png,image/webp' },
     { type: 'CONTRACT', label: 'O‘qish shartnomasi (fayl)', accept: 'application/pdf,.pdf,.doc,.docx,image/jpeg,image/png,image/webp' },
 ];
 const DISCIPLINE_LABELS: Record<string, string> = {
@@ -131,11 +104,6 @@ const CONTRACT_STATUS: Record<string, { label: string; tone: string }> = {
     ACCEPTED: { label: 'Shartnoma imzolangan', tone: 'badge-green' },
     REJECTED: { label: 'Shartnoma rad etilgan', tone: 'badge-red' },
 };
-
-function patternText(p: WeeklyPattern) {
-    if (!p) return null;
-    return { days: p.days.map((d) => WEEKDAYS[d]).join(' · '), time: `${p.startTime} – ${p.endTime}` };
-}
 
 function maskPinfl(v?: string | null) {
     if (!v) return '—';
@@ -265,15 +233,13 @@ export default function StudentCardPage() {
 
     const { student: s, group, finance, stats } = profile;
     const fullName = [s.lastName, s.firstName, s.middleName].filter(Boolean).join(' ');
-    const theory = patternText(profile.schedule.theory);
-    const medical = profile.documents.find((d) => d.type === 'MEDICAL_086' || d.type === 'MEDICAL_083');
+    const medical = profile.documents.find((d) => d.type === 'MEDICAL_086');
     const contract = profile.contract ? CONTRACT_STATUS[profile.contract.status] : null;
     const statusTone = s.status === 'ACTIVE' || s.status === 'ENROLLED' ? 'badge-green'
         : s.status === 'DROPPED' || s.status === 'SUSPENDED' ? 'badge-red'
             : s.status === 'GRADUATED' ? 'badge-blue' : 'badge-gray';
     const teachers: Array<{ person: Person; role: string }> = [
-        ...(group?.theoryTeacher ? [{ person: group.theoryTeacher, role: 'Nazariy o‘qituvchi' }] : []),
-        ...(group?.instructors ?? []).map((p) => ({ person: p, role: 'Instruktor' })),
+        ...(group?.leader ? [{ person: group.leader, role: 'Sinf rahbari' }] : []),
     ];
 
     return (
@@ -305,7 +271,6 @@ export default function StudentCardPage() {
                                 {contract
                                     ? <span className={`badge ${contract.tone}`}>{contract.label}</span>
                                     : <span className="badge badge-gray">Shartnoma yo‘q</span>}
-                                {group?.kind === 'RETRAINING' && <span className="badge badge-purple">Qayta tayyorlash</span>}
                             </div>
                             {s.branch && <div className="sc-meta">{s.branch.name}</div>}
                         </div>
@@ -388,7 +353,6 @@ export default function StudentCardPage() {
                                 </dd>
                             </div>
                             <div className="sc-field"><dt>Tug‘ilgan sana</dt><dd>{formatDate(s.birthDate)}</dd></div>
-                            <div className="sc-field"><dt>Toifa</dt><dd>{s.category}</dd></div>
                             <div className="sc-field"><dt>Qabul qilingan</dt><dd>{formatDate(s.enrolledAt ?? s.createdAt)}</dd></div>
                         </dl>
                     </section>
@@ -402,14 +366,10 @@ export default function StudentCardPage() {
                                         <dt>Sinf</dt>
                                         <dd><Link href={`/students?groupId=${encodeURIComponent(group.id)}`}>{formatGroupName(group.name)}</Link></dd>
                                     </div>
-                                    <div className="sc-field"><dt>Ta’lim toifasi</dt><dd>{group.category}</dd></div>
+                                    <div className="sc-field"><dt>Xona</dt><dd>{group.room?.name ?? '—'}</dd></div>
                                     <div className="sc-field sc-field--wide">
-                                        <dt>O‘qish muddati</dt>
+                                        <dt>O‘quv yili</dt>
                                         <dd>{group.startDate ? `${formatDate(group.startDate)} — ${formatDate(group.endDate)}` : '—'}</dd>
-                                    </div>
-                                    <div className="sc-field">
-                                        <dt>Nazariy darslar</dt>
-                                        <dd>{theory ? <><b>{theory.days}</b><div className="cell-muted">{theory.time}</div></> : '—'}</dd>
                                     </div>
                                     <div className="sc-field sc-field--wide">
                                         <dt>Sinf rahbari</dt>
@@ -435,28 +395,36 @@ export default function StudentCardPage() {
                             <p className="cell-muted">Sinfga biriktirilmagan</p>
                         )}
                     </section>
+
+                    {orgId && ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'CLASS_TEACHER', 'SUPER_ADMIN'].includes(role) && (
+                        <StudentGuardians orgId={orgId} studentId={s.id} canMutate={canMutate} />
+                    )}
                 </aside>
 
                 {/* ── O‘ng ustun ── */}
                 <main className="sc-main">
                     <div className="sc-stats">
                         <div className="sc-stat">
-                            <span>Nazariy davomat</span>
-                            <strong className={stats.theory.rate >= 80 ? 'is-good' : stats.theory.rate >= 50 ? 'is-warn' : 'is-bad'}>{stats.theory.rate}%</strong>
-                            <div className="sc-bar"><i style={{ width: `${Math.min(100, stats.theory.rate)}%` }} /></div>
-                            <small>{stats.theory.present + stats.theory.late} / {stats.theory.lessonsHeld} dars</small>
+                            <span>Davomat (o‘quv yili)</span>
+                            {stats.attendance.rate == null ? (
+                                <strong>—</strong>
+                            ) : (
+                                <strong className={stats.attendance.rate >= 90 ? 'is-good' : stats.attendance.rate >= 75 ? 'is-warn' : 'is-bad'}>{stats.attendance.rate}%</strong>
+                            )}
+                            <div className="sc-bar"><i style={{ width: `${Math.min(100, stats.attendance.rate ?? 0)}%` }} /></div>
+                            <small>{stats.attendance.present + stats.attendance.late} / {stats.attendance.marked} dars</small>
                         </div>
                         <div className="sc-stat">
-                            <span>Qatnashmagan</span>
-                            <strong className={stats.theory.absent > 0 ? 'is-bad' : ''}>{stats.theory.absent}</strong>
-                            <small>{stats.theory.excused} ta sababli · {stats.theory.late} kechikkan</small>
+                            <span>Kelmagan</span>
+                            <strong className={stats.attendance.absent > 0 ? 'is-bad' : ''}>{stats.attendance.absent}</strong>
+                            <small>{stats.attendance.excused} ta sababli · {stats.attendance.late} kechikkan</small>
                         </div>
                         <div className="sc-stat">
                             <span>To‘lov</span>
                             <strong className={finance.debt > 0 ? 'is-bad' : 'is-good'}>
                                 {finance.debt > 0 ? `−${formatMoney(finance.debt)}` : 'To‘langan'}
                             </strong>
-                            <small>{formatMoney(finance.paid)} / {formatMoney(finance.totalFee)} so‘m</small>
+                            <small>To‘langan {formatMoney(finance.paid, { currency: false })} / {formatMoney(finance.totalFee)}</small>
                         </div>
                     </div>
 
@@ -464,7 +432,7 @@ export default function StudentCardPage() {
                         <div className="sc-tabs" role="tablist">
                             {([
                                 ['attendance', 'Davomat'],
-                                ['exams', `Imtihonlar · ${profile.exams.length}`],
+                                ['grades', 'Baholar'],
                                 ['payments', 'To‘lovlar'],
                                 ['documents', `Hujjatlar · ${profile.documents.length}`],
                                 ['discipline', 'Intizom'],
@@ -483,7 +451,7 @@ export default function StudentCardPage() {
                         </div>
                         <div className="sc-tab-body">
                             {tab === 'attendance' && <StudentAttendanceHistory studentId={s.id} />}
-                            {tab === 'exams' && <ExamsTab exams={profile.exams} />}
+                            {tab === 'grades' && <StudentGrades studentId={s.id} />}
                             {tab === 'payments' && orgId && (
                                 <PaymentsTab orgId={orgId} studentId={s.id} canPay={canPay} onAdd={() => setPaymentOpen(true)} />
                             )}
@@ -526,42 +494,26 @@ export default function StudentCardPage() {
     );
 }
 
-function ExamsTab({ exams }: { exams: StudentProfile['exams'] }) {
-    if (!exams.length) return <p className="sc-empty">Imtihon yozuvlari yo‘q</p>;
-    return (
-        <div className="table-wrap">
-            <table className="table table--premium">
-                <thead>
-                    <tr><th className="col-no">№</th><th>Sana</th><th>Turi</th><th>Natija</th><th>Ball</th><th>Bayonnoma</th><th>Izoh</th></tr>
-                </thead>
-                <tbody>
-                    {exams.map((e, i) => {
-                        const st = EXAM_STATUS[e.status] ?? { label: e.status, tone: 'badge-gray' };
-                        return (
-                            <tr key={e.id}>
-                                <td className="col-no">{i + 1}</td>
-                                <td>{formatDate(e.examinedAt)}</td>
-                                <td>{EXAM_TYPE_LABELS[e.examType] ?? e.examType}</td>
-                                <td><span className={`badge ${st.tone}`}>{st.label}</span></td>
-                                <td>{e.score ?? '—'}</td>
-                                <td>{e.protocolNo || '—'}</td>
-                                <td className="cell-muted">{e.notes || '—'}</td>
-                            </tr>
-                        );
-                    })}
-                </tbody>
-            </table>
-        </div>
-    );
+interface StudentBilling {
+    monthlyFee: number | null;
+    ownMonthlyFee: number | null;
+    debt: number;
+    credit: number;
+    overdueCount: number;
+    invoices: InvoiceRow[];
 }
 
 function PaymentsTab({ orgId, studentId, canPay, onAdd }: { orgId: string; studentId: string; canPay: boolean; onAdd: () => void }) {
     const [rows, setRows] = useState<PaymentRow[] | null>(null);
+    const [billing, setBilling] = useState<StudentBilling | null>(null);
     const [error, setError] = useState('');
     useEffect(() => {
         api<{ payments: PaymentRow[] }>(`/organizations/${orgId}/payments/student/${studentId}`)
             .then((res) => setRows(res.payments ?? []))
             .catch((e) => setError(e instanceof Error ? e.message : 'Yuklanmadi'));
+        api<StudentBilling>(`/organizations/${orgId}/billing/students/${studentId}`)
+            .then(setBilling)
+            .catch(() => undefined);
     }, [orgId, studentId]);
     return (
         <>
@@ -570,6 +522,12 @@ function PaymentsTab({ orgId, studentId, canPay, onAdd }: { orgId: string; stude
                     <button type="button" className="btn btn-primary btn-sm" onClick={onAdd}>+ To‘lov / QR</button>
                 </div>
             )}
+            {billing && (
+                <div style={{ marginBottom: 16 }}>
+                    <StudentInvoicesTable invoices={billing.invoices} />
+                </div>
+            )}
+            <h4 style={{ margin: '0 0 8px' }}>To‘lovlar tarixi</h4>
             {error && <div className="alert alert-error">{error}</div>}
             {!rows && !error && <p className="cell-muted">Yuklanmoqda…</p>}
             {rows && !rows.length && <p className="sc-empty">To‘lovlar yo‘q</p>}
@@ -586,7 +544,7 @@ function PaymentsTab({ orgId, studentId, canPay, onAdd }: { orgId: string; stude
                                     <tr key={p.id}>
                                         <td className="col-no">{i + 1}</td>
                                         <td>{formatDateTime(p.paidAt ?? p.createdAt)}</td>
-                                        <td className="cell-primary">{formatMoney(p.amount)} so‘m</td>
+                                        <td className="cell-primary">{formatMoney(p.amount)}</td>
                                         <td>{PAYMENT_PROVIDERS[p.provider] ?? p.provider}</td>
                                         <td><span className={`badge ${st.tone}`}>{st.label}</span></td>
                                         <td className="cell-muted">{p.description || '—'}</td>

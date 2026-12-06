@@ -12,6 +12,8 @@ import {
     UpdateRoomDto,
     UpdateSubjectDto,
 } from './academics.dto';
+import { assertResponsibleStaff, normalizeEquipment, parseEquipment } from './room-equipment.util';
+import { isCameraOnline } from '../cameras/camera-online.util';
 
 /** Fan o‘qitishi mumkin bo‘lgan rollar. */
 const TEACHING_ROLES: UserRole[] = [
@@ -22,6 +24,24 @@ const TEACHING_ROLES: UserRole[] = [
 ];
 
 const DAY_MS = 86_400_000;
+
+const ROOM_INCLUDE = {
+    branch: { select: { id: true, name: true } },
+    classes: { where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: 'asc' } },
+    responsibleStaff: { select: { id: true, firstName: true, lastName: true, middleName: true, role: true, position: true } },
+    camera: {
+        select: {
+            id: true,
+            name: true,
+            ipAddress: true,
+            status: true,
+            lastSeenAt: true,
+            credentialsSet: true,
+            agent: { select: { lastSeenAt: true, isActive: true } },
+        },
+    },
+    _count: { select: { classes: true } },
+} satisfies Prisma.RoomInclude;
 
 @Injectable()
 export class AcademicsService {
@@ -212,6 +232,9 @@ export class AcademicsService {
         const used = await this.prisma.classSubject.count({ where: { subjectId: id } });
         if (used > 0)
             throw new BadRequestException(`Fan ${used} ta sinfda o‘qitiladi — o‘chirish o‘rniga nofaol qiling`);
+        const taught = await this.prisma.lesson.count({ where: { subjectId: id } });
+        if (taught > 0)
+            throw new BadRequestException('Bu fan bo‘yicha darslar o‘tilgan (davomat bor) — o‘chirish o‘rniga nofaol qiling');
         await this.prisma.subject.delete({ where: { id } });
         return { deleted: true, id };
     }
@@ -225,33 +248,38 @@ export class AcademicsService {
 
     // ───────────── Xonalar ─────────────
 
-    listRooms(organizationId: string, branchId?: string) {
-        return this.prisma.room.findMany({
+    async listRooms(organizationId: string, branchId?: string) {
+        const rooms = await this.prisma.room.findMany({
             where: {
                 organizationId,
                 ...(branchId ? { OR: [{ branchId }, { branchId: null }] } : {}),
             },
-            include: {
-                branch: { select: { id: true, name: true } },
-                _count: { select: { classes: true } },
-            },
+            include: ROOM_INCLUDE,
             orderBy: { name: 'asc' },
         });
+        return rooms.map((r) => this.presentRoom(r));
     }
 
     async createRoom(organizationId: string, dto: CreateRoomDto) {
         if (dto.branchId)
             await this.branchScope.assertBranchInOrg(organizationId, dto.branchId);
+        const cameraId = await this.assertRoomCamera(organizationId, dto.cameraId);
+        const responsibleStaffId = await assertResponsibleStaff(this.prisma, organizationId, dto.responsibleStaffId);
         try {
-            return await this.prisma.room.create({
+            const room = await this.prisma.room.create({
                 data: {
                     organizationId,
                     name: dto.name.trim(),
                     capacity: dto.capacity ?? null,
                     kind: dto.kind,
                     branchId: dto.branchId || null,
+                    cameraId: cameraId ?? null,
+                    responsibleStaffId: responsibleStaffId ?? null,
+                    ...(dto.equipment !== undefined ? { equipment: normalizeEquipment(dto.equipment as Record<string, unknown>) } : {}),
                 },
+                include: ROOM_INCLUDE,
             });
+            return this.presentRoom(room);
         }
         catch (e) {
             this.rethrowUnique(e, 'Bunday nomli xona bor');
@@ -262,8 +290,10 @@ export class AcademicsService {
         await this.findRoom(organizationId, id);
         if (dto.branchId)
             await this.branchScope.assertBranchInOrg(organizationId, dto.branchId);
+        const cameraId = await this.assertRoomCamera(organizationId, dto.cameraId, id);
+        const responsibleStaffId = await assertResponsibleStaff(this.prisma, organizationId, dto.responsibleStaffId);
         try {
-            return await this.prisma.room.update({
+            const room = await this.prisma.room.update({
                 where: { id },
                 data: {
                     name: dto.name?.trim(),
@@ -271,12 +301,51 @@ export class AcademicsService {
                     kind: dto.kind,
                     branchId: dto.branchId === undefined ? undefined : dto.branchId || null,
                     isActive: dto.isActive,
+                    cameraId,
+                    responsibleStaffId,
+                    ...(dto.equipment !== undefined ? { equipment: normalizeEquipment(dto.equipment as Record<string, unknown>) } : {}),
                 },
+                include: ROOM_INCLUDE,
             });
+            return this.presentRoom(room);
         }
         catch (e) {
             this.rethrowUnique(e, 'Bunday nomli xona bor');
         }
+    }
+
+    /** undefined — o‘zgarmaydi; '' — kamerani olib tashlash; aks holda kamera shu tashkilotniki va boshqa xonada emas. */
+    private async assertRoomCamera(organizationId: string, cameraId: string | undefined, roomId?: string) {
+        if (cameraId === undefined)
+            return undefined;
+        if (!cameraId)
+            return null;
+        const cam = await this.prisma.securityCamera.findFirst({
+            where: { id: cameraId, organizationId },
+            select: { id: true, room: { select: { id: true, name: true } } },
+        });
+        if (!cam)
+            throw new NotFoundException('Kamera topilmadi');
+        if (cam.room && cam.room.id !== roomId)
+            throw new BadRequestException(`Kamera «${cam.room.name}» xonasiga biriktirilgan`);
+        return cam.id;
+    }
+
+    private presentRoom(r: Prisma.RoomGetPayload<{ include: typeof ROOM_INCLUDE }>) {
+        const { camera, equipment, ...rest } = r;
+        return {
+            ...rest,
+            equipment: parseEquipment(equipment),
+            camera: camera
+                ? {
+                    id: camera.id,
+                    name: camera.name,
+                    ipAddress: camera.ipAddress,
+                    credentialsSet: camera.credentialsSet,
+                    isOnline: isCameraOnline(camera),
+                }
+                : null,
+        };
     }
 
     async deleteRoom(organizationId: string, id: string) {

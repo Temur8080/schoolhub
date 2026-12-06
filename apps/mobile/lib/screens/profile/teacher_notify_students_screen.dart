@@ -254,10 +254,7 @@ class _TeacherNotifyStudentsScreenState
           backgroundColor: selected ? AppColors.accent : AppColors.primarySoft,
           foregroundColor: selected ? Colors.white : AppColors.text,
           elevation: 0,
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
         ),
         onPressed: () {
           setState(() {

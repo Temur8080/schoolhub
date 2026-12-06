@@ -16,7 +16,6 @@ export type PassportData = {
   licenseNo: string | null;
   logoUrl: string | null;
   primaryColor: string;
-  licenseCategories: string[];
   tagline: string;
   about: string;
   telegram: string | null;
@@ -25,7 +24,7 @@ export type PassportData = {
   branches: Array<{ name: string; address: string | null; phone: string | null }>;
   stats: {
     vehicles: number;
-    instructors: number;
+    teachers: number;
     groups: number;
     studentsTotal: number;
     studentsLearning: number;
@@ -70,22 +69,22 @@ export function OrgPassportView({ data }: { data: PassportData }) {
     {
       value: data.stats.studentsLearning,
       label: 'Hozir o‘qiyotganlar',
-      hint: 'Kursda faol yurgan o‘quvchilar — sinflarda nazariya va amaliyot bilan',
+      hint: 'Hozir sinflarda o‘qiyotgan o‘quvchilar',
     },
     {
       value: data.stats.studentsGraduated,
-      label: 'Guvohnoma olganlar',
+      label: 'Bitiruvchilar',
       hint: 'Maktabni muvaffaqiyatli bitirgan o‘quvchilar',
     },
     {
       value: data.stats.vehicles,
-      label: 'O‘quv mashinalari',
-      hint: 'Amaliy mashg‘ulotlar uchun tayyor o‘quv avtomobillari parki',
+      label: 'Maktab avtobuslari',
+      hint: 'O‘quvchilarni olib borib-olib keladigan avtobuslar (GPS kuzatuvi bilan)',
     },
     {
-      value: data.stats.instructors,
-      label: 'Instruktor va o‘qituvchilar',
-      hint: 'Nazariya o‘qituvchilari va amaliyot instruktorlari jamoasi',
+      value: data.stats.teachers,
+      label: 'O‘qituvchilar',
+      hint: 'Fan o‘qituvchilari, sinf rahbarlari va o‘quv ishlari bo‘yicha o‘rinbosar',
     },
     {
       value: data.stats.groups,
@@ -155,8 +154,8 @@ export function OrgPassportView({ data }: { data: PassportData }) {
           <h2 className="org-pass__h2">Nima uchun ishonch bildirishingiz mumkin</h2>
           <p className="org-pass__lead org-pass__lead--rich">
             Pastdagi raqamlar reklama emas — maktabning ishchi tizimidan olinadigan jonli holat.
-            Necha kishi hozir o‘qiyotgani, nechta mashina amaliyotga tayyorligi, nechta bitiruvchi
-            guvohnomaga chiqqani — shu yerda ko‘rasiz. Shu ochiqlik sizga to‘g‘ri tanlov qilishga yordam beradi.
+            Necha o‘quvchi hozir o‘qiyotgani, nechta sinf va o‘qituvchi borligi, nechta bitiruvchi
+            chiqqani — shu yerda ko‘rasiz. Shu ochiqlik sizga to‘g‘ri tanlov qilishga yordam beradi.
           </p>
           <div className="org-pass__stat-grid">
             {stats.map((s) => (
@@ -175,18 +174,6 @@ export function OrgPassportView({ data }: { data: PassportData }) {
           <div>
             <h2 className="org-pass__h2">Nima uchun biz?</h2>
             <p className="org-pass__about">{data.about}</p>
-            {data.licenseCategories.length > 0 && (
-              <>
-                <h3 className="org-pass__h3">O‘qitiladigan toifalar</h3>
-                <div className="org-pass__cats">
-                  {data.licenseCategories.map((c) => (
-                    <span key={c} className="org-pass__cat">
-                      {c}
-                    </span>
-                  ))}
-                </div>
-              </>
-            )}
           </div>
           <div className="org-pass__meta">
             <h3 className="org-pass__h3">Manzil</h3>

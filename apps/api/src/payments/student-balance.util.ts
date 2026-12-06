@@ -1,4 +1,5 @@
 import { Prisma, PaymentProvider, PaymentStatus, PrismaClient } from '@prisma/client';
+import { allocateStudentInvoices } from '../billing/invoice-allocation.util';
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -36,8 +37,10 @@ export async function recordStudentBalanceAdjustment(
     });
     const recorded = Number(agg._sum.amount || 0);
     const diff = Math.round((Number(student.paidAmount) - recorded) * 100) / 100;
-    if (Math.abs(diff) < 0.01)
+    if (Math.abs(diff) < 0.01) {
+        await allocateStudentInvoices(db, params.studentId);
         return 0;
+    }
     await db.payment.create({
         data: {
             organizationId: params.organizationId,
@@ -51,5 +54,6 @@ export async function recordStudentBalanceAdjustment(
                 : 'Balans tuzatish (qo‘lda kamaytirildi)',
         },
     });
+    await allocateStudentInvoices(db, params.studentId);
     return diff;
 }

@@ -188,6 +188,15 @@ export const PLATFORM_SETTING_DEFS: SettingDef[] = [
         scopes: ['PLATFORM', 'ORGANIZATION'],
     },
     {
+        key: 'ABSENCE_SMS',
+        label: 'Darsga kelmaganda SMS',
+        group: 'sms',
+        boolean: true,
+        hint: 'true = o‘quvchi darsga kelmasa, kartasidagi telefonga SMS ketadi (kuniga bittadan ko‘p emas). Ilovadagi xabar har doim ketadi',
+        defaultValue: 'false',
+        scopes: ['ORGANIZATION'],
+    },
+    {
         key: 'SMS_PROVIDER',
         label: 'SMS provayder',
         group: 'sms',

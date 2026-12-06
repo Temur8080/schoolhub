@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PaymentProvider, PaymentStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PlatformSettingsService } from '../../platform/platform-settings.service';
+import { allocateStudentInvoices } from '../../billing/invoice-allocation.util';
 const PAYME_TIMEOUT_MS = 12 * 3600 * 1000;
 export type OrgPaymeCreds = {
     slug: string;
@@ -276,6 +277,7 @@ export class PaymePaymentService {
                         where: { id: studentId },
                         data: { paidAmount: sum._sum.amount || 0 },
                     });
+                    await allocateStudentInvoices(tx, studentId);
                 }
             });
             const updated = await this.prisma.paymentPaymeTxn.findUniqueOrThrow({ where: { id: txn.id } });
@@ -345,6 +347,7 @@ export class PaymePaymentService {
                     where: { id: sid },
                     data: { paidAmount: sum._sum.amount || 0 },
                 });
+                await allocateStudentInvoices(tx, sid);
             }
         });
     }

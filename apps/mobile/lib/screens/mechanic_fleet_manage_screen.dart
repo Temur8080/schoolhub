@@ -37,7 +37,6 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
   List<Map<String, dynamic>> _instructors = [];
   List<Map<String, dynamic>> _routes = [];
   List<Map<String, dynamic>> _records = [];
-  List<String> _categories = ['B'];
   Map<String, dynamic>? _metanBalance;
   bool _loading = true;
   String? _error;
@@ -84,7 +83,6 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
     final results = await Future.wait([
       AdminOrg.getJson('/organizations/$orgId/telematics/assignments$bq'),
       AdminOrg.getJson('/organizations/$orgId/vehicles/service-records'),
-      AdminOrg.getJson('/organizations/$orgId/license-categories'),
       AdminOrg.getJson(
         '/organizations/$orgId/fuel-prepaid/balance${balanceQ.isEmpty ? '' : '?$balanceQ'}',
       ),
@@ -93,8 +91,7 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
 
     final assign = results[0];
     final records = results[1];
-    final cats = results[2];
-    final metan = results[3];
+    final metan = results[2];
 
     String? err;
     if (!assign.ok) err = assign.error;
@@ -106,18 +103,6 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
     final recordData = records.data is Map
         ? Map<String, dynamic>.from(records.data as Map)
         : <String, dynamic>{};
-    final catsData = cats.data is Map
-        ? Map<String, dynamic>.from(cats.data as Map)
-        : <String, dynamic>{};
-
-    final parsedCats = AdminOrg.asList(
-      catsData['categories'],
-    ).map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
-    if (parsedCats.isEmpty) {
-      parsedCats.addAll(
-        AdminOrg.asList(catsData['defaults']).map((e) => e.toString()),
-      );
-    }
 
     final summary = recordData['summary'] is Map
         ? Map<String, dynamic>.from(recordData['summary'] as Map)
@@ -143,7 +128,6 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
             if (c is num) return s + c.toDouble();
             return s + (double.tryParse('$c') ?? 0);
           });
-      if (parsedCats.isNotEmpty) _categories = parsedCats;
       _metanBalance = metan.ok && metan.data is Map
           ? Map<String, dynamic>.from(metan.data as Map)
           : null;
@@ -172,7 +156,7 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
     final q = _query.trim().toLowerCase();
     if (q.isEmpty) return _vehicles;
     return _vehicles.where((v) {
-      final instructor = v['assignedInstructor'] as Map?;
+      final instructor = v['assignedDriver'] as Map?;
       final hay = [
         v['plateNumber'],
         v['brand'],
@@ -280,15 +264,13 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
     final mileage = TextEditingController(
       text: existing?['mileage']?.toString() ?? '',
     );
-    var category = existing?['category']?.toString() ?? _categories.first;
-    if (!_categories.contains(category)) {
-      _categories = [..._categories, category];
-    }
-    var capacity = (existing?['studentCapacity'] as num?)?.toInt() ?? 3;
+    final capacityCtrl = TextEditingController(
+      text: '${(existing?['studentCapacity'] as num?)?.toInt() ?? 30}',
+    );
     var status = existing?['status']?.toString() ?? 'ACTIVE';
     var instructorId =
-        (existing?['assignedInstructor'] as Map?)?['id']?.toString() ??
-        existing?['assignedInstructorId']?.toString();
+        (existing?['assignedDriver'] as Map?)?['id']?.toString() ??
+        existing?['assignedDriverId']?.toString();
     var routeId =
         existing?['defaultRouteId']?.toString() ??
         (existing?['defaultRoute'] as Map?)?['id']?.toString();
@@ -353,28 +335,12 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
                       ],
                     ),
                     const SizedBox(height: 10),
-                    DropdownButtonFormField<String>(
-                      initialValue: category,
-                      decoration: InputDecoration(
-                        labelText: l10n.mechanicCategory,
-                      ),
-                      items: [
-                        for (final c in _categories)
-                          DropdownMenuItem(value: c, child: Text(c)),
-                      ],
-                      onChanged: (v) => setLocal(() => category = v ?? 'B'),
-                    ),
-                    const SizedBox(height: 10),
-                    DropdownButtonFormField<int>(
-                      initialValue: capacity.clamp(1, 8),
+                    TextField(
+                      controller: capacityCtrl,
+                      keyboardType: TextInputType.number,
                       decoration: InputDecoration(
                         labelText: l10n.mechanicStudentCapacity,
                       ),
-                      items: [
-                        for (var i = 1; i <= 8; i++)
-                          DropdownMenuItem(value: i, child: Text('$i')),
-                      ],
-                      onChanged: (v) => setLocal(() => capacity = v ?? 3),
                     ),
                     if (isEdit) ...[
                       const SizedBox(height: 10),
@@ -470,9 +436,8 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
                                 'model': model.text.trim().isEmpty
                                     ? null
                                     : model.text.trim(),
-                                'category': category,
-                                'studentCapacity': capacity,
-                                'assignedInstructorId': instructorId,
+                                'studentCapacity': int.tryParse(capacityCtrl.text.trim()) ?? 30,
+                                'assignedDriverId': instructorId,
                                 'defaultRouteId': routeId,
                               };
                               if (isEdit) {
@@ -528,7 +493,7 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
 
   Future<void> _quickAssignInstructor(Map<String, dynamic> vehicle) async {
     final l10n = context.l10n;
-    final current = (vehicle['assignedInstructor'] as Map?)?['id']?.toString();
+    final current = (vehicle['assignedDriver'] as Map?)?['id']?.toString();
     String? selected = current;
     final ok = await showDialog<bool>(
       context: context,
@@ -964,7 +929,7 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
         .where((v) => v['status']?.toString() == 'MAINTENANCE')
         .length;
     final withInstructor = _vehicles
-        .where((v) => v['assignedInstructor'] != null)
+        .where((v) => v['assignedDriver'] != null)
         .length;
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -1040,7 +1005,7 @@ class _MechanicFleetManageScreenState extends State<MechanicFleetManageScreen>
                 itemBuilder: (_, i) {
                   final v = items[i];
                   final status = v['status']?.toString();
-                  final instructor = v['assignedInstructor'] as Map?;
+                  final instructor = v['assignedDriver'] as Map?;
                   final route = v['defaultRoute'] as Map?;
                   final color = _statusColor(status);
                   return PremiumCard(

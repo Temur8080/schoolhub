@@ -6,6 +6,123 @@
 
 ---
 
+## 5-bosqich, 6-band: oylik to‘lov — billing (bajarildi)
+
+Migratsiya `20261211120000_monthly_billing`. `Invoice` — o‘quvchi × oy (`period` "YYYY-MM", unikal): asosiy summa,
+chegirma (+sabab), yakuniy summa, to‘langan, holat (`UNPAID`/`PARTIAL`/`PAID`/`CANCELLED`), muddat (`dueDate`).
+Narx: `Group.monthlyFee` (sinf), `Student.monthlyFee` — shaxsiy (bo‘sh bo‘lsa sinf narxi). Maktab sozlamalari:
+`siblingDiscountPercent` (default 0%), `invoiceDueDay` (default 10), `billingAutoGenerate` (default yoqilgan).
+Aka-uka: umumiy vasiysi (`StudentGuardian`) bor faol o‘quvchilar ichida 2-farzanddan boshlab chegirma (qabul sanasi bo‘yicha).
+To‘lovlar hisoblarga FIFO taqsimlanadi (eng eski oy birinchi), ortiqchasi avans bo‘lib keyingi hisobga tushadi
+(`billing/invoice-allocation.util.ts`; naqd/karta, Click, Payme, Uzum, Uzum Nasiya, Paynet — callback tranzaksiyasi ichida).
+`Student.totalFee`/`paidAmount` qoldirildi, lekin endi kesh: totalFee = bekor qilinmagan hisoblar yig‘indisi (qo‘lda
+yozilmaydi; migratsiya eski kurs narxini 0 qildi), paidAmount = COMPLETED to‘lovlar. Qarz = totalFee − paidAmount =
+to‘lanmagan hisoblar qoldig‘i — eski hisobotlar, Paynet balansi, qarzdorlar ro‘yxati o‘zgarishsiz to‘g‘ri ishlaydi.
+API (`/organizations/:id/billing`): `settings` (GET/PATCH), `generate` (oy, ixtiyoriy sinf; idempotent),
+`overview` (sinflar kesimi), `invoices` (sinf/oy/holat/`DEBT`/muddati o‘tgan/qidiruv), `students/:id`,
+`invoices/:id` (chegirma/izoh), `invoices/:id/cancel` (to‘lov qayta taqsimlanadi), `reminders` (SMS asosiy vasiyga,
+kuniga bittadan). Har 6 soatda joriy oy hisoblari avtomatik yaratiladi (advisory lock). Bo‘lib to‘lash
+(`POST /payments/installments`) olib tashlandi; intizom “kechikkan to‘lov” va SMS eslatma hisoblarga o‘tdi.
+Web: “To‘lovlar” → “Oylik hisoblar” (standart tab): sinf × oy jadvali, hisob yaratish, sozlamalar, qarzdorlar,
+to‘lov qabul qilish, chegirma, bekor qilish; sinf formasida “Oylik to‘lov”; o‘quvchi formasida “Shaxsiy oylik to‘lov”
+(eski “To‘lov summasi” o‘rniga); o‘quvchi kartasi “To‘lovlar” tabida oylik hisoblar.
+Mobil: o‘quvchi va ota-ona moliya ekranlarida oylik narx, hisoblangan/to‘langan/qarz/avans va oylik hisoblar ro‘yxati;
+onlayn to‘lov (qarz summasi) o‘zgarishsiz. Seed: 7-A — 2 500 000 so‘m/oy, chegirma 10%; joriy oy: Aziz to‘langan,
+Malika qisman (chegirmali), Sherzod to‘lanmagan.
+
+Qaror (soddalik uchun): penya yo‘q; yangi qabul qilingan o‘quvchiga to‘liq oy hisobi (kerak bo‘lsa chegirma/bekor);
+naqd to‘lov ham FIFO — aniq oyga bog‘lanmaydi; sozlama o‘zgarishi faqat yangi hisoblarga ta’sir qiladi.
+Qolgan: ota-ona ilovadan to‘lay olmaydi (faqat `/pay/s/{token}` havolasi); penya; oy o‘rtasida qabul uchun proporsional
+hisob; provayder callbacklari (Click/Payme/Uzum/Paynet) real imzoli so‘rov bilan sinalmagan (faqat tip tekshiruvi);
+`PaymentInstallment` jadvali bazada qoldi (ishlatilmaydi); hisob-faktura PDF; hisobotlarda oylar kesimi.
+
+## 5-bosqich, 7-band: ota-ona kabineti (bajarildi)
+
+Migratsiya `20261210120000_student_guardians`. `StudentGuardian` — ota-ona (`User`, rol `PARENT`) ↔ o‘quvchi,
+ko‘pga-ko‘p; `relation` (ona/ota/vasiy/boshqa, enum `GuardianRelation`), `isPrimary` (asosiy vasiy — SMS shu raqamga).
+Bitta ota-onaning bir nechta farzandi bo‘lishi mumkin — aka-uka chegirmasi (billing) shu bog‘lanish orqali topiladi.
+API (`apps/api/src/guardians`): `/organizations/:id/students/:studentId/guardians` — ro‘yxat, qo‘shish (telefon bo‘yicha
+PARENT hisobi topiladi yoki yaratiladi: login `ota-ona-XXXXXXX`, tasodifiy parol), asosiy qilish/turini o‘zgartirish,
+ajratish (farzandi qolmasa hisob nofaol), `reset-password`. Ruxsat: direktor, moderator, registrator, sinf rahbari
+(faqat o‘z sinfi); o‘zgartirish uchun `STUDENTS_MANAGE`. Ota-ona: `/app/parent/children`,
+`/app/parent/children/:id/{attendance,grades,timetable,finance}`; `assertStudentAccess` PARENT’ga faqat o‘z farzandini ochadi.
+PARENT mobil ilovaga kira oladi (`APP_ROLES`) va bildirishnomalar/push oladi (`NOTIFICATION_INBOX_ROLES`).
+Davomat: dars qoldirilganda bildirishnoma o‘quvchi bilan birga barcha faol ota-onalarga ham boradi; `ABSENCE_SMS`
+yoqilgan bo‘lsa SMS asosiy vasiy raqamiga (vasiy yo‘q bo‘lsa — o‘quvchining o‘ziga), kuniga bittadan ko‘p emas.
+Web: o‘quvchi kartasida “Ota-onalar” bo‘limi (qo‘shish, ajratish, asosiy qilish, login/parol, yangi parol).
+Mobil: PARENT uchun `ParentHomeScreen` — farzandlar almashtirgichi, davomat/qarz ko‘rsatkichlari, bugungi darslar,
+davomat, baholar, dars jadvali va to‘lovlar (faqat ko‘rish); `GradesScreen`/`AttendanceScreen`/`TimetableScreen`
+`apiPath` bilan qayta ishlatildi; uz/ru/en matnlar. Seed: `demo-parent / Parent123!` — 7-A dagi Aziz va Malikaning onasi.
+
+Qolgan: ota-ona ilovadan to‘lov qila olmaydi (to‘lov endpointlari faqat STUDENT; billing bosqichida); baho qo‘yilganda
+ota-onaga bildirishnoma yo‘q; ota-ona o‘zi parolni o‘zgartirish/OTP bilan kirish sinalmagan; web’da ota-onalar ro‘yxati
+(alohida sahifa) va o‘quvchilar ro‘yxatida vasiy telefoni ko‘rinmaydi.
+
+## 5-bosqich, 5-band: elektron jurnal — baholar (bajarildi)
+
+Migratsiya `20261209120000_grades`. `LessonGrade` — darsda o‘quvchiga bitta baho (5 ballik, 2–5; turi kundalik
+yoki nazorat ishi); `FinalGrade` — chorak (period 1–4) va yillik (period 0) baho, sinf × fan × o‘quv yili.
+Baho davomat varag‘ida qo‘yiladi (o‘sha ruxsatlar: dars o‘qituvchisi, sinf rahbari, rahbariyat; 7 kunlik cheklov);
+kelmagan yoki sababli o‘quvchiga baho qo‘yilmaydi. Chorak/yillik bahoni fan o‘qituvchisi (`ClassSubject.teacherId`)
+yoki rahbariyat qo‘yadi; jadvalda dars baholarining o‘rtachasi (yillik ustunda — chorak baholari o‘rtachasi) ko‘rinadi.
+API: davomat varag‘i (`grade`, `gradeKind`), sinf jurnali (`grades`, `gradeAvg`, fan filtri),
+`/organizations/:id/grades/{subjects,final}`, `/grades/student/:id`, `/app/grades`.
+Web: “Davomat” → “Elektron jurnal” (menyuda “Jurnal”): varaqda baho tugmalari va “Nazorat ishi” belgisi,
+jurnalda baholar va o‘rtacha, “Choraklar” tabi; o‘quvchi kartasida “Baholar” tabi.
+Mobil: varaqda baho tugmalari va “Nazorat ishi”; o‘quvchi uchun “Baholar” ekrani. Seed: 7-A ga ikkita baho.
+
+Qolgan: baholar ota-onaga yuborilmaydi (ota-ona kabineti bilan); tabel PDF; hisobotlarda o‘zlashtirish (sinf/fan
+bo‘yicha o‘rtacha) yo‘q; mobil ilovada xodim uchun chorak baholari ekrani yo‘q (web’da bor).
+
+## 4-bosqich, 5-qism: avtomaktab qoldiqlarini to‘liq olib tashlash (bajarildi)
+
+Migratsiyalar `20261208120000_remove_driving_school`, `20261208130000_drop_practice_area_alert`.
+
+Bazadan olib tashlandi: `Course`, `CourseModule`, `LessonProgress`, `TestQuestion`, `TestAttempt` (YHQ testlari),
+`ExamResult`, `Certificate` (GAI imtihoni / guvohnoma), `GroupInstructor`, `Schedule`, `Attendance` (nazariy/amaliy
+darslar), `LessonReview` (instruktor baholari); enumlar `GroupKind`, `OfficialExam*`, `TransmissionType`, `FuelType`,
+`DriverGenderPreference`, `LessonType`, `CertificateStatus`, `ContentType`, `GpsAlertType.PRACTICE_AREA_ENTER`.
+Maydonlar: `Organization.licenseCategories/licenseCategoryPrices/practicalCreateDeadline`, `Student.category/preferred*`,
+`Group.category/kind/courseId/theoryTeacherId`, `Vehicle.category`, `CrmLead.category`, `GpsAlert/StudentDisciplineEvent.scheduleId`.
+Nomlar: `Vehicle.assignedInstructorId` → `assignedDriverId` (ma’lumot saqlanadi), `InstructorLiveLocation` → `StaffLiveLocation`;
+avtobus sig‘imi standart 30. Hujjat turlari: `MEDICAL_083` → `BIRTH_CERTIFICATE` (metrika), `PREV_SCHOOL_REPORT` (oldingi maktab tabeli).
+
+API: `exams`, `lms`, `courses`, qayta tayyorlash, dars eslatmalari (amaliy/nazariy), toifalar (`license-categories`),
+`app/instructors` olib tashlandi. Sinf yaratilganda darhol faol (yig‘ish/tasdiqlash yo‘q); o‘qituvchi o‘quvchilarni
+o‘zi dars beradigan sinflar bo‘yicha ko‘radi (`ClassSubject`). Hisobotlar maktabga: bugungi darslar (jadvaldan),
+o‘quvchilar davomati, o‘qituvchilar yuklamasi (`/reports/teacher-performance`), avtobuslar GPS. Sinf rahbari
+“bugun” — dars davomati asosida. Intizom: avtomatik “darsga kelmadi/kechikdi” ballari olib tashlandi (qo‘lda
+ogohlantirish va to‘lov kechikishi qoladi). Reyting: faqat xodim baholari. Ommaviy pasport: o‘qituvchilar, avtobuslar.
+
+Web: “Imtihonlar”, “Guruh yig‘ish”, “Qayta tayyorlash”, tashqi amaliy to‘lov sahifasi, sozlamalardagi “Toifalar” va
+“Darslar” tablari o‘chirildi; o‘quvchilar ro‘yxati/formasi va kartasidan toifa va haydovchi afzalliklari olib tashlandi;
+dashboard, hisobotlar, avtopark (→ “Avtobuslar”), xarita (poligon yo‘q) maktabga moslandi.
+Mobil: imtihon/test, qayta tayyorlash, eski darslar ekranlari o‘chirildi; o‘quvchi bosh sahifasi — dars jadvalidan
+7 kunlik darslar (eslatma — kunning birinchi darsi oldidan); sinf yaratish — daraja/harf/sinf rahbari; haydovchi
+kartasi — avtobus holati (poligon va “mashinadagi o‘quvchilar” yo‘q); 450 dan ortiq ishlatilmaydigan tarjima kaliti tozalandi.
+
+Qolgan: ichki kod nomlarida `instructor` so‘zi bor (masalan `/app/instructor/drive-today`, telematics javobidagi
+`instructor` maydonlari) — foydalanuvchiga ko‘rinmaydi; `locations` moduli nomi; `Group` modeli nomi (sinf).
+
+## 4-bosqich, 4-qism: dars bo‘yicha davomat (bajarildi)
+
+Yangi modellar: `Lesson` (o‘tilgan dars — jadvaldagi darsning aniq sanadagi nusxasi: sinf × sana × N-dars,
+fan/o‘qituvchi jadvaldan nusxa olinadi, ixtiyoriy mavzu) va `LessonAttendance` (keldi / kechikdi / kelmadi /
+sababli + izoh). Dars birinchi marta davomat saqlanganda yaratiladi; keyin baholar ham shunga bog‘lanadi.
+Belgilaydi: dars o‘qituvchisi, sinf rahbari (o‘z sinfi), direktor / o‘rinbosar / moderator. Dars boshlanmasdan
+belgilab bo‘lmaydi; o‘qituvchi 7 kungacha tuzatadi, eskisini — faqat rahbariyat. Qabul bo‘limi va buxgalter — faqat ko‘radi.
+Kelmagan o‘quvchiga ilovada xabar (bir yozuvga bir marta); `ABSENCE_SMS` sozlamasi yoqilsa (standart — o‘chiq,
+platforma → tashkilot sozlamalari, SMS guruhi) kartadagi telefonga kuniga bitta SMS.
+API: `/organizations/:id/attendance/{day,sheet,report}`, `/attendance/student/:id/{history,stats}`, `/app/attendance/*`.
+Web: “Davomat” sahifasi (kun bo‘yicha darslar, varaq oynasi, oylik sinf jurnali + CSV); o‘quvchi kartasidagi
+“Davomat” tabi yangi formatda. Mobil: `AttendanceScreen` (o‘qituvchi — kun bo‘yicha darslari va varaq,
+o‘quvchi — 30 kunlik tarix va yillik foiz), xodim bosh sahifasi va admin hubdan; admin o‘quvchi tarixi yangilandi.
+Olib tashlandi: `schedules` API moduli, web `/schedules` sahifasi, mobil admin jadvali, eski `POST /attendance`
+(GPS/QR) va haydovchi/sinf rahbari ekranidagi eski davomat tugmalari, oflayn davomat navbati.
+
+Qolgan: ota-onaga xabar — `StudentGuardian` (5-bosqich, 7-band) bilan; direktor `ABSENCE_SMS` ni o‘zi yoqa olmaydi
+(platforma sozlamasi). (Eski `Schedule`/`Attendance` va `StudentLessonsScreen` 5-qismda olib tashlandi.)
+
 ## 4-bosqich, 3-qism: haftalik dars jadvali (bajarildi)
 
 Yangi modellar: `LessonPeriod` (qo‘ng‘iroq vaqtlari) va `TimetableEntry` (kun 1–6 × dars × sinf → fan,

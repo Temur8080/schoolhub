@@ -11,6 +11,7 @@ import '../../services/app_update_service.dart';
 import '../../services/biometric_service.dart';
 import '../../services/role_access.dart';
 import '../../theme/app_colors.dart';
+import '../../theme/app_spacing.dart';
 import '../../widgets/face_id_verify_dialog.dart';
 import '../../widgets/premium_card.dart';
 import '../../widgets/premium_scaffold.dart';
@@ -383,7 +384,7 @@ class _StaffProfilePersonalScreenState
                   FilledButton(
                     onPressed: _saving ? null : _save,
                     style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(48),
+                      minimumSize: const Size.fromHeight(AppSpacing.controlHeight),
                       backgroundColor: AppColors.accent,
                     ),
                     child: Text(_saving ? l10n.fleetSaving : l10n.save),

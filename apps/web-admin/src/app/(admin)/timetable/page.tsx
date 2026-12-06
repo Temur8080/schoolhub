@@ -1,11 +1,12 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { api, getUser } from '@/lib/api';
 import { PageBody, PageShell } from '@/components/ui/DataTable';
-import { CloseIcon } from '@/components/ui/Modal';
+import { FormSection, Modal } from '@/components/ui/Modal';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { formatPersonName } from '@/lib/format-text';
+import './timetable.css';
 
 interface Period { number: number; startTime: string; endTime: string }
 interface PersonRef { id: string; firstName: string; lastName: string; role?: string }
@@ -216,11 +217,13 @@ export default function TimetablePage() {
     }
 
     const periods = data?.periods ?? [];
+    const today = ((new Date().getDay() + 6) % 7) + 1; // Dushanba = 1
     const options = mode === 'class'
         ? classes.map((c) => ({ id: c.id, label: c.name }))
         : mode === 'teacher'
             ? (role === 'TEACHER' ? [{ id: user?.id ?? '', label: 'Mening darslarim' }] : teachers.map((t) => ({ id: t.id, label: personName(t) })))
             : rooms.map((r) => ({ id: r.id, label: r.name }));
+    const selectedLabel = options.find((o) => o.id === selected)?.label ?? '';
 
     return (
         <PageShell>
@@ -229,8 +232,7 @@ export default function TimetablePage() {
                     <div className="page-head__title">
                         <h1 className="attendance-top__title">Dars jadvali</h1>
                         <p className="page-desc">
-                            Haftalik jadval · {data?.entries.length ?? 0} ta dars
-                            {editable ? ' · katakni bosib dars qo‘ying' : ''}
+                            {data?.entries.length ?? 0} ta dars
                         </p>
                     </div>
                     <div className="attendance-top__filters students-filters">
@@ -261,164 +263,173 @@ export default function TimetablePage() {
                 )}
 
                 {periods.length > 0 && (
-                    <div style={{ overflowX: 'auto' }}>
-                        <table className="table timetable-grid" style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'separate', borderSpacing: 4 }}>
-                            <thead>
-                                <tr>
-                                    <th style={{ width: 92 }}>Dars</th>
-                                    {DAYS.slice(0, usedDays).map((d) => <th key={d}>{d}</th>)}
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {periods.map((p) => (
-                                    <tr key={p.number}>
-                                        <td style={{ verticalAlign: 'top' }}>
-                                            <strong>{p.number}-dars</strong>
-                                            <div className="cell-muted" style={{ fontSize: 12 }}>{p.startTime}–{p.endTime}</div>
-                                        </td>
-                                        {DAYS.slice(0, usedDays).map((_, i) => {
-                                            const day = i + 1;
-                                            const e = grid.get(`${day}:${p.number}`);
-                                            return (
-                                                <td key={day} style={{ padding: 0, verticalAlign: 'top' }}>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => openCell(day, p.number)}
-                                                        disabled={!editable}
-                                                        aria-label={`${DAYS[i]}, ${p.number}-dars${e ? `: ${e.subject.name}` : ''}`}
-                                                        style={{
-                                                            width: '100%',
-                                                            minHeight: 64,
-                                                            textAlign: 'left',
-                                                            padding: '8px 10px',
-                                                            borderRadius: 10,
-                                                            border: e ? '1px solid transparent' : '1px dashed var(--border, #e2e8f0)',
-                                                            background: e ? `${e.subject.color || '#64748b'}1f` : 'transparent',
-                                                            borderLeft: e ? `4px solid ${e.subject.color || '#64748b'}` : undefined,
-                                                            cursor: editable ? 'pointer' : 'default',
-                                                            color: 'inherit',
-                                                            font: 'inherit',
-                                                        }}
-                                                    >
-                                                        {e ? (
-                                                            <>
-                                                                <div style={{ fontWeight: 700 }}>{e.subject.name}</div>
-                                                                <div className="cell-muted" style={{ fontSize: 12 }}>
-                                                                    {mode === 'class' ? (personName(e.teacher) || 'O‘qituvchisiz') : e.group.name}
-                                                                    {e.room && mode !== 'room' ? ` · ${e.room.name}` : ''}
-                                                                    {mode === 'room' && e.teacher ? ` · ${personName(e.teacher)}` : ''}
-                                                                </div>
-                                                            </>
-                                                        ) : editable ? <span className="cell-muted" style={{ fontSize: 12 }}>+</span> : null}
-                                                    </button>
-                                                </td>
-                                            );
-                                        })}
+                    <section className="tt-card">
+                        <header className="tt-card__head">
+                            <div>
+                                <h2 className="tt-card__title">Haftalik jadval{selectedLabel ? ` — ${selectedLabel}` : ''}</h2>
+                                <p className="tt-card__sub">
+                                    {periods[0].startTime}–{periods[periods.length - 1].endTime} · {periods.length} ta dars kuniga
+                                    {editable ? ' · katakni bosib darsni qo‘shing yoki o‘zgartiring' : ''}
+                                </p>
+                            </div>
+                            <div className="tt-card__meta">
+                                <span className="tt-pill">Darslar <strong>{data?.entries.length ?? 0}</strong></span>
+                                <span className="tt-pill">Bo‘sh <strong>{Math.max(0, periods.length * usedDays - (data?.entries.length ?? 0))}</strong></span>
+                            </div>
+                        </header>
+                        <div className="tt-scroll">
+                            <table className="tt-grid">
+                                <thead>
+                                    <tr>
+                                        <th style={{ width: 96 }}>Dars</th>
+                                        {DAYS.slice(0, usedDays).map((d, i) => (
+                                            <th key={d} className={i + 1 === today ? 'is-today' : undefined}>
+                                                {d}
+                                                {i + 1 === today && <span className="tt-today-dot">Bugun</span>}
+                                            </th>
+                                        ))}
                                     </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
+                                </thead>
+                                <tbody>
+                                    {periods.map((p) => (
+                                        <tr key={p.number}>
+                                            <td className="tt-period">
+                                                <span className="tt-period__num">{p.number}-dars</span>
+                                                <span className="tt-period__time">{p.startTime}–{p.endTime}</span>
+                                            </td>
+                                            {DAYS.slice(0, usedDays).map((_, i) => {
+                                                const day = i + 1;
+                                                const e = grid.get(`${day}:${p.number}`);
+                                                const noTeacher = mode === 'class' && e && !e.teacher;
+                                                return (
+                                                    <td key={day} className={day === today ? 'is-today' : undefined}>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => openCell(day, p.number)}
+                                                            disabled={!editable}
+                                                            aria-label={`${DAYS[i]}, ${p.number}-dars${e ? `: ${e.subject.name}` : ''}`}
+                                                            className={`tt-cell ${e ? 'is-filled' : 'is-empty'}`}
+                                                            style={e ? ({ '--subject': e.subject.color || '#64748b' } as React.CSSProperties) : undefined}
+                                                        >
+                                                            {e ? (
+                                                                <>
+                                                                    <div className="tt-cell__subject">{e.subject.name}</div>
+                                                                    <div className={`tt-cell__meta${noTeacher ? ' is-warn' : ''}`}>
+                                                                        {mode === 'class' ? (personName(e.teacher) || 'O‘qituvchisiz') : e.group.name}
+                                                                        {e.room && mode !== 'room' ? ` · ${e.room.name}` : ''}
+                                                                        {mode === 'room' && e.teacher ? ` · ${personName(e.teacher)}` : ''}
+                                                                    </div>
+                                                                </>
+                                                            ) : editable ? '+' : null}
+                                                        </button>
+                                                    </td>
+                                                );
+                                            })}
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                        {editable && classSubjects.length > 0 && (
+                            <footer className="tt-card__foot" title="Jadvalda / rejada (haftasiga)">
+                                <span className="tt-card__foot-label">Fan soatlari</span>
+                                {classSubjects.map((cs) => {
+                                    const used = scheduledBySubject.get(cs.subject.id) ?? 0;
+                                    const state = used === cs.hoursPerWeek ? 'is-ok' : used > cs.hoursPerWeek ? 'is-over' : 'is-under';
+                                    return (
+                                        <span key={cs.subject.id} className={`tt-hours ${state}`} style={{ '--subject': cs.subject.color || '#64748b' } as React.CSSProperties}>
+                                            <span className="tt-hours__dot" />
+                                            {cs.subject.name}
+                                            <span className="tt-hours__count">{used}/{cs.hoursPerWeek}</span>
+                                        </span>
+                                    );
+                                })}
+                            </footer>
+                        )}
+                    </section>
                 )}
 
-                {editable && classSubjects.length > 0 && (
-                    <div style={{ marginTop: 16, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                        {classSubjects.map((cs) => {
-                            const used = scheduledBySubject.get(cs.subject.id) ?? 0;
-                            const ok = used === cs.hoursPerWeek;
-                            return (
-                                <span key={cs.subject.id} className={`badge ${ok ? 'badge-green' : used > cs.hoursPerWeek ? 'badge-expired' : 'badge-gray'}`} title="Jadvalda / rejada (haftasiga)">
-                                    {cs.subject.name}: {used}/{cs.hoursPerWeek}
-                                </span>
-                            );
-                        })}
-                    </div>
-                )}
                 {editable && classSubjects.length === 0 && (
                     <div className="alert" style={{ marginTop: 12 }}>Bu sinfga fan biriktirilmagan — <Link href="/groups">Sinflar</Link> sahifasida «Fanlar» tugmasini bosing.</div>
                 )}
             </PageBody>
 
             {cell && (
-                <div className="modal-overlay" onClick={() => setCell(null)} role="presentation">
-                    <div className="modal-panel group-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="cell-title">
-                        <div className="modal-header">
-                            <div>
-                                <h2 id="cell-title" style={{ margin: 0, fontWeight: 700 }}>{selectedClass?.name} · {DAYS[cell.day - 1]}, {cell.period}-dars</h2>
-                                <p className="group-modal__sub">{cell.entry ? 'Darsni o‘zgartirish' : 'Yangi dars'}</p>
-                            </div>
-                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setCell(null)} aria-label="Yopish"><CloseIcon /></button>
-                        </div>
-                        <div className="group-modal__body">
-                            {error && <div className="alert alert-error">{error}</div>}
-                            <section className="group-modal__section">
-                                <div>
-                                    <label className="field-label">Fan <span className="req">*</span></label>
-                                    <select className="select" value={cell.subjectId} onChange={(e) => pickSubject(e.target.value)}>
-                                        {classSubjects.map((cs) => (
-                                            <option key={cs.subject.id} value={cs.subject.id}>
-                                                {cs.subject.name} ({scheduledBySubject.get(cs.subject.id) ?? 0}/{cs.hoursPerWeek})
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-                                <div className="group-modal__row">
-                                    <div>
-                                        <label className="field-label">O‘qituvchi</label>
-                                        <select className="select" value={cell.teacherId} onChange={(e) => setCell((c) => c && ({ ...c, teacherId: e.target.value }))}>
-                                            <option value="">O‘qituvchisiz</option>
-                                            {teachers.map((t) => <option key={t.id} value={t.id}>{personName(t)}</option>)}
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label className="field-label">Xona</label>
-                                        <select className="select" value={cell.roomId} onChange={(e) => setCell((c) => c && ({ ...c, roomId: e.target.value }))}>
-                                            <option value="">Xonasiz</option>
-                                            {rooms.filter((r) => r.isActive || r.id === cell.roomId).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-                                        </select>
-                                    </div>
-                                </div>
-                            </section>
-                        </div>
-                        <div className="group-modal__footer" style={{ display: 'flex', gap: 8, justifyContent: 'space-between' }}>
-                            {cell.entry ? <button type="button" className="btn btn-secondary" onClick={deleteCell} disabled={saving}>Olib tashlash</button> : <span />}
+                <Modal
+                    title={`${DAYS[cell.day - 1]}, ${cell.period}-dars`}
+                    subtitle={`${selectedClass?.name ?? ''} · ${cell.entry ? 'darsni o‘zgartirish' : 'yangi dars'}${periods.find((p) => p.number === cell.period) ? ` · ${periods.find((p) => p.number === cell.period)!.startTime}–${periods.find((p) => p.number === cell.period)!.endTime}` : ''}`}
+                    onClose={() => setCell(null)}
+                    closeDisabled={saving}
+                    size="sm"
+                    footer={(
+                        <>
+                            {cell.entry && <button type="button" className="btn btn-danger" onClick={deleteCell} disabled={saving}>Olib tashlash</button>}
+                            <button type="button" className="btn btn-secondary" onClick={() => setCell(null)} disabled={saving}>Bekor</button>
                             <button type="button" className="btn btn-primary" onClick={saveCell} disabled={saving || !cell.subjectId}>{saving ? 'Saqlanmoqda...' : 'Saqlash'}</button>
+                        </>
+                    )}
+                >
+                    {error && <div className="alert alert-error">{error}</div>}
+                    <FormSection>
+                        <div>
+                            <label className="field-label">Fan <span className="req">*</span></label>
+                            <select className="select" value={cell.subjectId} onChange={(e) => pickSubject(e.target.value)}>
+                                {classSubjects.map((cs) => (
+                                    <option key={cs.subject.id} value={cs.subject.id}>
+                                        {cs.subject.name} ({scheduledBySubject.get(cs.subject.id) ?? 0}/{cs.hoursPerWeek})
+                                    </option>
+                                ))}
+                            </select>
                         </div>
-                    </div>
-                </div>
+                        <div>
+                            <label className="field-label">O‘qituvchi</label>
+                            <select className="select" value={cell.teacherId} onChange={(e) => setCell((c) => c && ({ ...c, teacherId: e.target.value }))}>
+                                <option value="">O‘qituvchisiz</option>
+                                {teachers.map((t) => <option key={t.id} value={t.id}>{personName(t)}</option>)}
+                            </select>
+                        </div>
+                        <div>
+                            <label className="field-label">Xona</label>
+                            <select className="select" value={cell.roomId} onChange={(e) => setCell((c) => c && ({ ...c, roomId: e.target.value }))}>
+                                <option value="">Xonasiz</option>
+                                {rooms.filter((r) => r.isActive || r.id === cell.roomId).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                            </select>
+                        </div>
+                    </FormSection>
+                </Modal>
             )}
 
             {bells && (
-                <div className="modal-overlay" onClick={() => setBells(null)} role="presentation">
-                    <div className="modal-panel group-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="bells-title">
-                        <div className="modal-header">
-                            <h2 id="bells-title" style={{ margin: 0, fontWeight: 700 }}>Qo‘ng‘iroq jadvali</h2>
-                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setBells(null)} aria-label="Yopish"><CloseIcon /></button>
-                        </div>
-                        <div className="group-modal__body">
-                            {error && <div className="alert alert-error">{error}</div>}
-                            {bells.map((b, i) => (
-                                <div key={i} className="group-modal__row" style={{ alignItems: 'end' }}>
-                                    <div>
-                                        <label className="field-label">{i + 1}-dars boshlanishi</label>
-                                        <input className="input" type="time" value={b.startTime} onChange={(e) => setBells((bs) => bs && bs.map((x, j) => j === i ? { ...x, startTime: e.target.value } : x))} />
-                                    </div>
-                                    <div>
-                                        <label className="field-label">tugashi</label>
-                                        <input className="input" type="time" value={b.endTime} onChange={(e) => setBells((bs) => bs && bs.map((x, j) => j === i ? { ...x, endTime: e.target.value } : x))} />
-                                    </div>
-                                </div>
-                            ))}
-                            <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-                                <button type="button" className="btn btn-secondary btn-sm" disabled={bells.length >= 12} onClick={() => setBells((bs) => bs && [...bs, { number: bs.length + 1, startTime: bs[bs.length - 1]?.endTime ?? '08:30', endTime: bs[bs.length - 1]?.endTime ?? '09:15' }])}>+ Dars</button>
-                                <button type="button" className="btn btn-secondary btn-sm" disabled={bells.length <= 1} onClick={() => setBells((bs) => bs && bs.slice(0, -1))}>− Oxirgisi</button>
-                            </div>
-                        </div>
-                        <div className="group-modal__footer">
+                <Modal
+                    title="Qo‘ng‘iroq jadvali"
+                    subtitle={`${bells.length} ta dars · barcha sinflar uchun umumiy`}
+                    onClose={() => setBells(null)}
+                    closeDisabled={saving}
+                    size="sm"
+                    autoFocus={false}
+                    footer={(
+                        <>
+                            <button type="button" className="btn btn-secondary" onClick={() => setBells(null)} disabled={saving}>Bekor</button>
                             <button type="button" className="btn btn-primary" onClick={saveBells} disabled={saving || bells.some((b) => !b.startTime || !b.endTime)}>{saving ? 'Saqlanmoqda...' : 'Saqlash'}</button>
+                        </>
+                    )}
+                >
+                    {error && <div className="alert alert-error">{error}</div>}
+                    <div className="bell-list">
+                        <div className="bell-list__head" aria-hidden><span>Dars</span><span>Boshlanishi</span><span>Tugashi</span></div>
+                        {bells.map((b, i) => (
+                            <div key={i} className="bell-list__row">
+                                <span className="bell-list__num">{i + 1}</span>
+                                <input className="input" type="time" aria-label={`${i + 1}-dars boshlanishi`} value={b.startTime} onChange={(e) => setBells((bs) => bs && bs.map((x, j) => j === i ? { ...x, startTime: e.target.value } : x))} />
+                                <input className="input" type="time" aria-label={`${i + 1}-dars tugashi`} value={b.endTime} onChange={(e) => setBells((bs) => bs && bs.map((x, j) => j === i ? { ...x, endTime: e.target.value } : x))} />
+                            </div>
+                        ))}
+                        <div className="bell-list__actions">
+                            <button type="button" className="assign-list__add" disabled={bells.length >= 12} onClick={() => setBells((bs) => bs && [...bs, { number: bs.length + 1, startTime: bs[bs.length - 1]?.endTime ?? '08:30', endTime: bs[bs.length - 1]?.endTime ?? '09:15' }])}>+ Dars qo‘shish</button>
+                            <button type="button" className="btn btn-secondary btn-sm" disabled={bells.length <= 1} onClick={() => setBells((bs) => bs && bs.slice(0, -1))}>Oxirgisini olib tashlash</button>
                         </div>
                     </div>
-                </div>
+                </Modal>
             )}
         </PageShell>
     );

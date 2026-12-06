@@ -64,7 +64,7 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
       final wl = results[2].data;
       if (wl is Map) {
         _workload =
-            AdminOrg.asList(wl['instructors'] ?? wl['items'] ?? wl['data']);
+            AdminOrg.asList(wl['teachers'] ?? wl['items'] ?? wl['data']);
       } else {
         _workload = AdminOrg.asList(wl);
       }
@@ -221,7 +221,7 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                           child: PremiumCard(
                             padding: const EdgeInsets.all(12),
                             child: Text(
-                              '${row['name'] ?? row['instructorName'] ?? '${row['firstName'] ?? ''} ${row['lastName'] ?? ''}'} · ${row['lessons'] ?? row['load'] ?? row['count'] ?? '—'}',
+                              '${row['lastName'] ?? ''} ${row['firstName'] ?? ''} · ${row['todayLessons'] ?? 0} / ${row['weekLessons'] ?? 0}',
                               style: TextStyle(
                                 fontWeight: FontWeight.w700,
                                 color: AppColors.text,

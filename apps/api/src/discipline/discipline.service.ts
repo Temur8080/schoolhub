@@ -10,7 +10,7 @@ import {
 import {
     AppNotificationType,
     DisciplineEventType,
-    PaymentStatus,
+    InvoiceStatus,
     StudentStatus,
     UserRole,
 } from '@prisma/client';
@@ -282,8 +282,6 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
             await this.refreshScoreAndMaybeExpel(studentId, { skipExpel: true });
             return;
         }
-        await this.syncAbsences(student);
-        await this.syncLateBatches(student);
         await this.syncPayments(student);
         await this.refreshScoreAndMaybeExpel(studentId);
     }
@@ -294,33 +292,11 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
         const graceEnd = new Date(now.getTime() - ABSENCE_GRACE_MS);
         const ids = new Set<string>();
 
-        const schedules = await this.prisma.schedule.findMany({
-            where: {
-                endAt: { gte: lookback, lte: graceEnd },
-            },
-            select: {
-                groupId: true,
-                studentId: true,
-                lessonType: true,
-            },
-            take: 2000,
-        });
-        const groupIds = [...new Set(schedules.filter((s) => s.lessonType === 'THEORY' && s.groupId).map((s) => s.groupId as string))];
-        if (groupIds.length) {
-            const members = await this.prisma.student.findMany({
-                where: { groupId: { in: groupIds }, status: { in: ACTIVE_STATUSES } },
-                select: { id: true },
-            });
-            for (const m of members) ids.add(m.id);
-        }
-        for (const s of schedules) {
-            if (s.studentId) ids.add(s.studentId);
-        }
-
         const today = startOfUtcDay(now);
-        const overdue = await this.prisma.paymentInstallment.findMany({
-            where: { status: PaymentStatus.PENDING, dueDate: { lt: today } },
+        const overdue = await this.prisma.invoice.findMany({
+            where: { status: { in: [InvoiceStatus.UNPAID, InvoiceStatus.PARTIAL] }, dueDate: { lt: today } },
             select: { studentId: true },
+            distinct: ['studentId'],
             take: 2000,
         });
         for (const row of overdue) ids.add(row.studentId);
@@ -335,94 +311,17 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
         }
     }
 
-    private async syncAbsences(student: { id: string; organizationId: string; groupId: string | null; status: StudentStatus }) {
-        const now = new Date();
-        const from = new Date(now.getTime() - ABSENCE_LOOKBACK_MS);
-        const until = new Date(now.getTime() - ABSENCE_GRACE_MS);
-        const [theory, practical] = await Promise.all([
-            student.groupId
-                ? this.prisma.schedule.findMany({
-                    where: {
-                        groupId: student.groupId,
-                        lessonType: 'THEORY',
-                        endAt: { gte: from, lte: until },
-                    },
-                    select: {
-                        id: true,
-                        title: true,
-                        startAt: true,
-                        attendances: {
-                            where: { studentId: student.id },
-                            select: { status: true },
-                        },
-                    },
-                })
-                : Promise.resolve([]),
-            Promise.resolve([] as any[]),
-        ]);
-        const rows: Array<{ scheduleId: string; title: string | null; startAt: Date; status: string | null }> = [];
-        for (const s of theory) {
-            rows.push({
-                scheduleId: s.id,
-                title: s.title,
-                startAt: s.startAt,
-                status: s.attendances[0]?.status ?? null,
-            });
-        }
-        for (const b of practical) {
-            const scheduleId = b.scheduleId ?? b.schedule?.id;
-            if (!scheduleId) continue;
-            rows.push({
-                scheduleId,
-                title: b.schedule?.title ?? 'Amaliy dars',
-                startAt: b.startAt,
-                status: b.schedule?.attendances[0]?.status ?? null,
-            });
-        }
-        const data = rows
-            .filter((r) => r.status === 'ABSENT')
-            .map((r) => ({
-                organizationId: student.organizationId,
-                studentId: student.id,
-                type: DisciplineEventType.ABSENCE,
-                points: ABSENCE_POINTS,
-                reason: `Darsga qatnashmadi${r.title ? `: ${r.title}` : ''}`,
-                sourceKey: `absence:${r.scheduleId}`,
-                scheduleId: r.scheduleId,
-            }));
-        if (data.length) {
-            await this.prisma.studentDisciplineEvent.createMany({ data, skipDuplicates: true });
-        }
-    }
-
-    private async syncLateBatches(student: { id: string; organizationId: string }) {
-        const lateCount = await this.prisma.attendance.count({
-            where: { studentId: student.id, status: 'LATE' },
-        });
-        const batches = Math.floor(lateCount / LATE_BATCH_SIZE);
-        if (batches <= 0) return;
-        const data = Array.from({ length: batches }, (_, i) => ({
-            organizationId: student.organizationId,
-            studentId: student.id,
-            type: DisciplineEventType.LATE_BATCH,
-            points: LATE_BATCH_POINTS,
-            reason: `Darsga ${LATE_BATCH_SIZE} marta kechikish (${(i + 1) * LATE_BATCH_SIZE}-marta)`,
-            sourceKey: `late-batch:${i + 1}`,
-        }));
-        await this.prisma.studentDisciplineEvent.createMany({ data, skipDuplicates: true });
-    }
-
     private async syncPayments(student: { id: string; organizationId: string }) {
         const now = new Date();
         const today = startOfUtcDay(now);
-        const overdue = await this.prisma.paymentInstallment.findMany({
+        const overdue = (await this.prisma.invoice.findMany({
             where: {
                 studentId: student.id,
-                status: PaymentStatus.PENDING,
+                status: { in: [InvoiceStatus.UNPAID, InvoiceStatus.PARTIAL] },
                 dueDate: { lt: today },
             },
-            select: { id: true, amount: true, dueDate: true },
-        });
+            select: { id: true, period: true, amount: true, paidAmount: true, dueDate: true },
+        })).map((row) => ({ ...row, amount: Number(row.amount) - Number(row.paidAmount) }));
         if (!overdue.length) return;
         const warnings = overdue.map((row) => {
             const days = daysOverdue(row.dueDate, now);
@@ -431,9 +330,9 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
                 studentId: student.id,
                 type: DisciplineEventType.LATE_PAYMENT_WARNING,
                 points: 0,
-                reason: `To‘lov muddati o‘tgan (${days} kun): ${Number(row.amount).toLocaleString('uz-UZ')} so‘m`,
-                sourceKey: `pay-warn:${row.id}`,
-                installmentId: row.id,
+                reason: `${row.period} oylik to‘lov muddati o‘tgan (${days} kun): ${row.amount.toLocaleString('uz-UZ')} so‘m`,
+                sourceKey: `pay-warn:inv:${row.id}`,
+                invoiceId: row.id,
             };
         });
         const penalties = overdue
@@ -443,9 +342,9 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
                 studentId: student.id,
                 type: DisciplineEventType.LATE_PAYMENT,
                 points: 1,
-                reason: `To‘lov ${PAYMENT_POINTS_DAYS}+ kun kechikdi: ${Number(row.amount).toLocaleString('uz-UZ')} so‘m`,
-                sourceKey: `pay:${row.id}`,
-                installmentId: row.id,
+                reason: `${row.period} oylik to‘lov ${PAYMENT_POINTS_DAYS}+ kun kechikdi: ${row.amount.toLocaleString('uz-UZ')} so‘m`,
+                sourceKey: `pay:inv:${row.id}`,
+                invoiceId: row.id,
             }));
         await this.prisma.studentDisciplineEvent.createMany({
             data: [...warnings, ...penalties],
@@ -592,7 +491,7 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
         if (!student) throw new NotFoundException('O‘quvchi topilmadi');
         const now = new Date();
         const until = new Date(now.getTime() - ABSENCE_GRACE_MS);
-        const [events, attendances, plannedTheory, plannedPractical, installments] = await Promise.all([
+        const [events, attendances, installments] = await Promise.all([
             this.prisma.studentDisciplineEvent.findMany({
                 where: { studentId },
                 include: {
@@ -602,23 +501,13 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
                 orderBy: { createdAt: 'desc' },
                 take: 200,
             }),
-            this.prisma.attendance.findMany({
+            this.prisma.lessonAttendance.findMany({
                 where: { studentId },
                 select: { status: true },
             }),
-            student.groupId
-                ? this.prisma.schedule.count({
-                    where: {
-                        groupId: student.groupId,
-                        lessonType: 'THEORY',
-                        endAt: { lte: until },
-                    },
-                })
-                : Promise.resolve(0),
-            Promise.resolve(0),
-            this.prisma.paymentInstallment.findMany({
-                where: { studentId, status: PaymentStatus.PENDING },
-                select: { id: true, amount: true, dueDate: true },
+            this.prisma.invoice.findMany({
+                where: { studentId, status: { in: [InvoiceStatus.UNPAID, InvoiceStatus.PARTIAL] } },
+                select: { id: true, period: true, amount: true, paidAmount: true, dueDate: true },
                 orderBy: { dueDate: 'asc' },
             }),
         ]);
@@ -627,13 +516,14 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
         const absent = attendances.filter((a) => a.status === 'ABSENT').length;
         const excused = attendances.filter((a) => a.status === 'EXCUSED').length;
         const attended = present + late;
-        const planned = plannedTheory + plannedPractical;
+        const planned = present + late + absent;
         const today = startOfUtcDay(now);
         const overdue = installments
             .filter((row) => row.dueDate < today)
             .map((row) => ({
                 id: row.id,
-                amount: Number(row.amount),
+                period: row.period,
+                amount: Number(row.amount) - Number(row.paidAmount),
                 dueDate: row.dueDate,
                 daysOverdue: daysOverdue(row.dueDate, now),
             }));

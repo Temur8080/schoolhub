@@ -53,7 +53,7 @@ class _AdminCamerasAdminScreenState extends State<AdminCamerasAdminScreen>
     final results = await Future.wait([
       AdminOrg.getJson('/organizations/$orgId/cameras'),
       AdminOrg.getJson('/organizations/$orgId/cameras/agents/list'),
-      AdminOrg.getJson('/organizations/$orgId/cameras/rooms/list'),
+      AdminOrg.getJson('/organizations/$orgId/rooms'),
     ]);
     if (!mounted) return;
     setState(() {
@@ -86,7 +86,7 @@ class _AdminCamerasAdminScreenState extends State<AdminCamerasAdminScreen>
     if (ok != true || name.text.trim().isEmpty) return;
     final orgId = await AdminOrg.orgId();
     if (orgId == null) return;
-    final res = await AdminOrg.postJson('/organizations/$orgId/cameras/rooms', {
+    final res = await AdminOrg.postJson('/organizations/$orgId/rooms', {
       'name': name.text.trim(),
     });
     if (!mounted) return;
@@ -228,7 +228,7 @@ class _AdminCamerasAdminScreenState extends State<AdminCamerasAdminScreen>
                         _rooms,
                         l10n.adminRoomsEmpty,
                         (r) => r['name']?.toString() ?? l10n.adminRoomLabel,
-                        (r) => l10n.adminCamerasCount('${r['cameraCount'] ?? r['cameras']?.length ?? '—'}'),
+                        (r) => l10n.adminCamerasCount('${r['camera'] != null ? 1 : 0}'),
                       ),
                     ],
                   ),

@@ -215,16 +215,3 @@ export function canViewSchedule(effective: Permission[] = []): boolean {
 export function canManageSchedule(effective: Permission[] = []): boolean {
     return hasPermission(effective, Permission.SCHEDULE_MANAGE);
 }
-/** Mexanik avtopark masʼuli — amaliy mashg‘ulotni mashina bilan belgilaydi. */
-export function canOrganizePracticalSchedule(
-    role: UserRole | string | undefined,
-    effective: Permission[] = [],
-): boolean {
-    if (role === UserRole.MECHANIC ||
-        role === UserRole.DIRECTOR ||
-        role === UserRole.MODERATOR ||
-        role === UserRole.SUPER_ADMIN) {
-        return true;
-    }
-    return canManageSchedule(effective);
-}

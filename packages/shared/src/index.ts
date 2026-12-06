@@ -16,29 +16,6 @@ export enum UserRole {
     STUDENT = 'STUDENT',
     PARENT = 'PARENT'
 }
-export enum LicenseCategory {
-    A1 = 'A1',
-    A = 'A',
-    B = 'B',
-    C = 'C',
-    D = 'D',
-    BE = 'BE',
-    CE = 'CE',
-    DE = 'DE'
-}
-export const DEFAULT_LICENSE_CATEGORIES = [
-    LicenseCategory.A1,
-    LicenseCategory.A,
-    LicenseCategory.B,
-    LicenseCategory.C,
-    LicenseCategory.D,
-    LicenseCategory.BE,
-    LicenseCategory.CE,
-    LicenseCategory.DE,
-] as const;
-export function normalizeLicenseCategory(value: string): string {
-    return value.trim().toUpperCase().replace(/\s+/g, '');
-}
 export enum StudentStatus {
     LEAD = 'LEAD',
     ENROLLED = 'ENROLLED',
@@ -46,22 +23,6 @@ export enum StudentStatus {
     GRADUATED = 'GRADUATED',
     DROPPED = 'DROPPED',
     SUSPENDED = 'SUSPENDED'
-}
-export enum TransmissionType {
-    AUTOMATIC = 'AUTOMATIC',
-    MANUAL = 'MANUAL',
-}
-export enum FuelType {
-    PETROL = 'PETROL',
-    ELECTRIC = 'ELECTRIC',
-}
-export enum DriverGenderPreference {
-    FEMALE = 'FEMALE',
-    MALE = 'MALE',
-}
-export enum LessonType {
-    THEORY = 'THEORY',
-    PRACTICAL = 'PRACTICAL'
 }
 export enum AttendanceStatus {
     PRESENT = 'PRESENT',
@@ -84,17 +45,6 @@ export enum PaymentProvider {
     UZUM_NASIYA = 'UZUM_NASIYA',
     APELSIN = 'APELSIN',
     PAYNET = 'PAYNET'
-}
-export enum IntegrationSyncStatus {
-    PENDING = 'PENDING',
-    SYNCED = 'SYNCED',
-    FAILED = 'FAILED'
-}
-export enum CertificateStatus {
-    PENDING = 'PENDING',
-    PROCESSING = 'PROCESSING',
-    ISSUED = 'ISSUED',
-    REJECTED = 'REJECTED'
 }
 export enum SubscriptionPlan {
     BASIC = 'BASIC',

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api, apiBlob, getUser } from '@/lib/api';
@@ -10,25 +10,12 @@ import { comparePersonName, formatGroupName, formatLabel, formatPersonDisplay } 
 import { RowActions } from '@/components/ui/RowActions';
 import { StudentPaymentModal } from '@/components/StudentPaymentModal';
 import { StudentAttendanceHistoryModal } from '@/components/StudentAttendanceHistoryModal';
-import { STUDENT_STATUS_LABELS, TRANSMISSION_LABELS, FUEL_TYPE_LABELS, DRIVER_GENDER_LABELS } from '@/lib/status-labels';
+import { STUDENT_STATUS_LABELS } from '@/lib/status-labels';
 import { Permission, ROLE_LABELS, hasPermission } from '@/lib/permissions';
 import { FormRow, FormSection, Modal } from '@/components/ui/Modal';
 import { MoneyInput, PhoneInput, phonePayload } from '@/components/ui/FormattedInputs';
-import { LicenseCategorySelect } from '@/components/LicenseCategorySelect';
-import {
-    StudentDrivingPrefs,
-    emptyDrivingPrefs,
-    prefsFromStudent,
-    prefsPayload,
-    type StudentDrivingPrefsValue,
-} from '@/components/StudentDrivingPrefs';
-import {
-    getLicenseCategoriesSnapshot,
-    getLicenseCategoryPrice,
-    subscribeLicenseCategories,
-} from '@/lib/license-categories';
 import { formatDate, formatMoney } from '@/lib/format';
-import { CloseIcon } from '@/components/ui/Modal';
+import './student-docs.css';
 interface Student {
     id: string;
     firstName?: string | null;
@@ -37,13 +24,10 @@ interface Student {
     phone?: string | null;
     birthDate?: string | null;
     address?: string | null;
-    category?: string | null;
-    preferredTransmission?: string | null;
-    preferredFuelType?: string | null;
-    preferredDriverGender?: string | null;
     status?: string | null;
     totalFee?: string | number | null;
     paidAmount?: string | number | null;
+    monthlyFee?: string | number | null;
     group?: {
         id: string;
         name: string;
@@ -86,7 +70,7 @@ const REFERRAL_STAFF_ROLES = new Set([
 ]);
 interface StudentDocument {
     id: string;
-    type: 'PASSPORT' | 'MEDICAL_083' | 'MEDICAL_086' | 'PHOTO' | 'EDUCATION' | 'CONTRACT' | 'OTHER';
+    type: 'PASSPORT' | 'BIRTH_CERTIFICATE' | 'MEDICAL_086' | 'PREV_SCHOOL_REPORT' | 'PHOTO' | 'EDUCATION' | 'CONTRACT' | 'OTHER';
     fileName: string;
     mimeType?: string | null;
     sizeBytes?: number | null;
@@ -109,6 +93,15 @@ function CopyIcon() {
       </svg>
     );
 }
+
+/** Maktab o‘quvchisi uchun hujjatlar (pasport 16 yoshdan — o‘quvchilarda talab qilinmaydi). */
+const STUDENT_DOC_SLOTS: Array<{ type: string; label: string; hint: string; accept: string; required: boolean }> = [
+    { type: 'BIRTH_CERTIFICATE', label: 'Tug‘ilganlik guvohnomasi (metrika)', hint: 'PDF yoki rasm', accept: 'application/pdf,.pdf,image/jpeg,image/png,image/webp', required: true },
+    { type: 'MEDICAL_086', label: '086-shakl tibbiy ma’lumotnoma', hint: 'Rasm (JPG, PNG)', accept: 'application/pdf,.pdf,image/jpeg,image/png,image/webp', required: true },
+    { type: 'CONTRACT', label: 'O‘qish shartnomasi', hint: 'PDF, Word yoki rasm — yuklab, ota-onaga imzoga yuboring', accept: 'application/pdf,.pdf,application/msword,.doc,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx,image/jpeg,image/png,image/webp', required: true },
+    { type: 'PHOTO', label: 'Rasm (3×4)', hint: 'Rasm (JPG, PNG)', accept: 'image/jpeg,image/png,image/webp', required: false },
+    { type: 'PREV_SCHOOL_REPORT', label: 'Oldingi maktab tabeli', hint: 'Boshqa maktabdan o‘tgan bo‘lsa', accept: 'application/pdf,.pdf,image/jpeg,image/png,image/webp', required: false },
+];
 
 function EyeIcon() {
     return (
@@ -206,11 +199,6 @@ export default function StudentsPage() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const { activeBranchId, branchQuery, createBranchId, } = useBranchContext();
-    const licenseCategories = useSyncExternalStore(
-        subscribeLicenseCategories,
-        getLicenseCategoriesSnapshot,
-        getLicenseCategoriesSnapshot,
-    );
     const [students, setStudents] = useState<Student[]>([]);
     const [studentsTotal, setStudentsTotal] = useState(0);
     const [studentsPage, setStudentsPage] = useState(1);
@@ -222,7 +210,6 @@ export default function StudentsPage() {
     const loadSeq = useRef(0);
     const [statusFilter, setStatusFilter] = useState('');
     const [groupFilter, setGroupFilter] = useState(() => searchParams.get('groupId') ?? '');
-    const [categoryFilter, setCategoryFilter] = useState('');
     const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>('');
     const [editing, setEditing] = useState<Student | null>(null);
     const [creating, setCreating] = useState(false);
@@ -237,12 +224,10 @@ export default function StudentsPage() {
         phone: '',
         birthDate: '',
         address: '',
-        category: 'B',
         status: 'ACTIVE',
-        totalFee: '',
+        monthlyFee: '',
         paidAmount: '',
         referredByUserId: '',
-        prefs: emptyDrivingPrefs(),
     });
     const [createForm, setCreateForm] = useState({
         firstName: '',
@@ -251,12 +236,10 @@ export default function StudentsPage() {
         phone: '',
         birthDate: '',
         address: '',
-        category: 'B',
         groupId: '',
-        totalFee: '',
+        monthlyFee: '',
         paidAmount: '',
         referredByUserId: '',
-        prefs: emptyDrivingPrefs(),
     });
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
@@ -334,7 +317,6 @@ export default function StudentsPage() {
             new URLSearchParams(branchQuery.slice(1)).forEach((v, k) => gParams.set(k, v));
         }
         gParams.set('status', 'open');
-        gParams.set('kind', 'STANDARD');
         gParams.set('fields', 'minimal');
         api<Group[]>(`/organizations/${orgId}/groups?${gParams}`).then(setGroups).catch(console.error);
         if (canAssignReferrer) {
@@ -396,31 +378,22 @@ export default function StudentsPage() {
         if (status) setStatusFilter(status);
     }, [searchParams]);
 
-    const categoryOptions = useMemo(() => {
-        const fromStudents = students
-            .map((s) => s.category)
-            .filter((c): c is string => typeof c === 'string' && c.length > 0);
-        return [...new Set([...licenseCategories, ...fromStudents])].sort();
-    }, [students, licenseCategories]);
-
     const hasActiveFilters = Boolean(
-        query.trim() || statusFilter || groupFilter || categoryFilter || paymentFilter,
+        query.trim() || statusFilter || groupFilter || paymentFilter,
     );
 
     const filtered = useMemo(() => {
         return students.filter((s) => {
             if (groupFilter === '__none__' && s.group?.id) return false;
-            if (categoryFilter && s.category !== categoryFilter) return false;
             if (paymentFilter && paymentBucket(s) !== paymentFilter) return false;
             return true;
         }).sort(comparePersonName);
-    }, [students, groupFilter, categoryFilter, paymentFilter]);
+    }, [students, groupFilter, paymentFilter]);
 
     function clearFilters() {
         setQuery('');
         setStatusFilter('');
         setGroupFilter('');
-        setCategoryFilter('');
         setPaymentFilter('');
         if (searchParams.get('groupId')) router.replace('/students');
     }
@@ -434,12 +407,10 @@ export default function StudentsPage() {
             phone: s.phone ?? '',
             birthDate: s.birthDate ? s.birthDate.slice(0, 10) : '',
             address: s.address ?? '',
-            category: s.category || 'B',
             status: s.status || 'ACTIVE',
-            totalFee: String(Number(s.totalFee) || 0),
+            monthlyFee: s.monthlyFee != null ? String(Math.round(Number(s.monthlyFee))) : '',
             paidAmount: String(Number(s.paidAmount) || 0),
             referredByUserId: s.referredBy?.id ?? '',
-            prefs: prefsFromStudent(s),
         });
         setError('');
     }
@@ -456,13 +427,11 @@ export default function StudentsPage() {
                     lastName: form.lastName,
                     middleName: form.middleName.trim() || null,
                     phone: phonePayload(form.phone),
-                    category: form.category,
                     status: form.status,
                     ...(form.birthDate ? { birthDate: form.birthDate } : { birthDate: null }),
                     address: form.address.trim() || null,
-                    totalFee: Number(form.totalFee) || 0,
+                    monthlyFee: form.monthlyFee.trim() ? Number(form.monthlyFee) : null,
                     paidAmount: Number(form.paidAmount) || 0,
-                    ...prefsPayload(form.prefs, 'update'),
                     ...(canAssignReferrer
                         ? { referredByUserId: form.referredByUserId.trim() || null }
                         : {}),
@@ -508,17 +477,15 @@ export default function StudentsPage() {
                     lastName: createForm.lastName,
                     middleName: createForm.middleName,
                     ...(phonePayload(createForm.phone) ? { phone: phonePayload(createForm.phone) } : {}),
-                    category: createForm.category,
                     groupId: createForm.groupId,
                     ...(createForm.birthDate ? { birthDate: createForm.birthDate } : {}),
                     ...(createForm.address.trim() ? { address: createForm.address.trim() } : {}),
-                    ...(createForm.totalFee.trim() !== ''
-                        ? { totalFee: Number(createForm.totalFee.replace(/\s/g, '')) }
+                    ...(createForm.monthlyFee.trim() !== ''
+                        ? { monthlyFee: Number(createForm.monthlyFee.replace(/\s/g, '')) }
                         : {}),
                     ...(createForm.paidAmount.trim() !== ''
                         ? { paidAmount: Number(createForm.paidAmount.replace(/\s/g, '')) }
                         : {}),
-                    ...prefsPayload(createForm.prefs, 'create'),
                     branchId: createBranchId || undefined,
                     ...(canAssignReferrer && createForm.referredByUserId.trim()
                         ? { referredByUserId: createForm.referredByUserId.trim() }
@@ -535,13 +502,11 @@ export default function StudentsPage() {
                 phone: '',
                 birthDate: '',
                 address: '',
-                category: 'B',
-                groupId: '',
-                totalFee: '',
+                        groupId: '',
+                monthlyFee: '',
                 paidAmount: '',
                 referredByUserId: '',
-                prefs: emptyDrivingPrefs(),
-            });
+                    });
             if (login && password) {
                 setCreatedCreds({
                     name: formatPersonDisplay(created),
@@ -713,10 +678,6 @@ export default function StudentsPage() {
               <option value="__none__">Sinfsiz</option>
               {groups.map((g) => (<option key={g.id} value={g.id}>{formatGroupName(g.name)}</option>))}
             </select>
-            <select className="select students-filter-select" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} aria-label="Toifa">
-              <option value="">Barcha toifa</option>
-              {categoryOptions.map((c) => (<option key={c} value={c}>{c}</option>))}
-            </select>
             <select className="select students-filter-select" value={paymentFilter} onChange={(e) => setPaymentFilter(e.target.value as PaymentFilter)} aria-label="To‘lov">
               <option value="">Barcha to‘lov</option>
               <option value="PAID">To‘liq to‘langan</option>
@@ -801,7 +762,6 @@ export default function StudentsPage() {
             <tr>
               <th className="col-no">№</th>
               <th>O'quvchi</th>
-              <th>Toifa</th>
               <th>Sinf</th>
               <th>Holat</th>
               {canAssignReferrer && <th>Kim olib kelgan</th>}
@@ -813,7 +773,7 @@ export default function StudentsPage() {
           <tbody>
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={canAssignReferrer ? 9 : 8} className={`empty ${loadingStudents ? 'empty--loading' : 'empty--state'}`}>
+                <td colSpan={canAssignReferrer ? 8 : 7} className={`empty ${loadingStudents ? 'empty--loading' : 'empty--state'}`}>
                   {loadingStudents
                     ? 'Yuklanmoqda...'
                     : loadError
@@ -829,26 +789,6 @@ export default function StudentsPage() {
                   <Link href={`/students/${s.id}`} className="sc-name-link" title="O‘quvchi kartasi">
                     <PersonCell name={formatPersonDisplay(s) || 'Ism kiritilmagan'}/>
                   </Link>
-                </td>
-                <td>
-                  <div className="category-cell">
-                    <span className="badge badge-blue">{s.category}</span>
-                    {(s.preferredTransmission || s.preferredFuelType) && (
-                      <span
-                        className="cell-muted category-cell__prefs"
-                        title={[
-                          s.preferredTransmission && TRANSMISSION_LABELS[s.preferredTransmission],
-                          s.preferredFuelType && FUEL_TYPE_LABELS[s.preferredFuelType],
-                          s.preferredDriverGender && `Instruktor: ${DRIVER_GENDER_LABELS[s.preferredDriverGender]}`,
-                        ].filter(Boolean).join(' · ')}
-                      >
-                        {[
-                          s.preferredTransmission && TRANSMISSION_LABELS[s.preferredTransmission],
-                          s.preferredFuelType && FUEL_TYPE_LABELS[s.preferredFuelType],
-                        ].filter(Boolean).join(' · ')}
-                      </span>
-                    )}
-                  </div>
                 </td>
                 <td>{s.group?.name ? formatGroupName(s.group.name) : '—'}</td>
                 <td><StatusBadge status={s.status ?? 'ACTIVE'}/></td>
@@ -870,10 +810,10 @@ export default function StudentsPage() {
                       setError('');
                       setDocumentStudent(s);
                     }}
-                    title="Pasport, 086 va shartnoma"
+                    title="Metrika, 086 va shartnoma"
                   >
-                    <span className={s.documents?.some((d) => d.type === 'PASSPORT') ? 'is-ok' : 'is-miss'}>P</span>
-                    <span className={s.documents?.some((d) => d.type === 'MEDICAL_086') ? 'is-ok' : 'is-miss'}>086</span>
+                    <span className={s.documents?.some((d) => d.type === 'BIRTH_CERTIFICATE') ? 'is-ok' : 'is-miss'} title="Tug‘ilganlik guvohnomasi">M</span>
+                    <span className={s.documents?.some((d) => d.type === 'MEDICAL_086') ? 'is-ok' : 'is-miss'} title="086-shakl tibbiy ma’lumotnoma">086</span>
                     <span
                       className={
                         latestContractOf(s)?.status === 'ACCEPTED'
@@ -927,121 +867,99 @@ export default function StudentsPage() {
         </DataTable>
       </PageBody>
 
-      {documentStudent && (<div className="modal-overlay" onClick={() => setDocumentStudent(null)} role="presentation">
-          <div className="modal-panel" style={{ maxWidth: 620 }} onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true" aria-label="O‘quvchi hujjatlari">
-            <div className="modal-header">
-              <div>
-                <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>
-                  {formatPersonDisplay(documentStudent) || 'Ism kiritilmagan'}
-                </h2>
-                <div className="cell-muted" style={{ marginTop: 4 }}>
-                  Pasport, tibbiy ma&apos;lumotnoma va shartnoma
-                </div>
-              </div>
-              <button type="button" className="btn btn-secondary" onClick={() => setDocumentStudent(null)} aria-label="Yopish" title="Yopish (Esc)"><CloseIcon /></button>
-            </div>
-            <div style={{ padding: '20px 24px', display: 'grid', gap: 12 }}>
-              {error && <div className="alert alert-error">{error}</div>}
-              {[
-                { type: 'PASSPORT', label: 'Pasport', accept: 'image/jpeg,image/png,image/webp' },
-                { type: 'MEDICAL_086', label: '086-shakl tibbiy ma’lumotnoma', accept: 'image/jpeg,image/png,image/webp' },
-                { type: 'MEDICAL_083', label: '083-shakl (eski tur)', accept: 'image/jpeg,image/png,image/webp' },
-                { type: 'CONTRACT', label: 'O‘qish shartnomasi', accept: 'application/pdf,.pdf,application/msword,.doc,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx,image/jpeg,image/png,image/webp' },
-            ].map((slot) => {
+      {documentStudent && (() => {
+        const latestContract = latestContractOf(documentStudent);
+        const uploaded = STUDENT_DOC_SLOTS.filter((slot) => documentStudent.documents?.some((d) => d.type === slot.type));
+        const requiredMissing = STUDENT_DOC_SLOTS.filter((slot) => slot.required && !uploaded.includes(slot)).length;
+        return (
+        <Modal
+          title={formatPersonDisplay(documentStudent) || 'Ism kiritilmagan'}
+          subtitle={requiredMissing ? `Hujjatlar · ${requiredMissing} ta majburiy hujjat yetishmaydi` : 'Hujjatlar · majburiy hujjatlar to‘liq'}
+          onClose={() => setDocumentStudent(null)}
+          size="md"
+          autoFocus={false}
+        >
+          {error && <div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>}
+          <div className="sdocs-progress" aria-hidden>
+            <span style={{ width: `${Math.round((uploaded.length / STUDENT_DOC_SLOTS.length) * 100)}%` }} />
+          </div>
+          <div className="sdocs-progress__label">{uploaded.length} / {STUDENT_DOC_SLOTS.length} ta hujjat yuklangan</div>
+          <ul className="sdocs-list">
+            {STUDENT_DOC_SLOTS.map((slot) => {
                 const document = documentStudent.documents
                     ?.filter((item) => item.type === slot.type)
                     .sort((a, b) => Date.parse(b.uploadedAt) - Date.parse(a.uploadedAt))[0];
-                const latestContract = latestContractOf(documentStudent);
-                const contractSent = slot.type === 'CONTRACT' && latestContract?.status === 'SENT';
-                const contractAccepted = slot.type === 'CONTRACT' && latestContract?.status === 'ACCEPTED';
-                const canSend = slot.type === 'CONTRACT' &&
+                const isContract = slot.type === 'CONTRACT';
+                const contractSent = isContract && latestContract?.status === 'SENT';
+                const contractAccepted = isContract && latestContract?.status === 'ACCEPTED';
+                const canSend = isContract &&
                     canSendContract &&
                     document &&
                     documentStudent.status !== 'GRADUATED' &&
                     documentStudent.status !== 'DROPPED' &&
                     !contractSent;
-                return (<div key={slot.type} style={{
-                        border: contractAccepted ? '1px solid #86efac' : '1px solid var(--border)',
-                        background: contractAccepted ? 'rgba(22, 163, 74, 0.06)' : undefined,
-                        borderRadius: 14,
-                        padding: 16,
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 14,
-                        flexWrap: 'wrap',
-                    }}>
-                    <div style={{ fontSize: 28 }}>{contractAccepted ? '✍️' : document ? '✅' : '📄'}</div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div className="cell-primary">{slot.label}</div>
-                      <div className="cell-muted" style={{ marginTop: 4 }}>
-                        {document
-                        ? `${document.fileName} · ${formatDate(document.uploadedAt)}`
-                        : 'Hali yuklanmagan'}
+                const state = contractAccepted ? 'is-signed' : document ? 'is-done' : slot.required ? 'is-missing' : 'is-optional';
+                return (
+                  <li key={slot.type} className={`sdocs-row ${state}`}>
+                    <span className="sdocs-row__icon" aria-hidden>{document ? <CheckIcon /> : <UploadIcon />}</span>
+                    <div className="sdocs-row__body">
+                      <div className="sdocs-row__title">
+                        {slot.label}
+                        {slot.required
+                          ? <span className="sdocs-tag sdocs-tag--req">Majburiy</span>
+                          : <span className="sdocs-tag">Ixtiyoriy</span>}
+                      </div>
+                      <div className="sdocs-row__meta">
+                        {document ? `${document.fileName} · ${formatDate(document.uploadedAt)}` : slot.hint}
                         {contractAccepted
                           ? ` · Imzolangan${latestContract?.signedAt ? ` · ${formatDate(latestContract.signedAt)}` : ''}`
-                          : contractSent ? ' · O‘quvchiga yuborilgan, imzo kutilmoqda' : ''}
+                          : contractSent ? ' · Ota-onaga yuborilgan, imzo kutilmoqda' : ''}
                       </div>
                     </div>
-                    {document && (<div style={{ display: 'flex', gap: 6, flexWrap: 'nowrap' }}>
+                    <div className="sdocs-row__actions">
+                      {document && (
+                        <>
+                          <button type="button" className="icon-btn icon-btn-schedule" disabled={openingDocument === document.id} title="Ko‘rish" aria-label="Ko‘rish" onClick={() => openDocument(documentStudent, document)}>
+                            <EyeIcon />
+                          </button>
+                          <button type="button" className="icon-btn icon-btn-copy" disabled={openingDocument === document.id} title="Yuklab olish" aria-label="Yuklab olish" onClick={() => openDocument(documentStudent, document, true)}>
+                            <DownloadIcon />
+                          </button>
+                        </>
+                      )}
+                      <label
+                        className="icon-btn icon-btn-edit"
+                        style={{ cursor: openingDocument === slot.type ? 'wait' : 'pointer' }}
+                        title={document ? 'Yangilash' : 'Yuklash'}
+                        aria-label={document ? 'Yangilash' : 'Yuklash'}
+                      >
+                        {document ? <RefreshIcon /> : <UploadIcon />}
+                        <input type="file" accept={slot.accept} hidden disabled={openingDocument === slot.type} onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            event.target.value = '';
+                            void uploadDocument(documentStudent, slot.type, file);
+                        }}/>
+                      </label>
+                      {isContract && canSendContract && (
                         <button
                           type="button"
                           className="icon-btn icon-btn-schedule"
-                          disabled={openingDocument === document.id}
-                          title="Ko‘rish"
-                          aria-label="Ko‘rish"
-                          onClick={() => openDocument(documentStudent, document)}
+                          disabled={!canSend || sendingContract}
+                          title={!document ? 'Avval shartnoma faylini yuklang' : sendingContract ? 'Yuborilmoqda...' : contractAccepted ? 'Qayta yuborish' : contractSent ? 'Yuborilgan' : 'Imzoga yuborish'}
+                          aria-label={sendingContract ? 'Yuborilmoqda...' : contractAccepted ? 'Qayta yuborish' : contractSent ? 'Yuborilgan' : 'Imzoga yuborish'}
+                          onClick={() => void sendContract(documentStudent)}
                         >
-                          <EyeIcon />
+                          {sendingContract ? <span className="icon-btn__spin" aria-hidden /> : contractSent ? <CheckIcon /> : <SendIcon />}
                         </button>
-                        <button
-                          type="button"
-                          className="icon-btn icon-btn-copy"
-                          disabled={openingDocument === document.id}
-                          title="Yuklab olish"
-                          aria-label="Yuklab olish"
-                          onClick={() => openDocument(documentStudent, document, true)}
-                        >
-                          <DownloadIcon />
-                        </button>
-                      </div>)}
-                    <label
-                      className="icon-btn icon-btn-edit"
-                      style={{ cursor: openingDocument === slot.type ? 'wait' : 'pointer' }}
-                      title={document ? 'Yangilash' : 'Yuklash'}
-                      aria-label={document ? 'Yangilash' : 'Yuklash'}
-                    >
-                      {document ? <RefreshIcon /> : <UploadIcon />}
-                      <input type="file" accept={slot.accept} hidden disabled={openingDocument === slot.type} onChange={(event) => {
-                        const file = event.target.files?.[0];
-                        event.target.value = '';
-                        void uploadDocument(documentStudent, slot.type, file);
-                      }}/>
-                    </label>
-                    {slot.type === 'CONTRACT' && canSendContract && (
-                      <button
-                        type="button"
-                        className="icon-btn icon-btn-schedule"
-                        disabled={!canSend || sendingContract}
-                        title={!document ? 'Avval shartnoma faylini yuklang' : sendingContract ? 'Yuborilmoqda...' : contractAccepted ? 'Qayta yuborish' : contractSent ? 'Yuborilgan' : 'Yuborish'}
-                        aria-label={sendingContract ? 'Yuborilmoqda...' : contractAccepted ? 'Qayta yuborish' : contractSent ? 'Yuborilgan' : 'Yuborish'}
-                        onClick={() => void sendContract(documentStudent)}
-                      >
-                        {sendingContract ? (
-                          <span className="icon-btn__spin" aria-hidden />
-                        ) : contractAccepted ? (
-                          <SendIcon />
-                        ) : contractSent ? (
-                          <CheckIcon />
-                        ) : (
-                          <SendIcon />
-                        )}
-                      </button>
-                    )}
-                  </div>);
+                      )}
+                    </div>
+                  </li>
+                );
             })}
-            </div>
-          </div>
-        </div>)}
+          </ul>
+        </Modal>
+        );
+      })()}
 
       {createdCreds && (
         <Modal
@@ -1078,16 +996,17 @@ export default function StudentsPage() {
           subtitle="Shaxs, sinf va to‘lov ma’lumotlarini kiriting."
           onClose={() => setCreating(false)}
           footer={(
+            <>
+            <button type="button" className="btn btn-secondary" onClick={() => setCreating(false)} disabled={saving}>Bekor</button>
             <button type="button" className="btn btn-primary" onClick={createStudent} disabled={saving ||
               !createForm.firstName ||
               !createForm.lastName ||
               !createForm.middleName ||
               !createForm.groupId ||
-              createForm.totalFee.trim() === '' ||
-              Number(createForm.totalFee) < 0 ||
               (createForm.paidAmount.trim() !== '' && Number(createForm.paidAmount) < 0)}>
               {saving ? 'Saqlanmoqda...' : 'O‘quvchini yaratish'}
             </button>
+            </>
           )}
         >
           {error && <div className="alert alert-error">{error}</div>}
@@ -1126,20 +1045,6 @@ export default function StudentsPage() {
           <FormSection title="O‘qish">
             <FormRow>
               <div>
-                <label className="field-label">Toifa</label>
-                <LicenseCategorySelect
-                  value={createForm.category}
-                  onChange={(category) => {
-                    setCreateForm((f) => {
-                      const next = { ...f, category };
-                      const price = getLicenseCategoryPrice(category);
-                      if (price != null) next.totalFee = String(price);
-                      return next;
-                    });
-                  }}
-                />
-              </div>
-              <div>
                 <label className="field-label">Sinf</label>
                 <select className="select" value={createForm.groupId} onChange={(e) => setCreateForm((f) => ({ ...f, groupId: e.target.value }))} disabled={groups.length === 0}>
                   <option value="">{groups.length ? 'Sinfni tanlang' : 'Avval sinf yarating'}</option>
@@ -1147,16 +1052,12 @@ export default function StudentsPage() {
                 </select>
                 {groups.length === 0 && (<p className="form-modal__hint">
                     Sinf yo&apos;q.{' '}
-                    <Link href="/group-intake" className="camera-link-btn" onClick={() => setCreating(false)}>
-                      Sinf yig‘ish →
+                    <Link href="/groups" className="camera-link-btn" onClick={() => setCreating(false)}>
+                      Sinflar →
                     </Link>
                   </p>)}
               </div>
             </FormRow>
-            <StudentDrivingPrefs
-              value={createForm.prefs}
-              onChange={(prefs: StudentDrivingPrefsValue) => setCreateForm((f) => ({ ...f, prefs }))}
-            />
             {canAssignReferrer && (
               <FormRow>
                 <div>
@@ -1182,11 +1083,11 @@ export default function StudentsPage() {
           <FormSection title="To‘lov">
             <FormRow>
               <div>
-                <label className="field-label">To‘lov summasi (so‘m)</label>
+                <label className="field-label">Shaxsiy oylik to‘lov (so‘m)</label>
                 <MoneyInput
-                  placeholder="Masalan: 3 500 000"
-                  value={createForm.totalFee}
-                  onChange={(totalFee) => setCreateForm((f) => ({ ...f, totalFee }))}
+                  placeholder="Bo‘sh — sinf narxi"
+                  value={createForm.monthlyFee}
+                  onChange={(monthlyFee) => setCreateForm((f) => ({ ...f, monthlyFee }))}
                 />
               </div>
               <div>
@@ -1208,9 +1109,12 @@ export default function StudentsPage() {
           subtitle={formatPersonDisplay(editing) || 'Ism kiritilmagan'}
           onClose={() => setEditing(null)}
           footer={(
+            <>
+            <button type="button" className="btn btn-secondary" onClick={() => setEditing(null)} disabled={saving}>Bekor</button>
             <button type="button" className="btn btn-primary" onClick={saveEdit} disabled={saving || !form.firstName.trim() || !form.lastName.trim()}>
               {saving ? 'Saqlanmoqda...' : 'Saqlash'}
             </button>
+            </>
           )}
         >
           {error && <div className="alert alert-error">{error}</div>}
@@ -1249,30 +1153,12 @@ export default function StudentsPage() {
           <FormSection title="O‘qish">
             <FormRow>
               <div>
-                <label className="field-label">Toifa</label>
-                <LicenseCategorySelect
-                  value={form.category}
-                  onChange={(category) => {
-                    setForm((f) => {
-                      const next = { ...f, category };
-                      const price = getLicenseCategoryPrice(category);
-                      if (price != null) next.totalFee = String(price);
-                      return next;
-                    });
-                  }}
-                />
-              </div>
-              <div>
                 <label className="field-label">Holat</label>
                 <select className="select" value={form.status} onChange={(e) => setForm((f) => ({ ...f, status: e.target.value }))}>
                   {STATUSES.map((st) => (<option key={st} value={st}>{STUDENT_STATUS_LABELS[st] ?? st}</option>))}
                 </select>
               </div>
             </FormRow>
-            <StudentDrivingPrefs
-              value={form.prefs}
-              onChange={(prefs: StudentDrivingPrefsValue) => setForm((f) => ({ ...f, prefs }))}
-            />
             {canAssignReferrer && (
               <FormRow>
                 <div>
@@ -1300,10 +1186,11 @@ export default function StudentsPage() {
           <FormSection title="To‘lov">
             <FormRow>
               <div>
-                <label className="field-label">To‘lov summasi (so‘m)</label>
+                <label className="field-label">Shaxsiy oylik to‘lov (so‘m)</label>
                 <MoneyInput
-                  value={form.totalFee}
-                  onChange={(totalFee) => setForm((f) => ({ ...f, totalFee }))}
+                  placeholder="Bo‘sh — sinf narxi"
+                  value={form.monthlyFee}
+                  onChange={(monthlyFee) => setForm((f) => ({ ...f, monthlyFee }))}
                 />
               </div>
               <div>

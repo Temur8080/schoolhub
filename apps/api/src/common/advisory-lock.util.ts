@@ -26,4 +26,5 @@ export async function runWithAdvisoryLock<T>(
 export const ADVISORY_LOCK_KEYS = {
     LESSON_REMINDERS: 7_310_001,
     DISCIPLINE_SYNC: 7_310_002,
+    BILLING_GENERATE: 7_310_003,
 } as const;

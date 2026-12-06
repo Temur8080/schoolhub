@@ -6,7 +6,6 @@ import { api, getUser } from '@/lib/api';
 import { FormRow, FormSection, Modal } from '@/components/ui/Modal';
 import { RowActions } from '@/components/ui/RowActions';
 import VehicleHistoryModal from '@/components/VehicleHistoryModal';
-import { LicenseCategorySelect } from '@/components/LicenseCategorySelect';
 import { canMutateFleet, type Permission } from '@/lib/permissions';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 
@@ -25,14 +24,13 @@ interface AssignmentVehicle {
     plateNumber: string;
     brand?: string;
     model?: string;
-    category?: string;
     studentCapacity?: number;
     defaultRouteId?: string | null;
     defaultRoute?: {
         id: string;
         name: string;
     } | null;
-    assignedInstructor?: Instructor | null;
+    assignedDriver?: Instructor | null;
     gpsDevice?: {
         id?: string;
         imei?: string;
@@ -101,8 +99,7 @@ export default function FleetVehiclesPanel({
         plateNumber: '',
         brand: '',
         model: '',
-        category: 'B',
-        studentCapacity: 3,
+        studentCapacity: 30,
         instructorId: '',
         routeId: '',
     });
@@ -127,8 +124,8 @@ export default function FleetVehiclesPanel({
     const instructorVehicleMap = useMemo(() => {
         const map = new Map<string, string>();
         for (const v of data?.vehicles ?? []) {
-            if (v.assignedInstructor?.id) {
-                map.set(v.assignedInstructor.id, v.plateNumber);
+            if (v.assignedDriver?.id) {
+                map.set(v.assignedDriver.id, v.plateNumber);
             }
         }
         return map;
@@ -139,28 +136,28 @@ export default function FleetVehiclesPanel({
         if (data?.summary) return data.summary;
         return {
             total: vehicles.length,
-            withInstructor: vehicles.filter((v) => v.assignedInstructor).length,
+            withInstructor: vehicles.filter((v) => v.assignedDriver).length,
             withRoute: vehicles.filter((v) => v.defaultRouteId).length,
             gpsOnline: vehicles.filter((v) => gpsStatus(v) === 'online').length,
             gpsLinked: vehicles.filter((v) => v.gpsDevice).length,
-            incomplete: vehicles.filter((v) => !v.assignedInstructor || !v.defaultRouteId).length,
+            incomplete: vehicles.filter((v) => !v.assignedDriver || !v.defaultRouteId).length,
         };
     }, [data]);
 
     const filtered = useMemo(() => {
         const q = query.trim().toLowerCase();
         return (data?.vehicles ?? []).filter((v) => {
-            if (kpiFilter === 'with-instructor' && !v.assignedInstructor) return false;
+            if (kpiFilter === 'with-instructor' && !v.assignedDriver) return false;
             if (kpiFilter === 'with-route' && !v.defaultRouteId) return false;
             if (kpiFilter === 'gps-online' && gpsStatus(v) !== 'online') return false;
-            if (kpiFilter === 'incomplete' && v.assignedInstructor && v.defaultRouteId) return false;
+            if (kpiFilter === 'incomplete' && v.assignedDriver && v.defaultRouteId) return false;
             if (!q) return true;
             const hay = [
                 v.plateNumber,
                 v.brand,
                 v.model,
-                v.assignedInstructor?.firstName,
-                v.assignedInstructor?.lastName,
+                v.assignedDriver?.firstName,
+                v.assignedDriver?.lastName,
                 v.defaultRoute?.name,
             ]
                 .filter(Boolean)
@@ -180,8 +177,7 @@ export default function FleetVehiclesPanel({
             plateNumber: '',
             brand: '',
             model: '',
-            category: 'B',
-            studentCapacity: 3,
+            studentCapacity: 30,
             instructorId: '',
             routeId: '',
         });
@@ -199,9 +195,8 @@ export default function FleetVehiclesPanel({
             plateNumber: v.plateNumber,
             brand: v.brand ?? '',
             model: v.model ?? '',
-            category: v.category ?? 'B',
-            studentCapacity: v.studentCapacity ?? 3,
-            instructorId: v.assignedInstructor?.id ?? '',
+            studentCapacity: v.studentCapacity ?? 30,
+            instructorId: v.assignedDriver?.id ?? '',
             routeId: v.defaultRouteId ?? '',
         });
         setError('');
@@ -215,9 +210,9 @@ export default function FleetVehiclesPanel({
                 ...prev,
                 vehicles: prev.vehicles.map((v) => {
                     if (v.id !== vehicleId) {
-                        if (patch.assignedInstructor?.id &&
-                            v.assignedInstructor?.id === patch.assignedInstructor.id) {
-                            return { ...v, assignedInstructor: null };
+                        if (patch.assignedDriver?.id &&
+                            v.assignedDriver?.id === patch.assignedDriver.id) {
+                            return { ...v, assignedDriver: null };
                         }
                         return v;
                     }
@@ -237,11 +232,10 @@ export default function FleetVehiclesPanel({
         try {
             const body = {
                 plateNumber: form.plateNumber.trim().toUpperCase(),
-                category: form.category,
                 brand: form.brand.trim() || undefined,
                 model: form.model.trim() || undefined,
                 studentCapacity: form.studentCapacity,
-                assignedInstructorId: form.instructorId || null,
+                assignedDriverId: form.instructorId || null,
                 defaultRouteId: form.routeId || null,
             };
             if (editingId) {
@@ -249,24 +243,24 @@ export default function FleetVehiclesPanel({
                     method: 'PATCH',
                     body: JSON.stringify(body),
                 });
-                flashOk('Mashina yangilandi');
+                flashOk('Avtobus yangilandi');
             } else {
                 await api(`/organizations/${orgId}/vehicles`, {
                     method: 'POST',
                     body: JSON.stringify({
                         ...body,
-                        assignedInstructorId: form.instructorId || undefined,
+                        assignedDriverId: form.instructorId || undefined,
                         defaultRouteId: form.routeId || undefined,
                         branchId: createBranchId || branchId || undefined,
                     }),
                 });
-                flashOk('Mashina qo‘shildi');
+                flashOk('Avtobus qo‘shildi');
             }
             setShowForm(false);
             resetForm();
             load();
         } catch (e) {
-            setError(e instanceof Error ? e.message : 'Mashina saqlanmadi');
+            setError(e instanceof Error ? e.message : 'Avtobus saqlanmadi');
         } finally {
             setCreating(false);
         }
@@ -275,7 +269,7 @@ export default function FleetVehiclesPanel({
     const deleteVehicle = async (vehicleId: string) => {
         if (!orgId) return;
         const plate = data?.vehicles.find((v) => v.id === vehicleId)?.plateNumber;
-        if (!await confirmDialog(`${plate ?? 'Mashina'}ni o‘chirishni tasdiqlaysizmi?`)) return;
+        if (!await confirmDialog(`${plate ?? 'Avtobus'}ni o‘chirishni tasdiqlaysizmi?`)) return;
         setError('');
         try {
             await api(`/organizations/${orgId}/vehicles/${vehicleId}`, { method: 'DELETE' });
@@ -296,7 +290,7 @@ export default function FleetVehiclesPanel({
                     },
                 };
             });
-            flashOk('Mashina o‘chirildi');
+            flashOk('Avtobus o‘chirildi');
             load();
         } catch (e) {
             setError(e instanceof Error ? e.message : 'O‘chirilmadi');
@@ -324,9 +318,9 @@ export default function FleetVehiclesPanel({
                 },
             );
             patchVehicleLocal(vehicleId, {
-                assignedInstructor: updated.assignedInstructor ?? null,
+                assignedDriver: updated.assignedDriver ?? null,
             });
-            flashOk(instructorId ? 'Xodim biriktirildi' : 'Xodim biriktiruvi olib tashlandi');
+            flashOk(instructorId ? 'Haydovchi biriktirildi' : 'Haydovchi olib tashlandi');
         } catch (e) {
             setError(e instanceof Error ? e.message : 'Xatolik');
             load();
@@ -364,7 +358,7 @@ export default function FleetVehiclesPanel({
         if (!orgId || !bulkRouteId) return;
         const route = data?.routes.find((r) => r.id === bulkRouteId);
         const ok = await confirmDialog(
-            `"${route?.name ?? 'Marshrut'}" ni barcha faol mashinalarga biriktirishni tasdiqlaysizmi?`,
+            `"${route?.name ?? 'Marshrut'}" ni barcha faol avtobuslarga biriktirishni tasdiqlaysizmi?`,
         );
         if (!ok) return;
         setBulkAssigning(true);
@@ -374,7 +368,7 @@ export default function FleetVehiclesPanel({
                 `/organizations/${orgId}/telematics/routes/${bulkRouteId}/assign-all`,
                 { method: 'POST' },
             );
-            flashOk(`${result.updatedCount} ta mashinaga marshrut biriktirildi`);
+            flashOk(`${result.updatedCount} ta avtobusga marshrut biriktirildi`);
             load();
         } catch (e) {
             setError(e instanceof Error ? e.message : 'Biriktirishda xatolik');
@@ -429,7 +423,7 @@ export default function FleetVehiclesPanel({
                     className={`fleet-vehicles__kpi${kpiFilter === 'with-instructor' ? ' is-active' : ''}`}
                     onClick={() => selectKpi('with-instructor')}
                 >
-                    <span className="fleet-vehicles__kpi-label">Xodim biriktirilgan</span>
+                    <span className="fleet-vehicles__kpi-label">Haydovchi biriktirilgan</span>
                     <strong style={{ color: '#2563EB' }}>{summary.withInstructor}</strong>
                 </button>
                 <button
@@ -489,7 +483,7 @@ export default function FleetVehiclesPanel({
                     </button>
                     {canMutate && (
                         <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>
-                            Mashina qo‘shish
+                            Avtobus qo‘shish
                         </button>
                     )}
                 </div>
@@ -499,9 +493,9 @@ export default function FleetVehiclesPanel({
                         <thead>
                             <tr>
                                 <th className="col-no">№</th>
-                                <th>Mashina</th>
+                                <th>Avtobus</th>
                                 <th>Holat</th>
-                                <th>Xodim</th>
+                                <th>Haydovchi</th>
                                 <th>Marshrut</th>
                                 <th>GPS</th>
                                 <th className="col-actions">Amallar</th>
@@ -512,14 +506,14 @@ export default function FleetVehiclesPanel({
                                 <tr>
                                     <td colSpan={7} className="empty empty--state">
                                         {summary.total === 0
-                                            ? 'Mashina yo‘q. “+” tugmasini bosing.'
+                                            ? 'Avtobus yo‘q. “+” tugmasini bosing.'
                                             : 'Filter yoki qidiruv bo‘yicha natija yo‘q.'}
                                     </td>
                                 </tr>
                             ) : (
                                 filtered.map((v, i) => {
                                     const gps = gpsStatus(v);
-                                    const ready = !!v.assignedInstructor && !!v.defaultRouteId;
+                                    const ready = !!v.assignedDriver && !!v.defaultRouteId;
                                     const busySaving = saving?.startsWith(v.id);
                                     return (
                                         <tr key={v.id} className={!ready ? 'fleet-vehicles__row--warn' : undefined}>
@@ -530,7 +524,7 @@ export default function FleetVehiclesPanel({
                                                     <div>
                                                         <div className="cell-primary">{vehicleTitle(v)}</div>
                                                         <div className="cell-muted">
-                                                            {v.category ?? 'B'} · {v.studentCapacity ?? 3} o‘quvchi
+                                                            {v.studentCapacity ?? 30} o‘rin
                                                         </div>
                                                     </div>
                                                 </div>
@@ -544,8 +538,8 @@ export default function FleetVehiclesPanel({
                                                 <select
                                                     className="select fleet-vehicles__select"
                                                     disabled={busySaving}
-                                                    title={v.assignedInstructor ? `${v.assignedInstructor.firstName} ${v.assignedInstructor.lastName}` : 'Xodim tanlanmagan'}
-                                                    value={v.assignedInstructor?.id ?? ''}
+                                                    title={v.assignedDriver ? `${v.assignedDriver.firstName} ${v.assignedDriver.lastName}` : 'Xodim tanlanmagan'}
+                                                    value={v.assignedDriver?.id ?? ''}
                                                     onChange={(e) => assignInstructor(v.id, e.target.value)}
                                                 >
                                                     <option value="">Xodim tanlanmagan</option>
@@ -620,17 +614,19 @@ export default function FleetVehiclesPanel({
                 <div className="data-panel-footer">
                     Ko‘rsatilmoqda: {filtered.length} / {summary.total}
                     {summary.incomplete > 0 && (
-                        <> · <strong>{summary.incomplete}</strong> ta mashinada xodim yoki marshrut yo‘q</>
+                        <> · <strong>{summary.incomplete}</strong> ta avtobusda haydovchi yoki marshrut yo‘q</>
                     )}
                 </div>
             </div>
 
             {showForm && (
                 <Modal
-                    title={editingId ? 'Mashinani tahrirlash' : 'Yangi mashina'}
-                    subtitle={editingId ? form.plateNumber : 'Raqam, toifa va biriktirish.'}
+                    title={editingId ? 'Avtobusni tahrirlash' : 'Yangi avtobus'}
+                    subtitle={editingId ? form.plateNumber : 'Raqam, sig‘im, haydovchi va marshrut.'}
                     onClose={() => { setShowForm(false); resetForm(); }}
                     footer={(
+                        <>
+                        <button type="button" className="btn btn-secondary" onClick={() => { setShowForm(false); resetForm(); }} disabled={creating}>Bekor</button>
                         <button
                             type="button"
                             className="btn btn-primary"
@@ -639,7 +635,8 @@ export default function FleetVehiclesPanel({
                         >
                             {creating ? 'Saqlanmoqda...' : editingId ? 'Saqlash' : 'Qo‘shish'}
                         </button>
-                    )}
+                        </>
+                      )}
                 >
                     <FormSection title="Asosiy">
                         <div>
@@ -656,7 +653,7 @@ export default function FleetVehiclesPanel({
                                 <label className="field-label">Marka</label>
                                 <input
                                     className="input"
-                                    placeholder="Chevrolet"
+                                    placeholder="Isuzu"
                                     value={form.brand}
                                     onChange={(e) => setForm((f) => ({ ...f, brand: e.target.value }))}
                                 />
@@ -665,7 +662,7 @@ export default function FleetVehiclesPanel({
                                 <label className="field-label">Model</label>
                                 <input
                                     className="input"
-                                    placeholder="Cobalt"
+                                    placeholder="NP37"
                                     value={form.model}
                                     onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}
                                 />
@@ -673,19 +670,12 @@ export default function FleetVehiclesPanel({
                         </FormRow>
                         <FormRow>
                             <div>
-                                <label className="field-label">Kategoriya</label>
-                                <LicenseCategorySelect
-                                    value={form.category}
-                                    onChange={(category) => setForm((f) => ({ ...f, category }))}
-                                />
-                            </div>
-                            <div>
-                                <label className="field-label">O‘quvchi sig‘imi</label>
+                                <label className="field-label">O‘rinlar soni</label>
                                 <input
                                     className="input"
                                     type="number"
                                     min={1}
-                                    max={8}
+                                    max={80}
                                     value={form.studentCapacity}
                                     onChange={(e) => setForm((f) => ({
                                         ...f,
@@ -695,9 +685,9 @@ export default function FleetVehiclesPanel({
                             </div>
                         </FormRow>
                     </FormSection>
-                    <FormSection title="Biriktirish" hint="Bir xodim faqat bitta mashinaga birikadi — boshqa mashinadan avtomatik yechiladi.">
+                    <FormSection title="Biriktirish" hint="Bir haydovchi faqat bitta avtobusga birikadi — boshqasidan avtomatik yechiladi.">
                         <div>
-                            <label className="field-label">Xodimga biriktirish</label>
+                            <label className="field-label">Haydovchi</label>
                             <select
                                 className="select"
                                 value={form.instructorId}
@@ -739,6 +729,8 @@ export default function FleetVehiclesPanel({
                     onClose={() => setGpsVehicle(null)}
                     size="sm"
                     footer={(
+                        <>
+                        <button type="button" className="btn btn-secondary" onClick={() => setGpsVehicle(null)} disabled={gpsSaving}>Bekor</button>
                         <button
                             type="button"
                             className="btn btn-primary"
@@ -747,7 +739,8 @@ export default function FleetVehiclesPanel({
                         >
                             {gpsSaving ? 'Ulanmoqda...' : 'Ulash'}
                         </button>
-                    )}
+                        </>
+                      )}
                 >
                     <FormSection title="Qurilma">
                         <div>

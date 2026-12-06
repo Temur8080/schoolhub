@@ -236,15 +236,11 @@ class _StaffRatingScreenState extends State<StaffRatingScreen> {
   }
 
   List<Map<String, dynamic>> get _recentItems {
-    final lessons = ((_mine?['lessons']?['items'] as List?) ?? [])
-        .whereType<Map>()
-        .map((e) => {...e.cast<String, dynamic>(), '_kind': 'lesson'})
-        .toList();
     final staff = ((_mine?['staff']?['items'] as List?) ?? [])
         .whereType<Map>()
         .map((e) => {...e.cast<String, dynamic>(), '_kind': 'staff'})
         .toList();
-    final all = [...lessons, ...staff];
+    final all = [...staff];
     all.sort((a, b) {
       final da = DateTime.tryParse('${a['createdAt'] ?? a['updatedAt'] ?? ''}');
       final db = DateTime.tryParse('${b['createdAt'] ?? b['updatedAt'] ?? ''}');
@@ -266,8 +262,6 @@ class _StaffRatingScreenState extends State<StaffRatingScreen> {
     final band = '${overall?['band'] ?? ''}';
     final uniqueStudents = (summary?['uniqueStudents'] as num?)?.toInt() ?? 0;
     final studentCount = (summary?['studentCount'] as num?)?.toInt() ?? 0;
-    final lessonCount = (summary?['lessonCount'] as num?)?.toInt() ??
-        ((_mine?['lessons']?['count'] as num?)?.toInt() ?? 0);
     final managerCount = (summary?['managerCount'] as num?)?.toInt() ?? 0;
 
     return PremiumScaffold(
@@ -358,12 +352,6 @@ class _StaffRatingScreenState extends State<StaffRatingScreen> {
                                     l10n.ratingStudentScores,
                                     '$studentCount',
                                     AppColors.success,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  _statTile(
-                                    l10n.ratingLessonScoresShort,
-                                    '$lessonCount',
-                                    AppColors.sky,
                                   ),
                                 ],
                               ),

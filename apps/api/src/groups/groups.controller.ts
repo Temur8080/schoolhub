@@ -2,7 +2,7 @@ import { Controller, Get, Post, Patch, Delete, Body, Param, Query } from '@nestj
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { GroupsService } from './groups.service';
-import { CreateGroupDto, ExamReminderDto, UpdateGroupDto } from './groups.dto';
+import { CreateGroupDto, UpdateGroupDto } from './groups.dto';
 import { Roles } from '../common/decorators';
 import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
 @ApiTags('groups')
@@ -30,11 +30,9 @@ export class GroupsController {
     branchId?: string,
     @Query('status')
     status?: string,
-    @Query('kind')
-    kind?: string,
     @Query('fields')
     fields?: string) {
-        return this.service.findAll(organizationId, user, branchId, status, kind, fields);
+        return this.service.findAll(organizationId, user, branchId, status, fields);
     }
     @Get('leader-candidates')
     @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.HEAD_TEACHER)
@@ -47,54 +45,6 @@ export class GroupsController {
     branchId?: string) {
         return this.service.leaderCandidates(organizationId, user, branchId);
     }
-    @Get('teacher-candidates')
-    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.HEAD_TEACHER)
-    teacherCandidates(
-    @Param('organizationId')
-    organizationId: string,
-    @CurrentUser()
-    user: JwtPayload,
-    @Query('branchId')
-    branchId?: string) {
-        return this.service.teacherCandidates(organizationId, user, branchId);
-    }
-    @Get(':id/exam-progress')
-    @Roles(
-        UserRole.SUPER_ADMIN,
-        UserRole.DIRECTOR,
-        UserRole.MODERATOR,
-        UserRole.REGISTRAR,
-        UserRole.CLASS_TEACHER,
-        UserRole.DRIVER,
-        UserRole.TEACHER,
-    )
-    @ApiOperation({ summary: 'Sinf imtihon progressi (nazariy / maydon / yo‘l)' })
-    examProgress(
-        @Param('organizationId') organizationId: string,
-        @Param('id') id: string,
-        @CurrentUser() user: JwtPayload,
-    ) {
-        return this.service.getExamProgress(organizationId, id, user);
-    }
-
-    @Post(':id/exam-reminder')
-    @Roles(
-        UserRole.SUPER_ADMIN,
-        UserRole.DIRECTOR,
-        UserRole.MODERATOR,
-        UserRole.REGISTRAR,
-        UserRole.CLASS_TEACHER,
-    )
-    @ApiOperation({ summary: 'Sinf o‘quvchilariga imtihon SMS eslatmasi' })
-    examReminder(
-        @Param('organizationId') organizationId: string,
-        @Param('id') id: string,
-        @CurrentUser() user: JwtPayload,
-        @Body() dto: ExamReminderDto,
-    ) {
-        return this.service.sendExamReminder(organizationId, id, dto, user);
-    }
-
     @Get(':id')
     findOne(
     @Param('organizationId')
@@ -115,18 +65,6 @@ export class GroupsController {
     @Body()
     dto: UpdateGroupDto) {
         return this.service.update(organizationId, id, dto);
-    }
-    @Post(':id/confirm')
-    @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.HEAD_TEACHER)
-    @ApiOperation({ summary: 'Sinfni tasdiqlash — o‘quvchilarga qabul SMS' })
-    confirm(
-    @Param('organizationId')
-    organizationId: string,
-    @Param('id')
-    id: string,
-    @CurrentUser()
-    user: JwtPayload) {
-        return this.service.confirm(organizationId, id, user);
     }
     @Delete(':id')
     @Roles(UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.HEAD_TEACHER)

@@ -20,6 +20,7 @@ import 'services/student_lesson_reminder_service.dart';
 import 'screens/login_screen.dart';
 import 'screens/pin_setup_screen.dart';
 import 'screens/pin_unlock_screen.dart';
+import 'screens/parent_home_screen.dart';
 import 'screens/student_home_screen.dart';
 import 'screens/staff_shell_screen.dart';
 import 'screens/staff_onboarding_screen.dart';
@@ -256,6 +257,12 @@ class _SchoolHubAppState extends State<SchoolHubApp> {
   Widget _homeForRole() {
     if (_role == 'STUDENT') {
       return StudentHomeScreen(
+        onLanguageChanged: _onLanguageChanged,
+        onThemeChanged: _onThemeChanged,
+      );
+    }
+    if (_role == 'PARENT') {
+      return ParentHomeScreen(
         onLanguageChanged: _onLanguageChanged,
         onThemeChanged: _onThemeChanged,
       );

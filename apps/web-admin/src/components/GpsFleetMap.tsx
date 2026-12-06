@@ -1079,7 +1079,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
           </span>
           {lastUpdate && (<span className="fleet-map-status__meta">
               · {formatTime(lastUpdate)}
-              {!studentsOnly ? ` · ${onlineCount}/${vehicles.length} mashina` : ''}
+              {!studentsOnly ? ` · ${onlineCount}/${vehicles.length} avtobus` : ''}
               {showStaff && !studentsOnly ? ` · ${staffLiveCount}/${staff.length} xodim` : ''}
               {showStudents ? ` · ${studentsLiveCount}/${students.length} o‘quvchi` : ''}
               {showFuel && !studentsOnly ? ` · ${fuelLocations.length} yoqilg'i` : ''}
@@ -1111,10 +1111,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
               {!studentsOnly && office && (
                 <span className="fleet-map-legend__chip"><i className="fleet-map-legend__dot" style={{ background: '#1d4ed8' }} /> Ofis</span>
               )}
-              {!studentsOnly && practiceAreas.length > 0 && (
-                <span className="fleet-map-legend__chip"><i className="fleet-map-legend__dot" style={{ background: '#14b8a6' }} /> Poligon</span>
-              )}
-              {!studentsOnly && <span className="fleet-map-legend__chip"><i className="fleet-map-legend__dot" style={{ background: '#16A34A' }} /> Mashina</span>}
+              {!studentsOnly && <span className="fleet-map-legend__chip"><i className="fleet-map-legend__dot" style={{ background: '#16A34A' }} /> Avtobus</span>}
               {!studentsOnly && showStaff && <span className="fleet-map-legend__chip"><i className="fleet-map-legend__dot" style={{ background: '#7C3AED' }} /> Xodim</span>}
               {showStudents && <span className="fleet-map-legend__chip"><i className="fleet-map-legend__dot" style={{ background: '#0891B2' }} /> O‘quvchi</span>}
               {!studentsOnly && showFuel && <span className="fleet-map-legend__chip"><i className="fleet-map-legend__dot" style={{ background: '#f59e0b' }} /> Yoqilg&apos;i</span>}
@@ -1129,7 +1126,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
 
         {!compact && (<div className="card card-pad fleet-map-side" style={fill ? undefined : { maxHeight: mapHeight, minHeight: 520 }}>
           <div className="fleet-map-search">
-            <input type="search" className="input fleet-map-search__input" placeholder="Mashina, xodim yoki o‘quvchi" aria-label="Xaritadan qidirish" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setQuery(''); }}/>
+            <input type="search" className="input fleet-map-search__input" placeholder="Avtobus, xodim yoki o‘quvchi" aria-label="Xaritadan qidirish" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setQuery(''); }}/>
           </div>
           {nothingFound && (<div className="fleet-map-empty">Hech narsa topilmadi</div>)}
           {!studentsOnly && office && !q && (<>
@@ -1146,44 +1143,17 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
             </button>
           </>)}
 
-          {!studentsOnly && practiceAreas.length > 0 && !q && (<>
-            <div className="fleet-map-section-title fleet-map-section-title--static" style={{ marginTop: office ? 12 : 0 }}>
-              Poligonlar ({practiceAreas.length})
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 16 }}>
-              {practiceAreas.map((area, i) => {
-                  const ring = area.polygon ?? [];
-                  if (ring.length < 3)
-                      return null;
-                  return (
-                    <button
-                      key={area.id}
-                      type="button"
-                      className="fleet-map-list-item"
-                      onClick={() => {
-                          const bounds = L.latLngBounds(ring.map((p) => [p.lat, p.lng] as [number, number]));
-                          mapRef.current?.fitBounds(bounds.pad(0.25), { maxZoom: 16, animate: true });
-                      }}
-                    >
-                      <div style={{ fontWeight: 600, fontSize: 13 }}><span className="list-no">{i + 1}</span>{area.name}</div>
-                      <div className="fleet-map-list-item__meta">Xaritada ko‘rsatish</div>
-                    </button>
-                  );
-              })}
-            </div>
-          </>)}
-
           {!studentsOnly && (!q || shownVehicleList.length > 0) && (<>
           <button
             type="button"
             className={`fleet-map-section-title${selected?.kind === 'vehicle' && selected.id === GROUP_ALL ? ' is-active' : ''}`}
             onClick={() => focusGroupRef.current('vehicle')}
           >
-            Mashinalar ({vehicles.length})
+            Avtobuslar ({vehicles.length})
             <span className="fleet-map-section-title__meta">· {onlineCount} GPS</span>
           </button>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 16 }}>
-            {vehicles.length === 0 && (<div className="fleet-map-empty">Mashinalar yo‘q</div>)}
+            {vehicles.length === 0 && (<div className="fleet-map-empty">Avtobuslar yo‘q</div>)}
             {shownVehicleList.map((v, i) => {
                 const kmh = speedToKmh(v.speed);
                 const active = selected?.kind === 'vehicle' && (selected.id === GROUP_ALL || selected.id === v.vehicleId);
@@ -1240,7 +1210,7 @@ export default function GpsFleetMap({ height = 'calc(var(--shell-h, 100dvh) - 24
                     const liveLabel = s.source === 'mobile' && s.hasLiveGps
                         ? 'Mobil GPS · jonli'
                         : s.source === 'vehicle' && s.hasLiveGps
-                            ? `Mashina GPS${s.vehiclePlate ? ` · ${s.vehiclePlate}` : ''}`
+                            ? `Avtobus GPS${s.vehiclePlate ? ` · ${s.vehiclePlate}` : ''}`
                             : 'GPS yo‘q';
                     const liveColor = s.hasLiveGps && !s.isApproximate
                         ? (s.source === 'mobile' ? '#15803D' : '#1D4ED8')

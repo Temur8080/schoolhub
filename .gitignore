@@ -44,3 +44,10 @@ apps/mobile/firebase-defines.json
 apps/mobile/android/app/google-services.json
 apps/mobile/ios/Runner/GoogleService-Info.plist
 apps/mobile/release/
+
+# Local agent/editor state and deploy artifacts
+.claude/
+.cursor/
+.playwright-mcp/
+infra/deploy/_release.tgz
+infra/deploy/__pycache__/

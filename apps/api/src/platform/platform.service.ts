@@ -12,7 +12,7 @@ export class PlatformService {
         const [organizations, students, groups, users, revenue] = await Promise.all([
             this.prisma.organization.count({ where: { isActive: true } }),
             this.prisma.student.count(),
-            this.prisma.group.count({ where: { isActive: true, kind: 'STANDARD' } }),
+            this.prisma.group.count({ where: { isActive: true } }),
             this.prisma.user.count({ where: { isActive: true } }),
             this.prisma.payment.aggregate({
                 where: { status: 'COMPLETED' },

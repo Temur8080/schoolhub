@@ -96,7 +96,7 @@ async function renderCardPng(opts: {
 
   ctx.fillStyle = '#3f4f4a';
   ctx.font = `700 ${Math.round(2.6 * mm)}px Figtree, system-ui, sans-serif`;
-  ctx.fillText('AVTOMAKTAB', leftX, y);
+  ctx.fillText('XUSUSIY MAKTAB', leftX, y);
   y += Math.round(5.6 * mm);
 
   ctx.fillStyle = '#061512';

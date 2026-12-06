@@ -9,8 +9,8 @@ import '../../widgets/list_no.dart';
 import '../../widgets/premium_card.dart';
 import 'admin_widgets.dart';
 
-/// O‘quvchining dars tarixi (web «Dars tarixi» oynasi bilan bir xil):
-/// oy + dars turi filtri, qisqa statistika va darslar ro‘yxati.
+/// O‘quvchining dars davomati (web «Davomat» tabi bilan bir xil):
+/// oy filtri, qisqa statistika va darslar ro‘yxati.
 class AdminStudentHistoryScreen extends StatefulWidget {
   const AdminStudentHistoryScreen({
     super.key,
@@ -27,7 +27,6 @@ class AdminStudentHistoryScreen extends StatefulWidget {
 
 class _AdminStudentHistoryScreenState extends State<AdminStudentHistoryScreen> {
   late DateTime _month;
-  String _type = ''; // '' | THEORY | PRACTICAL
   bool _loading = true;
   String? _error;
   Map<String, dynamic>? _summary;
@@ -48,12 +47,10 @@ class _AdminStudentHistoryScreenState extends State<AdminStudentHistoryScreen> {
       _loading = true;
       _error = null;
     });
+    String d(DateTime x) => '${x.year}-${AppDateTime.two(x.month)}-${AppDateTime.two(x.day)}';
     final from = DateTime(_month.year, _month.month);
-    final to = DateTime(_month.year, _month.month + 1).subtract(const Duration(seconds: 1));
-    final q = StringBuffer()
-      ..write('from=${Uri.encodeComponent(from.toUtc().toIso8601String())}')
-      ..write('&to=${Uri.encodeComponent(to.toUtc().toIso8601String())}');
-    if (_type.isNotEmpty) q.write('&lessonType=$_type');
+    final to = DateTime(_month.year, _month.month + 1, 0);
+    final q = 'from=${d(from)}&to=${d(to)}';
     final res = await AdminOrg.getJson('/attendance/student/${widget.studentId}/history?$q');
     if (!mounted || req != _req) return;
     setState(() {
@@ -140,34 +137,6 @@ class _AdminStudentHistoryScreenState extends State<AdminStudentHistoryScreen> {
                   icon: const Icon(Icons.calendar_month_outlined, size: 18),
                   label: Text(_monthLabel(_month)),
                 ),
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (final t in [
-                          ('', l10n.historyTypeAll),
-                          ('THEORY', l10n.historyTypeTheory),
-                          ('PRACTICAL', l10n.historyTypePractical),
-                        ])
-                          Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: ChoiceChip(
-                              label: Text(t.$2),
-                              selected: _type == t.$1,
-                              onSelected: (_) {
-                                if (_type == t.$1) return;
-                                _type = t.$1;
-                                _load();
-                              },
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
               ],
             ),
           ),
@@ -177,11 +146,13 @@ class _AdminStudentHistoryScreenState extends State<AdminStudentHistoryScreen> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               child: Row(
                 children: [
-                  _Stat(value: '${s['total'] ?? 0}', label: l10n.historyTotal('${s['present'] ?? 0}')),
+                  _Stat(value: s['rate'] == null ? '—' : '${s['rate']}%', label: l10n.attRate),
                   const SizedBox(width: 8),
-                  _Stat(value: '${s['theoryPresent'] ?? 0}/${s['theoryTotal'] ?? 0}', label: l10n.historyTypeTheory),
+                  _Stat(value: '${s['absent'] ?? 0}', label: l10n.attAbsent),
                   const SizedBox(width: 8),
-                  _Stat(value: '${s['practicalPresent'] ?? 0}/${s['practicalTotal'] ?? 0}', label: l10n.historyTypePractical),
+                  _Stat(value: '${s['late'] ?? 0}', label: l10n.attLate),
+                  const SizedBox(width: 8),
+                  _Stat(value: '${s['excused'] ?? 0}', label: l10n.attExcused),
                 ],
               ),
             ),
@@ -207,14 +178,13 @@ class _AdminStudentHistoryScreenState extends State<AdminStudentHistoryScreen> {
 
   Widget _row(Map<String, dynamic> r, int i) {
     final l10n = context.l10n;
-    final start = AppDateTime.tryParseLocal(r['startAt']?.toString());
-    final end = AppDateTime.tryParseLocal(r['endAt']?.toString());
-    final isTheory = r['lessonType'] == 'THEORY';
     final (statusText, statusColor) = _status(r['status']?.toString());
-    final group = r['group'] is Map ? (r['group'] as Map)['name']?.toString() : null;
-    final title = (r['title']?.toString() ?? '').isNotEmpty ? r['title'].toString() : (group ?? '—');
-    final instructor = r['instructor'] is Map ? formatPersonDisplay(r['instructor']) : '';
-    final location = r['location']?.toString() ?? '';
+    final subject = r['subject'] is Map ? (r['subject'] as Map)['name']?.toString() ?? '—' : '—';
+    final teacher = r['teacher'] is Map ? formatPersonDisplay(r['teacher']) : '';
+    final date = (r['date']?.toString() ?? '').split('-').reversed.join('.');
+    final period = (r['periodNumber'] as num?)?.toInt();
+    final notes = r['notes']?.toString() ?? '';
+    final topic = r['topic']?.toString() ?? '';
     return PremiumCard(
       padding: const EdgeInsets.all(12),
       child: Row(
@@ -227,15 +197,9 @@ class _AdminStudentHistoryScreenState extends State<AdminStudentHistoryScreen> {
               children: [
                 Row(
                   children: [
-                    Icon(
-                      isTheory ? Icons.menu_book_outlined : Icons.directions_car_outlined,
-                      size: 16,
-                      color: AppColors.textMuted,
-                    ),
-                    const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        title,
+                        subject,
                         style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.text),
                       ),
                     ),
@@ -255,11 +219,11 @@ class _AdminStudentHistoryScreenState extends State<AdminStudentHistoryScreen> {
                 const SizedBox(height: 4),
                 Text(
                   [
-                    if (start != null)
-                      '${AppDateTime.date(start)} · ${AppDateTime.time(start)}${end != null ? '–${AppDateTime.time(end)}' : ''}',
-                    isTheory ? l10n.historyTypeTheory : l10n.historyTypePractical,
-                    if (instructor.isNotEmpty) instructor,
-                    if (location.isNotEmpty) location,
+                    if (date.isNotEmpty) date,
+                    if (period != null) l10n.attPeriod(period),
+                    if (teacher.isNotEmpty) teacher,
+                    if (topic.isNotEmpty) topic,
+                    if (notes.isNotEmpty) notes,
                   ].join(' · '),
                   style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
                 ),

@@ -42,17 +42,6 @@ export class ClientAppController {
     user: JwtPayload) {
         return this.auth.getProfile(user.sub);
     }
-    @Get('license-categories')
-    @Roles(...STAFF_REFERRAL_ROLES, UserRole.MECHANIC)
-    @ApiOperation({ summary: 'Tashkilot haydovchilik toifalari (mobil)' })
-    licenseCategories(
-    @CurrentUser()
-    user: JwtPayload) {
-        if (!user.organizationId) {
-            return { defaults: [], categories: [] };
-        }
-        return this.vehiclesService.getLicenseCategories(user.organizationId);
-    }
     @Get('staff/student-referrals')
     @Roles(...STAFF_REFERRAL_ROLES)
     @ApiOperation({ summary: 'Men olib kelgan o‘quvchilar (bonus)' })
@@ -89,20 +78,9 @@ export class ClientAppController {
     file: Express.Multer.File | undefined) {
         return this.students.addDocument(studentId, dto, file, user, user.organizationId ?? undefined);
     }
-    @Get('instructors')
-    @Roles(UserRole.STUDENT, UserRole.DRIVER, UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.CLASS_TEACHER, UserRole.TEACHER, UserRole.MECHANIC, UserRole.HEAD_TEACHER)
-    @ApiOperation({ summary: 'Tashkilot instruktorlari (mobil bandlov)' })
-    instructors(
-    @CurrentUser()
-    user: JwtPayload) {
-        if (!user.organizationId) {
-            return [];
-        }
-        return this.users.findInstructorsForApp(user.organizationId, user);
-    }
     @Get('teachers')
     @Roles(UserRole.DIRECTOR, UserRole.MODERATOR, UserRole.REGISTRAR, UserRole.CLASS_TEACHER, UserRole.TEACHER, UserRole.DRIVER, UserRole.MECHANIC)
-    @ApiOperation({ summary: 'Nazariy o‘qituvchilar (jadval)' })
+    @ApiOperation({ summary: 'O‘qituvchilar ro‘yxati' })
     teachers(
     @CurrentUser()
     user: JwtPayload) {
@@ -149,7 +127,7 @@ export class ClientAppController {
     @Get('instructor/drive-today')
     @Roles(UserRole.DRIVER)
     @ApiOperation({
-        summary: 'Instruktor: tezlik, kunlik km, marshrut, yoqilg‘i masofasi, bugungi o‘quvchilar',
+        summary: 'Avtobus haydovchisi: tezlik, kunlik km, marshrut, yoqilg‘i masofasi',
     })
     instructorDriveToday(
     @CurrentUser()

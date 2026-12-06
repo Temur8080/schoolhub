@@ -1,0 +1,244 @@
+/* Haftalik dars jadvali — ramkali karta ichidagi to‘r */
+.tt-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.tt-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+}
+.tt-card__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+.tt-card__sub {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+.tt-card__meta {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tt-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.tt-pill strong { color: var(--text); font-variant-numeric: tabular-nums; }
+
+.tt-scroll { overflow-x: auto; }
+
+.tt-grid {
+  width: 100%;
+  min-width: 820px;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.tt-grid th {
+  padding: 10px 12px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  text-align: left;
+  color: var(--text-muted);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+}
+.tt-grid th:first-child { border-left: none; }
+.tt-grid th.is-today {
+  color: var(--primary);
+  background: var(--primary-soft);
+  box-shadow: inset 0 -2px 0 var(--primary);
+}
+.tt-today-dot {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+  vertical-align: 1px;
+}
+
+.tt-grid td {
+  padding: 6px;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+}
+.tt-grid td:first-child { border-left: none; }
+.tt-grid tbody tr:last-child td { border-bottom: none; }
+.tt-grid td.is-today { background: rgba(37, 99, 235, 0.035); }
+
+.tt-period {
+  width: 96px;
+  padding: 12px 14px !important;
+  background: var(--surface-2);
+}
+.tt-period__num {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+.tt-period__time {
+  display: block;
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tt-cell {
+  display: block;
+  width: 100%;
+  min-height: 66px;
+  padding: 9px 11px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+.tt-cell:disabled { cursor: default; }
+.tt-cell.is-filled {
+  background: color-mix(in srgb, var(--subject) 11%, #fff);
+  border-color: color-mix(in srgb, var(--subject) 18%, transparent);
+  box-shadow: inset 3px 0 0 var(--subject);
+}
+.tt-cell.is-filled:not(:disabled):hover {
+  box-shadow: inset 3px 0 0 var(--subject), 0 4px 14px rgba(15, 23, 42, 0.08);
+  transform: translateY(-1px);
+}
+.tt-cell__subject {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tt-cell__meta {
+  margin-top: 3px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+.tt-cell__meta.is-warn { color: #b45309; }
+
+.tt-cell.is-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #cbd5e1;
+  font-size: 18px;
+  line-height: 1;
+}
+.tt-cell.is-empty:not(:disabled) {
+  cursor: pointer;
+  border: 1px dashed transparent;
+}
+.tt-cell.is-empty:not(:disabled):hover {
+  color: var(--primary);
+  background: var(--primary-soft);
+  border-color: color-mix(in srgb, var(--primary) 35%, transparent);
+}
+
+.tt-card__foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 18px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.tt-card__foot-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-right: 4px;
+}
+.tt-hours {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+.tt-hours__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--subject); }
+.tt-hours__count { font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.tt-hours.is-ok .tt-hours__count { color: #15803d; }
+.tt-hours.is-over { border-color: #fcd34d; background: #fffbeb; }
+.tt-hours.is-over .tt-hours__count { color: #b45309; }
+.tt-hours.is-under .tt-hours__count { color: var(--danger); }
+
+/* Qo‘ng‘iroq jadvali oynasi */
+.bell-list { display: grid; gap: 8px; }
+.bell-list__head,
+.bell-list__row {
+  display: grid;
+  grid-template-columns: 40px 1fr 1fr;
+  gap: 8px;
+  align-items: center;
+}
+.bell-list__head {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.bell-list__num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 700;
+}
+.bell-list__actions {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: center;
+  margin-top: 4px;
+}
+.bell-list__actions .assign-list__add { margin-top: 0; }

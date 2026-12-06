@@ -236,22 +236,3 @@ export function tashkentDateTime(
     );
 }
 
-/** Amaliy mashg‘ulot qo‘shish oxirgi vaqti (HH:mm). Bo‘sh qiymat = cheklov yo‘q. */
-export const PRACTICAL_DEADLINE_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-
-/**
- * Toshkent vaqti bo‘yicha hozir `deadline` (HH:mm) ga yetdimi yoki o‘tdimi.
- * Aynan chegara daqiqasining o‘zida (14:00) ham yopiq hisoblanadi.
- */
-export function isPracticalCreateClosed(
-    deadline: string | null | undefined,
-    now: Date = new Date(),
-): boolean {
-    if (!deadline || !PRACTICAL_DEADLINE_RE.test(deadline)) return false;
-    const p = tashkentParts(now);
-    return p.hour * 60 + p.minute >= parseTimeToMinutes(deadline);
-}
-
-export function practicalCreateClosedMessage(deadline: string): string {
-    return `${deadline} dan keyin amaliy mashg‘ulot qo‘shish mumkin emas`;
-}

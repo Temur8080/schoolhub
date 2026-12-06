@@ -1,15 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
 import '../services/active_branch_service.dart';
 import '../services/api_client.dart';
 import '../services/app_refresh_bus.dart';
-import '../services/location_service.dart';
-import '../services/offline_sync.dart';
 import '../services/role_access.dart';
 import '../theme/app_colors.dart';
 import '../widgets/dashboard_widgets.dart';
@@ -17,8 +14,6 @@ import '../widgets/empty_state.dart';
 import '../widgets/hero_week_strip.dart';
 import '../widgets/loading_view.dart';
 import '../widgets/premium_card.dart';
-import '../widgets/qr_attendance_dialog.dart';
-import '../utils/app_datetime.dart';
 import 'profile/staff_payroll_screen.dart';
 import 'mechanic_fleet_manage_screen.dart';
 import 'admin/admin_staff_attendance_screen.dart';
@@ -26,6 +21,7 @@ import 'admin/admin_widgets.dart';
 import 'cameras_screen.dart';
 import '../utils/format_text.dart';
 import 'timetable_screen.dart';
+import 'attendance_screen.dart';
 
 class StaffMainTab extends StatefulWidget {
   final bool isInstructor;
@@ -45,7 +41,6 @@ class StaffMainTab extends StatefulWidget {
 
 class _StaffMainTabState extends State<StaffMainTab> {
   Map<String, dynamic>? _user;
-  List<dynamic> _bookings = [];
   List<dynamic> _schedules = [];
   List<dynamic> _weekSchedules = [];
   List<dynamic> _students = [];
@@ -55,14 +50,10 @@ class _StaffMainTabState extends State<StaffMainTab> {
   Map<String, dynamic>? _attendanceStats;
   Map<String, dynamic>? _workload;
   Map<String, dynamic>? _driveToday;
-  int _pendingSync = 0;
-  bool _isOnline = true;
   bool _loading = true;
   bool _hasMultipleBranches = false;
   String? _studentsError;
-  final Set<String> _markingIds = {};
   final _branchScope = ActiveBranchService.instance;
-  StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
 
   String get _role =>
       (_user?['role'] as String?) ?? (widget.user?['role'] as String?) ?? '';
@@ -85,17 +76,10 @@ class _StaffMainTabState extends State<StaffMainTab> {
     _branchScope.addListener(_onBranchChanged);
     AppRefreshBus.instance.addListener(_onLiveRefresh);
     _load();
-    _connectivitySub = Connectivity().onConnectivityChanged.listen((result) {
-      final online = !result.contains(ConnectivityResult.none);
-      if (!mounted) return;
-      setState(() => _isOnline = online);
-      if (online) _syncPending();
-    });
   }
 
   @override
   void dispose() {
-    _connectivitySub?.cancel();
     _branchScope.removeListener(_onBranchChanged);
     AppRefreshBus.instance.removeListener(_onLiveRefresh);
     super.dispose();
@@ -170,29 +154,6 @@ class _StaffMainTabState extends State<StaffMainTab> {
   }
 
   Future<void> _loadInstructor() async {
-    final instructorId = _user?['id'];
-    if (instructorId != null) {
-      final now = DateTime.now();
-      final from = DateTime(
-        now.year,
-        now.month,
-        now.day,
-      ).toUtc().toIso8601String();
-      final to = DateTime(
-        now.year,
-        now.month,
-        now.day,
-        23,
-        59,
-        59,
-      ).toUtc().toIso8601String();
-      final res = await ApiClient.get(
-        '/instructors/$instructorId/bookings?from=$from&to=$to',
-      );
-      if (res.statusCode == 200) {
-        _bookings = jsonDecode(res.body) as List<dynamic>;
-      }
-    }
     try {
       final driveRes = await ApiClient.get('/app/instructor/drive-today');
       if (driveRes.statusCode == 200) {
@@ -201,8 +162,6 @@ class _StaffMainTabState extends State<StaffMainTab> {
     } catch (_) {
       _driveToday = null;
     }
-    final pending = await OfflineSyncService.getPending();
-    _pendingSync = pending.length;
   }
 
   Future<void> _loadSchedules() async {
@@ -304,42 +263,6 @@ class _StaffMainTabState extends State<StaffMainTab> {
     return HeroWeekStrip.fromSchedules(_weekSchedules);
   }
 
-  Future<void> _markLeaderAttendance(
-    String studentId,
-    String scheduleId,
-    String status,
-  ) async {
-    if (_markingIds.contains(studentId)) return;
-    setState(() => _markingIds.add(studentId));
-    try {
-      final res = await ApiClient.post('/attendance', {
-        'scheduleId': scheduleId,
-        'studentId': studentId,
-        'status': status,
-      });
-      if (res.statusCode >= 200 && res.statusCode < 300) {
-        await _loadLeaderToday();
-        if (mounted) {
-          final l10n = context.l10n;
-          setState(() {});
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(status == 'PRESENT' ? l10n.checkIn : l10n.checkOut),
-            ),
-          );
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('$e')));
-      }
-    } finally {
-      if (mounted) setState(() => _markingIds.remove(studentId));
-    }
-  }
-
   Future<void> _openStudentFinance(String studentId, String studentName) async {
     final l10n = context.l10n;
     showModalBottomSheet<void>(
@@ -376,98 +299,6 @@ class _StaffMainTabState extends State<StaffMainTab> {
         _workload = jsonDecode(res.body) as Map<String, dynamic>;
       }
     } catch (_) {}
-  }
-
-  Future<void> _syncPending() async {
-    if (!widget.isInstructor) return;
-    final synced = await OfflineSyncService.syncPending((record) async {
-      final res = await ApiClient.post('/attendance', record);
-      final code = res.statusCode;
-      if (code >= 200 && code < 300) return true;
-      // 4xx — yozuv yaroqsiz (dars o'chirilgan, ruxsat yo'q va h.k.): qayta yuborish foydasiz.
-      // 401/408/429 va 5xx — vaqtinchalik, navbatda qoladi.
-      if (code >= 400 && code < 500 && code != 401 && code != 408 && code != 429) {
-        return true;
-      }
-      return false;
-    });
-    final remaining = await OfflineSyncService.pendingCount();
-    if (mounted) setState(() => _pendingSync = remaining);
-    if (synced > 0 && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.syncedAttendance(synced))),
-      );
-    }
-  }
-
-  Future<void> _markAttendance(String scheduleId, String studentId) async {
-    if (scheduleId.isEmpty || studentId.isEmpty) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.lessonDataIncomplete)),
-      );
-      return;
-    }
-
-    final key = 'gps:$scheduleId:$studentId';
-    if (_markingIds.contains(key)) return;
-    final errorText = context.l10n.error;
-    setState(() => _markingIds.add(key));
-    try {
-      final pos = await LocationService.getVerifiedPosition();
-      final record = {
-        'scheduleId': scheduleId,
-        'studentId': studentId,
-        'status': 'PRESENT',
-        'gpsLat': pos.latitude,
-        'gpsLng': pos.longitude,
-      };
-
-      if (_isOnline) {
-        final res = await ApiClient.post('/attendance', record);
-        if (res.statusCode == ApiClient.networkErrorStatus) {
-          // Internet uzildi — yozuv yo‘qolmasin, keyin sinxron qilinadi.
-          await OfflineSyncService.queueAttendance(record);
-          if (!mounted) return;
-          setState(() => _pendingSync++);
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(context.l10n.savedOffline)));
-          return;
-        }
-        if (res.statusCode < 200 || res.statusCode >= 300) {
-          throw Exception(
-            ApiClient.messageFromBody(res.body) ?? errorText,
-          );
-        }
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(context.l10n.attendanceMarked)),
-          );
-        }
-      } else {
-        await OfflineSyncService.queueAttendance(record);
-        if (mounted) setState(() => _pendingSync++);
-        if (mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(context.l10n.savedOffline)));
-        }
-      }
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            e.toString().replaceFirst('Exception: ', ''),
-            style: TextStyle(color: AppColors.onColor(AppColors.danger)),
-          ),
-          backgroundColor: AppColors.danger,
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _markingIds.remove(key));
-    }
   }
 
   void _openTab(String label) {
@@ -554,7 +385,6 @@ class _StaffMainTabState extends State<StaffMainTab> {
           if (_isGroupLeader) ..._buildGroupLeaderBody(l10n),
           if (_canListStudents && !_isGroupLeader)
             ..._buildStudentsSection(l10n),
-          if (widget.isInstructor) ..._buildInstructorLessons(l10n),
           if (_isDirectorLike) ..._buildWorkloadSection(l10n),
         ],
       ),
@@ -586,6 +416,35 @@ class _StaffMainTabState extends State<StaffMainTab> {
                   ),
                   Text(
                     l10n.timetableMyLessons,
+                    style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right_rounded, color: AppColors.textLight),
+          ],
+        ),
+      ),
+      const SizedBox(height: 10),
+      PremiumCard(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const AttendanceScreen()),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.fact_check_outlined, color: AppColors.success, size: 22),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.attTitle,
+                    style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.text),
+                  ),
+                  Text(
+                    l10n.attSubtitle,
                     style: TextStyle(fontSize: 12, color: AppColors.textMuted),
                   ),
                 ],
@@ -852,10 +711,7 @@ class _StaffMainTabState extends State<StaffMainTab> {
     final today = drive?['today'] as Map<String, dynamic>?;
     final route = drive?['route'] as Map<String, dynamic>?;
     final nearestFuel = drive?['nearestFuel'] as Map<String, dynamic>?;
-    final practice = drive?['practice'] as Map<String, dynamic>?;
     final allowedFuel = (drive?['allowedFuel'] as List<dynamic>? ?? const [])
-        .cast<dynamic>();
-    final students = (drive?['students'] as List<dynamic>? ?? const [])
         .cast<dynamic>();
     final plateRaw = formatPlate(vehicle?['plateNumber']);
     final plate = plateRaw.isEmpty ? null : plateRaw;
@@ -864,46 +720,8 @@ class _StaffMainTabState extends State<StaffMainTab> {
     final limitKmh = (speed?['limitKmh'] as num?)?.toDouble() ?? 80;
     final distanceKm = (today?['distanceKm'] as num?)?.toDouble() ?? 0;
     final overSpeed = currentKmh != null && currentKmh > limitKmh;
-    final practiceReached = practice?['reached'] == true;
-    final practiceInside = practice?['insideNow'] == true;
-    final practiceDwell = (practice?['dwellMinutes'] as num?)?.toInt() ?? 0;
-    final practiceTotalKm = (practice?['totalKm'] as num?)?.toDouble() ?? 0;
-    final practiceInAreaKm = (practice?['inAreaKm'] as num?)?.toDouble() ?? 0;
-    final practiceAreaName = practice?['areaName'] as String?;
-    final practiceEnteredAt = practice?['enteredAt'] as String?;
-    String? practiceEnteredLabel;
-    if (practiceEnteredAt != null) {
-      final dt = DateTime.tryParse(practiceEnteredAt)?.toLocal();
-      if (dt != null) {
-        practiceEnteredLabel =
-            '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
-      }
-    }
 
     return [
-      if (_pendingSync > 0) ...[
-        PremiumCard(
-          accentColor: AppColors.warningSoft,
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Icon(Icons.cloud_upload_rounded, color: AppColors.warning),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  l10n.offlineCount(_pendingSync),
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.warning,
-                  ),
-                ),
-              ),
-              TextButton(onPressed: _syncPending, child: Text(l10n.sync)),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-      ],
       DashboardSectionHeader(title: l10n.instructorDriveTitle),
       PremiumCard(
         padding: const EdgeInsets.all(16),
@@ -1034,92 +852,6 @@ class _StaffMainTabState extends State<StaffMainTab> {
         ),
       ),
       const SizedBox(height: 12),
-      if (practice != null) ...[
-        PremiumCard(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.fence_rounded,
-                    color: practiceInside
-                        ? AppColors.success
-                        : practiceReached
-                            ? AppColors.accent
-                            : AppColors.textMuted,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      practiceAreaName?.isNotEmpty == true
-                          ? practiceAreaName!
-                          : 'Mashq poligoni',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.text,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    practiceInside
-                        ? 'Poligonda'
-                        : practiceReached
-                            ? 'Yetib bordi'
-                            : 'Hali yetmagan',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: practiceInside
-                          ? AppColors.success
-                          : practiceReached
-                              ? AppColors.accent
-                              : AppColors.textMuted,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: _DriveStatTile(
-                      label: 'Kirish',
-                      value: practiceEnteredLabel ?? '—',
-                      unit: '',
-                      color: AppColors.accent,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _DriveStatTile(
-                      label: 'Turish',
-                      value: '$practiceDwell',
-                      unit: 'daq',
-                      color: AppColors.sky,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _DriveStatTile(
-                      label: 'Dars km',
-                      value: practiceTotalKm.toStringAsFixed(
-                        practiceTotalKm >= 10 ? 0 : 1,
-                      ),
-                      unit: practiceInAreaKm > 0
-                          ? '/ ${practiceInAreaKm.toStringAsFixed(1)}'
-                          : 'km',
-                      color: AppColors.warning,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-      ],
       if (nearestFuel != null || allowedFuel.isNotEmpty) ...[
         PremiumCard(
           padding: const EdgeInsets.all(14),
@@ -1204,81 +936,6 @@ class _StaffMainTabState extends State<StaffMainTab> {
           ),
         ),
         const SizedBox(height: 12),
-      ],
-      if (students.isNotEmpty) ...[
-        DashboardSectionHeader(title: l10n.instructorStudentsOnCar),
-        ...students.map((raw) {
-          final s = raw as Map<String, dynamic>;
-          final name = '${s['lastName'] ?? ''} ${s['firstName'] ?? ''}'.trim();
-          final boarded = s['boarded'] == true;
-          final completed = s['completed'] == true;
-          final start = s['startAt']?.toString() ?? '';
-          final time = start.length >= 16 ? start.substring(11, 16) : start;
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: PremiumCard(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              child: Row(
-                children: [
-                  Icon(
-                    completed
-                        ? Icons.check_circle_rounded
-                        : boarded
-                        ? Icons.airline_seat_recline_extra_rounded
-                        : Icons.person_outline_rounded,
-                    color: completed
-                        ? AppColors.success
-                        : boarded
-                        ? AppColors.accent
-                        : AppColors.textMuted,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          name.isEmpty ? l10n.student : name,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.text,
-                          ),
-                        ),
-                        Text(
-                          [time, if (s['routeName'] != null) s['routeName']]
-                              .whereType<String>()
-                              .where((e) => e.isNotEmpty)
-                              .join(' · '),
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppColors.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Text(
-                    completed
-                        ? l10n.lessonCompleted
-                        : boarded
-                        ? l10n.instructorBoarded
-                        : l10n.instructorWaiting,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
-                      color: completed
-                          ? AppColors.success
-                          : boarded
-                          ? AppColors.accent
-                          : AppColors.warning,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        }),
-        const SizedBox(height: 8),
       ],
       Row(
         children: [
@@ -1539,7 +1196,6 @@ class _StaffMainTabState extends State<StaffMainTab> {
     );
 
     int rank(Map<String, dynamic> s) {
-      if (s['inLesson'] == true) return 0;
       final att = s['attendanceStatus'] as String?;
       if (att == null) return 1;
       if (att == 'PRESENT' || att == 'LATE') return 2;
@@ -1555,11 +1211,6 @@ class _StaffMainTabState extends State<StaffMainTab> {
       return na.compareTo(nb);
     });
 
-    String fmtTime(dynamic iso) {
-      final at = AppDateTime.tryParseLocal(iso?.toString());
-      return at == null ? '' : AppDateTime.time(at);
-    }
-
     final present =
         (stats?['present'] as num?)?.toInt() ??
         students.where((s) => s['attendanceStatus'] == 'PRESENT').length;
@@ -1572,9 +1223,6 @@ class _StaffMainTabState extends State<StaffMainTab> {
     final unmarked =
         (stats?['unmarked'] as num?)?.toInt() ??
         students.where((s) => s['attendanceStatus'] == null).length;
-    final inLesson =
-        (stats?['inLesson'] as num?)?.toInt() ??
-        students.where((s) => s['inLesson'] == true).length;
     final came = present + late;
     final total = students.length;
 
@@ -1646,9 +1294,7 @@ class _StaffMainTabState extends State<StaffMainTab> {
       const SizedBox(height: 12),
       DashboardBarChart(
         title: l10n.indicators,
-        subtitle: inLesson > 0
-            ? l10n.inLessonNowCount(inLesson)
-            : l10n.todayStatus,
+        subtitle: l10n.todayStatus,
         color: AppColors.accent,
         points: [
           ChartPoint(l10n.checkIn, came.toDouble(), color: AppColors.success),
@@ -1777,39 +1423,20 @@ class _StaffMainTabState extends State<StaffMainTab> {
                             '${s['lastName'] ?? ''} ${s['firstName'] ?? ''}'
                                 .trim();
                         final att = s['attendanceStatus'] as String?;
-                        final scheduleId = s['scheduleId'] as String?;
-                        final busy = _markingIds.contains(id);
-                        final lesson =
-                            s['currentLesson'] as Map<String, dynamic>?;
-                        final inLessonNow = s['inLesson'] == true;
-                        final ins =
-                            lesson?['instructor'] as Map<String, dynamic>?;
-                        final veh = lesson?['vehicle'] as Map<String, dynamic>?;
                         final debt = (s['debt'] as num?)?.toDouble() ?? 0;
 
-                        final statusLabel = l10n.attendanceStatusLabel(
-                          att,
-                          inLessonNow: inLessonNow,
-                        );
-                        final statusColor = inLessonNow
-                            ? AppColors.sky
-                            : switch (att) {
-                                'PRESENT' => AppColors.success,
-                                'ABSENT' => AppColors.danger,
-                                'LATE' => AppColors.warning,
-                                _ => AppColors.warning,
-                              };
+                        final statusLabel = l10n.attendanceStatusLabel(att);
+                        final statusColor = switch (att) {
+                          'PRESENT' => AppColors.success,
+                          'EXCUSED' => AppColors.sky,
+                          'ABSENT' => AppColors.danger,
+                          'LATE' => AppColors.warning,
+                          _ => AppColors.warning,
+                        };
 
                         final subtitleParts = <String>[
                           if (s['groupName'] != null) s['groupName'].toString(),
                           if (debt > 0) l10n.debtInline(l10n.formatMoney(debt)),
-                          if (inLessonNow) ...[
-                            '${fmtTime(lesson?['startAt'])}–${fmtTime(lesson?['endAt'])}',
-                            '${ins?['lastName'] ?? ''} ${ins?['firstName'] ?? ''}'
-                                .trim(),
-                            if (veh?['plateNumber'] != null)
-                              formatPlate(veh!['plateNumber']),
-                          ],
                         ].where((e) => e.isNotEmpty).toList();
 
                         final displayName = name.isEmpty ? l10n.student : name;
@@ -1830,59 +1457,6 @@ class _StaffMainTabState extends State<StaffMainTab> {
                                     : () =>
                                           _openStudentFinance(id, displayName),
                               ),
-                              if (scheduleId != null && !inLessonNow)
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                    left: 4,
-                                    right: 4,
-                                    bottom: 4,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: OutlinedButton(
-                                          onPressed: busy
-                                              ? null
-                                              : () => _markLeaderAttendance(
-                                                  id,
-                                                  scheduleId,
-                                                  'PRESENT',
-                                                ),
-                                          style: OutlinedButton.styleFrom(
-                                            foregroundColor: AppColors.success,
-                                            side: BorderSide(
-                                              color: AppColors.success
-                                                  .withValues(alpha: 0.4),
-                                            ),
-                                            minimumSize: const Size(0, 36),
-                                          ),
-                                          child: Text(l10n.checkIn),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: OutlinedButton(
-                                          onPressed: busy
-                                              ? null
-                                              : () => _markLeaderAttendance(
-                                                  id,
-                                                  scheduleId,
-                                                  'ABSENT',
-                                                ),
-                                          style: OutlinedButton.styleFrom(
-                                            foregroundColor: AppColors.danger,
-                                            side: BorderSide(
-                                              color: AppColors.danger
-                                                  .withValues(alpha: 0.4),
-                                            ),
-                                            minimumSize: const Size(0, 36),
-                                          ),
-                                          child: Text(l10n.checkOut),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
                             ],
                           ),
                         );
@@ -1944,135 +1518,16 @@ class _StaffMainTabState extends State<StaffMainTab> {
     ];
   }
 
-  List<Widget> _buildInstructorLessons(AppLocalizations l10n) {
-    return [
-      DashboardSectionHeader(title: l10n.lessonsToday),
-      if (_bookings.isEmpty)
-        PremiumCard(
-          child: EmptyState(
-            icon: Icons.event_busy_rounded,
-            title: l10n.noLessonsToday,
-            subtitle: l10n.noLessonsHint,
-          ),
-        )
-      else
-        ..._bookings.map((b) {
-          final map = b as Map<String, dynamic>;
-          final student = map['student'] as Map<String, dynamic>?;
-          final name =
-              '${student?['lastName'] ?? ''} ${student?['firstName'] ?? ''}'
-                  .trim();
-          final startAt = map['startAt']?.toString() ?? '';
-          final done = map['status'] == 'COMPLETED';
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: PremiumCard(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          name.isEmpty ? l10n.student : name,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 15,
-                            color: AppColors.text,
-                          ),
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: (done ? AppColors.success : AppColors.warning)
-                              .withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          done ? l10n.lessonCompleted : l10n.pending,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: done ? AppColors.success : AppColors.warning,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    startAt,
-                    style: TextStyle(color: AppColors.textMuted, fontSize: 13),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          onPressed: _markingIds.contains(
-                            'gps:${map['scheduleId'] as String? ?? map['schedule']?['id'] as String? ?? ''}:${student?['id'] as String? ?? ''}',
-                          )
-                              ? null
-                              : () => _markAttendance(
-                                  map['scheduleId'] as String? ??
-                                      map['schedule']?['id'] as String? ??
-                                      '',
-                                  student?['id'] as String? ?? '',
-                                ),
-                          icon: const Icon(Icons.location_on_rounded, size: 18),
-                          label: const Text('GPS'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.accent,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      OutlinedButton.icon(
-                        onPressed: () =>
-                            showDialog(
-                              context: context,
-                              builder: (_) => QrAttendanceDialog(
-                                scheduleId:
-                                    map['scheduleId'] as String? ??
-                                    map['schedule']?['id'] as String? ??
-                                    '',
-                                studentId: student?['id'] as String? ?? '',
-                              ),
-                            ).then((ok) {
-                              if (ok == true) _load();
-                            }),
-                        icon: const Icon(
-                          Icons.qr_code_scanner_rounded,
-                          size: 18,
-                        ),
-                        label: const Text('QR'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          );
-        }),
-      const SizedBox(height: 8),
-    ];
-  }
-
   List<Widget> _buildWorkloadSection(AppLocalizations l10n) {
-    final instructors =
-        (_workload?['instructors'] as List<dynamic>?) ?? const [];
-    if (instructors.isEmpty) return const [];
+    final teachers =
+        (_workload?['teachers'] as List<dynamic>?) ?? const [];
+    if (teachers.isEmpty) return const [];
 
-    final points = instructors.take(6).map((raw) {
+    final points = teachers.take(6).map((raw) {
       final m = raw as Map<String, dynamic>;
       final name = ((m['firstName'] as String?) ?? '').trim();
       final short = name.isEmpty
-          ? 'Ins'
+          ? '—'
           : (name.length <= 4 ? name : name.substring(0, 4));
       return ChartPoint(short, (m['todayLessons'] as num?)?.toDouble() ?? 0);
     }).toList();
@@ -2242,7 +1697,7 @@ class _LeaderStudentFinanceSheetState
       DashboardKpiGrid(
         items: [
           DashboardKpi(
-            label: l10n.coursePrice,
+            label: l10n.t('billedTotal'),
             value: formatSomCompact(totalFee),
             icon: Icons.school_rounded,
             color: AppColors.accent,

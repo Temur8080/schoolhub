@@ -39,7 +39,6 @@ class AppLocalizations {
     return s;
   }
 
-  String get appName => t('appName');
   String get loading => t('loading');
   String get error => t('error');
   String get retry => t('retry');
@@ -48,38 +47,28 @@ class AppLocalizations {
   String get ok => t('ok');
   String get understood => t('understood');
   String get logout => t('logout');
-  String get yes => t('yes');
-  String get no => t('no');
   String get refresh => t('refresh');
   String get empty => t('empty');
   String get search => t('search');
   String get all => t('all');
-  String get today => t('today');
   String get history => t('history');
   String get report => t('report');
-  String get details => t('details');
-  String get open => t('open');
   String get close => t('close');
   String get som => t('som');
 
   String get loginTitle => t('loginTitle');
   String get loginHint => t('loginHint');
   String get password => t('password');
-  String get passwordHint => t('passwordHint');
   String get signIn => t('signIn');
   String get forgotPassword => t('forgotPassword');
   String get forgotPasswordTitle => t('forgotPasswordTitle');
   String get forgotPasswordBody => t('forgotPasswordBody');
-  String get biometricLogin => t('biometricLogin');
   String get apiOffline => t('apiOffline');
-  String get apiOnline => t('apiOnline');
   String get mockGpsWarning => t('mockGpsWarning');
   String get fillLoginPassword => t('fillLoginPassword');
-  String get loginFailed => t('loginFailed');
 
   String get tabHome => t('tabHome');
   String get tabAttendance => t('tabAttendance');
-  String get tabCalendar => t('tabCalendar');
   String get tabStudents => t('tabStudents');
   String get tabFleet => t('tabFleet');
   String get tabCameras => t('tabCameras');
@@ -89,7 +78,6 @@ class AppLocalizations {
 
   String get titleHome => t('titleHome');
   String get titleAttendance => t('titleAttendance');
-  String get titleCalendar => t('titleCalendar');
   String get titleStudents => t('titleStudents');
   String get titleFleet => t('titleFleet');
   String get titleCameras => t('titleCameras');
@@ -98,7 +86,6 @@ class AppLocalizations {
   String get titleAdmin => t('titleAdmin');
 
   String get subtitleAttendance => t('subtitleAttendance');
-  String get subtitleCalendar => t('subtitleCalendar');
   String get subtitleStudents => t('subtitleStudents');
   String get subtitleFleet => t('subtitleFleet');
   String get subtitleFleetInstructor => t('subtitleFleetInstructor');
@@ -143,7 +130,6 @@ class AppLocalizations {
   String get firstName => t('firstName');
   String get lastName => t('lastName');
   String get phone => t('phone');
-  String get category => t('category');
   String get saving => t('saving');
   String get notifications => t('notifications');
   String get bgGps => t('bgGps');
@@ -159,14 +145,12 @@ class AppLocalizations {
       tr('appUpdateAvailable', {'version': version});
   String appUpdateCurrent(String version) =>
       tr('appUpdateCurrent', {'version': version});
-  String get appUpdateLatest => t('appUpdateLatest');
   String get appUpdateOpenStore => t('appUpdateOpenStore');
   String get appUpdateFailed => t('appUpdateFailed');
   String get appUpdateNow => t('appUpdateNow');
   String get appUpdateRequiredTitle => t('appUpdateRequiredTitle');
   String get appUpdateRequiredBody => t('appUpdateRequiredBody');
   String get staff => t('staff');
-  String get languageChanged => t('languageChanged');
 
   String get themeSystem => t('themeSystem');
   String get themeLight => t('themeLight');
@@ -174,8 +158,6 @@ class AppLocalizations {
 
   String get checkIn => t('checkIn');
   String get checkOut => t('checkOut');
-  String get workDay => t('workDay');
-  String get dayOff => t('dayOff');
   String get weeklyWorkDays => t('weeklyWorkDays');
   String get todayWorkDay => t('todayWorkDay');
   String get todayDayOff => t('todayDayOff');
@@ -183,12 +165,9 @@ class AppLocalizations {
   String get dayOffNamed => t('dayOffNamed');
   String get myCheckInOut => t('myCheckInOut');
   String get present => t('present');
-  String get absent => t('absent');
   String get late => t('late');
   String get unmarked => t('unmarked');
   String get inLesson => t('inLesson');
-  String get markedPresent => t('markedPresent');
-  String get markedAbsent => t('markedAbsent');
   String get attendanceToday => t('attendanceToday');
   String get indicators => t('indicators');
   String get debtors => t('debtors');
@@ -200,12 +179,10 @@ class AppLocalizations {
   String get noStudents => t('noStudents');
   String get noStudentsHint => t('noStudentsHint');
   String get map => t('map');
-  String get quickSections => t('quickSections');
   String get todayStatus => t('todayStatus');
   String get inLessonNow => t('inLessonNow');
 
   String get netSalary => t('netSalary');
-  String get baseSalary => t('baseSalary');
   String get attendance => t('attendanceLabel');
   String get earned => t('earned');
   String get bonus => t('bonus');
@@ -216,7 +193,6 @@ class AppLocalizations {
   String get noAdjustmentsHint => t('noAdjustmentsHint');
   String get salaryPaid => t('salaryPaid');
   String get salaryRemaining => t('salaryRemaining');
-  String get salaryPayoutStatus => t('salaryPayoutStatus');
   String get salaryStatusPaid => t('salaryStatusPaid');
   String get salaryStatusPartial => t('salaryStatusPartial');
   String get salaryStatusUnpaid => t('salaryStatusUnpaid');
@@ -242,11 +218,8 @@ class AppLocalizations {
   String get leftAt => t('leftAt');
   String get minLate => t('minLate');
 
-  String get gpsEnable => t('gpsEnable');
-  String get gpsOpenSettings => t('gpsOpenSettings');
 
   String get pendingTitle => t('pendingTitle');
-  String get pendingBody => t('pendingBody');
 
   String roleLabel(String? role) {
     switch (role) {
@@ -349,7 +322,6 @@ class AppLocalizations {
 
   String get came => t('came');
   String get left => t('left');
-  String get filterAll => t('filterAll');
   String get financeTitle => t('financeTitle');
   String get coursePrice => t('coursePrice');
   String get paid => t('paid');
@@ -360,31 +332,15 @@ class AppLocalizations {
   String get paymentStatus => t('paymentStatus');
   String get noDebt => t('noDebt');
   String get groupStudent => t('groupStudent');
-  String get sync => t('sync');
-  String get offlineAttendance => t('offlineAttendance');
   String get statistics => t('statistics');
   String get lessonsToday => t('lessonsToday');
-  String get noLessonsToday => t('noLessonsToday');
-  String get noLessonsHint => t('noLessonsHint');
   String get completed => t('completed');
   String get pending => t('pending');
   String get failed => t('failed');
   String get refunded => t('refunded');
 
   String get studentsLoadFailed => t('studentsLoadFailed');
-  String syncedAttendance(int n) => tr('syncedAttendance', {'n': '$n'});
-  String get lessonDataIncomplete => t('lessonDataIncomplete');
-  String get attendanceMarked => t('attendanceMarked');
   String get sessionExpiredRelogin => t('sessionExpiredRelogin');
-  String get savedOffline => t('savedOffline');
-  String get heroInstructorHasLessons => t('heroInstructorHasLessons');
-  String get heroInstructorNoBookingsEvening =>
-      t('heroInstructorNoBookingsEvening');
-  String get heroInstructorNoBookingsDay => t('heroInstructorNoBookingsDay');
-  String get heroDirectorOverview => t('heroDirectorOverview');
-  String get heroStaffCheckInOut => t('heroStaffCheckInOut');
-  String get heroEveningShift => t('heroEveningShift');
-  String get heroGoodWork => t('heroGoodWork');
   String get branchLabel => t('branchLabel');
   String get branchAll => t('branchAll');
   String get branchAllHint => t('branchAllHint');
@@ -408,13 +364,9 @@ class AppLocalizations {
   String instructorFuelRemaining({required String km}) =>
       tr('instructorFuelRemaining', {'km': km});
   String get instructorFuelAllowed => t('instructorFuelAllowed');
-  String get instructorStudentsOnCar => t('instructorStudentsOnCar');
-  String get instructorBoarded => t('instructorBoarded');
-  String get instructorWaiting => t('instructorWaiting');
   String get checkInOutAtAttendance => t('checkInOutAtAttendance');
   String get todayDayOffLong => t('todayDayOffLong');
   String get weeklyScheduleAtAttendance => t('weeklyScheduleAtAttendance');
-  String offlineCount(int n) => tr('offlineCount', {'n': '$n'});
   String get activeStudents => t('activeStudents');
   String get groups => t('groups');
   String get newEnrollment => t('newEnrollment');
@@ -445,7 +397,6 @@ class AppLocalizations {
   String get noStudentsOrg => t('noStudentsOrg');
   String get noStudentsOrgHint => t('noStudentsOrgHint');
   String get noGroup => t('noGroup');
-  String get lessonCompleted => t('lessonCompleted');
   String get instructorWorkload => t('instructorWorkload');
   String dataLoadFailed(String code) => tr('dataLoadFailed', {'code': code});
   String get noPaymentsRecorded => t('noPaymentsRecorded');
@@ -497,12 +448,6 @@ class AppLocalizations {
   String get finishedLabel => t('finishedLabel');
   String get todayRecords => t('todayRecords');
   String get recentActivity => t('recentActivity');
-  String get bgGpsRequiredTitle => t('bgGpsRequiredTitle');
-  String get bgGpsEntryCondition => t('bgGpsEntryCondition');
-  String get bgGpsDisabled => t('bgGpsDisabled');
-  String get bgGpsRequiredDefault => t('bgGpsRequiredDefault');
-  String get bgGpsDisabledWarning => t('bgGpsDisabledWarning');
-  String get gpsOpenSettingsLabel => t('gpsOpenSettingsLabel');
   String get gpsStatusReady => t('gpsStatusReady');
   String get gpsStatusLocationDisabled => t('gpsStatusLocationDisabled');
   String get gpsStatusPermissionDenied => t('gpsStatusPermissionDenied');
@@ -515,9 +460,6 @@ class AppLocalizations {
   String get pendingRejected => t('pendingRejected');
   String get statusCheckFailed => t('statusCheckFailed');
   String get statusChecking => t('statusChecking');
-  String get studentsLoading => t('studentsLoading');
-  String get dataFetchFailed => t('dataFetchFailed');
-  String get noScheduleToday => t('noScheduleToday');
   String get attendanceSaveFailed => t('attendanceSaveFailed');
   String get liveStatus => t('liveStatus');
   String get staleStatus => t('staleStatus');
@@ -525,14 +467,7 @@ class AppLocalizations {
   String get offlineStatus => t('offlineStatus');
   String get excused => t('excused');
   String get vehicle => t('vehicle');
-  String get totalStudents => t('totalStudents');
-  String get searchStudent => t('searchStudent');
-  String get noStudentsFilter => t('noStudentsFilter');
-  String get searchNoResults => t('searchNoResults');
-  String get inLessonNowShort => t('inLessonNowShort');
-  String gpsPrefix(String status) => tr('gpsPrefix', {'status': status});
 
-  String inLessonNowCount(int n) => tr('inLessonNow', {'n': '$n'});
 
   String formatMoney(dynamic v) {
     final n = v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
@@ -643,11 +578,8 @@ class AppLocalizations {
 
   String get studentTabHome => t('studentTabHome');
   String get studentTabLessons => t('studentTabLessons');
-  String get studentTabTests => t('studentTabTests');
   String get studentTitleLessons => t('studentTitleLessons');
-  String get studentTitleTests => t('studentTitleTests');
   String get studentSubtitleLessons => t('studentSubtitleLessons');
-  String get studentSubtitleTests => t('studentSubtitleTests');
   String get studentSubtitleProfile => t('studentSubtitleProfile');
   String get studentHomeSubtitle => t('studentHomeSubtitle');
   String get studentChartAttendance => t('studentChartAttendance');
@@ -673,73 +605,29 @@ class AppLocalizations {
     }
   }
   String get studentGreetingHello => t('studentGreetingHello');
-  String get studentDefaultName => t('studentDefaultName');
-  String get studentMastery => t('studentMastery');
   String get studentNextLesson => t('studentNextLesson');
-  String get studentNoBooking => t('studentNoBooking');
-  String get studentBookLessonHint => t('studentBookLessonHint');
-  String get studentBook => t('studentBook');
-  String get studentPracticalLesson => t('studentPracticalLesson');
-  String get studentQuick => t('studentQuick');
-  String get studentBooking => t('studentBooking');
-  String get studentTest => t('studentTest');
-  String get studentLocationSharing => t('studentLocationSharing');
-  String get studentLocationActive => t('studentLocationActive');
-  String get studentLocationDisabled => t('studentLocationDisabled');
-  String get studentLocationDialogTitle => t('studentLocationDialogTitle');
-  String get studentLocationDialogBody => t('studentLocationDialogBody');
-  String get studentAgree => t('studentAgree');
-  String get studentExamPrep => t('studentExamPrep');
-  String get studentExamPrepSubtitle => t('studentExamPrepSubtitle');
-  String get studentDyhxxTrainer => t('studentDyhxxTrainer');
-  String get studentDyhxxTrainerSubtitle => t('studentDyhxxTrainerSubtitle');
-  String get studentMockExam => t('studentMockExam');
-  String get studentMockExamSubtitle => t('studentMockExamSubtitle');
-  String get studentPracticeQuestions => t('studentPracticeQuestions');
-  String get studentQuestionsNotLoaded => t('studentQuestionsNotLoaded');
   String get studentMyDocuments => t('studentMyDocuments');
   String get studentDocumentsSubtitle => t('studentDocumentsSubtitle');
   String get studentPayments => t('studentPayments');
   String get studentPaymentsSubtitle => t('studentPaymentsSubtitle');
   String get studentPaymentHistorySubtitle =>
       t('studentPaymentHistorySubtitle');
-  String get studentVideoLessons => t('studentVideoLessons');
-  String get studentVideoLessonsSubtitle => t('studentVideoLessonsSubtitle');
   String get studentLogoutSubtitle => t('studentLogoutSubtitle');
+  String get parentHomeSubtitle => t('parentHomeSubtitle');
+  String get parentNoChildren => t('parentNoChildren');
+  String get parentNoChildrenHint => t('parentNoChildrenHint');
+  String get parentTodayLessons => t('parentTodayLessons');
+  String get parentNoLessonsToday => t('parentNoLessonsToday');
+  String get parentAttendanceYear => t('parentAttendanceYear');
+  String get parentAbsences => t('parentAbsences');
+  String get parentNoDebt => t('parentNoDebt');
+  String get parentFinanceSubtitle => t('parentFinanceSubtitle');
+  String get parentPaymentsHistory => t('parentPaymentsHistory');
 
-  String studentSubtitleProgress(int pct) =>
-      tr('studentSubtitleProgress', {'pct': '$pct'});
   String studentGreetingHelloName(String name) =>
       tr('studentGreetingHelloName', {'name': name});
-  String studentHelloDomain(String domain, String name) =>
-      tr('studentHelloDomain', {'domain': domain, 'name': name});
-  String studentVideoCount(int n) => tr('studentVideoCount', {'n': '$n'});
 
-  String get examLoadFailed => t('examLoadFailed');
-  String get examProfileNotFound => t('examProfileNotFound');
-  String get examIncompleteTitle => t('examIncompleteTitle');
-  String get examContinue => t('examContinue');
-  String get examSubmit => t('examSubmit');
-  String get examSubmitFailed => t('examSubmitFailed');
-  String get examResult => t('examResult');
-  String get examLoadingQuestions => t('examLoadingQuestions');
-  String get examTryAgainHint => t('examTryAgainHint');
-  String get examAgain => t('examAgain');
-  String get examNoQuestions => t('examNoQuestions');
-  String get examPassed => t('examPassed');
-  String get examNotPassed => t('examNotPassed');
-  String get examPassThreshold => t('examPassThreshold');
-  String get examRetake => t('examRetake');
-  String get examBack => t('examBack');
-  String get examPrevious => t('examPrevious');
-  String get examNext => t('examNext');
 
-  String examIncompleteBody(int answered, int total) =>
-      tr('examIncompleteBody', {'answered': '$answered', 'total': '$total'});
-  String examProgressSubtitle(int current, int total, int answered) => tr(
-    'examProgressSubtitle',
-    {'current': '$current', 'total': '$total', 'answered': '$answered'},
-  );
 
   String get timetableTitle => t('timetableTitle');
   String get timetableSubtitle => t('timetableSubtitle');
@@ -749,34 +637,44 @@ class AppLocalizations {
   String get timetableNoTeacher => t('timetableNoTeacher');
   String get timetableNow => t('timetableNow');
   String get timetableMyLessons => t('timetableMyLessons');
+  String get gradesTitle => t('gradesTitle');
+  String get gradesSubtitle => t('gradesSubtitle');
+  String get gradesAverage => t('gradesAverage');
+  String get gradesYear => t('gradesYear');
+  String get gradesEmpty => t('gradesEmpty');
+  String get gradeControlWork => t('gradeControlWork');
+  String get gradeLabel => t('gradeLabel');
+  String gradesTermShort(int n) => tr('gradesTermShort', {'n': '$n'});
+  String get adminGradeLevelLabel => t('adminGradeLevelLabel');
+  String get adminLetterLabel => t('adminLetterLabel');
+  String get attTitle => t('attTitle');
+  String get attSubtitle => t('attSubtitle');
+  String get attNoLessons => t('attNoLessons');
+  String get attNotMarked => t('attNotMarked');
+  String get attUpcoming => t('attUpcoming');
+  String get attPresent => t('attPresent');
+  String get attLate => t('attLate');
+  String get attAbsent => t('attAbsent');
+  String get attExcused => t('attExcused');
+  String get attAllPresent => t('attAllPresent');
+  String get attTopic => t('attTopic');
+  String get attNote => t('attNote');
+  String get attSaved => t('attSaved');
+  String get attNoPermission => t('attNoPermission');
+  String get attNoStudents => t('attNoStudents');
+  String get attRate => t('attRate');
+  String get attLast30 => t('attLast30');
+  String get attYear => t('attYear');
+  String get attHistoryEmpty => t('attHistoryEmpty');
+  String attLocked(int days) => tr('attLocked', {'days': '$days'});
+  String attCame(int came, int total) => tr('attCame', {'came': '$came', 'total': '$total'});
+  String attAbsentN(int n) => tr('attAbsentN', {'n': '$n'});
+  String attPeriod(int n) => tr('attPeriod', {'n': '$n'});
   String get lessonLoadFailed => t('lessonLoadFailed');
-  String get lessonLoading => t('lessonLoading');
-  String get lessonEmpty => t('lessonEmpty');
-  String get lessonEmptyHint => t('lessonEmptyHint');
-  String get lessonEmptyHintPractical => t('lessonEmptyHintPractical');
-  String get lessonEmptyHintTheory => t('lessonEmptyHintTheory');
-  String get lessonPractical => t('lessonPractical');
-  String get lessonTheory => t('lessonTheory');
-  String get lessonPracticalTitle => t('lessonPracticalTitle');
-  String get lessonTheoryTitle => t('lessonTheoryTitle');
-  String get lessonCheckedInOut => t('lessonCheckedInOut');
-  String get lessonCheckedInPending => t('lessonCheckedInPending');
-  String get lessonCheckInMarked => t('lessonCheckInMarked');
-  String get lessonCheckOutMarked => t('lessonCheckOutMarked');
-  String get lessonCheckInFailed => t('lessonCheckInFailed');
-  String get lessonCheckOutFailed => t('lessonCheckOutFailed');
-  String get lessonRateInstructor => t('lessonRateInstructor');
-  String get lessonChangeRating => t('lessonChangeRating');
-  String get lessonAutoAttendanceHint => t('lessonAutoAttendanceHint');
-  String get lessonFilterAll => t('lessonFilterAll');
-  String get lessonRateTitle => t('lessonRateTitle');
   String get lessonCommentHint => t('lessonCommentHint');
   String get lessonRateThanks => t('lessonRateThanks');
   String get lessonRateFailed => t('lessonRateFailed');
-  String get lessonMyLessons => t('lessonMyLessons');
-  String get lessonMyLessonsSubtitle => t('lessonMyLessonsSubtitle');
 
-  String lessonRated(int rating) => tr('lessonRated', {'rating': '$rating'});
 
   String get docPassport => t('docPassport');
   String get docPassportHint => t('docPassportHint');
@@ -803,60 +701,10 @@ class AppLocalizations {
   String docUploadErrorDetail(String error) =>
       tr('docUploadErrorDetail', {'error': error});
 
-  String get bookingTitle => t('bookingTitle');
-  String get bookingSubtitle => t('bookingSubtitle');
-  String get bookingInstructor => t('bookingInstructor');
   String get bookingNotRated => t('bookingNotRated');
-  String get bookingSelectVehicle => t('bookingSelectVehicle');
-  String get bookingNoVehicle => t('bookingNoVehicle');
-  String get bookingNoVehicleHint => t('bookingNoVehicleHint');
-  String get bookingNoPlate => t('bookingNoPlate');
-  String get bookingWhoBooked => t('bookingWhoBooked');
-  String get bookingFreeSlots => t('bookingFreeSlots');
-  String get bookingSelectVehicleFirst => t('bookingSelectVehicleFirst');
-  String get bookingSelectVehicleFirstHint =>
-      t('bookingSelectVehicleFirstHint');
-  String get bookingNoFreeSlots => t('bookingNoFreeSlots');
-  String get bookingFull => t('bookingFull');
-  String get bookingBook => t('bookingBook');
-  String get bookingMyBookings => t('bookingMyBookings');
-  String get bookingNoBookings => t('bookingNoBookings');
-  String get bookingNoDate => t('bookingNoDate');
-  String get bookingYourRating => t('bookingYourRating');
-  String get bookingRateInstructor => t('bookingRateInstructor');
-  String get bookingIncompleteData => t('bookingIncompleteData');
-  String get bookingSelectVehicleSnack => t('bookingSelectVehicleSnack');
-  String get bookingSuccess => t('bookingSuccess');
-  String get bookingConfirmTitle => t('bookingConfirmTitle');
   String get bookingConfirm => t('bookingConfirm');
-  String get bookingRateTitle => t('bookingRateTitle');
-  String get bookingRateHint => t('bookingRateHint');
-  String get bookingCommentHint => t('bookingCommentHint');
   String get bookingSubmitRating => t('bookingSubmitRating');
-  String get bookingRatingAccepted => t('bookingRatingAccepted');
-  String get bookingVehicleDefault => t('bookingVehicleDefault');
-  String get bookingTime => t('bookingTime');
-  String get bookingNoStudents => t('bookingNoStudents');
-  String get bookingSelectThisVehicle => t('bookingSelectThisVehicle');
 
-  String bookingRatingCount(String rating, int count) =>
-      tr('bookingRatingCount', {'rating': rating, 'count': '$count'});
-  String bookingCapacityHint(int n) => tr('bookingCapacityHint', {'n': '$n'});
-  String bookingFreeSeats(int n, int capacity) =>
-      tr('bookingFreeSeats', {'n': '$n', 'capacity': '$capacity'});
-  String bookingFullCap(int cap) => tr('bookingFullCap', {'cap': '$cap'});
-  String bookingVehicle(String plate) => tr('bookingVehicle', {'plate': plate});
-  String bookingError(String body) => tr('bookingError', {'body': body});
-  String bookingVehicleLabel(String plate) =>
-      tr('bookingVehicleLabel', {'plate': plate});
-  String bookingOccupied(String names) =>
-      tr('bookingOccupied', {'names': names});
-  String bookingFreeSeat(int n) => tr('bookingFreeSeat', {'n': '$n'});
-  String bookingRatingFailed(String body) =>
-      tr('bookingRatingFailed', {'body': body});
-  String bookingCapacityDay(int n, String date) =>
-      tr('bookingCapacityDay', {'n': '$n', 'date': date});
-  String bookingNoBookingsDay(int n) => tr('bookingNoBookingsDay', {'n': '$n'});
 
   String bookingStatusLabel(String status) {
     switch (status) {
@@ -890,20 +738,14 @@ class AppLocalizations {
   String get fleetMapLoadFailed => t('fleetMapLoadFailed');
   String get fleetMapPreparing => t('fleetMapPreparing');
   String get fleetMapNow => t('fleetMapNow');
-  String get fleetMapApproximate => t('fleetMapApproximate');
   String get fleetMapPhoneGps => t('fleetMapPhoneGps');
   String get fleetMapLastSignal => t('fleetMapLastSignal');
   String get fleetMapSpeed => t('fleetMapSpeed');
-  String get fleetMapPosition => t('fleetMapPosition');
   String get fleetMapSource => t('fleetMapSource');
   String get fleetMapSourceMobile => t('fleetMapSourceMobile');
   String get fleetMapSourceVehicle => t('fleetMapSourceVehicle');
   String get fleetMapSourceAttendance => t('fleetMapSourceAttendance');
   String get fleetMapSourceOffice => t('fleetMapSourceOffice');
-  String get fleetMapLiveTitle => t('fleetMapLiveTitle');
-  String get fleetMapPausedTitle => t('fleetMapPausedTitle');
-  String get fleetMapQuick => t('fleetMapQuick');
-  String get fleetMapRoute => t('fleetMapRoute');
   String get fleetMapFuel => t('fleetMapFuel');
   String get fleetMapPractice => t('fleetMapPractice');
   String get fleetMapStudentsSection => t('fleetMapStudentsSection');
@@ -913,7 +755,6 @@ class AppLocalizations {
   String get fleetMapStaffSection => t('fleetMapStaffSection');
   String get fleetMapLiveActive => t('fleetMapLiveActive');
   String get fleetMapTrackingPaused => t('fleetMapTrackingPaused');
-  String get fleetMapSubtitle => t('fleetMapSubtitle');
 
   String fleetMapMinutesAgo(int n) => tr('fleetMapMinutesAgo', {'n': '$n'});
   String fleetMapHoursAgo(int n) => tr('fleetMapHoursAgo', {'n': '$n'});
@@ -942,16 +783,13 @@ class AppLocalizations {
   String get onboardingSessionExpired => t('onboardingSessionExpired');
   String get onboardingNoPermission => t('onboardingNoPermission');
   String get onboardingFaceCheck => t('onboardingFaceCheck');
-  String get onboardingFaceSave => t('onboardingFaceSave');
   String get onboardingLoadingData => t('onboardingLoadingData');
   String get onboardingFaceReady => t('onboardingFaceReady');
   String get onboardingFaceHint => t('onboardingFaceHint');
   String get onboardingFaceRequired => t('onboardingFaceRequired');
   String get faceMismatch => t('faceMismatch');
-  String get faceNoDetect => t('faceNoDetect');
   String get onboardingRetakeFace => t('onboardingRetakeFace');
   String get onboardingCaptureFace => t('onboardingCaptureFace');
-  String get onboardingGallery => t('onboardingGallery');
   String get onboardingPersonalInfo => t('onboardingPersonalInfo');
   String get onboardingFirstName => t('onboardingFirstName');
   String get onboardingLastName => t('onboardingLastName');
@@ -1099,7 +937,6 @@ class AppLocalizations {
   String get mechanicPlateRequired => t('mechanicPlateRequired');
   String get mechanicBrand => t('mechanicBrand');
   String get mechanicModel => t('mechanicModel');
-  String get mechanicCategory => t('mechanicCategory');
   String get mechanicStudentCapacity => t('mechanicStudentCapacity');
   String get mechanicStatus => t('mechanicStatus');
   String get mechanicStatusActive => t('mechanicStatusActive');
@@ -1145,76 +982,6 @@ class AppLocalizations {
 
   String get mechanicDepartureTitle => t('mechanicDepartureTitle');
   String get mechanicDepartureSubtitle => t('mechanicDepartureSubtitle');
-  String mechanicDeparturesForDate(String date) =>
-      tr('mechanicDeparturesForDate', {'date': date});
-  String get mechanicNoDepartures => t('mechanicNoDepartures');
-  String get mechanicAssignedStudents => t('mechanicAssignedStudents');
-  String get mechanicStudentBoarded => t('mechanicStudentBoarded');
-  String get mechanicStudentNotBoarded => t('mechanicStudentNotBoarded');
-  String get mechanicSwapShort => t('mechanicSwapShort');
-  String get mechanicSwapTitle => t('mechanicSwapTitle');
-  String mechanicSwapSubtitle(String name) =>
-      tr('mechanicSwapSubtitle', {'name': name});
-  String get mechanicSwapConfirm => t('mechanicSwapConfirm');
-  String get mechanicSwapDone => t('mechanicSwapDone');
-  String get mechanicNoSwapCandidates => t('mechanicNoSwapCandidates');
-  String get groupLeaderSwapScreenTitle => t('groupLeaderSwapScreenTitle');
-  String groupLeaderSwapHint(String date) =>
-      tr('groupLeaderSwapHint', {'date': date});
-  String get groupLeaderSwapEmpty => t('groupLeaderSwapEmpty');
-  String get groupLeaderSwapTitle => t('groupLeaderSwapTitle');
-  String groupLeaderSwapSubtitle(String name) =>
-      tr('groupLeaderSwapSubtitle', {'name': name});
-  String get groupLeaderSwapConfirm => t('groupLeaderSwapConfirm');
-  String get groupLeaderSwapDone => t('groupLeaderSwapDone');
-  String get groupLeaderSwapAction => t('groupLeaderSwapAction');
-  String get groupLeaderNoSwapCandidates => t('groupLeaderNoSwapCandidates');
-  String get groupLeaderSwapCard => t('groupLeaderSwapCard');
-  String get mechanicAllowPractical => t('mechanicAllowPractical');
-  String get mechanicClearDepartureTitle => t('mechanicClearDepartureTitle');
-  String get mechanicClearDepartureBody => t('mechanicClearDepartureBody');
-  String get mechanicClearDepartureConfirm =>
-      t('mechanicClearDepartureConfirm');
-  String get mechanicDepartureCleared => t('mechanicDepartureCleared');
-  String get mechanicDepartureAllowed => t('mechanicDepartureAllowed');
-  String get mechanicDeparturePending => t('mechanicDeparturePending');
-  String get mechanicAlertsTitle => t('mechanicAlertsTitle');
-  String get mechanicVehicleHistoryTitle => t('mechanicVehicleHistoryTitle');
-  String mechanicDepartureAlertSummary(int assigned, int extra) => tr(
-    'mechanicDepartureAlertSummary',
-    {'assigned': '$assigned', 'extra': '$extra'},
-  );
-  String get mechanicTabDepartures => t('mechanicTabDepartures');
-  String get mechanicTabPractical => t('mechanicTabPractical');
-  String get mechanicPracticalTitle => t('mechanicPracticalTitle');
-  String get mechanicPracticalSubtitle => t('mechanicPracticalSubtitle');
-  String get mechanicPracticalAdd => t('mechanicPracticalAdd');
-  String get mechanicPracticalEdit => t('mechanicPracticalEdit');
-  String get mechanicPracticalStart => t('mechanicPracticalStart');
-  String get mechanicPracticalEnd => t('mechanicPracticalEnd');
-  String get mechanicPracticalDate => t('mechanicPracticalDate');
-  String mechanicPracticalDuration(String n) =>
-      tr('mechanicPracticalDuration', {'n': n});
-  String mechanicPracticalDurationMin(String n) =>
-      tr('mechanicPracticalDurationMin', {'n': n});
-  String get mechanicPracticalArea => t('mechanicPracticalArea');
-  String get mechanicPracticalEmpty => t('mechanicPracticalEmpty');
-  String get mechanicPracticalNeedData => t('mechanicPracticalNeedData');
-  String get practicalCreateClosedTitle => t('practicalCreateClosedTitle');
-  String practicalCreateClosed(String time) =>
-      tr('practicalCreateClosed', {'time': time});
-  String get mechanicPracticalNeedArea => t('mechanicPracticalNeedArea');
-  String get mechanicPracticalDeleteTitle => t('mechanicPracticalDeleteTitle');
-  String get mechanicPracticalDeleteBody => t('mechanicPracticalDeleteBody');
-  String get mechanicPracticalLive => t('mechanicPracticalLive');
-  String get mechanicPracticalJoin => t('mechanicPracticalJoin');
-  String get mechanicPracticalJoinTitle => t('mechanicPracticalJoinTitle');
-  String mechanicPracticalFreeSeats(String n) =>
-      tr('mechanicPracticalFreeSeats', {'n': n});
-  String mechanicPracticalOccupancy(String occ, String cap) =>
-      tr('mechanicPracticalOccupancy', {'occ': occ, 'cap': cap});
-  String get mechanicPracticalJoinHint => t('mechanicPracticalJoinHint');
-  String get mechanicHomePracticalHint => t('mechanicHomePracticalHint');
 
   String fleetTabLabel(String id) {
     switch (id) {
@@ -1231,17 +998,7 @@ class AppLocalizations {
     }
   }
 
-  String get calendarTitle => t('calendarTitle');
-  String get calendarSubtitle => t('calendarSubtitle');
-  String get calendarNoLessonsDay => t('calendarNoLessonsDay');
-  String get calendarNoLessonsDayHint => t('calendarNoLessonsDayHint');
-  String get calendarWorkHoursTitle => t('calendarWorkHoursTitle');
-  String get calendarWorkHoursSubtitle => t('calendarWorkHoursSubtitle');
-  String get calendarInstructorNotFound => t('calendarInstructorNotFound');
-  String get calendarScheduleSaveFailed => t('calendarScheduleSaveFailed');
 
-  String calendarScheduleSaved(String day) =>
-      tr('calendarScheduleSaved', {'day': day});
 
   String get errorLoadFailedTitle => t('errorLoadFailedTitle');
   String get errorNetworkRetryHint => t('errorNetworkRetryHint');
@@ -1262,8 +1019,6 @@ class AppLocalizations {
   String get faceCapturingFace => t('faceCapturingFace');
   String get faceConfirmUnlock => t('faceConfirmUnlock');
   String get faceVerifyCancelled => t('faceVerifyCancelled');
-  String get faceCameraLoading => t('faceCameraLoading');
-  String get faceCameraNotReady => t('faceCameraNotReady');
   String get faceAutoCaptureNote => t('faceAutoCaptureNote');
   String get faceManualCapture => t('faceManualCapture');
 
@@ -1346,7 +1101,6 @@ class AppLocalizations {
   String get camerasEmptySubtitle => t('camerasEmptySubtitle');
   String get cameraDefaultName => t('cameraDefaultName');
   String get camerasLive => t('camerasLive');
-  String get camerasRtspConnecting => t('camerasRtspConnecting');
   String get camerasExpand => t('camerasExpand');
   String get camerasCredentialsNeeded => t('camerasCredentialsNeeded');
   String get camerasRtspLive => t('camerasRtspLive');
@@ -1364,15 +1118,12 @@ class AppLocalizations {
   String get ratingStaffList => t('ratingStaffList');
   String get ratingEmpty => t('ratingEmpty');
   String ratingRateTitle(String name) => tr('ratingRateTitle', {'name': name});
-  String ratingBreakdown(int staff, int lessons) =>
-      tr('ratingBreakdown', {'staff': '$staff', 'lessons': '$lessons'});
   String ratingYouGave(int rating) =>
       tr('ratingYouGave', {'rating': '$rating'});
   String ratingTotalScores(int count) =>
       tr('ratingTotalScores', {'count': '$count'});
   String get ratingUniqueStudents => t('ratingUniqueStudents');
   String get ratingStudentScores => t('ratingStudentScores');
-  String get ratingLessonScoresShort => t('ratingLessonScoresShort');
   String ratingManagerScores(int count) =>
       tr('ratingManagerScores', {'count': '$count'});
   String get ratingRecentTitle => t('ratingRecentTitle');
@@ -1384,9 +1135,6 @@ class AppLocalizations {
   String get ratingNoTeachers => t('ratingNoTeachers');
   String get ratingTapToRate => t('ratingTapToRate');
 
-  String get notifyStudentsTitle => t('notifyStudentsTitle');
-  String get notifyStudentsSubtitle => t('notifyStudentsSubtitle');
-  String get notifyStudentsMenuSubtitle => t('notifyStudentsMenuSubtitle');
   String get notifyStudentsPushTitle => t('notifyStudentsPushTitle');
   String get notifyStudentsPushSubtitle => t('notifyStudentsPushSubtitle');
   String get notifyStudentsPushMenuSubtitle =>
@@ -1396,7 +1144,6 @@ class AppLocalizations {
   String get notifyStudentsSmsMenuSubtitle => t('notifyStudentsSmsMenuSubtitle');
   String get notifyStudentsLoadFailed => t('notifyStudentsLoadFailed');
   String get notifyStudentsNeedText => t('notifyStudentsNeedText');
-  String get notifyStudentsNeedTarget => t('notifyStudentsNeedTarget');
   String notifyStudentsSent(int n) => tr('notifyStudentsSent', {'n': '$n'});
   String notifyStudentsSmsSent(int n) =>
       tr('notifyStudentsSmsSent', {'n': '$n'});
@@ -1417,28 +1164,21 @@ class AppLocalizations {
       tr('notifyStudentsAllHint', {'n': '$n'});
   String get notifyStudentsSearch => t('notifyStudentsSearch');
   String get notifyStudentsEmpty => t('notifyStudentsEmpty');
-  String get notifyStudentsSend => t('notifyStudentsSend');
   String get notifyStudentsSendPush => t('notifyStudentsSendPush');
   String get notifyStudentsSendSms => t('notifyStudentsSendSms');
   String get notifyStudentsOne => t('notifyStudentsOne');
   String get notifyStudentsGroup => t('notifyStudentsGroup');
-  String get notifyStudentsOrg => t('notifyStudentsOrg');
   String get notifyStudentsNeedStudent => t('notifyStudentsNeedStudent');
   String get notifyStudentsNeedGroup => t('notifyStudentsNeedGroup');
 
-  String get studyStart => t('studyStart');
-  String get studyEnd => t('studyEnd');
   String get studyPeriod => t('studyPeriod');
   String get studyLessonsAttended => t('studyLessonsAttended');
-  String get studyTheory => t('studyTheory');
-  String get studyPractical => t('studyPractical');
   String get studyNoGroup => t('studyNoGroup');
   String get studyEndedTitle => t('studyEndedTitle');
   String get studyEndedMessage => t('studyEndedMessage');
   String get studyContract => t('studyContract');
   String get studyContractSubtitle => t('studyContractSubtitle');
   String get studyContractEmpty => t('studyContractEmpty');
-  String get studyContractAccept => t('studyContractAccept');
   String get studyContractAccepted => t('studyContractAccepted');
   String get studyContractRejected => t('studyContractRejected');
   String get studyContractPending => t('studyContractPending');
@@ -1454,7 +1194,6 @@ class AppLocalizations {
   String get studyContractRejectHint => t('studyContractRejectHint');
   String get studyContractSignStart => t('studyContractSignStart');
   String get studyContractPlaceHint => t('studyContractPlaceHint');
-  String studyLessonsCount(int n) => tr('studyLessonsCount', {'n': '$n'});
   String studyPendingContracts(int n) =>
       tr('studyPendingContracts', {'n': '$n'});
 
@@ -1502,28 +1241,7 @@ class AppLocalizations {
   String get standingReasonShort => t('standingReasonShort');
   String get standingIssued => t('standingIssued');
   String get standingIssueFailed => t('standingIssueFailed');
-  String get lessonRateWindowClosed => t('lessonRateWindowClosed');
-  String lessonRateHoursLeft(int n) => tr('lessonRateHoursLeft', {'n': '$n'});
-  String liveLessonLoadFailed(String code) => tr('liveLessonLoadFailed', {'code': code});
-  String liveLessonMarkedCount(String n) => tr('liveLessonMarkedCount', {'n': n});
-  String liveLessonMarkFailed(String code) => tr('liveLessonMarkFailed', {'code': code});
-  String get liveLessonActiveTitle => t('liveLessonActiveTitle');
-  String get liveLessonNoActive => t('liveLessonNoActive');
-  String liveLessonSessionSummary(String students, String nearby, String present) =>
-      tr('liveLessonSessionSummary', {'students': students, 'nearby': nearby, 'present': present});
-  String get liveLessonTrackingOpens => t('liveLessonTrackingOpens');
-  String get liveLessonConfirmNearby => t('liveLessonConfirmNearby');
-  String get liveLessonStatusNearby => t('liveLessonStatusNearby');
-  String get liveLessonStatusFar => t('liveLessonStatusFar');
-  String get liveLessonStatusStale => t('liveLessonStatusStale');
-  String get liveLessonStatusNoGps => t('liveLessonStatusNoGps');
   String get brandTagline => t('brandTagline');
-  String get qrAttendanceTitle => t('qrAttendanceTitle');
-  String get qrCodeLabel => t('qrCodeLabel');
-  String get qrCodeHint => t('qrCodeHint');
-  String get qrAttendanceConfirmed => t('qrAttendanceConfirmed');
-  String get qrCodeInvalid => t('qrCodeInvalid');
-  String get confirmAction => t('confirmAction');
   String get pinEnterTitle => t('pinEnterTitle');
   String get pinWrong => t('pinWrong');
   String get pinResetTitle => t('pinResetTitle');
@@ -1544,16 +1262,11 @@ class AppLocalizations {
   String get workScheduleLocationName => t('workScheduleLocationName');
   String get workScheduleRadius => t('workScheduleRadius');
   String get workScheduleSaveSelf => t('workScheduleSaveSelf');
-  String get workScheduleSaveAll => t('workScheduleSaveAll');
   String get workScheduleDefaultLocation => t('workScheduleDefaultLocation');
   String get adminBranchesHubSubtitle => t('adminBranchesHubSubtitle');
   String get adminFuelLocationTitle => t('adminFuelLocationTitle');
-  String get adminPracticeAreaTitle => t('adminPracticeAreaTitle');
-  String get adminPracticeAreaHint => t('adminPracticeAreaHint');
-  String get adminPracticeAreaDefaultName => t('adminPracticeAreaDefaultName');
   String get adminFuelLocationsEmpty => t('adminFuelLocationsEmpty');
   String get adminTabRoute => t('adminTabRoute');
-  String adminPointsCount(String n) => tr('adminPointsCount', {'n': n});
   String get adminLeadDefault => t('adminLeadDefault');
   String adminLeadsCount(String n) => tr('adminLeadsCount', {'n': n});
   String adminDebtLabel(String amount) => tr('adminDebtLabel', {'amount': amount});
@@ -1585,30 +1298,11 @@ class AppLocalizations {
   String get adminStudentsSubtitleEdit => t('adminStudentsSubtitleEdit');
   String get adminStudentsSubtitleView => t('adminStudentsSubtitleView');
   String get adminGroupsSubtitle => t('adminGroupsSubtitle');
-  String get adminGroupIntake => t('adminGroupIntake');
-  String get adminGroupIntakeSubtitle => t('adminGroupIntakeSubtitle');
-  String get adminGroupIntakeEmpty => t('adminGroupIntakeEmpty');
-  String get adminGroupIntakeEmptyHint => t('adminGroupIntakeEmptyHint');
-  String get adminRetraining => t('adminRetraining');
-  String get adminRetrainingSubtitle => t('adminRetrainingSubtitle');
-  String get adminRetrainingEmpty => t('adminRetrainingEmpty');
-  String get adminRetrainingEmptyHint => t('adminRetrainingEmptyHint');
-  String get adminRetrainingActive => t('adminRetrainingActive');
-  String get practicalBusy => t('practicalBusy');
-  String get practicalPickResources => t('practicalPickResources');
-  String get practicalCheckingAvail => t('practicalCheckingAvail');
-  String get practicalSelect => t('practicalSelect');
-  String get practicalNeedStudent => t('practicalNeedStudent');
-  String get practicalTimeFirstHint => t('practicalTimeFirstHint');
   String get adminPaymentQrTitle => t('adminPaymentQrTitle');
   String get adminPaymentQrHint => t('adminPaymentQrHint');
   String get adminPaymentCopyLink => t('adminPaymentCopyLink');
   String get adminPaymentLinkCopied => t('adminPaymentLinkCopied');
   String get historyTitle => t('historyTitle');
-  String get historyTypeAll => t('historyTypeAll');
-  String get historyTypeTheory => t('historyTypeTheory');
-  String get historyTypePractical => t('historyTypePractical');
-  String historyTotal(String n) => tr('historyTotal', {'n': n});
   String get historyEmpty => t('historyEmpty');
   String get historyStatusPresent => t('historyStatusPresent');
   String get historyStatusLate => t('historyStatusLate');
@@ -1616,60 +1310,7 @@ class AppLocalizations {
   String get historyStatusExcused => t('historyStatusExcused');
   String get historyStatusUnmarked => t('historyStatusUnmarked');
   String get historyMonthNames => t('historyMonthNames');
-  String get adminStudentHistory => t('adminStudentHistory');
-  String get practicalPickGroupFirst => t('practicalPickGroupFirst');
-  String practicalGroupsLabel(String n) => tr('practicalGroupsLabel', {'n': n});
-  String get adminTabWalkIn => t('adminTabWalkIn');
-  String get walkInStatusPending => t('walkInStatusPending');
-  String get walkInStatusPaid => t('walkInStatusPaid');
-  String get walkInStatusInProgress => t('walkInStatusInProgress');
-  String get walkInStatusCompleted => t('walkInStatusCompleted');
-  String get walkInStatusCancelled => t('walkInStatusCancelled');
-  String get walkInConfirmYes => t('walkInConfirmYes');
-  String get walkInCancelConfirm => t('walkInCancelConfirm');
-  String get walkInDeleteConfirm => t('walkInDeleteConfirm');
-  String get walkInClickTitle => t('walkInClickTitle');
-  String get walkInClickHint => t('walkInClickHint');
-  String get walkInOpenLink => t('walkInOpenLink');
-  String walkInSaved(String n) => tr('walkInSaved', {'n': n});
-  String walkInMonthSummary(String n, String sum) => tr('walkInMonthSummary', {'n': n, 'sum': sum});
-  String get walkInEmpty => t('walkInEmpty');
-  String walkInLaps(String n) => tr('walkInLaps', {'n': n});
-  String walkInMinutes(String n) => tr('walkInMinutes', {'n': n});
-  String get walkInNoVehicle => t('walkInNoVehicle');
-  String get walkInCash => t('walkInCash');
-  String get walkInEdit => t('walkInEdit');
-  String get walkInComplete => t('walkInComplete');
-  String get walkInCancel => t('walkInCancel');
-  String get walkInNeedName => t('walkInNeedName');
-  String get walkInNeedInstructor => t('walkInNeedInstructor');
-  String walkInNoPrice(String c) => tr('walkInNoPrice', {'c': c});
-  String get walkInNew => t('walkInNew');
-  String get walkInCustomer => t('walkInCustomer');
-  String get walkInHourly => t('walkInHourly');
-  String get walkInLap => t('walkInLap');
-  String get walkInLapsLabel => t('walkInLapsLabel');
-  String get walkInNoArea => t('walkInNoArea');
-  String get walkInAmount => t('walkInAmount');
-  String get walkInCheckout => t('walkInCheckout');
-  String get adminWalkInLesson => t('adminWalkInLesson');
-  String get walkInCustomDuration => t('walkInCustomDuration');
-  String get walkInManualAmount => t('walkInManualAmount');
-  String get walkInManualAmountHint => t('walkInManualAmountHint');
-  String get adminRetrainingHint => t('adminRetrainingHint');
   String get adminGroupOverdue => t('adminGroupOverdue');
-  String get adminRetrainingAdd => t('adminRetrainingAdd');
-  String get adminRetrainingRemove => t('adminRetrainingRemove');
-  String adminRetrainingRemoveConfirm(String name) => tr('adminRetrainingRemoveConfirm', {'name': name});
-  String adminRetrainingLessons(String n) => tr('adminRetrainingLessons', {'n': n});
-  String get adminRetrainingAdded => t('adminRetrainingAdded');
-  String get adminTotalFeeLabel => t('adminTotalFeeLabel');
-  String get adminPaidAmountLabel => t('adminPaidAmountLabel');
-  String get adminRequiredNames => t('adminRequiredNames');
-  String get adminConfirmGroupBodyIntake => t('adminConfirmGroupBodyIntake');
-  String get adminScheduleTitle => t('adminScheduleTitle');
-  String get adminScheduleSubtitleEdit => t('adminScheduleSubtitleEdit');
-  String get adminScheduleSubtitleView => t('adminScheduleSubtitleView');
   String get adminStaffSubtitle => t('adminStaffSubtitle');
   String get adminStaffAttendanceSubtitle => t('adminStaffAttendanceSubtitle');
   String get adminCrmTitle => t('adminCrmTitle');
@@ -1682,33 +1323,6 @@ class AppLocalizations {
   String get adminExpensesAdd => t('adminExpensesAdd');
   String get adminExpensesTitleField => t('adminExpensesTitleField');
   String get adminExpensesCategory => t('adminExpensesCategory');
-  String get adminExamsTitle => t('adminExamsTitle');
-  String get adminExamsSubtitle => t('adminExamsSubtitle');
-  String get adminExamsSendTitle => t('adminExamsSendTitle');
-  String get adminExamsSendShort => t('adminExamsSendShort');
-  String get adminExamsType => t('adminExamsType');
-  String get adminExamsStatus => t('adminExamsStatus');
-  String get adminExamsDate => t('adminExamsDate');
-  String get adminExamsResult => t('adminExamsResult');
-  String get adminExamsResultTitle => t('adminExamsResultTitle');
-  String get adminExamsScore => t('adminExamsScore');
-  String get adminExamsProtocol => t('adminExamsProtocol');
-  String get adminExamsSave => t('adminExamsSave');
-  String get adminExamsSaved => t('adminExamsSaved');
-  String get adminExamsGraduated => t('adminExamsGraduated');
-  String get adminExamsEmpty => t('adminExamsEmpty');
-  String get adminExamsNoCandidates => t('adminExamsNoCandidates');
-  String get adminExamsAwaiting => t('adminExamsAwaiting');
-  String get adminExamsPassed => t('adminExamsPassed');
-  String get adminExamsFailed => t('adminExamsFailed');
-  String get adminExamsAll => t('adminExamsAll');
-  String get adminExamsAllGroups => t('adminExamsAllGroups');
-  String get adminExamsSendSms => t('adminExamsSendSms');
-  String adminExamsScheduled(String n) => tr('adminExamsScheduled', {'n': n});
-  String adminExamsScheduledSms(String n, String sms) =>
-      tr('adminExamsScheduledSms', {'n': n, 'sms': sms});
-  String get adminExamsResultMore => t('adminExamsResultMore');
-  String get adminExamsResultEdit => t('adminExamsResultEdit');
   String get adminSendContract => t('adminSendContract');
   String adminSendContractAsk(String name) =>
       tr('adminSendContractAsk', {'name': name});
@@ -1734,8 +1348,6 @@ class AppLocalizations {
   String get adminCamerasSubtitle => t('adminCamerasSubtitle');
   String get adminCameraAdminTitle => t('adminCameraAdminTitle');
   String get adminCameraAdminSubtitle => t('adminCameraAdminSubtitle');
-  String get adminDeparturesTitle => t('adminDeparturesTitle');
-  String get adminDeparturesSubtitle => t('adminDeparturesSubtitle');
   String get adminBranchesTitle => t('adminBranchesTitle');
   String adminBranchesSubtitle(String n) => tr('adminBranchesSubtitle', {'n': n});
   String get fleetMapTypeStandard => t('fleetMapTypeStandard');
@@ -1760,54 +1372,14 @@ class AppLocalizations {
   String unsupportedRoleWebOnlyNamed(String role) => tr('unsupportedRoleWebOnlyNamed', {'role': role});
   String get adminCompleteGroupTitle => t('adminCompleteGroupTitle');
   String get adminCompleteGroupBody => t('adminCompleteGroupBody');
-  String get adminConfirmGroupTitle => t('adminConfirmGroupTitle');
-  String get adminConfirmGroupBody => t('adminConfirmGroupBody');
-  String get adminConfirmGroup => t('adminConfirmGroup');
-  String get adminGroupConfirmed => t('adminGroupConfirmed');
-  String get adminGroupConfirmWaiting => t('adminGroupConfirmWaiting');
-  String adminGroupConfirmSmsSent(String n) => tr('adminGroupConfirmSmsSent', {'n': n});
   String get adminGroupsEmpty => t('adminGroupsEmpty');
   String get adminNoLeader => t('adminNoLeader');
   String adminStudentsCount(String n) => tr('adminStudentsCount', {'n': n});
   String get adminNewGroup => t('adminNewGroup');
-  String get adminNewGroupHint => t('adminNewGroupHint');
-  String get adminGroupNameRequired => t('adminGroupNameRequired');
-  String get adminDatesRequired => t('adminDatesRequired');
-  String get adminNameLabel => t('adminNameLabel');
-  String get adminCategoryLabel => t('adminCategoryLabel');
   String get adminMaxStudentsLabel => t('adminMaxStudentsLabel');
-  String get adminStartDateLabel => t('adminStartDateLabel');
-  String get adminEndDateLabel => t('adminEndDateLabel');
-  String get adminGroupExpiryHint => t('adminGroupExpiryHint');
   String get adminGroupLeaderLabel => t('adminGroupLeaderLabel');
-  String get adminTheoryTeacherLabel => t('adminTheoryTeacherLabel');
-  String get adminInstructorsPractical => t('adminInstructorsPractical');
-  String get adminNoInstructorsYet => t('adminNoInstructorsYet');
   String get adminBranchesEmpty => t('adminBranchesEmpty');
   String get adminBranchAddHint => t('adminBranchAddHint');
-  String get adminPracticalResourcesMissing => t('adminPracticalResourcesMissing');
-  String get adminPracticalLesson => t('adminPracticalLesson');
-  String get adminTheoryLesson => t('adminTheoryLesson');
-  String get adminInstructor => t('adminInstructor');
-  String get adminVehicle => t('adminVehicle');
-  String get adminStartIso => t('adminStartIso');
-  String get adminStartLabel => t('adminStartLabel');
-  String get adminTitleLabel => t('adminTitleLabel');
-  String get adminTeacher => t('adminTeacher');
-  String get adminGroupTeacherMissing => t('adminGroupTeacherMissing');
-  String get adminTheoryCreated => t('adminTheoryCreated');
-  String get adminTabPractical => t('adminTabPractical');
-  String get adminTabInfo => t('adminTabInfo');
-  String get adminPracticalEmpty => t('adminPracticalEmpty');
-  String get adminPracticalAllFull => t('adminPracticalAllFull');
-  String get adminShowFullSessions => t('adminShowFullSessions');
-  String get adminStudentsAllBooked => t('adminStudentsAllBooked');
-  String adminOccupancy(String used, String total) => tr('adminOccupancy', {'used': used, 'total': total});
-  String adminPolygonReached(String name, String km) => tr('adminPolygonReached', {'name': name, 'km': km});
-  String adminPolygonNotReached(String km) => tr('adminPolygonNotReached', {'km': km});
-  String adminScheduleSummary(String instructors, String vehicles, String groups) => tr('adminScheduleSummary', {'instructors': instructors, 'vehicles': vehicles, 'groups': groups});
-  String get adminScheduleHint => t('adminScheduleHint');
-  String get adminPolygonReachedDefault => t('adminPolygonReachedDefault');
   String adminPayrollFor(String name) => tr('adminPayrollFor', {'name': name});
   String get adminBaseSalary => t('adminBaseSalary');
   String get adminPeriod => t('adminPeriod');
@@ -1856,7 +1428,6 @@ class AppLocalizations {
   String adminGpsDistance(String total, String vehicle) => tr('adminGpsDistance', {'total': total, 'vehicle': vehicle});
   String adminGpsSummaryLine(String staff, String alertsOpen, String alertsTotal, String speed, String route, String fuel) => tr('adminGpsSummaryLine', {'staff': staff, 'alertsOpen': alertsOpen, 'alertsTotal': alertsTotal, 'speed': speed, 'route': route, 'fuel': fuel});
   String get adminRecordPayment => t('adminRecordPayment');
-  String get adminAmount => t('adminAmount');
   String get adminTabPayments => t('adminTabPayments');
   String get adminTabDebtors => t('adminTabDebtors');
   String get adminPaymentsEmpty => t('adminPaymentsEmpty');
@@ -1866,28 +1437,19 @@ class AppLocalizations {
   String get adminFilterAll => t('adminFilterAll');
   String get adminFilterNew => t('adminFilterNew');
   String get adminFilterContacted => t('adminFilterContacted');
-  String get adminFilterEnrolled => t('adminFilterEnrolled');
   String get adminFilterLost => t('adminFilterLost');
   String get adminTabVehicles => t('adminTabVehicles');
-  String get adminTabRoutes => t('adminTabRoutes');
   String get adminTabFuel => t('adminTabFuel');
-  String get adminTabPracticeAreas => t('adminTabPracticeAreas');
-  String get adminAddFuel => t('adminAddFuel');
   String get adminFuelName => t('adminFuelName');
   String get adminLatitude => t('adminLatitude');
   String get adminLongitude => t('adminLongitude');
   String get adminVehiclesEmpty => t('adminVehiclesEmpty');
   String get adminRoutesEmpty => t('adminRoutesEmpty');
-  String get adminFuelEmpty => t('adminFuelEmpty');
-  String get adminAreasEmpty => t('adminAreasEmpty');
   String get adminStaffAttendanceTitle => t('adminStaffAttendanceTitle');
-  String get adminStaffAttendanceEmpty => t('adminStaffAttendanceEmpty');
   String get adminAgentsTitle => t('adminAgentsTitle');
   String get adminRoomsTitle => t('adminRoomsTitle');
   String get adminAgentsEmpty => t('adminAgentsEmpty');
   String get adminRoomsEmpty => t('adminRoomsEmpty');
-  String get adminAddAgent => t('adminAddAgent');
-  String get adminAddRoom => t('adminAddRoom');
 }
 
 class _AppLocalizationsDelegate

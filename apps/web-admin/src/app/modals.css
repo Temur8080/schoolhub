@@ -302,9 +302,9 @@
 }
 
 /* Footer ichidagi xavfli tugma (O'chirish) — chap chetga */
-.form-modal__footer .btn-danger:not(:only-child),
-.sch-modal__footer .btn-danger:not(:only-child),
-.org-modal__footer .btn-danger:not(:only-child) {
+.form-modal__footer > .btn-danger:first-child:not(:only-child),
+.sch-modal__footer > .btn-danger:first-child:not(:only-child),
+.org-modal__footer > .btn-danger:first-child:not(:only-child) {
   margin-right: auto;
 }
 
@@ -620,3 +620,96 @@
   padding-left: 18px;
 }
 .sch-avail-list li { margin: 2px 0; }
+
+/* ---------- Ro‘yxat ko‘rinishidagi biriktirish (sinf fanlari va h.k.) ---------- */
+.assign-list { display: grid; gap: 8px; }
+.assign-list__head,
+.assign-list__row {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(180px, 1.3fr) 96px 36px;
+  gap: 8px;
+  align-items: center;
+}
+.assign-list__head {
+  padding: 0 2px 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.assign-list__row .select,
+.assign-list__row .input { width: 100%; min-width: 0; }
+.assign-list__row .icon-btn { width: 36px; height: 36px; }
+.assign-list__empty {
+  margin: 0;
+  padding: 14px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-muted);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+}
+.assign-list__add {
+  margin-top: 4px;
+  padding: 10px;
+  border: 1px dashed #c7d2fe;
+  border-radius: var(--radius-sm);
+  background: var(--primary-soft);
+  color: var(--primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.assign-list__add:hover:not(:disabled) { background: #dbeafe; border-color: #93c5fd; }
+.assign-list__add:disabled { opacity: 0.5; cursor: not-allowed; }
+@media (max-width: 640px) {
+  .assign-list__head { display: none; }
+  .assign-list__row {
+    grid-template-columns: 1fr 80px 36px;
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+  }
+  .assign-list__row > :nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+}
+
+/* Rang tanlagich — oddiy input balandligida, ichi to‘liq rang */
+.input.input-color {
+  padding: 4px;
+  cursor: pointer;
+}
+.input.input-color::-webkit-color-swatch-wrapper { padding: 0; }
+.input.input-color::-webkit-color-swatch { border: none; border-radius: 6px; }
+.input.input-color::-moz-color-swatch { border: none; border-radius: 6px; }
+
+/* Oyna ichidagi tablar + filtrlar qatori */
+.modal-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Sinfni yopish / qayta ochish — o‘chirishdan farqli ikonka tugmalari */
+.icon-btn.icon-btn-archive { color: #b45309; background: #fffbeb; border-color: #fde68a; }
+.icon-btn.icon-btn-archive:hover { background: #fef3c7; border-color: #fcd34d; }
+.icon-btn.icon-btn-restore { color: #047857; background: #ecfdf5; border-color: #a7f3d0; }
+.icon-btn.icon-btn-restore:hover { background: #d1fae5; border-color: #6ee7b7; }
+
+.status-change__list {
+  margin: 0 0 14px;
+  padding: 12px 14px 12px 30px;
+  display: grid;
+  gap: 8px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.status-change__list b { font-weight: 700; }

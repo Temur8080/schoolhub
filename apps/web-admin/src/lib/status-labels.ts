@@ -50,7 +50,6 @@ const GPS_ALERT_LABELS: Record<string, string> = {
     DEVICE_OFFLINE: 'Qurilma o‘chiq',
     GEOFENCE_EXIT: 'Hududdan chiqish',
     FUEL_VISIT: 'Yoqilg‘i quyish',
-    PRACTICE_AREA_ENTER: 'Mashq poligoni',
 };
 const REQUEST_STATUS_LABELS: Record<string, string> = {
     OPEN: 'Yangi',
@@ -84,8 +83,6 @@ const ALL_STATUS_LABELS: Record<string, string> = {
     PAYNET: 'Paynet',
     CARD: 'Karta',
     BANK: 'Bank',
-    THEORY: 'Nazariy',
-    PRACTICAL: 'Amaliy',
     DRIVER: 'Avtobus haydovchisi',
     TEACHER: 'O‘qituvchi',
     HEAD_TEACHER: 'O‘quv ishlari bo‘yicha o‘rinbosar',

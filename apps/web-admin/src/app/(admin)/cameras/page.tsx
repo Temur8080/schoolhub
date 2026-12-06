@@ -208,11 +208,11 @@ export default function CamerasPage() {
         const [cams, ags, rooms] = await Promise.all([
             api<CameraItem[]>(`/organizations/${orgId}/cameras${branchQ}`),
             canManage ? api<CameraAgent[]>(`/organizations/${orgId}/cameras/agents/list`) : Promise.resolve([]),
-            api<unknown[]>(`/organizations/${orgId}/cameras/rooms/list${branchQ}`),
+            api<Array<{ camera?: unknown }>>(`/organizations/${orgId}/rooms${branchQ}`).catch(() => []),
         ]);
         setCameras(cams);
         setAgents(ags);
-        setRoomCount(rooms.length);
+        setRoomCount(rooms.filter((r) => r.camera).length);
         setLoading(false);
     }, [orgId, branchQ, canManage]);
     useEffect(() => {
@@ -327,7 +327,6 @@ export default function CamerasPage() {
     return (<div>
       <PageHeader
         title="Kameralar"
-        description="Real vaqt kuzatuv · Avtomatik topish · PC agent"
         actions={canManage && tab === 'agent' ? (
           <button
             type="button"
@@ -346,7 +345,7 @@ export default function CamerasPage() {
           <div className="page-head__stat"><strong>{loading ? <span className="skeleton">0</span> : cameras.length}</strong><span>Jami kamera</span></div>
           <div className="page-head__stat"><strong>{loading ? <span className="skeleton">0</span> : onlineCount}</strong><span>Jonli</span></div>
           <div className="page-head__stat"><strong>{loading ? <span className="skeleton">0</span> : needsAuth}</strong><span>Parol kutilmoqda</span></div>
-          <div className="page-head__stat"><strong>{loading ? <span className="skeleton">0</span> : roomCount}</strong><span><Link href="/camera-rooms">Xonalar</Link></span></div>
+          <div className="page-head__stat"><strong>{loading ? <span className="skeleton">0</span> : roomCount}</strong><span><Link href="/rooms">Kamerali xona</Link></span></div>
         </div>
         <div className="sch-tabs" role="tablist" aria-label="Kameralar">
           <button type="button" role="tab" className={`sch-tab${tab === 'live' ? ' is-active' : ''}`} onClick={() => setTab('live')}>Jonli ko‘rish</button>

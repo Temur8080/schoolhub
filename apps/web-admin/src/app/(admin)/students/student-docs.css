@@ -1,0 +1,101 @@
+/* O‘quvchi hujjatlari oynasi */
+.sdocs-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.sdocs-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--primary), var(--accent));
+  transition: width 0.3s;
+}
+.sdocs-progress__label {
+  margin: 6px 0 14px;
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sdocs-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.sdocs-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  transition: border-color 0.15s, background 0.15s;
+}
+.sdocs-row:hover { border-color: #d5deeb; }
+
+.sdocs-row__icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+}
+.sdocs-row__icon svg { width: 18px; height: 18px; }
+
+.sdocs-row.is-done .sdocs-row__icon,
+.sdocs-row.is-signed .sdocs-row__icon { background: #dcfce7; color: #15803d; }
+.sdocs-row.is-signed { border-color: #bbf7d0; background: #f6fef9; }
+.sdocs-row.is-missing .sdocs-row__icon { background: #fef3c7; color: #b45309; }
+.sdocs-row.is-missing { border-style: dashed; border-color: #fcd34d; }
+
+.sdocs-row__body { flex: 1; min-width: 0; }
+.sdocs-row__title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+.sdocs-row__meta {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sdocs-tag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+.sdocs-tag--req { background: var(--primary-soft); color: var(--primary); border-color: transparent; }
+
+.sdocs-row__actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+@media (max-width: 560px) {
+  .sdocs-row { flex-wrap: wrap; }
+  .sdocs-row__actions { width: 100%; justify-content: flex-end; }
+}

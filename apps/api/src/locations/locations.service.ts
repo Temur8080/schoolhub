@@ -2,12 +2,8 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException,
 import { AttendanceStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { JwtPayload } from '../common/current-user.decorator';
+import { tashkentParts } from '../common/geo.util';
 
-const GEOFENCE_RADIUS_M = 150;
-const LESSON_TRACK_BEFORE_MS = 30 * 60 * 1000;
-const LATE_AFTER_MS = 10 * 60 * 1000;
-const GPS_FRESH_SEC = 90;
-const GPS_STALE_SEC = 300;
 
 @Injectable()
 export class LocationsService {
@@ -15,19 +11,6 @@ export class LocationsService {
         private prisma: PrismaService,
     ) { }
 
-    private freshness(at: Date | null | undefined, freshSeconds: number, staleSeconds: number) {
-        if (!at)
-            return { status: 'NEVER', ageSeconds: null };
-        const ageSeconds = Math.max(0, Math.floor((Date.now() - at.getTime()) / 1000));
-        return {
-            status: ageSeconds <= freshSeconds
-                ? 'FRESH'
-                : ageSeconds <= staleSeconds
-                    ? 'STALE'
-                    : 'OFFLINE',
-            ageSeconds,
-        };
-    }
     async getLeaderToday(user: JwtPayload) {
         if (!user.organizationId) {
             throw new ForbiddenException('Tashkilot topilmadi');
@@ -37,7 +20,7 @@ export class LocationsService {
         const endOfDay = new Date(startOfDay);
         endOfDay.setDate(endOfDay.getDate() + 1);
         const dayOfWeek = now.getDay();
-        const [groups, workSchedules, weekSchedules, todayRecords, theorySchedules, bookings] = await Promise.all([
+        const [groups, workSchedules, weekSchedules, todayRecords] = await Promise.all([
             this.prisma.group.findMany({
                 where: {
                     organizationId: user.organizationId,
@@ -96,101 +79,37 @@ export class LocationsService {
                     scheduleId: true,
                 },
             }),
-            this.prisma.schedule.findMany({
-                where: {
-                    lessonType: 'THEORY',
-                    group: {
-                        leaderId: user.sub,
-                        organizationId: user.organizationId,
-                    },
-                    startAt: { gte: startOfDay, lt: endOfDay },
-                },
-                include: {
-                    attendances: {
-                        select: {
-                            studentId: true,
-                            status: true,
-                            markedAt: true,
-                            checkedInAt: true,
-                            checkedOutAt: true,
-                        },
-                    },
-                    instructor: {
-                        select: { id: true, firstName: true, lastName: true },
-                    },
-                    group: { select: { id: true, name: true } },
-                },
-                orderBy: { startAt: 'asc' },
-            }),
-            Promise.resolve([] as any[]),
         ]);
-        const studentIds = groups.flatMap((g) => g.students.map((s) => s.id));
-        const attendanceByStudent = new Map<string, {
-            status: string;
-            scheduleId: string;
-            markedAt: Date | null;
-            checkedInAt: Date | null;
-            checkedOutAt: Date | null;
-            lessonType: string;
-        }>();
-        for (const sch of theorySchedules) {
-            for (const att of sch.attendances) {
-                attendanceByStudent.set(att.studentId, {
-                    status: att.status,
-                    scheduleId: sch.id,
-                    markedAt: att.markedAt,
-                    checkedInAt: att.checkedInAt,
-                    checkedOutAt: att.checkedOutAt,
-                    lessonType: 'THEORY',
-                });
+        // Bugungi darslar davomati (Lesson / LessonAttendance)
+        const p = tashkentParts(now);
+        const today = new Date(Date.UTC(p.year, p.month - 1, p.day));
+        const groupIds = groups.map((g) => g.id);
+        const lessons = groupIds.length
+            ? await this.prisma.lesson.findMany({
+                where: { groupId: { in: groupIds }, date: today },
+                include: {
+                    subject: { select: { id: true, name: true } },
+                    teacher: { select: { id: true, firstName: true, lastName: true } },
+                    group: { select: { id: true, name: true } },
+                    attendances: { select: { studentId: true, status: true, markedAt: true } },
+                },
+                orderBy: { periodNumber: 'asc' },
+            })
+            : [];
+        /** O‘quvchining bugungi eng “yomon” holati: kelmadi > kechikdi > sababli > keldi. */
+        const RANK: Record<string, number> = { ABSENT: 4, LATE: 3, EXCUSED: 2, PRESENT: 1 };
+        const attendanceByStudent = new Map<string, { status: AttendanceStatus; markedAt: Date }>();
+        for (const l of lessons) {
+            for (const a of l.attendances) {
+                const prev = attendanceByStudent.get(a.studentId);
+                if (!prev || RANK[a.status] > RANK[prev.status])
+                    attendanceByStudent.set(a.studentId, { status: a.status, markedAt: a.markedAt });
             }
         }
-        for (const booking of bookings) {
-            const sch = booking.schedule;
-            if (!sch)
-                continue;
-            for (const att of sch.attendances) {
-                if (att.studentId !== booking.studentId)
-                    continue;
-                attendanceByStudent.set(att.studentId, {
-                    status: att.status,
-                    scheduleId: sch.id,
-                    markedAt: att.markedAt,
-                    checkedInAt: att.checkedInAt,
-                    checkedOutAt: att.checkedOutAt,
-                    lessonType: 'PRACTICAL',
-                });
-            }
-        }
-        const markableScheduleByStudent = new Map<string, string>();
-        for (const sch of theorySchedules) {
-            for (const g of groups) {
-                if (g.id !== sch.groupId)
-                    continue;
-                for (const st of g.students) {
-                    if (!markableScheduleByStudent.has(st.id)) {
-                        markableScheduleByStudent.set(st.id, sch.id);
-                    }
-                }
-            }
-        }
-        for (const booking of bookings) {
-            if (booking.scheduleId) {
-                markableScheduleByStudent.set(booking.studentId, booking.scheduleId);
-            }
-        }
-        const inLessonNow = bookings.filter((b) => b.status !== 'COMPLETED' &&
-            b.startAt.getTime() <= now.getTime() + 15 * 60 * 1000 &&
-            b.endAt.getTime() >= now.getTime() - 15 * 60 * 1000);
-        const inLessonIds = new Set(inLessonNow.map((b) => b.studentId));
         const students = groups.flatMap((group) => group.students.map((student) => {
             const att = attendanceByStudent.get(student.id);
-            // O‘quvchi telefon joylashuvi maktab versiyasida yig‘ilmaydi.
-            const phone = null as null | { sharingEnabled: boolean; lat: number | null; lng: number | null; recordedAt: Date | null };
-            const bookingNow = inLessonNow.find((b) => b.studentId === student.id);
             const totalFee = Number(student.totalFee);
             const paidAmount = Number(student.paidAmount);
-            const debt = Math.max(0, totalFee - paidAmount);
             return {
                 id: student.id,
                 firstName: student.firstName,
@@ -201,31 +120,9 @@ export class LocationsService {
                 groupName: group.name,
                 totalFee,
                 paidAmount,
-                debt,
+                debt: Math.max(0, totalFee - paidAmount),
                 attendanceStatus: att?.status ?? null,
                 attendanceMarkedAt: att?.markedAt ?? null,
-                checkedInAt: att?.checkedInAt ?? null,
-                checkedOutAt: att?.checkedOutAt ?? null,
-                scheduleId: att?.scheduleId ?? markableScheduleByStudent.get(student.id) ?? null,
-                inLesson: inLessonIds.has(student.id),
-                currentLesson: bookingNow
-                    ? {
-                        startAt: bookingNow.startAt,
-                        endAt: bookingNow.endAt,
-                        instructor: bookingNow.instructor,
-                        vehicle: bookingNow.vehicle,
-                        route: bookingNow.trainingRoute,
-                    }
-                    : null,
-                phoneLocation: phone?.sharingEnabled && phone.lat != null && phone.lng != null
-                    ? {
-                        lat: phone.lat,
-                        lng: phone.lng,
-                        ...this.freshness(phone.recordedAt, 120, 900),
-                    }
-                    : {
-                        status: phone?.sharingEnabled ? 'NEVER' : 'PAUSED',
-                    },
             };
         }));
         let present = 0;
@@ -235,7 +132,7 @@ export class LocationsService {
         let debtors = 0;
         let totalDebt = 0;
         for (const s of students) {
-            if (s.attendanceStatus === 'PRESENT')
+            if (s.attendanceStatus === 'PRESENT' || s.attendanceStatus === 'EXCUSED')
                 present++;
             else if (s.attendanceStatus === 'ABSENT')
                 absent++;
@@ -248,31 +145,15 @@ export class LocationsService {
                 totalDebt += s.debt;
             }
         }
-        const lessonsToday = bookings.map((b) => {
-            const att = b.schedule?.attendances?.find((a: { studentId: string }) => a.studentId === b.studentId);
-            return {
-                bookingId: b.id,
-                scheduleId: b.scheduleId,
-                startAt: b.startAt,
-                endAt: b.endAt,
-                status: b.status,
-                instructor: b.instructor,
-                vehicle: b.vehicle,
-                route: b.trainingRoute,
-                student: b.student,
-                attendanceStatus: att?.status ?? null,
-                inProgress: b.startAt.getTime() <= now.getTime() && b.endAt.getTime() >= now.getTime(),
-            };
-        });
-        const theoryToday = theorySchedules.map((sch) => ({
-            scheduleId: sch.id,
-            startAt: sch.startAt,
-            endAt: sch.endAt,
-            group: sch.group,
-            instructor: sch.instructor,
-            presentCount: sch.attendances.filter((a) => a.status === 'PRESENT').length,
-            absentCount: sch.attendances.filter((a) => a.status === 'ABSENT').length,
-            totalMarked: sch.attendances.length,
+        const lessonsToday = lessons.map((l) => ({
+            lessonId: l.id,
+            periodNumber: l.periodNumber,
+            group: l.group,
+            subject: l.subject,
+            teacher: l.teacher,
+            presentCount: l.attendances.filter((a) => a.status === 'PRESENT' || a.status === 'LATE').length,
+            absentCount: l.attendances.filter((a) => a.status === 'ABSENT').length,
+            totalMarked: l.attendances.length,
         }));
         return {
             serverTime: now,
@@ -293,14 +174,11 @@ export class LocationsService {
                 absent,
                 late,
                 unmarked,
-                inLesson: inLessonIds.size,
                 lessonsToday: lessonsToday.length,
                 debtors,
                 totalDebt,
             },
-            lessonsNow: lessonsToday.filter((l) => l.inProgress),
             lessonsToday,
-            theoryToday,
             students,
             groupCount: groups.length,
         };

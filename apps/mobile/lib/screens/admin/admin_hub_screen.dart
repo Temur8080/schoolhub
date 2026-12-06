@@ -14,12 +14,10 @@ import 'admin_cameras_admin_screen.dart';
 import 'admin_crm_screen.dart';
 import 'admin_fleet_admin_screen.dart';
 import 'admin_groups_screen.dart';
-import 'admin_retraining_screen.dart';
 import 'admin_payments_screen.dart';
 import 'admin_expenses_screen.dart';
-import 'admin_exams_screen.dart';
 import 'admin_reports_screen.dart';
-import 'admin_schedules_screen.dart';
+import '../attendance_screen.dart';
 import 'admin_staff_attendance_screen.dart';
 import 'admin_staff_screen.dart';
 import 'admin_students_screen.dart';
@@ -101,23 +99,7 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
           color: AppColors.accent,
           onTap: () => _open(const AdminStudentsScreen()),
         ),
-      if (RoleAccess.canManageGroups(_user)) ...[
-        if (RoleAccess.canMutateGroups(_user)) ...[
-          _HubItem(
-            title: l10n.adminGroupIntake,
-            subtitle: l10n.adminGroupIntakeSubtitle,
-            icon: Icons.group_add_outlined,
-            color: AppColors.warning,
-            onTap: () => _open(const AdminGroupsScreen(intake: true)),
-          ),
-          _HubItem(
-            title: l10n.adminRetraining,
-            subtitle: l10n.adminRetrainingSubtitle,
-            icon: Icons.replay_outlined,
-            color: AppColors.accent,
-            onTap: () => _open(const AdminRetrainingScreen()),
-          ),
-        ],
+      if (RoleAccess.canManageGroups(_user))
         _HubItem(
           title: l10n.groups,
           subtitle: l10n.adminGroupsSubtitle,
@@ -125,24 +107,13 @@ class _AdminHubScreenState extends State<AdminHubScreen> {
           color: AppColors.sky,
           onTap: () => _open(const AdminGroupsScreen()),
         ),
-      ],
-      if (RoleAccess.canViewSchedule(_user))
+      if (RoleAccess.canViewLessonAttendance(_user))
         _HubItem(
-          title: l10n.adminScheduleTitle,
-          subtitle: RoleAccess.canManageSchedule(_user)
-              ? l10n.adminScheduleSubtitleEdit
-              : l10n.adminScheduleSubtitleView,
-          icon: Icons.calendar_month_outlined,
+          title: l10n.attTitle,
+          subtitle: l10n.attSubtitle,
+          icon: Icons.fact_check_outlined,
           color: AppColors.primary,
-          onTap: () => _open(const AdminSchedulesScreen()),
-        ),
-      if (RoleAccess.canManageExams(_user))
-        _HubItem(
-          title: l10n.adminExamsTitle,
-          subtitle: l10n.adminExamsSubtitle,
-          icon: Icons.quiz_outlined,
-          color: const Color(0xFF0F766E),
-          onTap: () => _open(const AdminExamsScreen()),
+          onTap: () => _open(const AttendanceScreen()),
         ),
       if (RoleAccess.canManageStaff(_user))
         _HubItem(

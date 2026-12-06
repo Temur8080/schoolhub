@@ -124,6 +124,30 @@ export class UpdateSubjectDto {
     isActive?: boolean;
 }
 
+export class RoomEquipmentItemDto {
+    @ApiProperty({ example: 'Parta' })
+    @IsString()
+    @MinLength(1)
+    @MaxLength(80)
+    name!: string;
+    @ApiProperty({ example: 15 })
+    @Type(() => Number)
+    @IsInt()
+    @Min(0)
+    @Max(9999)
+    qty!: number;
+}
+
+export class RoomEquipmentDto {
+    @ApiPropertyOptional({ type: [RoomEquipmentItemDto] })
+    @IsOptional()
+    @IsArray()
+    @ArrayMaxSize(60)
+    @ValidateNested({ each: true })
+    @Type(() => RoomEquipmentItemDto)
+    items?: RoomEquipmentItemDto[];
+}
+
 export class CreateRoomDto {
     @ApiProperty({ example: '204-xona' })
     @IsString()
@@ -145,6 +169,19 @@ export class CreateRoomDto {
     @IsOptional()
     @IsString()
     branchId?: string;
+    @ApiPropertyOptional({ description: 'Kamera ID (bo‘sh satr — kamerasiz)' })
+    @IsOptional()
+    @IsString()
+    cameraId?: string;
+    @ApiPropertyOptional({ description: 'Mas’ul xodim ID (bo‘sh satr — tanlanmagan)' })
+    @IsOptional()
+    @IsString()
+    responsibleStaffId?: string;
+    @ApiPropertyOptional({ type: RoomEquipmentDto })
+    @IsOptional()
+    @ValidateNested()
+    @Type(() => RoomEquipmentDto)
+    equipment?: RoomEquipmentDto;
 }
 
 export class UpdateRoomDto {
@@ -173,6 +210,19 @@ export class UpdateRoomDto {
     @IsOptional()
     @IsBoolean()
     isActive?: boolean;
+    @ApiPropertyOptional({ description: 'Kamera ID (bo‘sh satr — kamerasiz)' })
+    @IsOptional()
+    @IsString()
+    cameraId?: string;
+    @ApiPropertyOptional({ description: 'Mas’ul xodim ID (bo‘sh satr — tanlanmagan)' })
+    @IsOptional()
+    @IsString()
+    responsibleStaffId?: string;
+    @ApiPropertyOptional({ type: RoomEquipmentDto })
+    @IsOptional()
+    @ValidateNested()
+    @Type(() => RoomEquipmentDto)
+    equipment?: RoomEquipmentDto;
 }
 
 export class ClassSubjectInputDto {

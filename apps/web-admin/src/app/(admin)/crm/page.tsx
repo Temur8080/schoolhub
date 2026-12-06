@@ -234,7 +234,7 @@ export default function CrmPage() {
         setIntegMsg('Nusxa olindi');
     }
     return (<PageShell>
-      <PageHeader title="CRM" description="Yangi mijozlar va konversiya" actions={canManageIntegrations ? (<button type="button" className="btn btn-secondary" onClick={() => setShowIntegrations((v) => !v)}>
+      <PageHeader title="CRM" actions={canManageIntegrations ? (<button type="button" className="btn btn-secondary" onClick={() => setShowIntegrations((v) => !v)}>
               {showIntegrations ? 'Integratsiyani yopish' : 'Telegram / Instagram'}
             </button>) : undefined}>
         {pipeline && (
@@ -362,9 +362,12 @@ export default function CrmPage() {
           onClose={() => setEditing(null)}
           size="sm"
           footer={(
+            <>
+            <button type="button" className="btn btn-secondary" onClick={() => setEditing(null)} disabled={saving}>Bekor</button>
             <button type="button" className="btn btn-primary" onClick={saveEdit} disabled={saving}>
               {saving ? 'Saqlanmoqda...' : 'Saqlash'}
             </button>
+            </>
           )}
         >
           {error && <div className="alert alert-error">{error}</div>}

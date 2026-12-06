@@ -290,28 +290,16 @@ export class UsersService {
         }
         await this.prisma.$transaction(async (tx) => {
             await tx.group.updateMany({
-                where: { theoryTeacherId: staffId },
-                data: { theoryTeacherId: null },
-            });
-            await tx.group.updateMany({
                 where: { leaderId: staffId },
                 data: { leaderId: null },
-            });
-            await tx.schedule.updateMany({
-                where: { instructorId: staffId },
-                data: { instructorId: null },
-            });
-            await tx.attendance.updateMany({
-                where: { markedById: staffId },
-                data: { markedById: null },
             });
             await tx.crmLead.updateMany({
                 where: { assignedToId: staffId },
                 data: { assignedToId: null },
             });
             await tx.vehicle.updateMany({
-                where: { assignedInstructorId: staffId },
-                data: { assignedInstructorId: null },
+                where: { assignedDriverId: staffId },
+                data: { assignedDriverId: null },
             });
             await tx.vehicleEvent.updateMany({
                 where: { userId: staffId },
@@ -325,14 +313,12 @@ export class UsersService {
                 where: { userId: staffId },
                 data: { userId: null },
             });
-            await tx.lessonReview.deleteMany({ where: { instructorId: staffId } });
             await tx.staffRating.deleteMany({
                 where: { OR: [{ subjectUserId: staffId }, { raterUserId: staffId }] },
             });
-            await tx.groupInstructor.deleteMany({ where: { instructorId: staffId } });
             await tx.staffAttendanceRecord.deleteMany({ where: { userId: staffId } });
             await tx.staffWorkSchedule.deleteMany({ where: { userId: staffId } });
-            await tx.instructorLiveLocation.deleteMany({ where: { userId: staffId } });
+            await tx.staffLiveLocation.deleteMany({ where: { userId: staffId } });
             await tx.otpCode.deleteMany({ where: { userId: staffId } });
             await tx.user.delete({ where: { id: staffId } });
         });
@@ -359,68 +345,6 @@ export class UsersService {
             orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
         });
         return rows.map((r) => this.withEffective(r, orgLocked));
-    }
-    async findInstructorsForApp(organizationId: string, user: JwtPayload) {
-        const where: {
-            organizationId: string;
-            role: typeof UserRole.DRIVER;
-            isActive: boolean;
-            id?: string;
-            branchId?: string;
-        } = {
-            organizationId,
-            role: UserRole.DRIVER,
-            isActive: true,
-        };
-        if (user.role === UserRole.DRIVER) {
-            where.id = user.sub;
-        }
-        else if (user.role === UserRole.STUDENT) {
-            const student = await this.prisma.student.findFirst({
-                where: { userId: user.sub },
-                select: { branchId: true },
-            });
-            const branchId = student?.branchId ?? user.branchId;
-            if (branchId)
-                where.branchId = branchId;
-        }
-        else if (!this.branchScope.isOrgWide(user)) {
-            const scoped = await this.branchScope.resolveListBranchIdForOrg(organizationId, user);
-            if (scoped)
-                where.branchId = scoped;
-        }
-        const instructors = await this.prisma.user.findMany({
-            where,
-            select: {
-                id: true,
-                firstName: true,
-                lastName: true,
-                phone: true,
-                position: true,
-                branchId: true,
-            },
-            orderBy: { firstName: 'asc' },
-        });
-        if (instructors.length === 0)
-            return instructors;
-        const ratings = await this.prisma.lessonReview.groupBy({
-            by: ['instructorId'],
-            where: { instructorId: { in: instructors.map((item) => item.id) } },
-            _avg: { rating: true },
-            _count: { rating: true },
-        });
-        const ratingByInstructor = new Map(ratings.map((item) => [
-            item.instructorId,
-            {
-                rating: item._avg.rating ?? 0,
-                reviewCount: item._count.rating,
-            },
-        ]));
-        return instructors.map((instructor) => ({
-            ...instructor,
-            rating: ratingByInstructor.get(instructor.id)?.rating ?? 0,
-            reviewCount: ratingByInstructor.get(instructor.id)?.reviewCount ?? 0,
-        }));
     }
     async findTheoryTeachersForApp(organizationId: string, user: JwtPayload) {
         const where: {

@@ -60,7 +60,7 @@ export class AssignVehicleRouteDto {
     routeId?: string | null;
 }
 export class AssignVehicleInstructorDto {
-    @ApiPropertyOptional({ description: 'Instruktor ID yoki null' })
+    @ApiPropertyOptional({ description: 'Haydovchi ID yoki null' })
     @IsOptional()
     @IsString()
     instructorId?: string | null;

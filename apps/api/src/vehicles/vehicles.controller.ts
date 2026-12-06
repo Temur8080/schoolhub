@@ -3,67 +3,9 @@ import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { Permission } from '@schoolhub/shared';
 import { VehiclesService } from './vehicles.service';
-import { AddLicenseCategoryDto, CreateVehicleDto, CreateVehicleServiceRecordDto, SetLicenseCategoryPriceDto, UpdateVehicleDto, UpdateVehicleFuelRefillDto } from './vehicles.dto';
+import { CreateVehicleDto, CreateVehicleServiceRecordDto, UpdateVehicleDto, UpdateVehicleFuelRefillDto } from './vehicles.dto';
 import { Roles, RequirePermissions } from '../common/decorators';
 import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
-
-@ApiTags('license-categories')
-@ApiBearerAuth()
-@Controller('organizations/:organizationId/license-categories')
-export class LicenseCategoriesController {
-    constructor(private service: VehiclesService) { }
-
-    @Get()
-    @Roles(
-        UserRole.DIRECTOR,
-        UserRole.MODERATOR,
-        UserRole.REGISTRAR,
-        UserRole.DRIVER,
-        UserRole.CLASS_TEACHER,
-        UserRole.TEACHER,
-        UserRole.MECHANIC,
-        UserRole.ACCOUNTANT,
-    )
-    @ApiOperation({ summary: 'Tashkilot haydovchilik toifalari' })
-    list(
-    @Param('organizationId')
-    organizationId: string) {
-        return this.service.getLicenseCategories(organizationId);
-    }
-
-    @Post()
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR)
-    @ApiOperation({ summary: 'Yangi toifa qo‘shish (masalan BC, B1)' })
-    add(
-    @Param('organizationId')
-    organizationId: string, 
-    @Body()
-    dto: AddLicenseCategoryDto) {
-        return this.service.addLicenseCategory(organizationId, dto);
-    }
-
-    @Patch('prices')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR)
-    @ApiOperation({ summary: 'Toifa kurs narxini belgilash' })
-    setPrice(
-    @Param('organizationId')
-    organizationId: string,
-    @Body()
-    dto: SetLicenseCategoryPriceDto) {
-        return this.service.setLicenseCategoryPrice(organizationId, dto);
-    }
-
-    @Delete(':category')
-    @Roles(UserRole.DIRECTOR, UserRole.MODERATOR)
-    @ApiOperation({ summary: 'Toifani olib tashlash' })
-    remove(
-    @Param('organizationId')
-    organizationId: string,
-    @Param('category')
-    category: string) {
-        return this.service.removeLicenseCategory(organizationId, category);
-    }
-}
 
 @ApiTags('vehicles')
 @ApiBearerAuth()

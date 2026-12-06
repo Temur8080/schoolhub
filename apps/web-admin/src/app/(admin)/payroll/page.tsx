@@ -279,8 +279,8 @@ export default function PayrollPage() {
         title="Ish haqqi"
         description={
           rangeFrom && rangeTo && (rangeFrom !== monthRange(month).from || rangeTo !== monthRange(month).to)
-            ? `${formatMonthUz(month)} · ${rangeFrom.slice(8)}.${rangeFrom.slice(5, 7)}–${rangeTo.slice(8)}.${rangeTo.slice(5, 7)} · Ish haqqi hisoboti`
-            : `${formatMonthUz(month)} · Ish haqqi hisoboti`
+            ? `${formatMonthUz(month)} · ${rangeFrom.slice(8)}.${rangeFrom.slice(5, 7)}–${rangeTo.slice(8)}.${rangeTo.slice(5, 7)}`
+            : formatMonthUz(month)
         }
         actions={
           <div className="payroll-report-actions">

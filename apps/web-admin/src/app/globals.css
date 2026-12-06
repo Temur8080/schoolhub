@@ -5324,6 +5324,13 @@ td.attendance-actions-col {
 }
 
 .org-modal--sm { max-width: 440px; }
+/* Tana va tugmalar <form> ichida bo‘lsa ham: tana aylanadi, pastki tugmalar doim ko‘rinadi. */
+.org-modal > form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
 
 .org-modal__header {
   display: flex;
@@ -11450,4 +11457,103 @@ body:has(.org-card-page) {
   color: var(--primary);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+/* Oylik to‘lov (billing) */
+.billing-muted { color: var(--text-muted); }
+.billing-field { display: block; }
+.billing-field > span { display: block; margin-bottom: 4px; font-size: 13px; color: var(--text-muted); }
+
+/* Sinflar → Fanlar ustuni */
+.subj-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 11px 4px 4px;
+  border: 1px solid #dbe5f5;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: #1e3a8a;
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+
+button.subj-chip {
+  cursor: pointer;
+}
+
+button.subj-chip:hover {
+  background: #dbeafe;
+  border-color: #bfd3f7;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.12);
+}
+
+button.subj-chip:active {
+  transform: translateY(1px);
+}
+
+button.subj-chip:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.subj-chip__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.subj-chip__icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.subj-chip__text {
+  font-weight: 500;
+  color: #475569;
+}
+
+.subj-chip__text b {
+  font-weight: 700;
+  font-size: 13.5px;
+  color: #1e3a8a;
+  margin-right: 1px;
+}
+
+.subj-chip--empty {
+  background: transparent;
+  border-style: dashed;
+  border-color: #cbd5e1;
+}
+
+.subj-chip--empty .subj-chip__icon {
+  background: #f1f5f9;
+  color: #94a3b8;
+}
+
+.subj-chip--empty .subj-chip__text {
+  color: #94a3b8;
+}
+
+button.subj-chip--empty:hover {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  box-shadow: none;
+}
+
+button.subj-chip--empty:hover .subj-chip__icon {
+  background: var(--primary);
+  color: #fff;
+}
+
+button.subj-chip--empty:hover .subj-chip__text {
+  color: var(--primary);
 }

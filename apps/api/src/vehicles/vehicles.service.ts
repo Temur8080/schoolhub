@@ -1,38 +1,11 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { AddLicenseCategoryDto, CreateVehicleDto, CreateVehicleServiceRecordDto, SetLicenseCategoryPriceDto, UpdateVehicleDto, UpdateVehicleFuelRefillDto } from './vehicles.dto';
+import { CreateVehicleDto, CreateVehicleServiceRecordDto, UpdateVehicleDto, UpdateVehicleFuelRefillDto } from './vehicles.dto';
 import { AppNotificationType, UserRole, VehicleStatus, Prisma } from '@prisma/client';
-import { DEFAULT_LICENSE_CATEGORIES, normalizeLicenseCategory } from '@schoolhub/shared';
 import { BranchScopeService } from '../common/branch-scope.service';
 import { JwtPayload } from '../common/current-user.decorator';
 import { InAppNotificationsService } from '../notifications/in-app-notifications.service';
 import { FuelPrepaidService } from '../fuel-prepaid/fuel-prepaid.service';
-
-function parseCategories(raw: unknown): string[] {
-    if (!Array.isArray(raw))
-        return [...DEFAULT_LICENSE_CATEGORIES];
-    const list = raw
-        .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
-        .map((item) => normalizeLicenseCategory(item))
-        .filter(Boolean);
-    const unique = [...new Set(list)];
-    // Admin saqlagan ro‘yxat asosiy manba — bo‘sh bo‘lsa standart toifalar.
-    return unique.length > 0 ? unique : [...DEFAULT_LICENSE_CATEGORIES];
-}
-
-function parseCategoryPrices(raw: unknown): Record<string, number> {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw))
-        return {};
-    const out: Record<string, number> = {};
-    for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
-        const cat = normalizeLicenseCategory(key);
-        const n = typeof value === 'number' ? value : Number(value);
-        if (!cat || !Number.isFinite(n) || n < 0)
-            continue;
-        out[cat] = Math.round(n);
-    }
-    return out;
-}
 
 @Injectable()
 export class VehiclesService {
@@ -43,130 +16,18 @@ export class VehiclesService {
         private fuelPrepaid: FuelPrepaidService,
     ) { }
 
-    async getLicenseCategories(organizationId: string) {
-        const org = await this.prisma.organization.findUnique({
-            where: { id: organizationId },
-            select: { licenseCategories: true, licenseCategoryPrices: true },
-        });
-        if (!org)
-            throw new NotFoundException('Tashkilot topilmadi');
-        return {
-            defaults: [...DEFAULT_LICENSE_CATEGORIES],
-            categories: parseCategories(org.licenseCategories),
-            prices: parseCategoryPrices(org.licenseCategoryPrices),
-        };
-    }
-
-    async setLicenseCategoryPrice(organizationId: string, dto: SetLicenseCategoryPriceDto) {
-        const category = normalizeLicenseCategory(dto.category);
-        if (!category)
-            throw new BadRequestException('Kategoriya bo‘sh');
-        const org = await this.prisma.organization.findUnique({
-            where: { id: organizationId },
-            select: { licenseCategories: true, licenseCategoryPrices: true },
-        });
-        if (!org)
-            throw new NotFoundException('Tashkilot topilmadi');
-        const categories = parseCategories(org.licenseCategories);
-        if (!categories.includes(category)) {
-            throw new BadRequestException('Avval toifani qo‘shing');
-        }
-        const prices = parseCategoryPrices(org.licenseCategoryPrices);
-        const price = dto.price == null || Number(dto.price) <= 0 ? null : Math.round(Number(dto.price));
-        if (price == null) {
-            delete prices[category];
-        }
-        else {
-            prices[category] = price;
-        }
-        await this.prisma.organization.update({
-            where: { id: organizationId },
-            data: { licenseCategoryPrices: prices },
-        });
-        return { categories, prices, category, price };
-    }
-
-    async addLicenseCategory(organizationId: string, dto: AddLicenseCategoryDto) {
-        const category = normalizeLicenseCategory(dto.category);
-        if (!category)
-            throw new BadRequestException('Kategoriya bo‘sh');
-        const org = await this.prisma.organization.findUnique({
-            where: { id: organizationId },
-            select: { licenseCategories: true },
-        });
-        if (!org)
-            throw new NotFoundException('Tashkilot topilmadi');
-        const current = parseCategories(org.licenseCategories);
-        if (current.includes(category)) {
-            return { categories: current, added: false, category };
-        }
-        const next = [...current, category];
-        await this.prisma.organization.update({
-            where: { id: organizationId },
-            data: { licenseCategories: next },
-        });
-        return { categories: next, added: true, category };
-    }
-
-    async removeLicenseCategory(organizationId: string, raw: string) {
-        const category = normalizeLicenseCategory(raw);
-        if (!category)
-            throw new BadRequestException('Kategoriya bo‘sh');
-        const org = await this.prisma.organization.findUnique({
-            where: { id: organizationId },
-            select: { licenseCategories: true },
-        });
-        if (!org)
-            throw new NotFoundException('Tashkilot topilmadi');
-        const current = parseCategories(org.licenseCategories);
-        if (!current.includes(category)) {
-            return { categories: current, removed: false, category };
-        }
-        if (current.length <= 1) {
-            throw new BadRequestException('Kamida bitta toifa qolishi kerak');
-        }
-        const next = current.filter((c) => c !== category);
-        const orgFull = await this.prisma.organization.findUnique({
-            where: { id: organizationId },
-            select: { licenseCategoryPrices: true },
-        });
-        const prices = parseCategoryPrices(orgFull?.licenseCategoryPrices);
-        delete prices[category];
-        await this.prisma.organization.update({
-            where: { id: organizationId },
-            data: { licenseCategories: next, licenseCategoryPrices: prices },
-        });
-        return { categories: next, removed: true, category, prices };
-    }
-
-    private async ensureCategorySaved(organizationId: string, category: string) {
-        const org = await this.prisma.organization.findUnique({
-            where: { id: organizationId },
-            select: { licenseCategories: true },
-        });
-        if (!org)
-            return;
-        const current = parseCategories(org.licenseCategories);
-        if (current.includes(category))
-            return;
-        await this.prisma.organization.update({
-            where: { id: organizationId },
-            data: { licenseCategories: [...current, category] },
-        });
-    }
-
     async create(organizationId: string, dto: CreateVehicleDto) {
-        if (dto.assignedInstructorId) {
-            const instructor = await this.prisma.user.findFirst({
+        if (dto.assignedDriverId) {
+            const driver = await this.prisma.user.findFirst({
                 where: {
-                    id: dto.assignedInstructorId,
+                    id: dto.assignedDriverId,
                     organizationId,
                     role: UserRole.DRIVER,
                     isActive: true,
                 },
             });
-            if (!instructor)
-                throw new NotFoundException('Instruktor topilmadi');
+            if (!driver)
+                throw new NotFoundException('Haydovchi topilmadi');
         }
         if (dto.defaultRouteId) {
             const route = await this.prisma.trainingRoute.findFirst({
@@ -175,19 +36,16 @@ export class VehiclesService {
             if (!route)
                 throw new NotFoundException('Marshrut topilmadi');
         }
-        const { assignedInstructorId, defaultRouteId, category, ...rest } = dto;
-        const normalized = normalizeLicenseCategory(category);
-        await this.ensureCategorySaved(organizationId, normalized);
+        const { assignedDriverId, defaultRouteId, ...rest } = dto;
         return this.prisma.vehicle.create({
             data: {
                 ...rest,
-                category: normalized,
                 organizationId,
-                assignedInstructorId: assignedInstructorId ?? null,
+                assignedDriverId: assignedDriverId ?? null,
                 defaultRouteId: defaultRouteId ?? null,
             },
             include: {
-                assignedInstructor: { select: { id: true, firstName: true, lastName: true, phone: true } },
+                assignedDriver: { select: { id: true, firstName: true, lastName: true, phone: true } },
                 defaultRoute: { select: { id: true, name: true } },
                 gpsDevice: { select: { id: true, lastLat: true, lastLng: true, lastSeenAt: true } },
             },
@@ -204,7 +62,7 @@ export class VehiclesService {
             },
             orderBy: { plateNumber: 'asc' },
             include: {
-                assignedInstructor: { select: { id: true, firstName: true, lastName: true } },
+                assignedDriver: { select: { id: true, firstName: true, lastName: true } },
             },
         });
     }
@@ -212,7 +70,6 @@ export class VehiclesService {
     async findOne(id: string) {
         const vehicle = await this.prisma.vehicle.findUnique({
             where: { id },
-            include: { schedules: { take: 10, orderBy: { startAt: 'desc' } } },
         });
         if (!vehicle)
             throw new NotFoundException('Avtomobil topilmadi');
@@ -221,17 +78,17 @@ export class VehiclesService {
 
     async update(id: string, dto: UpdateVehicleDto) {
         const vehicle = await this.findOne(id);
-        if (dto.assignedInstructorId) {
-            const instructor = await this.prisma.user.findFirst({
+        if (dto.assignedDriverId) {
+            const driver = await this.prisma.user.findFirst({
                 where: {
-                    id: dto.assignedInstructorId,
+                    id: dto.assignedDriverId,
                     organizationId: vehicle.organizationId,
                     role: UserRole.DRIVER,
                     isActive: true,
                 },
             });
-            if (!instructor)
-                throw new NotFoundException('Instruktor topilmadi');
+            if (!driver)
+                throw new NotFoundException('Haydovchi topilmadi');
         }
         if (dto.defaultRouteId) {
             const route = await this.prisma.trainingRoute.findFirst({
@@ -241,10 +98,6 @@ export class VehiclesService {
                 throw new NotFoundException('Marshrut topilmadi');
         }
         const data: UpdateVehicleDto = { ...dto };
-        if (dto.category) {
-            data.category = normalizeLicenseCategory(dto.category);
-            await this.ensureCategorySaved(vehicle.organizationId, data.category);
-        }
         const updated = await this.prisma.vehicle.update({ where: { id }, data });
         if (dto.mileage != null && vehicle.mileage != null && dto.mileage > vehicle.mileage) {
             const deltaM = Math.round((dto.mileage - vehicle.mileage) * 1000);
@@ -263,7 +116,7 @@ export class VehiclesService {
         fuelRefillBaselineKm?: number | null;
         fuelRefillDrivenM?: number | null;
         fuelRefillNotifiedAt?: Date | null;
-        assignedInstructorId?: string | null;
+        assignedDriverId?: string | null;
     }) {
         const intervalKm = vehicle.fuelRefillIntervalKm ?? null;
         const drivenKm = Math.round(((vehicle.fuelRefillDrivenM ?? 0) / 1000) * 10) / 10;
@@ -282,7 +135,7 @@ export class VehiclesService {
             remainingKm,
             due: intervalKm != null && intervalKm > 0 && progressKm >= intervalKm,
             notifiedAt: vehicle.fuelRefillNotifiedAt?.toISOString?.() ?? vehicle.fuelRefillNotifiedAt ?? null,
-            hasInstructor: Boolean(vehicle.assignedInstructorId),
+            hasInstructor: Boolean(vehicle.assignedDriverId),
         };
     }
 
@@ -297,7 +150,7 @@ export class VehiclesService {
                 id: true,
                 mileage: true,
                 plateNumber: true,
-                assignedInstructorId: true,
+                assignedDriverId: true,
                 fuelRefillIntervalKm: true,
                 fuelRefillBaselineKm: true,
                 fuelRefillDrivenM: true,
@@ -326,12 +179,12 @@ export class VehiclesService {
                 mileage: true,
                 fuelLevel: true,
                 status: true,
-                assignedInstructorId: true,
+                assignedDriverId: true,
                 fuelRefillIntervalKm: true,
                 fuelRefillBaselineKm: true,
                 fuelRefillDrivenM: true,
                 fuelRefillNotifiedAt: true,
-                assignedInstructor: { select: { id: true, firstName: true, lastName: true } },
+                assignedDriver: { select: { id: true, firstName: true, lastName: true } },
             },
         });
         return {
@@ -386,7 +239,7 @@ export class VehiclesService {
                 brand: true,
                 model: true,
                 mileage: true,
-                assignedInstructorId: true,
+                assignedDriverId: true,
                 fuelRefillIntervalKm: true,
                 fuelRefillBaselineKm: true,
                 fuelRefillDrivenM: true,
@@ -399,7 +252,7 @@ export class VehiclesService {
         if (!status.due || vehicle.fuelRefillNotifiedAt)
             return { notified: false, status };
 
-        const instructorId = vehicle.assignedInstructorId;
+        const instructorId = vehicle.assignedDriverId;
         const mechanics = await this.prisma.user.findMany({
             where: {
                 organizationId: vehicle.organizationId,
@@ -440,10 +293,6 @@ export class VehiclesService {
     async remove(id: string) {
         const vehicle = await this.findOne(id);
         await this.prisma.$transaction(async (tx) => {
-            await tx.schedule.updateMany({
-                where: { vehicleId: id },
-                data: { vehicleId: null },
-            });
             // GpsDevice / VehicleEvent / VehicleServiceRecord — onDelete: Cascade
             await tx.vehicle.delete({ where: { id } });
         });
@@ -583,7 +432,7 @@ export class VehiclesService {
                             fuelRefillBaselineKm: true,
                             fuelRefillDrivenM: true,
                             fuelRefillNotifiedAt: true,
-                            assignedInstructorId: true,
+                            assignedDriverId: true,
                             branchId: true,
                         },
                     },

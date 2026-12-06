@@ -23,12 +23,11 @@ import 'profile/staff_notifications_inbox_screen.dart';
 import 'profile/staff_profile_screens.dart';
 import 'student_contracts_screen.dart';
 import 'student_documents_screen.dart';
-import 'student_lessons_screen.dart';
+import 'attendance_screen.dart';
+import 'grades_screen.dart';
 import 'student_payments_screen.dart';
 import 'student_standing_screen.dart';
-import 'student_test_exam_screen.dart';
 import 'profile/staff_rating_screen.dart';
-import '../utils/format_text.dart';
 import 'timetable_screen.dart';
 
 class StudentHomeScreen extends StatefulWidget {
@@ -53,9 +52,9 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
   Map<String, dynamic>? _user;
   Map<String, dynamic>? _study;
   Map<String, dynamic>? _standing;
+  /// Jadval asosida yaqin 7 kunlik darslar (startAt/endAt hisoblangan).
   List<Map<String, dynamic>> _lessons = [];
-  List<Map<String, dynamic>> _practical = [];
-  List<Map<String, dynamic>> _theory = [];
+  String? _className;
   int _unreadCount = 0;
   AppLanguage _language = AppLanguage.uz;
   AppThemeMode _themeMode = AppThemeMode.system;
@@ -167,15 +166,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
     }
     try {
       _user = await ApiClient.getUser();
-      final from = DateTime.now().subtract(const Duration(days: 1));
-      final to = DateTime.now().add(const Duration(days: 45));
-      final query = Uri(
-        queryParameters: {
-          'from': from.toUtc().toIso8601String(),
-          'to': to.toUtc().toIso8601String(),
-        },
-      ).query;
-      final response = await ApiClient.get('/app/student/lessons?$query');
+      final response = await ApiClient.get('/app/timetable');
       if (await _kickIfStudyEnded(response)) return;
       final studyRes = await ApiClient.get('/app/student/study');
       if (await _kickIfStudyEnded(studyRes)) return;
@@ -189,24 +180,20 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
       }
       if (response.statusCode == 200) {
         final body = jsonDecode(response.body) as Map<String, dynamic>;
-        final practical = (body['practical'] as List<dynamic>? ?? [])
-            .cast<Map<String, dynamic>>();
-        final theory = (body['theory'] as List<dynamic>? ?? [])
-            .cast<Map<String, dynamic>>();
-        _practical = practical;
-        _theory = theory;
-        _lessons = [...practical, ...theory]
-          ..sort((a, b) {
-            final aAt = DateTime.tryParse('${a['startAt']}') ?? DateTime(1970);
-            final bAt = DateTime.tryParse('${b['startAt']}') ?? DateTime(1970);
-            return aAt.compareTo(bAt);
-          });
+        _className = body['className']?.toString();
+        _lessons = _expandTimetable(
+          (body['periods'] as List<dynamic>? ?? []).cast<Map<String, dynamic>>(),
+          (body['entries'] as List<dynamic>? ?? []).cast<Map<String, dynamic>>(),
+        );
+        // Eslatma — har kuni birinchi dars oldidan
+        final firstOfDay = <String, Map<String, dynamic>>{};
+        for (final l in _lessons) {
+          firstOfDay.putIfAbsent('${l['dateKey']}', () => l);
+        }
         unawaited(
-          StudentLessonReminderService.instance.syncFromLessons(_lessons),
+          StudentLessonReminderService.instance.syncFromLessons(firstOfDay.values.toList()),
         );
       } else {
-        _practical = [];
-        _theory = [];
         _lessons = [];
       }
     } catch (e) {
@@ -238,66 +225,53 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
     }
   }
 
-  Future<void> _openExamPicker() async {
-    final l10n = context.l10n;
-    final mode = await showModalBottomSheet<String>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                l10n.studentExamPrep,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                l10n.studentExamPrepSubtitle,
-                style: TextStyle(color: AppColors.textMuted, fontSize: 13),
-              ),
-              const SizedBox(height: 16),
-              ListTile(
-                leading: const Icon(Icons.quiz_outlined),
-                title: Text(l10n.studentDyhxxTrainer),
-                subtitle: Text(l10n.studentDyhxxTrainerSubtitle),
-                onTap: () => Navigator.pop(ctx, 'dyhxx'),
-              ),
-              ListTile(
-                leading: const Icon(Icons.assignment_outlined),
-                title: Text(l10n.studentMockExam),
-                subtitle: Text(l10n.studentMockExamSubtitle),
-                onTap: () => Navigator.pop(ctx, 'mock'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (!mounted || mode == null) return;
-    await _openPage(
-      StudentTestExamScreen(
-        mode: mode,
-        count: mode == 'dyhxx' ? 20 : 10,
-      ),
-    );
-  }
-
   Future<void> _openNotifications() async {
     await _openPage(const StaffNotificationsInboxScreen());
   }
 
+  /// Haftalik jadvaldan bugundan boshlab 7 kunlik aniq darslar.
+  List<Map<String, dynamic>> _expandTimetable(
+    List<Map<String, dynamic>> periods,
+    List<Map<String, dynamic>> entries,
+  ) {
+    final byNumber = {for (final p in periods) (p['number'] as num).toInt(): p};
+    final out = <Map<String, dynamic>>[];
+    final today = DateTime.now();
+    for (var i = 0; i < 7; i++) {
+      final day = DateTime(today.year, today.month, today.day).add(Duration(days: i));
+      final dow = day.weekday; // 1 = dushanba … 7 = yakshanba
+      final dayEntries = entries.where((e) => (e['dayOfWeek'] as num?)?.toInt() == dow).toList()
+        ..sort((a, b) => (a['periodNumber'] as num).compareTo(b['periodNumber'] as num));
+      for (final e in dayEntries) {
+        final period = byNumber[(e['periodNumber'] as num).toInt()];
+        if (period == null) continue;
+        DateTime at(String hhmm) {
+          final parts = hhmm.split(':');
+          return DateTime(day.year, day.month, day.day, int.tryParse(parts[0]) ?? 0, int.tryParse(parts.length > 1 ? parts[1] : '0') ?? 0);
+        }
+        final subject = e['subject'] as Map<String, dynamic>?;
+        out.add({
+          'id': '${e['id']}:${day.toIso8601String().substring(0, 10)}',
+          'dateKey': day.toIso8601String().substring(0, 10),
+          'title': subject?['name'],
+          'periodNumber': e['periodNumber'],
+          'startAt': at('${period['startTime']}').toIso8601String(),
+          'endAt': at('${period['endTime']}').toIso8601String(),
+          'subject': subject,
+          'teacher': e['teacher'],
+          'room': e['room'],
+        });
+      }
+    }
+    return out;
+  }
+
   String _formatWhen(Map<String, dynamic> lesson) {
-    final start = DateTime.tryParse('${lesson['startAt']}')?.toLocal();
-    final end = DateTime.tryParse('${lesson['endAt']}')?.toLocal();
+    final start = DateTime.tryParse('${lesson['startAt']}');
+    final end = DateTime.tryParse('${lesson['endAt']}');
     if (start == null) return '—';
     final date =
-        '${start.day.toString().padLeft(2, '0')}.${start.month.toString().padLeft(2, '0')}.${start.year}';
+        '${start.day.toString().padLeft(2, '0')}.${start.month.toString().padLeft(2, '0')}';
     final from =
         '${start.hour.toString().padLeft(2, '0')}:${start.minute.toString().padLeft(2, '0')}';
     final to = end == null
@@ -306,41 +280,16 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
     return '$date · $from$to';
   }
 
-  String _instructorName(Map<String, dynamic> lesson) {
-    final instructor = lesson['instructor'] as Map<String, dynamic>?;
-    final name =
-        '${instructor?['firstName'] ?? ''} ${instructor?['lastName'] ?? ''}'
-            .trim();
-    return name.isEmpty ? context.l10n.studentPracticalLesson : name;
-  }
-
   String _detailsLine(Map<String, dynamic> lesson) {
-    final vehicle = lesson['vehicle'] as Map<String, dynamic>?;
-    final route = lesson['route'] as Map<String, dynamic>?;
-    final instructor = lesson['instructor'] as Map<String, dynamic>?;
-    final instructorName =
-        '${instructor?['firstName'] ?? ''} ${instructor?['lastName'] ?? ''}'
-            .trim();
-    final group = lesson['group'] as Map<String, dynamic>?;
-    final parts = <String>[
-      if (instructorName.isNotEmpty) instructorName,
-      if (vehicle?['plateNumber'] != null) formatPlate(vehicle!['plateNumber']),
-      if (route?['name'] != null) '${route!['name']}',
-      if (group?['name'] != null) '${group!['name']}',
-      if (lesson['location'] != null && '${lesson['location']}'.isNotEmpty)
-        '${lesson['location']}',
-    ];
-    return parts.where((p) => p.trim().isNotEmpty).join(' · ');
-  }
-
-  String _attendanceLine(Map<String, dynamic> attendance, AppLocalizations l10n) {
-    final inn = AppDateTime.tryParseLocal('${attendance['checkedInAt']}');
-    final out = AppDateTime.tryParseLocal('${attendance['checkedOutAt']}');
-    if (inn == null) return l10n.lessonAutoAttendanceHint;
-    if (out == null) {
-      return '${l10n.cameAt}: ${AppDateTime.dateTime(inn)}';
-    }
-    return '${l10n.cameAt}: ${AppDateTime.dateTime(inn)} · ${l10n.checkOut}: ${AppDateTime.time(out)}';
+    final teacher = lesson['teacher'] as Map<String, dynamic>?;
+    final teacherName =
+        '${teacher?['lastName'] ?? ''} ${teacher?['firstName'] ?? ''}'.trim();
+    final room = lesson['room'] as Map<String, dynamic>?;
+    return [
+      context.l10n.attPeriod((lesson['periodNumber'] as num?)?.toInt() ?? 0),
+      if (teacherName.isNotEmpty) teacherName,
+      if (room?['name'] != null) '${room!['name']}',
+    ].join(' · ');
   }
 
   @override
@@ -412,15 +361,14 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
   Widget _buildStudySummaryCard(AppLocalizations l10n) {
     final groupName = _study?['groupName']?.toString();
     final attended = (_study?['lessonsAttended'] as num?)?.toInt() ?? 0;
-    final theory = (_study?['theoryAttended'] as num?)?.toInt() ?? 0;
-    final practical = (_study?['practicalAttended'] as num?)?.toInt() ?? 0;
+    final missed = (_study?['lessonsMissed'] as num?)?.toInt() ?? 0;
     return PremiumCard(
       padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            groupName?.isNotEmpty == true ? groupName! : l10n.studyNoGroup,
+            groupName?.isNotEmpty == true ? groupName! : (_className ?? l10n.studyNoGroup),
             style: TextStyle(
               fontWeight: FontWeight.w800,
               color: AppColors.text,
@@ -435,8 +383,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
           Row(
             children: [
               _studyStat(l10n.studyLessonsAttended, '$attended'),
-              _studyStat(l10n.studyTheory, '$theory'),
-              _studyStat(l10n.studyPractical, '$practical'),
+              _studyStat(l10n.attAbsent, '$missed'),
             ],
           ),
         ],
@@ -523,10 +470,8 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
               icon: Icons.schedule_rounded,
               color: AppColors.accent,
               hint: next == null
-                  ? l10n.studentNoBooking
-                  : (next['type'] == 'PRACTICAL'
-                      ? l10n.lessonPractical
-                      : l10n.lessonTheory),
+                  ? l10n.timetableEmptyDay
+                  : '${next['title'] ?? ''}',
             ),
             DashboardKpi(
               label: l10n.standingScoreTitle,
@@ -734,7 +679,10 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
 
   Widget _buildSchedule() {
     final l10n = context.l10n;
-
+    final byDay = <String, List<Map<String, dynamic>>>{};
+    for (final l in _lessons) {
+      byDay.putIfAbsent('${l['dateKey']}', () => []).add(l);
+    }
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
@@ -743,114 +691,94 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
           PremiumAlert(message: _error!),
           const SizedBox(height: 12),
         ],
-        const SizedBox(height: 18),
-        SectionTitle(title: l10n.lessonPracticalTitle),
-        const SizedBox(height: 8),
-        if (_practical.isEmpty)
+        PremiumCard(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          onTap: () => _openPage(const TimetableScreen()),
+          child: Row(
+            children: [
+              Icon(Icons.calendar_view_week_rounded, color: AppColors.accent),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  l10n.timetableTitle,
+                  style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.text),
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: AppColors.textLight),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        if (byDay.isEmpty)
           PremiumCard(
             padding: const EdgeInsets.all(8),
             child: EmptyState(
-              icon: Icons.directions_car_outlined,
-              title: l10n.lessonEmpty,
-              subtitle: l10n.lessonEmptyHintPractical,
+              icon: Icons.event_busy_outlined,
+              title: _className == null ? l10n.timetableNoClass : l10n.timetableEmptyDay,
             ),
-          )
-        else
-          ..._practical.map(_lessonCard),
-        const SizedBox(height: 18),
-        SectionTitle(title: l10n.lessonTheoryTitle),
-        const SizedBox(height: 8),
-        if (_theory.isEmpty)
-          PremiumCard(
-            padding: const EdgeInsets.all(8),
-            child: EmptyState(
-              icon: Icons.menu_book_outlined,
-              title: l10n.lessonEmpty,
-              subtitle: l10n.lessonEmptyHintTheory,
-            ),
-          )
-        else
-          ..._theory.map(_lessonCard),
+          ),
+        for (final entry in byDay.entries) ...[
+          const SizedBox(height: 8),
+          SectionTitle(title: _dayTitle(l10n, DateTime.parse(entry.key))),
+          const SizedBox(height: 8),
+          ...entry.value.map(_lessonCard),
+        ],
       ],
     );
   }
 
+  String _dayTitle(AppLocalizations l10n, DateTime d) {
+    final date = '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}';
+    return '${l10n.weekdayShort(d.weekday)} · $date';
+  }
+
   Widget _lessonCard(Map<String, dynamic> lesson) {
-    final l10n = context.l10n;
-    final isPractical = lesson['type'] == 'PRACTICAL';
+    final subject = lesson['subject'] as Map<String, dynamic>?;
+    final hex = subject?['color']?.toString() ?? '';
+    final color = hex.length == 7 && hex.startsWith('#')
+        ? Color(0xFF000000 | (int.tryParse(hex.substring(1), radix: 16) ?? 0))
+        : AppColors.accent;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: PremiumCard(
         padding: const EdgeInsets.all(14),
-        onTap: () => _openPage(const StudentLessonsScreen()),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        onTap: () => _openPage(const TimetableScreen()),
+        child: Row(
           children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isPractical
-                        ? AppColors.accentSoft
-                        : AppColors.primarySoft,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    isPractical ? l10n.lessonPractical : l10n.lessonTheory,
+            Container(
+              width: 4,
+              height: 44,
+              decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2)),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${lesson['title'] ?? ''}',
                     style: TextStyle(
-                      fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color:
-                          isPractical ? AppColors.accent : AppColors.primary,
+                      fontSize: 16,
+                      color: AppColors.text,
                     ),
                   ),
-                ),
-                const Spacer(),
-                Text(
-                  _formatWhen(lesson),
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textMuted,
+                  const SizedBox(height: 4),
+                  Text(
+                    _detailsLine(lesson),
+                    style: TextStyle(fontSize: 13, color: AppColors.textMuted),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Text(
-              lesson['title']?.toString().trim().isNotEmpty == true
-                  ? '${lesson['title']}'
-                  : _instructorName(lesson),
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 16,
-                color: AppColors.text,
+                ],
               ),
             ),
-            const SizedBox(height: 4),
             Text(
-              _detailsLine(lesson),
+              _formatWhen(lesson).split(' · ').last,
               style: TextStyle(
-                fontSize: 13,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
                 color: AppColors.textMuted,
               ),
             ),
-            if (lesson['attendance'] is Map &&
-                (lesson['attendance'] as Map)['checkedInAt'] != null) ...[
-              const SizedBox(height: 6),
-              Text(
-                _attendanceLine(lesson['attendance'] as Map<String, dynamic>, l10n),
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.success,
-                ),
-              ),
-            ],
           ],
         ),
       ),
@@ -907,18 +835,18 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
                 icon: Icons.fact_check_outlined,
                 iconColor: AppColors.success,
                 iconBg: AppColors.successSoft,
-                title: l10n.lessonMyLessons,
-                subtitle: l10n.lessonMyLessonsSubtitle,
-                onTap: () => _openPage(const StudentLessonsScreen()),
+                title: l10n.attTitle,
+                subtitle: l10n.attLast30,
+                onTap: () => _openPage(const AttendanceScreen()),
               ),
               Divider(height: 1, indent: 56, color: AppColors.border),
               SettingsTile(
-                icon: Icons.quiz_outlined,
-                iconColor: AppColors.sky,
+                icon: Icons.grade_outlined,
+                iconColor: AppColors.primary,
                 iconBg: AppColors.primarySoft,
-                title: l10n.studentExamPrep,
-                subtitle: l10n.studentExamPrepSubtitle,
-                onTap: _openExamPicker,
+                title: l10n.gradesTitle,
+                subtitle: l10n.gradesSubtitle,
+                onTap: () => _openPage(const GradesScreen()),
               ),
               Divider(height: 1, indent: 56, color: AppColors.border),
               SettingsTile(

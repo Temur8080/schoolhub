@@ -6,16 +6,14 @@ import { api, getUser } from '@/lib/api';
 import { OrgProfilePanel } from '@/components/settings/OrgProfilePanel';
 import { OrgPayrollDefaultsPanel } from '@/components/settings/OrgPayrollDefaultsPanel';
 import { OrgBranchesPanel } from '@/components/settings/OrgBranchesPanel';
-import { OrgLicenseCategoriesPanel } from '@/components/settings/OrgLicenseCategoriesPanel';
-import { OrgLessonRulesPanel } from '@/components/settings/OrgLessonRulesPanel';
 import { OrgNotifyStudentsPanel } from '@/components/settings/OrgNotifyStudentsPanel';
 import { Spinner } from '@/components/ui/Spinner';
 import { PageHeader } from '@/components/ui/PageHeader';
 
-type SettingsTab = 'tashkilot' | 'ish-haqqi' | 'filiallar' | 'toifalar' | 'darslar' | 'bildirishnoma' | 'sms';
+type SettingsTab = 'tashkilot' | 'ish-haqqi' | 'filiallar' | 'bildirishnoma' | 'sms';
 
 const ORG_ADMIN_ROLES = ['DIRECTOR', 'MODERATOR'];
-const NOTIFY_ROLES = ['DIRECTOR', 'MODERATOR', 'DRIVER', 'TEACHER', 'CLASS_TEACHER'];
+const NOTIFY_ROLES = ['DIRECTOR', 'MODERATOR', 'HEAD_TEACHER', 'TEACHER', 'CLASS_TEACHER'];
 
 const ALL_TABS: Array<{
   id: SettingsTab;
@@ -28,8 +26,6 @@ const ALL_TABS: Array<{
   { id: 'tashkilot', label: 'Tashkilot', hint: 'Profil va rekvizitlar', orgAdminOnly: true },
   { id: 'ish-haqqi', label: 'Ish haqqi', hint: 'Hisoblash qoidalari', orgAdminOnly: true },
   { id: 'filiallar', label: 'Filiallar', hint: 'Filiallar ro‘yxati', orgAdminOnly: true, multibranchOnly: true },
-  { id: 'toifalar', label: 'Toifalar', hint: 'Haydovchilik toifalari', orgAdminOnly: true },
-  { id: 'darslar', label: 'Darslar', hint: 'Amaliy qo‘shish vaqti', orgAdminOnly: true },
   { id: 'bildirishnoma', label: 'Bildirishnoma', hint: 'Ilova ichida xabar', notifyOnly: true },
   { id: 'sms', label: 'SMS', hint: 'Telefon raqamiga SMS', notifyOnly: true },
 ];
@@ -46,14 +42,6 @@ const TAB_TITLES: Record<SettingsTab, { title: string; description: string }> = 
   filiallar: {
     title: 'Filiallar',
     description: 'Filiallar ro‘yxati (qo‘shish — Super Admin)',
-  },
-  toifalar: {
-    title: 'Haydovchilik toifalari',
-    description: 'O‘quvchi va mashinalar uchun toifa ro‘yxati',
-  },
-  darslar: {
-    title: 'Darslar',
-    description: 'Amaliy mashg‘ulot qo‘shish uchun vaqt chegarasi (hamma uchun)',
   },
   bildirishnoma: {
     title: 'Bildirishnoma',
@@ -186,8 +174,6 @@ function SettingsPageInner() {
         {tab === 'tashkilot' && isOrgAdmin && <OrgProfilePanel orgId={orgId} />}
         {tab === 'ish-haqqi' && isOrgAdmin && <OrgPayrollDefaultsPanel orgId={orgId} />}
         {tab === 'filiallar' && isOrgAdmin && isMultiBranch && <OrgBranchesPanel />}
-        {tab === 'toifalar' && isOrgAdmin && <OrgLicenseCategoriesPanel orgId={orgId} />}
-        {tab === 'darslar' && isOrgAdmin && <OrgLessonRulesPanel orgId={orgId} />}
         {tab === 'bildirishnoma' && canNotify && <OrgNotifyStudentsPanel channel="inApp" />}
         {tab === 'sms' && canNotify && <OrgNotifyStudentsPanel channel="sms" />}
       </div>

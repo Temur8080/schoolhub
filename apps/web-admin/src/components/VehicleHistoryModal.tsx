@@ -30,7 +30,7 @@ interface HistoryData {
     plateNumber: string;
     brand?: string | null;
     model?: string | null;
-    assignedInstructor?: {
+    assignedDriver?: {
       firstName: string;
       lastName: string;
     } | null;
@@ -175,15 +175,15 @@ export default function VehicleHistoryModal({
   const offRouteInRange = data?.events.filter((e) => e.eventType === 'OFF_ROUTE').length ?? 0;
   const vehicleMeta = data?.vehicle;
   const carLabel = [vehicleMeta?.brand, vehicleMeta?.model].filter(Boolean).join(' ');
-  const instructor = vehicleMeta?.assignedInstructor
-    ? `${vehicleMeta.assignedInstructor.firstName} ${vehicleMeta.assignedInstructor.lastName}`
+  const instructor = vehicleMeta?.assignedDriver
+    ? `${vehicleMeta.assignedDriver.firstName} ${vehicleMeta.assignedDriver.lastName}`
     : '—';
   const routeName = vehicleMeta?.defaultRoute?.name ?? '—';
 
   return (
     <Modal
-      title={`Mashina tarixi — ${plateNumber}`}
-      subtitle={[carLabel || null, `Xodim: ${instructor}`, `Marshrut: ${routeName}`]
+      title={`Avtobus tarixi — ${plateNumber}`}
+      subtitle={[carLabel || null, `Haydovchi: ${instructor}`, `Marshrut: ${routeName}`]
         .filter(Boolean)
         .join(' · ')}
       onClose={onClose}

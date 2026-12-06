@@ -233,7 +233,7 @@ export default function FuelLocationsPanel({ branchId = '' }: {
         <div>
           <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Yoqilg&apos;i quyish joylari</h3>
           <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
-            Mashina belgilangan joyga kirganda avtomatik qayd etiladi. Joyga bosing — kunlik kirishlar.
+            Avtobus belgilangan joyga kirganda avtomatik qayd etiladi. Joyga bosing — kunlik kirishlar.
           </p>
         </div>
         {canMutate && <ToolbarAddButton label="Joy qo‘shish" onClick={openCreate} />}
@@ -291,7 +291,7 @@ export default function FuelLocationsPanel({ branchId = '' }: {
       {visitsLoc && (
         <Modal
           title={visitsLoc.name}
-          subtitle="Qaysi mashina necha marta va qachon kirgani"
+          subtitle="Qaysi avtobus necha marta va qachon kirgani"
           onClose={closeVisits}
           size="lg"
           footer={(
@@ -310,7 +310,7 @@ export default function FuelLocationsPanel({ branchId = '' }: {
             {visits && (
               <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <span style={{ fontSize: 12, fontWeight: 700, padding: '6px 10px', borderRadius: 8, background: '#EFF6FF', color: '#1D4ED8' }}>
-                  {visits.uniqueVehicles} ta mashina
+                  {visits.uniqueVehicles} ta avtobus
                 </span>
                 <span style={{ fontSize: 12, fontWeight: 700, padding: '6px 10px', borderRadius: 8, background: '#F0FDF4', color: '#166534' }}>
                   {visits.totalVisits} ta kirish
@@ -324,7 +324,7 @@ export default function FuelLocationsPanel({ branchId = '' }: {
           {visitsLoading && !visits ? (
             <p className="cell-muted">Yuklanmoqda...</p>
           ) : !visits?.vehicles.length ? (
-            <div className="card card-pad cell-muted">Bu kunda hali hech qaysi mashina kirmagan</div>
+            <div className="card card-pad cell-muted">Bu kunda hali hech qaysi avtobus kirmagan</div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {visits.vehicles.map((row, i) => {
@@ -384,7 +384,7 @@ export default function FuelLocationsPanel({ branchId = '' }: {
                               }}
                             >
                               <span style={{ fontWeight: 600 }}><span className="list-no">{ei + 1}</span>{formatTime(entry.enteredAt)}</span>
-                              <span style={{ color: '#64748b' }}>{instructor || 'Instructor nomaʼlum'}</span>
+                              <span style={{ color: '#64748b' }}>{instructor || 'Haydovchi nomaʼlum'}</span>
                             </div>
                           );
                         })}

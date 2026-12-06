@@ -10,16 +10,14 @@ const GPS_ALERT_TITLES: Record<GpsAlertType, string> = {
     DEVICE_OFFLINE: 'GPS offline',
     GEOFENCE_EXIT: 'Geozona chiqish',
     PERSONAL_USE: 'Shaxsiy foydalanish',
-    PRACTICE_AREA_ENTER: 'Mashq poligoni',
 };
 const GPS_ALERT_SELF_BODY: Partial<Record<GpsAlertType, string>> = {
-    OFF_ROUTE: 'Avtomobil yo‘lidan chiqib ketdingiz',
+    OFF_ROUTE: 'Avtobus yo‘ldan chiqib ketdi',
     SPEEDING: 'Tezlik limiti oshirildi',
     FUEL_VISIT: 'Yoqilg‘i punktiga tashrif',
     DEVICE_OFFLINE: 'GPS signal yo‘qoldi',
     GEOFENCE_EXIT: 'Siz geozonadan chiqdingiz',
     PERSONAL_USE: 'Shaxsiy foydalanish aniqlandi',
-    PRACTICE_AREA_ENTER: 'Mashq poligoniga yetib keldingiz',
 };
 export const NOTIFICATION_INBOX_ROLES: UserRole[] = [
     UserRole.DIRECTOR,
@@ -32,6 +30,7 @@ export const NOTIFICATION_INBOX_ROLES: UserRole[] = [
     UserRole.MECHANIC,
     UserRole.MARKETOLOG,
     UserRole.STUDENT,
+    UserRole.PARENT,
     UserRole.SUPER_ADMIN,
     UserRole.SUPPORT,
 ];
@@ -96,7 +95,7 @@ export class InAppNotificationsService {
                         {
                             device: {
                                 organizationId: orgId,
-                                vehicle: { assignedInstructorId: user.sub },
+                                vehicle: { assignedDriverId: user.sub },
                             },
                         },
                     ],
@@ -109,7 +108,7 @@ export class InAppNotificationsService {
                             select: {
                                 plateNumber: true,
                                 branchId: true,
-                                assignedInstructorId: true,
+                                assignedDriverId: true,
                             },
                         },
                     },
@@ -121,7 +120,7 @@ export class InAppNotificationsService {
         if (!alerts.length)
             return;
         const isSelfTarget = (alert: (typeof alerts)[0]) => alert.userId === user.sub ||
-            alert.device.vehicle?.assignedInstructorId === user.sub;
+            alert.device.vehicle?.assignedDriverId === user.sub;
         // Faqat hali inboxda yo'q ogohlantirishlarni yozamiz (oldin har so'rovda 80 ta INSERT dublikat xato berardi)
         const existing = await this.prisma.appNotification.findMany({
             where: { userId: user.sub, gpsAlertId: { in: alerts.map((a) => a.id) } },

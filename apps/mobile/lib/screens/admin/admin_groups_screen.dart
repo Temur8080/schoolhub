@@ -9,16 +9,9 @@ import '../../widgets/list_no.dart';
 import '../../widgets/premium_card.dart';
 import 'admin_widgets.dart';
 
+/// Sinflar ro‘yxati: yaratish (daraja + harf + sinf rahbari), shartnoma yuborish, yakunlash.
 class AdminGroupsScreen extends StatefulWidget {
-  /// `intake == true` — Sinf yig‘ish (yaratish + tasdiqlash).
-  /// aks holda — tasdiqlangan Sinflar katalogi.
-  /// Qayta tayyorlash sinfsiz — `AdminRetrainingScreen`.
-  const AdminGroupsScreen({
-    super.key,
-    this.intake = false,
-  });
-
-  final bool intake;
+  const AdminGroupsScreen({super.key});
 
   @override
   State<AdminGroupsScreen> createState() => _AdminGroupsScreenState();
@@ -50,7 +43,6 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
 
   bool get _canManage => RoleAccess.canMutateGroups(_user);
   bool get _canSendContract => RoleAccess.canSendContract(_user);
-  bool get _isCatalog => !widget.intake;
 
   Future<void> _load({bool silent = false}) async {
     if (!silent) {
@@ -72,12 +64,10 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
       return;
     }
     final bq = AdminOrg.branchQuery();
-    final status = widget.intake ? 'forming' : 'confirmed';
-    const kind = 'STANDARD';
     final sep = bq.isEmpty ? '?' : '&';
     final path = bq.isEmpty
-        ? '/organizations/$orgId/groups?status=$status&kind=$kind'
-        : '/organizations/$orgId/groups$bq${sep}status=$status&kind=$kind';
+        ? '/organizations/$orgId/groups?status=confirmed'
+        : '/organizations/$orgId/groups$bq${sep}status=confirmed';
     final res = await AdminOrg.getJson(path);
     if (!mounted) return;
     if (!res.ok) {
@@ -130,8 +120,6 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
     );
     if (created == true && mounted) await _load();
   }
-
-  bool get _isIntakeMode => widget.intake;
 
   Future<void> _complete(Map<String, dynamic> group) async {
     final l10n = context.l10n;
@@ -210,55 +198,13 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
     );
   }
 
-  Future<void> _confirm(Map<String, dynamic> group) async {
-    final l10n = context.l10n;
-    final orgId = await AdminOrg.orgId();
-    if (orgId == null || !mounted) return;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.adminConfirmGroupTitle),
-        content: Text(l10n.adminConfirmGroupBodyIntake),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l10n.adminConfirmGroup),
-          ),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    final res = await AdminOrg.postJson(
-      '/organizations/$orgId/groups/${group['id']}/confirm',
-      {},
-    );
-    if (!mounted) return;
-    if (!res.ok) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(res.error ?? l10n.adminGenericError)));
-      return;
-    }
-    final sent = (res.data is Map ? (res.data as Map)['smsSent'] : null)?.toString() ?? '0';
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(l10n.adminGroupConfirmSmsSent(sent))),
-    );
-    await _load();
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return AdminPageScaffold(
-      title: widget.intake ? l10n.adminGroupIntake : l10n.groups,
-      subtitle: widget.intake
-          ? l10n.adminGroupIntakeSubtitle
-          : l10n.adminItemCount('${_items.length}'),
-      floatingActionButton: _isIntakeMode && _canManage
+      title: l10n.groups,
+      subtitle: l10n.adminItemCount('${_items.length}'),
+      floatingActionButton: _canManage
           ? FloatingActionButton(
               onPressed: _create,
               child: const Icon(Icons.add),
@@ -272,9 +218,7 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
                 Expanded(
                   child: _items.isEmpty
                       ? AdminEmpty(
-                          message: widget.intake
-                              ? l10n.adminGroupIntakeEmpty
-                              : l10n.adminGroupsEmpty,
+                          message: l10n.adminGroupsEmpty,
                           onRetry: _load,
                         )
                       : RefreshIndicator(
@@ -292,7 +236,6 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
                                   : '${leader['firstName'] ?? ''} ${leader['lastName'] ?? ''}'
                                         .trim();
                               final active = g['isActive'] != false;
-                              final isForming = g['confirmedAt'] == null;
                               final countRaw = g['studentCount'] ??
                                   g['_count']?['students'] ??
                                   0;
@@ -300,11 +243,9 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
                                   ? countRaw.toInt()
                                   : int.tryParse('$countRaw') ?? 0;
                               final count = '$countNum';
-                              final studentsLine = _isIntakeMode
+                              final studentsLine = active
                                   ? l10n.adminStudentsCount(count)
-                                  : (active
-                                      ? l10n.adminStudentsCount(count)
-                                      : '${l10n.adminStudentsCount(count)} · ${l10n.adminCompleted}');
+                                  : '${l10n.adminStudentsCount(count)} · ${l10n.adminCompleted}';
                               return PremiumCard(
                                 padding: const EdgeInsets.all(14),
                                 child: Column(
@@ -322,19 +263,7 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
                                             ),
                                           ),
                                         ),
-                                        if (_isIntakeMode &&
-                                            isForming &&
-                                            _canManage &&
-                                            countNum > 0)
-                                          IconButton(
-                                            tooltip: l10n.adminConfirmGroup,
-                                            onPressed: () => _confirm(g),
-                                            icon: const Icon(
-                                              Icons.verified_outlined,
-                                            ),
-                                          ),
-                                        if (_isCatalog &&
-                                            _canSendContract &&
+                                        if (_canSendContract &&
                                             active)
                                           IconButton(
                                             tooltip: l10n.adminSendContract,
@@ -343,24 +272,12 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
                                               Icons.description_outlined,
                                             ),
                                           ),
-                                        if (_isCatalog &&
-                                            _canManage &&
-                                            active)
+                                        if (_canManage && active)
                                           IconButton(
                                             tooltip: l10n.adminFinish,
                                             onPressed: () => _complete(g),
                                             icon: const Icon(
                                               Icons.flag_outlined,
-                                            ),
-                                          ),
-                                        if (_isIntakeMode &&
-                                            isForming &&
-                                            _canManage)
-                                          IconButton(
-                                            tooltip: l10n.adminFinish,
-                                            onPressed: () => _complete(g),
-                                            icon: const Icon(
-                                              Icons.close,
                                             ),
                                           ),
                                       ],
@@ -380,26 +297,13 @@ class _AdminGroupsScreenState extends State<AdminGroupsScreen> {
                                         color: AppColors.textMuted,
                                       ),
                                     ),
-                                    if (_isCatalog && _isOverdue(g))
+                                    if (_isOverdue(g))
                                       Text(
                                         l10n.adminGroupOverdue,
                                         style: TextStyle(
                                           fontSize: 12.5,
                                           color: AppColors.warning,
                                           fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    if (_isIntakeMode && isForming)
-                                      Text(
-                                        countNum > 0
-                                            ? l10n.adminGroupConfirmWaiting
-                                            : l10n.adminGroupIntakeEmptyHint,
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          color: countNum > 0
-                                              ? AppColors.warning
-                                              : AppColors.textMuted,
-                                          fontWeight: FontWeight.w600,
                                         ),
                                       ),
                                   ],
@@ -422,17 +326,13 @@ class _NewGroupSheet extends StatefulWidget {
   State<_NewGroupSheet> createState() => _NewGroupSheetState();
 }
 
+/// Yangi sinf: daraja (1–11) + harf → nom "7-A"; o‘quv yili — joriy (server o‘zi qo‘yadi).
 class _NewGroupSheetState extends State<_NewGroupSheet> {
-  final _name = TextEditingController();
-  final _category = TextEditingController(text: 'B');
-  final _maxStudents = TextEditingController(text: '24');
-  late final TextEditingController _start;
-  late final TextEditingController _end;
+  int _gradeLevel = 1;
+  final _letter = TextEditingController(text: 'A');
+  final _maxStudents = TextEditingController(text: '30');
   String _leaderId = '';
-  String _theoryTeacherId = '';
-  final Set<String> _instructorIds = {};
   List<Map<String, dynamic>> _leaders = [];
-  List<Map<String, dynamic>> _teachers = [];
   bool _loadingStaff = true;
   bool _saving = false;
   String? _error;
@@ -440,18 +340,11 @@ class _NewGroupSheetState extends State<_NewGroupSheet> {
   @override
   void initState() {
     super.initState();
-    final now = DateTime.now();
-    final end = now.add(const Duration(days: 120));
-    _start = TextEditingController(text: _iso(now));
-    _end = TextEditingController(text: _iso(end));
     _loadStaff();
   }
 
-  String _iso(DateTime d) =>
-      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-
   String _person(Map<String, dynamic> u) =>
-      '${u['firstName'] ?? ''} ${u['lastName'] ?? ''}'.trim();
+      '${u['lastName'] ?? ''} ${u['firstName'] ?? ''}'.trim();
 
   Future<void> _loadStaff() async {
     final orgId = await AdminOrg.orgId();
@@ -460,53 +353,19 @@ class _NewGroupSheetState extends State<_NewGroupSheet> {
       return;
     }
     final q = AdminOrg.branchQuery();
-    final results = await Future.wait([
-      AdminOrg.getJson('/organizations/$orgId/groups/leader-candidates$q'),
-      AdminOrg.getJson('/organizations/$orgId/groups/teacher-candidates$q'),
-    ]);
+    final res = await AdminOrg.getJson('/organizations/$orgId/groups/leader-candidates$q');
     if (!mounted) return;
     setState(() {
-      _leaders = AdminOrg.asList(
-        results[0].data,
-      ).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
-      _teachers = AdminOrg.asList(
-        results[1].data,
-      ).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      _leaders = AdminOrg.asList(res.data)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
       _loadingStaff = false;
     });
   }
 
-  List<Map<String, dynamic>> get _theoryTeachers => _teachers
-      .where((t) => t['role'] == 'TEACHER' || t['role'] == null)
-      .toList();
-
-  List<Map<String, dynamic>> get _instructors =>
-      _teachers.where((t) => t['role'] == 'DRIVER').toList();
-
-  Future<void> _pickDate(TextEditingController c) async {
-    final now = DateTime.now();
-    final parsed = DateTime.tryParse(c.text);
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: parsed ?? now,
-      firstDate: DateTime(now.year - 1),
-      lastDate: DateTime(now.year + 5),
-    );
-    if (picked != null) {
-      setState(() => c.text = _iso(picked));
-    }
-  }
-
   Future<void> _submit() async {
     final l10n = context.l10n;
-    if (_name.text.trim().isEmpty) {
-      setState(() => _error = l10n.adminGroupNameRequired);
-      return;
-    }
-    if (_start.text.isEmpty || _end.text.isEmpty) {
-      setState(() => _error = l10n.adminDatesRequired);
-      return;
-    }
     setState(() {
       _saving = true;
       _error = null;
@@ -520,15 +379,10 @@ class _NewGroupSheetState extends State<_NewGroupSheet> {
       return;
     }
     final body = <String, dynamic>{
-      'name': _name.text.trim(),
-      'category': _category.text.trim().isEmpty ? 'B' : _category.text.trim(),
-      'maxStudents': int.tryParse(_maxStudents.text.trim()) ?? 24,
-      'startDate': _start.text,
-      'endDate': _end.text,
-      'kind': 'STANDARD',
+      'gradeLevel': _gradeLevel,
+      if (_letter.text.trim().isNotEmpty) 'letter': _letter.text.trim().toUpperCase(),
+      'maxStudents': int.tryParse(_maxStudents.text.trim()) ?? 30,
       if (_leaderId.isNotEmpty) 'leaderId': _leaderId,
-      if (_theoryTeacherId.isNotEmpty) 'theoryTeacherId': _theoryTeacherId,
-      if (_instructorIds.isNotEmpty) 'instructorIds': _instructorIds.toList(),
     };
     final active = await AdminOrg.user();
     final bq = AdminOrg.branchQuery();
@@ -551,226 +405,116 @@ class _NewGroupSheetState extends State<_NewGroupSheet> {
 
   @override
   void dispose() {
-    _name.dispose();
-    _category.dispose();
+    _letter.dispose();
     _maxStudents.dispose();
-    _start.dispose();
-    _end.dispose();
     super.dispose();
-  }
-
-  Widget _dateField(String label, TextEditingController c) {
-    return TextField(
-      controller: c,
-      readOnly: true,
-      decoration: InputDecoration(labelText: label),
-      onTap: () => _pickDate(c),
-    );
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final theoryOptions = _theoryTeachers.isNotEmpty
-        ? _theoryTeachers
-        : _teachers;
     final bottom = MediaQuery.viewInsetsOf(context).bottom;
+    final preview = '$_gradeLevel-${_letter.text.trim().toUpperCase()}';
     return Padding(
       padding: EdgeInsets.only(bottom: bottom),
-      child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * 0.88,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l10n.adminNewGroup,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.text,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    l10n.adminNewGroupHint,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: AppColors.textMuted,
-                    ),
-                  ),
-                ],
-              ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+            child: Text(
+              '${l10n.adminNewGroup} · $preview',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.text),
             ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
-                children: [
-                  if (_error != null) ...[
-                    Text(_error!, style: TextStyle(color: AppColors.danger)),
-                    const SizedBox(height: 10),
-                  ],
-                  TextField(
-                    controller: _name,
-                    autofocus: true,
-                    decoration: InputDecoration(labelText: l10n.adminNameLabel),
-                  ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_error != null) ...[
+                  Text(_error!, style: TextStyle(color: AppColors.danger)),
                   const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _category,
-                          decoration: InputDecoration(
-                            labelText: l10n.adminCategoryLabel,
-                          ),
-                        ),
+                ],
+                Row(
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<int>(
+                        initialValue: _gradeLevel,
+                        decoration: InputDecoration(labelText: l10n.adminGradeLevelLabel),
+                        items: [
+                          for (var g = 1; g <= 11; g++)
+                            DropdownMenuItem(value: g, child: Text('$g')),
+                        ],
+                        onChanged: (v) => setState(() => _gradeLevel = v ?? 1),
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: _maxStudents,
-                          keyboardType: TextInputType.number,
-                          decoration: InputDecoration(
-                            labelText: l10n.adminMaxStudentsLabel,
-                          ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: _letter,
+                        maxLength: 2,
+                        textCapitalization: TextCapitalization.characters,
+                        decoration: InputDecoration(labelText: l10n.adminLetterLabel, counterText: ''),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: _maxStudents,
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(labelText: l10n.adminMaxStudentsLabel),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (_loadingStaff)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else
+                  DropdownButtonFormField<String>(
+                    initialValue: _leaderId,
+                    decoration: InputDecoration(labelText: l10n.adminGroupLeaderLabel),
+                    items: [
+                      DropdownMenuItem(value: '', child: Text(l10n.adminUnassigned)),
+                      ..._leaders.map(
+                        (u) => DropdownMenuItem(
+                          value: u['id']?.toString() ?? '',
+                          child: Text(_person(u)),
                         ),
                       ),
                     ],
+                    onChanged: (v) => setState(() => _leaderId = v ?? ''),
                   ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _dateField(l10n.adminStartDateLabel, _start),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(child: _dateField(l10n.adminEndDateLabel, _end)),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    l10n.adminGroupExpiryHint,
-                    style: TextStyle(fontSize: 12, color: AppColors.textMuted),
-                  ),
-                  const SizedBox(height: 16),
-                  if (_loadingStaff)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 12),
-                      child: Center(child: CircularProgressIndicator()),
-                    )
-                  else ...[
-                    DropdownButtonFormField<String>(
-                      initialValue: _leaderId.isEmpty ? '' : _leaderId,
-                      decoration: InputDecoration(
-                        labelText: l10n.adminGroupLeaderLabel,
-                      ),
-                      items: [
-                        DropdownMenuItem(
-                          value: '',
-                          child: Text(l10n.adminUnassigned),
-                        ),
-                        ..._leaders.map(
-                          (u) => DropdownMenuItem(
-                            value: u['id']?.toString() ?? '',
-                            child: Text(_person(u)),
-                          ),
-                        ),
-                      ],
-                      onChanged: (v) => setState(() => _leaderId = v ?? ''),
-                    ),
-                    const SizedBox(height: 10),
-                    DropdownButtonFormField<String>(
-                      initialValue: _theoryTeacherId.isEmpty
-                          ? ''
-                          : _theoryTeacherId,
-                      decoration: InputDecoration(
-                        labelText: l10n.adminTheoryTeacherLabel,
-                      ),
-                      items: [
-                        DropdownMenuItem(
-                          value: '',
-                          child: Text(l10n.adminUnassigned),
-                        ),
-                        ...theoryOptions.map(
-                          (u) => DropdownMenuItem(
-                            value: u['id']?.toString() ?? '',
-                            child: Text(_person(u)),
-                          ),
-                        ),
-                      ],
-                      onChanged: (v) =>
-                          setState(() => _theoryTeacherId = v ?? ''),
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      l10n.adminInstructorsPractical,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.text,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    if (_instructors.isEmpty)
-                      Text(
-                        l10n.adminNoInstructorsYet,
-                        style: TextStyle(
-                          color: AppColors.textMuted,
-                          fontSize: 13,
-                        ),
-                      )
-                    else
-                      ..._instructors.map((u) {
-                        final id = u['id']?.toString() ?? '';
-                        return CheckboxListTile(
-                          contentPadding: EdgeInsets.zero,
-                          dense: true,
-                          value: _instructorIds.contains(id),
-                          title: Text(_person(u)),
-                          onChanged: (v) {
-                            setState(() {
-                              if (v == true) {
-                                _instructorIds.add(id);
-                              } else {
-                                _instructorIds.remove(id);
-                              }
-                            });
-                          },
-                        );
-                      }),
-                  ],
-                ],
-              ),
+              ],
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: _saving
-                          ? null
-                          : () => Navigator.pop(context, false),
-                      child: Text(l10n.cancel),
-                    ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _saving ? null : () => Navigator.pop(context, false),
+                    child: Text(l10n.cancel),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: _saving ? null : _submit,
-                      child: Text(
-                        _saving ? l10n.saving : l10n.adminCreate,
-                      ),
-                    ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: _saving ? null : _submit,
+                    child: Text(_saving ? l10n.saving : l10n.adminCreate),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

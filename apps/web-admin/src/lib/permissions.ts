@@ -1,4 +1,4 @@
-export { Permission, PERMISSION_LABELS, ORG_PERMISSIONS, ROLE_LABELS, hasPermission, canManageSchedule, canOrganizePracticalSchedule, isPlatformRole, roleImpliesPermission, DIRECTOR_ONLY_PERMISSIONS, DIRECTOR_ONLY_ROLES, ROLE_DEFAULT_PERMISSIONS, } from '@schoolhub/shared';
+export { Permission, PERMISSION_LABELS, ORG_PERMISSIONS, ROLE_LABELS, hasPermission, canManageSchedule, isPlatformRole, roleImpliesPermission, DIRECTOR_ONLY_PERMISSIONS, DIRECTOR_ONLY_ROLES, ROLE_DEFAULT_PERMISSIONS, } from '@schoolhub/shared';
 import { Permission, STAFF_ROLES, ROLE_LABELS, hasPermission, isPlatformRole, roleImpliesPermission } from '@schoolhub/shared';
 export const STAFF_ROLE_OPTIONS = STAFF_ROLES.map((role) => ({
     value: role as string,
@@ -24,7 +24,7 @@ export function canAccessNav(
     return false;
 }
 
-/** Mashina / yoqilg‘i / poligon CRUD — API bilan mos. */
+/** Avtobus / yoqilg‘i CRUD — API bilan mos. */
 export function canMutateFleet(role?: string | null, permissions?: Permission[]): boolean {
     if (!role) return false;
     if (isPlatformRole(role)) return true;

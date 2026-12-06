@@ -1,16 +1,16 @@
 'use client';
-import { useEffect, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import React, { useEffect, useState } from 'react';
+import './academics.css';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { api, getUser } from '@/lib/api';
-import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
+import { PageBody, PageShell } from '@/components/ui/DataTable';
 import { RowActions } from '@/components/ui/RowActions';
-import { CloseIcon } from '@/components/ui/Modal';
+import { FormRow, FormSection, Modal } from '@/components/ui/Modal';
 
-type Tab = 'yil' | 'fanlar' | 'xonalar';
+type Tab = 'yil' | 'fanlar';
 const TABS: Array<{ id: Tab; label: string }> = [
     { id: 'yil', label: 'O‘quv yili' },
     { id: 'fanlar', label: 'Fanlar' },
-    { id: 'xonalar', label: 'Xonalar' },
 ];
 
 interface Term { id: string; number: number; name: string; startDate: string; endDate: string }
@@ -24,20 +24,22 @@ interface AcademicYear {
     _count?: { classes: number };
 }
 interface Subject { id: string; name: string; shortName?: string | null; color?: string | null; isActive: boolean; _count?: { classes: number } }
-type RoomKind = 'CLASSROOM' | 'LAB' | 'GYM' | 'OTHER';
-interface Room { id: string; name: string; capacity?: number | null; kind: RoomKind; isActive: boolean; _count?: { classes: number } }
-
-const ROOM_KIND_LABELS: Record<RoomKind, string> = {
-    CLASSROOM: 'Sinf xonasi',
-    LAB: 'Laboratoriya',
-    GYM: 'Sport zal',
-    OTHER: 'Boshqa',
-};
-
 function d(value?: string | null) {
     if (!value) return '—';
     const [y, m, day] = value.slice(0, 10).split('-');
     return `${day}.${m}.${y}`;
+}
+
+/** Bugungi kun muddatning necha foizida (0 dan kichik — boshlanmagan, 100 dan katta — tugagan). */
+function progressOf(start?: string | null, end?: string | null): number | null {
+    if (!start || !end) return null;
+    const a = Date.parse(start.slice(0, 10));
+    const b = Date.parse(end.slice(0, 10)) + 86_400_000;
+    if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) return null;
+    return ((Date.now() - a) / (b - a)) * 100;
+}
+function weeksBetween(start: string, end: string) {
+    return Math.max(0, Math.round((Date.parse(end.slice(0, 10)) - Date.parse(start.slice(0, 10))) / (7 * 86_400_000)));
 }
 
 /** Joriy sanaga qarab taklif: sentyabrdan boshlanadigan o‘quv yili. */
@@ -52,26 +54,30 @@ export default function AcademicsPage() {
     const orgId = user?.organizationId;
     const canManage = ['DIRECTOR', 'MODERATOR', 'HEAD_TEACHER', 'SUPER_ADMIN'].includes(user?.role ?? '');
     const searchParams = useSearchParams();
+    const router = useRouter();
     const initial = searchParams.get('tab');
-    const [tab, setTab] = useState<Tab>(initial === 'fanlar' || initial === 'xonalar' ? initial : 'yil');
+    const [tab, setTab] = useState<Tab>(initial === 'fanlar' ? initial : 'yil');
+    // Xonalar alohida sahifaga ko‘chdi — eski havolalar o‘sha yerga olib borsin.
+    useEffect(() => {
+        if (initial === 'xonalar') router.replace('/rooms');
+    }, [initial, router]);
     const [error, setError] = useState('');
 
     const [years, setYears] = useState<AcademicYear[]>([]);
     const [subjects, setSubjects] = useState<Subject[]>([]);
-    const [rooms, setRooms] = useState<Room[]>([]);
 
     // O‘quv yili formasi
     const [yearForm, setYearForm] = useState<null | { id?: string; name: string; startDate: string; endDate: string; isCurrent: boolean; terms: Array<{ name: string; startDate: string; endDate: string }> }>(null);
-    // Fan / xona formasi
+    // Fan formasi
     const [subjectForm, setSubjectForm] = useState<null | { id?: string; name: string; shortName: string; color: string }>(null);
-    const [roomForm, setRoomForm] = useState<null | { id?: string; name: string; capacity: string; kind: RoomKind }>(null);
     const [saving, setSaving] = useState(false);
+    const [subjectQuery, setSubjectQuery] = useState('');
+    const [subjectFilter, setSubjectFilter] = useState<'all' | 'active' | 'inactive'>('all');
 
     function load() {
         if (!orgId) return;
         api<AcademicYear[]>(`/organizations/${orgId}/academic-years`).then(setYears).catch((e) => setError(e.message));
         api<Subject[]>(`/organizations/${orgId}/subjects?all=1`).then(setSubjects).catch((e) => setError(e.message));
-        api<Room[]>(`/organizations/${orgId}/rooms`).then(setRooms).catch((e) => setError(e.message));
     }
     useEffect(() => { load(); }, [orgId]);
 
@@ -147,23 +153,13 @@ export default function AcademicsPage() {
         );
     }
 
-    // ── Xona ──
-    function saveRoom() {
-        if (!orgId || !roomForm) return;
-        const body = {
-            name: roomForm.name.trim(),
-            kind: roomForm.kind,
-            ...(roomForm.capacity ? { capacity: Number(roomForm.capacity) } : {}),
-        };
-        void run(
-            () => roomForm.id
-                ? api(`/organizations/${orgId}/rooms/${roomForm.id}`, { method: 'PATCH', body: JSON.stringify(body) })
-                : api(`/organizations/${orgId}/rooms`, { method: 'POST', body: JSON.stringify(body) }),
-            () => setRoomForm(null),
-        );
-    }
-
-    const anyModal = !!(yearForm || subjectForm || roomForm);
+    const anyModal = !!(yearForm || subjectForm);
+    const sortedYears = [...years].sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent) || b.startDate.localeCompare(a.startDate));
+    const q = subjectQuery.trim().toLowerCase();
+    const visibleSubjects = subjects
+        .filter((x) => subjectFilter === 'all' || (subjectFilter === 'active' ? x.isActive : !x.isActive))
+        .filter((x) => !q || x.name.toLowerCase().includes(q) || (x.shortName ?? '').toLowerCase().includes(q))
+        .sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.name.localeCompare(b.name));
 
     return (
         <PageShell>
@@ -171,7 +167,7 @@ export default function AcademicsPage() {
                 <div className="attendance-top__head">
                     <div className="page-head__title">
                         <h1 className="attendance-top__title">O‘quv jarayoni</h1>
-                        <p className="page-desc">O‘quv yili va choraklar, fanlar, xonalar</p>
+                        <p className="page-desc">{tab === 'yil' ? `${years.length} ta o‘quv yili${years.find((y) => y.isCurrent) ? ` · joriy: ${years.find((y) => y.isCurrent)!.name}` : ''}` : `${subjects.length} ta fan · ${subjects.filter((x) => x.isActive).length} faol`}</p>
                     </div>
                     <div className="attendance-top__filters">
                         <div className="sch-tabs" role="tablist">
@@ -183,7 +179,6 @@ export default function AcademicsPage() {
                         </div>
                         {canManage && tab === 'yil' && <button type="button" className="btn btn-primary btn-sm" onClick={newYear}>+ O‘quv yili</button>}
                         {canManage && tab === 'fanlar' && <button type="button" className="btn btn-primary btn-sm" onClick={() => { setSubjectForm({ name: '', shortName: '', color: '' }); setError(''); }}>+ Fan</button>}
-                        {canManage && tab === 'xonalar' && <button type="button" className="btn btn-primary btn-sm" onClick={() => { setRoomForm({ name: '', capacity: '', kind: 'CLASSROOM' }); setError(''); }}>+ Xona</button>}
                     </div>
                 </div>
             </div>
@@ -191,220 +186,234 @@ export default function AcademicsPage() {
                 {error && !anyModal && <div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>}
 
                 {tab === 'yil' && (
-                    <DataTable footer={`${years.length} ta o‘quv yili`}>
-                        <thead><tr><th>O‘quv yili</th><th>Muddat</th><th>Choraklar</th><th>Sinflar</th><th>Holat</th>{canManage && <th className="col-actions">Amallar</th>}</tr></thead>
-                        <tbody>
-                            {years.map((y) => (
-                                <tr key={y.id}>
-                                    <td className="cell-primary">{y.name}</td>
-                                    <td className="cell-muted cell-date">{d(y.startDate)} — {d(y.endDate)}</td>
-                                    <td>
-                                        {y.terms.map((t) => (
-                                            <div key={t.id} className="cell-muted" style={{ fontSize: 13 }}>{t.name}: {d(t.startDate)} — {d(t.endDate)}</div>
-                                        ))}
-                                    </td>
-                                    <td>{y._count?.classes ?? 0}</td>
-                                    <td>
-                                        {y.isCurrent ? <span className="badge badge-green">Joriy</span> : canManage ? (
-                                            <button type="button" className="btn btn-secondary btn-sm" disabled={saving} onClick={() => void run(() => api(`/organizations/${orgId}/academic-years/${y.id}`, { method: 'PATCH', body: JSON.stringify({ isCurrent: true }) }))}>
-                                                Joriy qilish
-                                            </button>
-                                        ) : <span className="badge badge-gray">—</span>}
-                                    </td>
-                                    {canManage && (
-                                        <td className="col-actions">
-                                            <RowActions onEdit={() => editYear(y)} onDelete={() => run(() => api(`/organizations/${orgId}/academic-years/${y.id}`, { method: 'DELETE' }))} confirmMessage={`«${y.name}» o‘quv yilini o‘chirasizmi?`} />
-                                        </td>
+                    <div className="acad-years">
+                        {sortedYears.map((y) => {
+                            const prog = progressOf(y.startDate, y.endDate);
+                            const state = prog === null ? 'unknown' : prog <= 0 ? 'upcoming' : prog >= 100 ? 'finished' : 'running';
+                            const currentTerm = y.terms.find((t) => { const p = progressOf(t.startDate, t.endDate); return p !== null && p > 0 && p < 100; });
+                            return (
+                                <article key={y.id} className={`acad-year${y.isCurrent ? ' is-current' : ''}`}>
+                                    <header className="acad-year__head">
+                                        <div>
+                                            <div className="acad-year__title">
+                                                <h3>{y.name}</h3>
+                                                {y.isCurrent && <span className="acad-chip acad-chip--primary">Joriy</span>}
+                                                {state === 'upcoming' && <span className="acad-chip">Boshlanmagan</span>}
+                                                {state === 'finished' && <span className="acad-chip">Yakunlangan</span>}
+                                            </div>
+                                            <p className="acad-year__dates">{d(y.startDate)} — {d(y.endDate)}</p>
+                                        </div>
+                                        <div className="acad-year__actions">
+                                            {!y.isCurrent && canManage && (
+                                                <button type="button" className="btn btn-secondary btn-sm" disabled={saving} onClick={() => void run(() => api(`/organizations/${orgId}/academic-years/${y.id}`, { method: 'PATCH', body: JSON.stringify({ isCurrent: true }) }))}>
+                                                    Joriy qilish
+                                                </button>
+                                            )}
+                                            {canManage && (
+                                                <RowActions onEdit={() => editYear(y)} onDelete={() => run(() => api(`/organizations/${orgId}/academic-years/${y.id}`, { method: 'DELETE' }))} confirmMessage={`«${y.name}» o‘quv yilini o‘chirasizmi?`} />
+                                            )}
+                                        </div>
+                                    </header>
+
+                                    <div className="acad-year__stats">
+                                        <div><span>Sinflar</span><strong>{y._count?.classes ?? 0}</strong></div>
+                                        <div><span>Choraklar</span><strong>{y.terms.length}</strong></div>
+                                        <div><span>Davomiyligi</span><strong>{weeksBetween(y.startDate, y.endDate)} hafta</strong></div>
+                                        <div><span>{state === 'running' ? 'Joriy chorak' : 'Holat'}</span><strong>{state === 'running' ? (currentTerm?.name ?? 'Ta’til') : state === 'upcoming' ? 'Kutilmoqda' : state === 'finished' ? 'Tugagan' : '—'}</strong></div>
+                                    </div>
+
+                                    {y.terms.length > 0 && (
+                                        <div className="acad-terms">
+                                            {y.terms.map((t) => {
+                                                const p = progressOf(t.startDate, t.endDate) ?? 0;
+                                                const tState = p >= 100 ? 'is-done' : p > 0 ? 'is-now' : '';
+                                                return (
+                                                    <div key={t.id} className={`acad-term ${tState}`}>
+                                                        <div className="acad-term__bar"><span style={{ width: `${Math.max(0, Math.min(100, p))}%` }} /></div>
+                                                        <div className="acad-term__name">{t.name}</div>
+                                                        <div className="acad-term__dates">{d(t.startDate)} — {d(t.endDate)}</div>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
                                     )}
-                                </tr>
-                            ))}
-                            {!years.length && <tr><td colSpan={6} className="empty empty--state">O‘quv yili kiritilmagan</td></tr>}
-                        </tbody>
-                    </DataTable>
+                                    {state === 'running' && prog !== null && (
+                                        <p className="acad-year__progress">O‘quv yilining <strong>{Math.round(prog)}%</strong> o‘tdi</p>
+                                    )}
+                                </article>
+                            );
+                        })}
+                        {!years.length && (
+                            <div className="acad-empty">
+                                <strong>O‘quv yili kiritilmagan</strong>
+                                <p>Sinflar, jadval va jurnal o‘quv yiliga bog‘lanadi — avval o‘quv yilini qo‘shing.</p>
+                                {canManage && <button type="button" className="btn btn-primary btn-sm" onClick={newYear}>+ O‘quv yili</button>}
+                            </div>
+                        )}
+                    </div>
                 )}
 
                 {tab === 'fanlar' && (
-                    <DataTable footer={`${subjects.length} ta fan`}>
-                        <thead><tr><th>Fan</th><th>Qisqa nomi</th><th>Sinflar</th><th>Holat</th>{canManage && <th className="col-actions">Amallar</th>}</tr></thead>
-                        <tbody>
-                            {subjects.map((s) => (
-                                <tr key={s.id}>
-                                    <td className="cell-primary">
-                                        <span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 3, marginRight: 8, background: s.color || '#94a3b8' }} aria-hidden />
-                                        {s.name}
-                                    </td>
-                                    <td className="cell-muted">{s.shortName || '—'}</td>
-                                    <td>{s._count?.classes ?? 0}</td>
-                                    <td>
-                                        {canManage ? (
-                                            <button type="button" className={`badge ${s.isActive ? 'badge-green' : 'badge-gray'}`} style={{ border: 0, cursor: 'pointer' }} disabled={saving} title="Holatni almashtirish" onClick={() => void run(() => api(`/organizations/${orgId}/subjects/${s.id}`, { method: 'PATCH', body: JSON.stringify({ isActive: !s.isActive }) }))}>
-                                                {s.isActive ? 'Faol' : 'Nofaol'}
-                                            </button>
-                                        ) : <span className={`badge ${s.isActive ? 'badge-green' : 'badge-gray'}`}>{s.isActive ? 'Faol' : 'Nofaol'}</span>}
-                                    </td>
-                                    {canManage && (
-                                        <td className="col-actions">
-                                            <RowActions onEdit={() => { setSubjectForm({ id: s.id, name: s.name, shortName: s.shortName ?? '', color: s.color ?? '' }); setError(''); }} onDelete={() => run(() => api(`/organizations/${orgId}/subjects/${s.id}`, { method: 'DELETE' }))} confirmMessage={`«${s.name}» fanini o‘chirasizmi?`} />
-                                        </td>
-                                    )}
-                                </tr>
-                            ))}
-                            {!subjects.length && <tr><td colSpan={5} className="empty empty--state">Fanlar kiritilmagan</td></tr>}
-                        </tbody>
-                    </DataTable>
+                    <>
+                        <div className="acad-toolbar">
+                            <input className="input acad-search" type="search" placeholder="Fan qidirish..." value={subjectQuery} onChange={(e) => setSubjectQuery(e.target.value)} aria-label="Fan qidirish" />
+                            <div className="sch-tabs" role="tablist" aria-label="Holat">
+                                {([['all', `Barchasi ${subjects.length}`], ['active', `Faol ${subjects.filter((x) => x.isActive).length}`], ['inactive', `Nofaol ${subjects.filter((x) => !x.isActive).length}`]] as const).map(([key, label]) => (
+                                    <button key={key} type="button" role="tab" aria-selected={subjectFilter === key} className={`sch-tab${subjectFilter === key ? ' is-active' : ''}`} onClick={() => setSubjectFilter(key)}>{label}</button>
+                                ))}
+                            </div>
+                        </div>
+                        <div className="acad-subjects">
+                            {visibleSubjects.map((s) => {
+                                const color = s.color || '#94a3b8';
+                                return (
+                                    <article key={s.id} className={`acad-subject${s.isActive ? '' : ' is-inactive'}`} style={{ '--subject': color } as React.CSSProperties}>
+                                        <span className="acad-subject__avatar" aria-hidden>{(s.shortName || s.name).slice(0, 3)}</span>
+                                        <div className="acad-subject__body">
+                                            <div className="acad-subject__name">{s.name}</div>
+                                            <div className="acad-subject__meta">
+                                                {(s._count?.classes ?? 0) > 0 ? `${s._count?.classes} ta sinfda` : 'Sinfga biriktirilmagan'}
+                                                {s.shortName ? ` · ${s.shortName}` : ''}
+                                            </div>
+                                        </div>
+                                        <div className="acad-subject__side">
+                                            {canManage ? (
+                                                <button
+                                                    type="button"
+                                                    role="switch"
+                                                    aria-checked={s.isActive}
+                                                    className={`acad-switch${s.isActive ? ' is-on' : ''}`}
+                                                    disabled={saving}
+                                                    title={s.isActive ? 'Faol — o‘chirish uchun bosing' : 'Nofaol — yoqish uchun bosing'}
+                                                    aria-label={`${s.name}: ${s.isActive ? 'faol' : 'nofaol'}`}
+                                                    onClick={() => void run(() => api(`/organizations/${orgId}/subjects/${s.id}`, { method: 'PATCH', body: JSON.stringify({ isActive: !s.isActive }) }))}
+                                                >
+                                                    <span />
+                                                </button>
+                                            ) : <span className={`badge ${s.isActive ? 'badge-green' : 'badge-gray'}`}>{s.isActive ? 'Faol' : 'Nofaol'}</span>}
+                                            {canManage && (
+                                                <RowActions onEdit={() => { setSubjectForm({ id: s.id, name: s.name, shortName: s.shortName ?? '', color: s.color ?? '' }); setError(''); }} onDelete={() => run(() => api(`/organizations/${orgId}/subjects/${s.id}`, { method: 'DELETE' }))} confirmMessage={`«${s.name}» fanini o‘chirasizmi?`} />
+                                            )}
+                                        </div>
+                                    </article>
+                                );
+                            })}
+                            {canManage && subjectFilter !== 'inactive' && !subjectQuery && (
+                                <button type="button" className="acad-subject acad-subject--add" onClick={() => { setSubjectForm({ name: '', shortName: '', color: '' }); setError(''); }}>
+                                    + Fan qo‘shish
+                                </button>
+                            )}
+                        </div>
+                        {!visibleSubjects.length && (
+                            <div className="acad-empty">
+                                <strong>{subjects.length ? 'Hech narsa topilmadi' : 'Fanlar kiritilmagan'}</strong>
+                                <p>{subjects.length ? 'Qidiruv yoki filterni o‘zgartiring.' : 'Jadval tuzish uchun avval maktabda o‘qitiladigan fanlarni qo‘shing.'}</p>
+                            </div>
+                        )}
+                    </>
                 )}
 
-                {tab === 'xonalar' && (
-                    <DataTable footer={`${rooms.length} ta xona`}>
-                        <thead><tr><th>Xona</th><th>Turi</th><th>Sig‘imi</th><th>Sinflar</th>{canManage && <th className="col-actions">Amallar</th>}</tr></thead>
-                        <tbody>
-                            {rooms.map((r) => (
-                                <tr key={r.id}>
-                                    <td className="cell-primary">{r.name}</td>
-                                    <td>{ROOM_KIND_LABELS[r.kind]}</td>
-                                    <td>{r.capacity ?? '—'}</td>
-                                    <td>{r._count?.classes ?? 0}</td>
-                                    {canManage && (
-                                        <td className="col-actions">
-                                            <RowActions onEdit={() => { setRoomForm({ id: r.id, name: r.name, capacity: r.capacity ? String(r.capacity) : '', kind: r.kind }); setError(''); }} onDelete={() => run(() => api(`/organizations/${orgId}/rooms/${r.id}`, { method: 'DELETE' }))} confirmMessage={`«${r.name}» xonasini o‘chirasizmi? Unga bog‘langan sinflar xonasiz qoladi.`} />
-                                        </td>
-                                    )}
-                                </tr>
-                            ))}
-                            {!rooms.length && <tr><td colSpan={5} className="empty empty--state">Xonalar kiritilmagan</td></tr>}
-                        </tbody>
-                    </DataTable>
-                )}
             </PageBody>
 
             {yearForm && (
-                <div className="modal-overlay" onClick={() => setYearForm(null)} role="presentation">
-                    <div className="modal-panel group-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="year-title">
-                        <div className="modal-header">
-                            <h2 id="year-title" style={{ margin: 0, fontWeight: 700 }}>{yearForm.id ? 'O‘quv yilini tahrirlash' : 'Yangi o‘quv yili'}</h2>
-                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setYearForm(null)} aria-label="Yopish"><CloseIcon /></button>
-                        </div>
-                        <div className="group-modal__body">
-                            {error && <div className="alert alert-error">{error}</div>}
-                            <section className="group-modal__section">
-                                <div>
-                                    <label className="field-label">Nomi <span className="req">*</span></label>
-                                    <input className="input" value={yearForm.name} onChange={(e) => setYearForm((f) => f && ({ ...f, name: e.target.value }))} />
-                                </div>
-                                <div className="group-modal__row">
-                                    <div>
-                                        <label className="field-label">Boshlanishi</label>
-                                        <input className="input" type="date" value={yearForm.startDate} onChange={(e) => setYearForm((f) => f && ({ ...f, startDate: e.target.value }))} />
-                                    </div>
-                                    <div>
-                                        <label className="field-label">Tugashi</label>
-                                        <input className="input" type="date" value={yearForm.endDate} onChange={(e) => setYearForm((f) => f && ({ ...f, endDate: e.target.value }))} />
-                                    </div>
-                                </div>
-                                <label className="group-modal__check">
-                                    <input type="checkbox" checked={yearForm.isCurrent} onChange={(e) => setYearForm((f) => f && ({ ...f, isCurrent: e.target.checked }))} />
-                                    <span>Joriy o‘quv yili</span>
-                                </label>
-                            </section>
-                            <section className="group-modal__section">
-                                <h3 className="group-modal__section-title">Choraklar</h3>
-                                {yearForm.terms.length === 0 ? (
-                                    <p className="group-modal__hint">
-                                        {yearForm.id ? 'Choraklar o‘zgarmaydi.' : 'Yil avtomatik 4 ta teng chorakka bo‘linadi.'}{' '}
-                                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setYearForm((f) => f && ({ ...f, terms: [1, 2, 3, 4].map((n) => ({ name: `${n}-chorak`, startDate: '', endDate: '' })) }))}>
-                                            Sanalarni qo‘lda kiritish
-                                        </button>
-                                    </p>
-                                ) : yearForm.terms.map((t, i) => (
-                                    <div key={i} className="group-modal__row">
-                                        <div>
-                                            <label className="field-label">{t.name} boshlanishi</label>
-                                            <input className="input" type="date" value={t.startDate} onChange={(e) => setYearForm((f) => f && ({ ...f, terms: f.terms.map((x, j) => j === i ? { ...x, startDate: e.target.value } : x) }))} />
-                                        </div>
-                                        <div>
-                                            <label className="field-label">{t.name} tugashi</label>
-                                            <input className="input" type="date" value={t.endDate} onChange={(e) => setYearForm((f) => f && ({ ...f, terms: f.terms.map((x, j) => j === i ? { ...x, endDate: e.target.value } : x) }))} />
-                                        </div>
-                                    </div>
-                                ))}
-                            </section>
-                        </div>
-                        <div className="group-modal__footer">
+                <Modal
+                    title={yearForm.id ? 'O‘quv yilini tahrirlash' : 'Yangi o‘quv yili'}
+                    subtitle="Nomi, muddati va choraklar"
+                    onClose={() => setYearForm(null)}
+                    closeDisabled={saving}
+                    size="md"
+                    footer={(
+                        <>
+                            <button type="button" className="btn btn-secondary" onClick={() => setYearForm(null)} disabled={saving}>Bekor</button>
                             <button type="button" className="btn btn-primary" onClick={saveYear} disabled={saving || !yearForm.name.trim() || !yearForm.startDate || !yearForm.endDate || yearForm.terms.some((t) => !t.startDate || !t.endDate)}>
-                                {saving ? 'Saqlanmoqda...' : 'Saqlash'}
+                                {saving ? 'Saqlanmoqda...' : yearForm.id ? 'Saqlash' : 'Yaratish'}
                             </button>
+                        </>
+                    )}
+                >
+                    {error && <div className="alert alert-error">{error}</div>}
+                    <FormSection title="Asosiy">
+                        <div>
+                            <label className="field-label">Nomi <span className="req">*</span></label>
+                            <input className="input" value={yearForm.name} onChange={(e) => setYearForm((f) => f && ({ ...f, name: e.target.value }))} placeholder="2026–2027" />
                         </div>
-                    </div>
-                </div>
+                        <FormRow>
+                            <div>
+                                <label className="field-label">Boshlanishi <span className="req">*</span></label>
+                                <input className="input" type="date" value={yearForm.startDate} onChange={(e) => setYearForm((f) => f && ({ ...f, startDate: e.target.value }))} />
+                            </div>
+                            <div>
+                                <label className="field-label">Tugashi <span className="req">*</span></label>
+                                <input className="input" type="date" value={yearForm.endDate} onChange={(e) => setYearForm((f) => f && ({ ...f, endDate: e.target.value }))} />
+                            </div>
+                        </FormRow>
+                        <label className="form-modal__check">
+                            <input type="checkbox" checked={yearForm.isCurrent} onChange={(e) => setYearForm((f) => f && ({ ...f, isCurrent: e.target.checked }))} />
+                            <span>Joriy o‘quv yili</span>
+                        </label>
+                    </FormSection>
+                    <FormSection
+                        title="Choraklar"
+                        hint={yearForm.terms.length === 0 ? (yearForm.id ? 'Choraklar o‘zgarmaydi.' : 'Yil avtomatik 4 ta teng chorakka bo‘linadi.') : undefined}
+                    >
+                        {yearForm.terms.length === 0 ? (
+                            <div>
+                                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setYearForm((f) => f && ({ ...f, terms: [1, 2, 3, 4].map((n) => ({ name: `${n}-chorak`, startDate: '', endDate: '' })) }))}>
+                                    Sanalarni qo‘lda kiritish
+                                </button>
+                            </div>
+                        ) : yearForm.terms.map((t, i) => (
+                            <FormRow key={i}>
+                                <div>
+                                    <label className="field-label">{t.name} boshlanishi</label>
+                                    <input className="input" type="date" value={t.startDate} onChange={(e) => setYearForm((f) => f && ({ ...f, terms: f.terms.map((x, j) => j === i ? { ...x, startDate: e.target.value } : x) }))} />
+                                </div>
+                                <div>
+                                    <label className="field-label">{t.name} tugashi</label>
+                                    <input className="input" type="date" value={t.endDate} onChange={(e) => setYearForm((f) => f && ({ ...f, terms: f.terms.map((x, j) => j === i ? { ...x, endDate: e.target.value } : x) }))} />
+                                </div>
+                            </FormRow>
+                        ))}
+                    </FormSection>
+                </Modal>
             )}
 
             {subjectForm && (
-                <div className="modal-overlay" onClick={() => setSubjectForm(null)} role="presentation">
-                    <div className="modal-panel group-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="subject-title">
-                        <div className="modal-header">
-                            <h2 id="subject-title" style={{ margin: 0, fontWeight: 700 }}>{subjectForm.id ? 'Fanni tahrirlash' : 'Yangi fan'}</h2>
-                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSubjectForm(null)} aria-label="Yopish"><CloseIcon /></button>
+                <Modal
+                    title={subjectForm.id ? 'Fanni tahrirlash' : 'Yangi fan'}
+                    subtitle="Jadval va jurnalda ko‘rinadigan nom va rang"
+                    onClose={() => setSubjectForm(null)}
+                    closeDisabled={saving}
+                    size="sm"
+                    footer={(
+                        <>
+                            <button type="button" className="btn btn-secondary" onClick={() => setSubjectForm(null)} disabled={saving}>Bekor</button>
+                            <button type="button" className="btn btn-primary" onClick={saveSubject} disabled={saving || !subjectForm.name.trim()}>
+                                {saving ? 'Saqlanmoqda...' : subjectForm.id ? 'Saqlash' : 'Qo‘shish'}
+                            </button>
+                        </>
+                    )}
+                >
+                    {error && <div className="alert alert-error">{error}</div>}
+                    <FormSection>
+                        <div>
+                            <label className="field-label">Nomi <span className="req">*</span></label>
+                            <input className="input" maxLength={80} value={subjectForm.name} onChange={(e) => setSubjectForm((f) => f && ({ ...f, name: e.target.value }))} placeholder="Matematika" />
                         </div>
-                        <div className="group-modal__body">
-                            {error && <div className="alert alert-error">{error}</div>}
-                            <section className="group-modal__section">
-                                <div>
-                                    <label className="field-label">Nomi <span className="req">*</span></label>
-                                    <input className="input" maxLength={80} value={subjectForm.name} onChange={(e) => setSubjectForm((f) => f && ({ ...f, name: e.target.value }))} placeholder="Matematika" />
-                                </div>
-                                <div className="group-modal__row">
-                                    <div>
-                                        <label className="field-label">Qisqa nomi</label>
-                                        <input className="input" maxLength={12} value={subjectForm.shortName} onChange={(e) => setSubjectForm((f) => f && ({ ...f, shortName: e.target.value }))} placeholder="Mat" />
-                                    </div>
-                                    <div>
-                                        <label className="field-label">Rangi (jadvalda)</label>
-                                        <input className="input" type="color" value={subjectForm.color || '#2563eb'} onChange={(e) => setSubjectForm((f) => f && ({ ...f, color: e.target.value }))} />
-                                    </div>
-                                </div>
-                            </section>
-                        </div>
-                        <div className="group-modal__footer">
-                            <button type="button" className="btn btn-primary" onClick={saveSubject} disabled={saving || !subjectForm.name.trim()}>{saving ? 'Saqlanmoqda...' : 'Saqlash'}</button>
-                        </div>
-                    </div>
-                </div>
+                        <FormRow>
+                            <div>
+                                <label className="field-label">Qisqa nomi</label>
+                                <input className="input" maxLength={12} value={subjectForm.shortName} onChange={(e) => setSubjectForm((f) => f && ({ ...f, shortName: e.target.value }))} placeholder="Mat" />
+                            </div>
+                            <div>
+                                <label className="field-label">Rangi (jadvalda)</label>
+                                <input className="input input-color" type="color" value={subjectForm.color || '#2563eb'} onChange={(e) => setSubjectForm((f) => f && ({ ...f, color: e.target.value }))} />
+                            </div>
+                        </FormRow>
+                    </FormSection>
+                </Modal>
             )}
 
-            {roomForm && (
-                <div className="modal-overlay" onClick={() => setRoomForm(null)} role="presentation">
-                    <div className="modal-panel group-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="room-title">
-                        <div className="modal-header">
-                            <h2 id="room-title" style={{ margin: 0, fontWeight: 700 }}>{roomForm.id ? 'Xonani tahrirlash' : 'Yangi xona'}</h2>
-                            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRoomForm(null)} aria-label="Yopish"><CloseIcon /></button>
-                        </div>
-                        <div className="group-modal__body">
-                            {error && <div className="alert alert-error">{error}</div>}
-                            <section className="group-modal__section">
-                                <div>
-                                    <label className="field-label">Nomi <span className="req">*</span></label>
-                                    <input className="input" maxLength={60} value={roomForm.name} onChange={(e) => setRoomForm((f) => f && ({ ...f, name: e.target.value }))} placeholder="204-xona" />
-                                </div>
-                                <div className="group-modal__row">
-                                    <div>
-                                        <label className="field-label">Turi</label>
-                                        <select className="select" value={roomForm.kind} onChange={(e) => setRoomForm((f) => f && ({ ...f, kind: e.target.value as RoomKind }))}>
-                                            {(Object.keys(ROOM_KIND_LABELS) as RoomKind[]).map((k) => <option key={k} value={k}>{ROOM_KIND_LABELS[k]}</option>)}
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label className="field-label">Sig‘imi</label>
-                                        <input className="input" type="number" min={1} max={500} value={roomForm.capacity} onChange={(e) => setRoomForm((f) => f && ({ ...f, capacity: e.target.value }))} />
-                                    </div>
-                                </div>
-                            </section>
-                        </div>
-                        <div className="group-modal__footer">
-                            <button type="button" className="btn btn-primary" onClick={saveRoom} disabled={saving || !roomForm.name.trim()}>{saving ? 'Saqlanmoqda...' : 'Saqlash'}</button>
-                        </div>
-                    </div>
-                </div>
-            )}
         </PageShell>
     );
 }

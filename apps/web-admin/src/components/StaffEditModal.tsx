@@ -367,7 +367,7 @@ export function StaffFormModal({
                 }}
                 required={!isEdit}
                 disabled={loading}
-                placeholder="Masalan: Instructor"
+                placeholder="Masalan: Matematika o‘qituvchisi"
               />
             </div>
           </FormRow>

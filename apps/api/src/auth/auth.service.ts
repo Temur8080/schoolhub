@@ -26,6 +26,7 @@ const PANEL_ROLES: PrismaUserRole[] = [
     PrismaUserRole.HEAD_TEACHER,
 ];
 const APP_ROLES: PrismaUserRole[] = [
+    PrismaUserRole.PARENT,
     PrismaUserRole.STUDENT,
     PrismaUserRole.DRIVER,
     PrismaUserRole.MECHANIC,

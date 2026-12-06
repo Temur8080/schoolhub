@@ -249,14 +249,14 @@ export default function VehicleServicePanel({
         <div className="svc">
             <div className="svc-toolbar">
                 <div>
-                    <label className="field-label" htmlFor="svc-vehicle">Mashina</label>
+                    <label className="field-label" htmlFor="svc-vehicle">Avtobus</label>
                     <select
                         id="svc-vehicle"
                         className="select"
                         value={vehicleId}
                         onChange={(e) => setVehicleId(e.target.value)}
                     >
-                        <option value="">Barcha mashinalar</option>
+                        <option value="">Barcha avtobuslar</option>
                         {vehicles.map((v) => (
                             <option key={v.id} value={v.id}>{vehicleLabel(v)}</option>
                         ))}
@@ -299,7 +299,7 @@ export default function VehicleServicePanel({
                     </>
                 ) : (
                     <div className="pay-kpi">
-                        <span>Mashinalar</span>
+                        <span>Avtobuslar</span>
                         <strong>{vehicles.length}</strong>
                     </div>
                 )}
@@ -314,7 +314,7 @@ export default function VehicleServicePanel({
                         <tr>
                             <th className="col-no">№</th>
                             <th>Sana</th>
-                            {!selected && <th>Mashina</th>}
+                            {!selected && <th>Avtobus</th>}
                             <th>Turi</th>
                             <th>Izoh</th>
                             <th>Km</th>
@@ -363,7 +363,7 @@ export default function VehicleServicePanel({
             {open && (
                 <Modal
                     title="Servis yozuvi"
-                    subtitle={formCar ? vehicleLabel(formCar) : 'Mashina va turini tanlang'}
+                    subtitle={formCar ? vehicleLabel(formCar) : 'Avtobus va turini tanlang'}
                     onClose={() => { if (!saving) setOpen(false); }}
                     closeDisabled={saving}
                     size="md"
@@ -380,7 +380,7 @@ export default function VehicleServicePanel({
                         {!vehicleId && (
                             <FormRow cols={2}>
                                 <div>
-                                    <label className="field-label">Mashina</label>
+                                    <label className="field-label">Avtobus</label>
                                     <select className="select" value={form.vehicleId} onChange={(e) => onFormVehicle(e.target.value)}>
                                         {vehicles.map((v) => (
                                             <option key={v.id} value={v.id}>{vehicleLabel(v)}</option>

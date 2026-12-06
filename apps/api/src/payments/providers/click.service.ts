@@ -3,6 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { PaymentProvider, PaymentStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PlatformSettingsService } from '../../platform/platform-settings.service';
+import { allocateStudentInvoices } from '../../billing/invoice-allocation.util';
 
 export type OrgClickCreds = {
     organizationId: string;
@@ -441,6 +442,7 @@ export class ClickPaymentService {
                     where: { id: studentId },
                     data: { paidAmount: { increment: clickTxn.payment.amount } },
                 });
+                await allocateStudentInvoices(tx, studentId);
             }
             return {
                 click_trans_id: params.clickTransId || clickTxn.clickTransId,

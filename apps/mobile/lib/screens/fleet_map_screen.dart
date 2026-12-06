@@ -12,6 +12,7 @@ import '../services/api_client.dart';
 import '../services/osrm_service.dart';
 import '../services/sse_client.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
 import '../utils/map_layout.dart';
 import '../widgets/fleet_live_markers.dart';
 import '../widgets/fleet_map_widgets.dart';
@@ -530,7 +531,7 @@ class _FleetMapScreenState extends State<FleetMapScreen> {
                     width: double.infinity,
                     child: FilledButton.icon(
                       style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(48),
+                        minimumSize: const Size.fromHeight(AppSpacing.controlHeight),
                       ),
                       onPressed: () {
                         launchUrl(Uri.parse('tel:$cleanPhone'));
