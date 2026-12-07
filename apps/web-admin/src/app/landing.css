@@ -232,6 +232,49 @@
 .lp-final h2 { font-family: 'Syne', sans-serif; font-size: clamp(24px, 3vw, 34px); color: #fff; }
 .lp-final p { margin-top: 10px; font-size: 16px; }
 
+/* ── Bog‘lanish va buyurtma ── */
+.lp-lead-grid { display: grid; grid-template-columns: 1.65fr 1fr; gap: 40px; align-items: start; }
+.lp-lead-card { padding: 34px; border-radius: 22px; background: #f3f5fd; border: 1px solid #e3e8f4; }
+.lp-lead-tabs { display: inline-flex; gap: 4px; padding: 5px; border-radius: 14px; background: #e6eaf5; margin-bottom: 24px; }
+.lp-lead-tabs button {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 10px 18px; border: 0; border-radius: 10px; cursor: pointer;
+  background: transparent; color: var(--lp-muted); font: inherit; font-weight: 600; font-size: 15px;
+}
+.lp-lead-tabs button.is-active { background: #fff; color: #1d4ed8; box-shadow: 0 2px 8px rgba(15, 23, 42, .08); }
+.lp-lead-form { display: grid; gap: 18px; }
+.lp-lead-form label { display: grid; gap: 8px; }
+.lp-lead-form label > span { font-size: 14.5px; font-weight: 600; }
+.lp-lead-form input, .lp-lead-form textarea {
+  width: 100%; padding: 13px 16px; border-radius: 12px;
+  border: 1px solid var(--lp-line); background: #fff; color: var(--lp-ink);
+  font: inherit; font-size: 15.5px; outline: none; transition: border-color .15s, box-shadow .15s;
+}
+.lp-lead-form textarea { resize: vertical; min-height: 90px; }
+.lp-lead-form input:focus, .lp-lead-form textarea:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59, 130, 246, .15); }
+.lp-lead-row { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.lp-hp { position: absolute !important; left: -9999px !important; width: 1px !important; height: 1px !important; opacity: 0 !important; }
+.lp-lead-err { color: #dc2626; font-size: 14px; font-weight: 500; }
+.lp-btn-blue { width: 100%; border: 0; cursor: pointer; color: #fff; background: linear-gradient(90deg, #1e4fa0, #0b63f0); box-shadow: 0 12px 28px -12px rgba(11, 99, 240, .7); font-family: inherit; }
+.lp-btn-blue:disabled { opacity: .7; cursor: wait; transform: none; }
+.lp-btn-outline { border: 1px solid var(--lp-line); background: #fff; color: var(--lp-ink); cursor: pointer; font-family: inherit; }
+.lp-lead-done { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; padding: 56px 34px; }
+.lp-lead-done svg { color: var(--lp-teal); }
+.lp-lead-done h3 { font-size: 22px; }
+.lp-lead-done p { color: var(--lp-muted); margin-bottom: 8px; }
+.lp-contacts h3 { font-size: 24px; margin-bottom: 18px; }
+.lp-contact {
+  display: flex; align-items: center; gap: 16px;
+  padding: 18px; margin-bottom: 14px; border-radius: 18px;
+  background: #fff; border: 1px solid var(--lp-line); transition: border-color .15s;
+}
+.lp-contact:hover { border-color: rgba(59, 130, 246, .5); }
+.lp-contact .lp-ic { background: #eef3ff; color: #1d4ed8; width: 52px; height: 52px; }
+.lp-contact small { display: block; color: var(--lp-muted); font-size: 13.5px; }
+.lp-contact b { font-size: 16.5px; word-break: break-all; }
+.lp-contact-hours { color: var(--lp-muted); font-size: 14.5px; }
+.lp-final a { color: #5eead4; text-decoration: underline; }
+
 /* ── Footer ── */
 .lp-foot { background: var(--lp-navy); color: #94a3b8; font-size: 14px; padding: 28px 0; }
 .lp-foot-in { display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
@@ -242,6 +285,7 @@
 @media (max-width: 1000px) {
   .lp-hero-in, .lp-step { grid-template-columns: 1fr; gap: 32px; }
   .lp-step-rev .lp-step-text { order: 0; }
+  .lp-lead-grid { grid-template-columns: 1fr; }
   .lp-grid, .lp-roles { grid-template-columns: repeat(2, 1fr); }
   .lp-gain, .lp-stats { grid-template-columns: repeat(2, 1fr); }
   .lp-links { display: none; }
@@ -257,6 +301,9 @@
   .lp-final { flex-direction: column; align-items: flex-start; padding: 30px 24px; }
   .lp-cta .lp-btn { flex: 1 1 auto; }
   .lp-step h3 { font-size: 24px; }
+  .lp-lead-card { padding: 22px 18px; }
+  .lp-lead-row { grid-template-columns: 1fr; }
+  .lp-lead-tabs button { padding: 9px 12px; font-size: 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .lp { scroll-behavior: auto; }

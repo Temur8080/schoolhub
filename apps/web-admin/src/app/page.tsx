@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import LandingAuthButton from './LandingAuthButton';
+import LandingLeadForm from './LandingLeadForm';
 import { APP_BRAND } from '@/lib/brand';
 import './landing.css';
 
@@ -34,8 +35,17 @@ const IC = {
     check: 'M20 6 9 17l-5-5',
     x: 'M18 6 6 18M6 6l12 12',
     alert: 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
+    phone2: 'M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z',
+    tg: 'M21 11.5a8.4 8.4 0 0 1-9 8.4 8.5 8.5 0 0 1-3.8-.9L3 21l1.9-5.2A8.4 8.4 0 1 1 21 11.5z',
+    mail: 'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM22 6l-10 7L2 6',
     doc: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M9 15l2 2 4-4',
 };
+
+const CONTACTS = [
+    { icon: IC.phone2, label: 'Telefon', value: '+998 33 240 80 80', href: 'tel:+998332408080' },
+    { icon: IC.tg, label: 'Telegram', value: '@temur_8080', href: 'https://t.me/temur_8080' },
+    { icon: IC.mail, label: 'Email', value: 'temurxon8080@gmail.com', href: 'mailto:temurxon8080@gmail.com' },
+];
 
 const FEATURES = [
     { icon: IC.face, title: 'Yuz orqali davomat', text: 'Kamera o‘quvchi va xodimni yuzidan taniydi — “keldi/ketdi” avtomatik yoziladi, qo‘lda belgilash shart emas.' },
@@ -114,6 +124,7 @@ export default function Home() {
             <a href="#afzalliklar">Afzalliklar</a>
             <a href="#taqqoslash">Taqqoslash</a>
             <a href="#savollar">Savollar</a>
+            <a href="#aloqa">Aloqa</a>
           </nav>
           <LandingAuthButton className="lp-btn lp-btn-primary lp-btn-sm"/>
         </div>
@@ -313,13 +324,38 @@ export default function Home() {
           </div>
         </section>
 
+        {/* ── Bog‘lanish va buyurtma ── */}
+        <section id="aloqa" className="lp-sec lp-soft">
+          <div className="lp-wrap">
+            <div className="lp-head">
+              <span className="lp-kicker">Aloqa</span>
+              <h2>Bog‘lanish va buyurtma</h2>
+              <p>Tizimni ulash, narxlar yoki demo haqida so‘rang — tez orada siz bilan bog‘lanamiz.</p>
+            </div>
+            <div className="lp-lead-grid">
+              <LandingLeadForm/>
+              <aside className="lp-contacts">
+                <h3>Biz bilan bog‘lanish</h3>
+                {CONTACTS.map((c) => (<a key={c.label} className="lp-contact" href={c.href} target={c.href.startsWith('http') ? '_blank' : undefined} rel="noreferrer">
+                    <span className="lp-ic"><I d={c.icon} size={20}/></span>
+                    <span>
+                      <small>{c.label}</small>
+                      <b>{c.value}</b>
+                    </span>
+                  </a>))}
+                <p className="lp-contact-hours">Ish vaqti: Du–Sha, 9:00–19:00</p>
+              </aside>
+            </div>
+          </div>
+        </section>
+
         {/* ── CTA ── */}
         <section className="lp-sec">
           <div className="lp-wrap">
             <div className="lp-final">
               <div>
                 <h2>Maktabingizni bugunoq nazoratga oling</h2>
-                <p>Kabinetingiz tayyor bo‘lsa — tizimga kiring. Hali ulanmagan bo‘lsangiz, biz bilan bog‘laning.</p>
+                <p>Kabinetingiz tayyor bo‘lsa — tizimga kiring. Hali ulanmagan bo‘lsangiz — <a href="#aloqa">buyurtma qoldiring</a>.</p>
               </div>
               <LandingAuthButton className="lp-btn lp-btn-light" big/>
             </div>

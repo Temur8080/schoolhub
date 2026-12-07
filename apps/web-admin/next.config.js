@@ -21,16 +21,21 @@ const nextConfig = {
           },
         ],
       },
-      {
-        // Hashli static fayllar — uzoq cache OK
-        source: '/_next/static/:path*',
-        headers: [
-          {
-            key: 'Cache-Control',
-            value: 'public, max-age=31536000, immutable',
-          },
-        ],
-      },
+      // Hashli static fayllar — uzoq cache OK. Faqat prod: dev chunk nomlari heshsiz,
+      // immutable bo‘lsa brauzer eski kodni ushlab qoladi.
+      ...(process.env.NODE_ENV === 'production'
+        ? [
+            {
+              source: '/_next/static/:path*',
+              headers: [
+                {
+                  key: 'Cache-Control',
+                  value: 'public, max-age=31536000, immutable',
+                },
+              ],
+            },
+          ]
+        : []),
     ];
   },
 };
