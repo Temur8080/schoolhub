@@ -96,37 +96,3 @@ export function PersonCell({ name, sub, photoBase64, }: {
       </div>
     </div>);
 }
-/** Davlat raqami — bitta formatda, doim bir qatorda. */
-export function PlateBadge({ plate }: {
-    plate: string | null | undefined;
-}) {
-    if (!plate)
-        return <span className="cell-muted">—</span>;
-    return <span className="plate">{formatPlateText(plate)}</span>;
-}
-function formatPlateText(raw: string) {
-    const s = raw.toUpperCase().replace(/[\s-]+/g, '');
-    let m = s.match(/^(\d{2})(\d{3})([A-Z]{3})$/);
-    if (m)
-        return `${m[1]} ${m[2]} ${m[3]}`;
-    m = s.match(/^(\d{2})([A-Z])(\d{3})([A-Z]{2})$/);
-    if (m)
-        return `${m[1]} ${m[2]} ${m[3]} ${m[4]}`;
-    m = s.match(/^(\d{2})(\d{3,4})([A-Z]{2})$/);
-    if (m)
-        return `${m[1]} ${m[2]} ${m[3]}`;
-    return raw.trim().replace(/\s+/g, ' ').toUpperCase();
-}
-/** Bo'sh holat: ikonka, sarlavha, izoh va ixtiyoriy tugma. */
-export function EmptyState({ title, text, action }: {
-    title: string;
-    text?: string;
-    action?: ReactNode;
-}) {
-    return (<div className="empty-state ui-empty">
-      <div className="ui-empty__icon" aria-hidden/>
-      <div className="empty-state-title">{title}</div>
-      {text && <p className="empty-state-desc">{text}</p>}
-      {action && <div className="ui-empty__action">{action}</div>}
-    </div>);
-}

@@ -5,6 +5,7 @@ import { api, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
 import { SettingsAlert, SettingsCard, SettingsPanel } from '@/components/settings/SettingsCard';
 import { MoneyInput } from '@/components/ui/FormattedInputs';
+import { formatPersonDisplay } from '@/lib/format-text';
 
 type CalcMode = 'workdays' | 'fixed';
 type AttendanceMode = 'first_last' | 'all_segments';
@@ -467,7 +468,7 @@ export function OrgPayrollDefaultsPanel({ orgId }: { orgId: string }) {
                   >
                     {staff.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.firstName} {s.lastName}
+                        {formatPersonDisplay(s)}
                       </option>
                     ))}
                   </select>

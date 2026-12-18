@@ -316,11 +316,11 @@ export class TimetableService {
         const periods = await this.listPeriods(organizationId);
         if (!yearId)
             return { periods, entries: [] };
-        const filter = await this.roster.studentEntryFilter(organizationId, studentId, groupId, yearId);
-        if (!filter)
+        const { entryIds } = await this.roster.studentWeek(organizationId, studentId, groupId, yearId);
+        if (!entryIds.length)
             return { periods, entries: [] };
         const entries = await this.prisma.timetableEntry.findMany({
-            where: filter,
+            where: { id: { in: entryIds } },
             include: ENTRY_INCLUDE,
             orderBy: [{ dayOfWeek: 'asc' }, { periodNumber: 'asc' }],
         });

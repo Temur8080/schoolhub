@@ -431,6 +431,8 @@ model User {
   faceIdEnrolled       Boolean               @default(false)
   fingerprintEnrolled  Boolean               @default(false)
   profilePhotoBase64   String?               @db.Text
+  /// Panel headeridagi avatar (Face ID rasmidan alohida, yuz shart emas)
+  avatarBase64         String?               @db.Text
 
   faceDescriptor Json?
 
@@ -1488,10 +1490,11 @@ model Subject {
   organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   classes      ClassSubject[]
 
-  timetableEntries TimetableEntry[]
-  lessons          Lesson[]
-  finalGrades      FinalGrade[]
-  placements       StudentSubjectPlacement[]
+  timetableEntries     TimetableEntry[]
+  lessons              Lesson[]
+  finalGrades          FinalGrade[]
+  placements           StudentSubjectPlacement[] @relation("PlacementSubject")
+  replacedInPlacements StudentSubjectPlacement[] @relation("PlacementReplaces")
 
   @@unique([organizationId, name])
 }
@@ -1702,23 +1705,28 @@ model FinalGrade {
 /// (masalan 6-A o‘quvchisi Matematikani 5-A bilan). Rasmiy sinfi (`Student.groupId`) o‘zgarmaydi.
 /// Faqat `Organization.mixedClassesEnabled` yoqilgan bo‘lsa hisobga olinadi.
 model StudentSubjectPlacement {
-  id             String   @id @default(uuid())
-  organizationId String
-  academicYearId String
-  studentId      String
-  subjectId      String
+  id                String   @id @default(uuid())
+  organizationId    String
+  academicYearId    String
+  studentId         String
+  subjectId         String
   /// Qaysi sinf bilan o‘qiydi
-  groupId        String
-  note           String?
-  createdById    String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  groupId           String
+  /// Bo‘sh — fan butunlay shu sinfda (o‘z sinfidagi shu fan darslaridan chiqadi).
+  /// To‘ldirilgan — faqat o‘z sinfida shu fan darsi bo‘lgan vaqtlarda (o‘sha vaqtda `groupId` da `subjectId` darsi bo‘lsa)
+  /// boradi, o‘z sinfidagi boshqa darslari o‘zgarmaydi. Masalan: ona tili vaqtida 6-A rus tili darsiga.
+  replacesSubjectId String?
+  note              String?
+  createdById       String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
-  student      Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  subject      Subject      @relation(fields: [subjectId], references: [id], onDelete: Cascade)
-  group        Group        @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  academicYear    AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  student         Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subject         Subject      @relation("PlacementSubject", fields: [subjectId], references: [id], onDelete: Cascade)
+  group           Group        @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  replacesSubject Subject?     @relation("PlacementReplaces", fields: [replacesSubjectId], references: [id], onDelete: Cascade)
 
   /// Bir fan — bitta joy
   @@unique([studentId, subjectId, academicYearId])

@@ -71,6 +71,24 @@ export class ReportsController {
     to?: string) {
         return this.service.getGpsSummary(organizationId, { date, from, to });
     }
+    @Get('finance')
+    @RequirePermissions(Permission.REPORTS_VIEW)
+    @ApiOperation({ summary: 'Oylar kesimida kirim, chiqim, hisoblangan va sof natija' })
+    getFinance(
+    @Param('organizationId')
+    organizationId: string,
+    @Query('to')
+    to?: string,
+    @Query('months')
+    months?: string,
+    @Query('branchId')
+    branchId?: string,
+    @Query('periodFrom')
+    periodFrom?: string,
+    @Query('periodTo')
+    periodTo?: string) {
+        return this.service.getFinanceTrend(organizationId, to, Number(months) || 6, branchId || undefined, { from: periodFrom, to: periodTo });
+    }
     @Get('full')
     @RequirePermissions(Permission.REPORTS_VIEW)
     @ApiOperation({ summary: "To'liq hisobotlar to'plami (davr bo'yicha)" })

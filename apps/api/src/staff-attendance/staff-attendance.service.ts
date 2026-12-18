@@ -357,7 +357,7 @@ export class StaffAttendanceService {
                     salaryPeriod: true,
                     branch: { select: { id: true, name: true } },
                 },
-                orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+                orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
             }),
         ]);
         const defaultBase = Number(org?.defaultBaseSalary ?? 0);

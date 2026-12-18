@@ -194,7 +194,7 @@ export function StudentPaymentModal({
             </div>
             <div className="card card-pad" style={{ padding: 12 }}>
               <div className="cell-muted" style={{ fontSize: 12 }}>To‘langan</div>
-              <div style={{ fontWeight: 800, color: '#166534' }}>{formatSom(data.student.paidAmount)}</div>
+              <div style={{ fontWeight: 800, color: 'var(--success-text)' }}>{formatSom(data.student.paidAmount)}</div>
             </div>
             <div className="card card-pad" style={{ padding: 12 }}>
               <div className="cell-muted" style={{ fontSize: 12 }}>Qarz</div>
@@ -212,7 +212,7 @@ export function StudentPaymentModal({
                   alt="To‘lov QR"
                   width={140}
                   height={140}
-                  style={{ imageRendering: 'pixelated', borderRadius: 8, border: '1px solid #e2e8f0' }}
+                  style={{ imageRendering: 'pixelated', borderRadius: 8, border: '1px solid var(--border)' }}
                 />
                 <div style={{ flex: 1, minWidth: 180 }}>
                   <p className="cell-muted" style={{ margin: '0 0 8px', fontSize: 13 }}>
@@ -338,7 +338,7 @@ export function StudentPaymentModal({
                         {p.description ? ` · ${p.description}` : ''}
                       </div>
                     </div>
-                    <div style={{ fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap', color: '#64748b' }}>
+                    <div style={{ fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap', color: 'var(--text-muted)' }}>
                       {formatWhen(p.paidAt ?? p.createdAt)}
                     </div>
                   </div>

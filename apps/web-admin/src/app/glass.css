@@ -1,0 +1,318 @@
+/* =====================================================================
+ * SchoolHub Glass — umumiy komponentlar
+ * Tugmalar, maydonlar, kartalar, jadvallar, badge, alert, modal, tablar.
+ * Bu fayl eng oxirida ulanadi: eski uslublarni yangi tilga o'tkazadi.
+ * ===================================================================== */
+
+:root {
+  --sidebar-active: var(--primary-grad);
+  --sidebar-hover: color-mix(in srgb, var(--text) 5%, transparent);
+  --ctl-h: 40px;
+}
+
+body { font-feature-settings: 'cv11', 'ss01'; letter-spacing: -0.005em; }
+
+h1, h2, h3, h4,
+.page-title,
+.page-head__title h1,
+.page-head__title h2 {
+  color: var(--text);
+  letter-spacing: -0.025em;
+}
+
+/* ---------- Kartalar ---------- */
+.card,
+.data-panel,
+.table-wrap,
+.dsh-card,
+.rpt-panel,
+.rpt-kpi,
+.sc-card,
+.pay-panel,
+.payroll-detail-card,
+.dash-kpi,
+.pay-kpi,
+.page-head {
+  background: var(--card-bg);
+  -webkit-backdrop-filter: var(--card-blur);
+  backdrop-filter: var(--card-blur);
+  border-color: var(--glass-border);
+  box-shadow: var(--shadow), var(--glass-hi);
+}
+
+.card,
+.dsh-card,
+.rpt-panel,
+.sc-card,
+.pay-panel,
+.table-wrap,
+.data-panel { border-radius: var(--radius); }
+
+/* kartalar ichidagi kartalar xira qatlam ustida xira bo'lmasin */
+:is(.card, .dsh-card, .rpt-panel, .sc-card, .pay-panel, .data-panel, .modal-panel, .org-modal) :is(.card, .dsh-card, .rpt-panel, .sc-card, .pay-panel, .table-wrap, .data-panel, .rpt-kpi, .pay-kpi) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  box-shadow: none;
+  border-color: var(--border);
+}
+
+/* ---------- Tugmalar ---------- */
+.btn {
+  min-height: var(--ctl-h);
+  border-radius: 12px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  transition: transform 0.12s ease, box-shadow 0.16s ease, background 0.16s ease, border-color 0.16s ease, color 0.16s ease, filter 0.16s ease;
+}
+
+.btn:active:not(:disabled) { transform: translateY(1px) scale(0.99); }
+
+.btn-primary {
+  background: var(--primary-grad);
+  color: var(--on-primary);
+  border: 1px solid transparent;
+  box-shadow: 0 10px 22px -12px color-mix(in srgb, var(--p) 85%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+.btn-primary:hover:not(:disabled) {
+  filter: brightness(1.06) saturate(1.05);
+  box-shadow: 0 14px 28px -12px color-mix(in srgb, var(--p) 90%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.btn-secondary,
+.btn-ghost {
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+
+.btn-secondary:hover:not(:disabled),
+.btn-ghost:hover:not(:disabled) {
+  background: var(--surface);
+  border-color: var(--border-strong);
+}
+
+.btn-danger {
+  background: var(--danger);
+  color: #ffffff;
+  border: 1px solid color-mix(in srgb, var(--danger) 80%, #000);
+}
+
+.btn-danger:hover:not(:disabled) { filter: brightness(1.06); }
+
+.btn-sm { min-height: 32px; border-radius: 10px; }
+
+.btn:focus-visible { outline: none; box-shadow: var(--ring); }
+
+.icon-btn,
+[class*='icon-btn-'] {
+  border-radius: 10px;
+}
+
+/* ---------- Maydonlar ---------- */
+.input,
+.select,
+textarea.input,
+input[type='text'],
+input[type='search'],
+input[type='number'],
+input[type='tel'],
+input[type='email'],
+input[type='password'],
+input[type='date'],
+input[type='time'],
+input[type='month'],
+select,
+textarea {
+  color: var(--text);
+  background-color: color-mix(in srgb, var(--surface) 82%, transparent);
+  border-color: var(--border);
+  border-radius: 12px;
+}
+
+.input::placeholder,
+textarea::placeholder,
+input::placeholder { color: var(--text-faint); }
+
+.input:hover:not(:focus):not(:disabled),
+.select:hover:not(:focus):not(:disabled) { border-color: var(--border-strong); }
+
+.input:focus,
+.select:focus,
+textarea:focus,
+select:focus,
+input:focus {
+  outline: none;
+  border-color: var(--primary-border);
+  box-shadow: var(--ring);
+  background-color: var(--surface);
+}
+
+.input:disabled,
+.select:disabled,
+.input[readonly] {
+  background-color: var(--surface-3);
+  color: var(--text-muted);
+}
+
+select option,
+optgroup { background: var(--surface); color: var(--text); }
+
+input[type='checkbox'],
+input[type='radio'] { accent-color: var(--primary); }
+
+html[data-mode='dark'] input[type='date']::-webkit-calendar-picker-indicator,
+html[data-mode='dark'] input[type='time']::-webkit-calendar-picker-indicator,
+html[data-mode='dark'] input[type='month']::-webkit-calendar-picker-indicator { filter: invert(0.85); }
+
+.field-label { color: var(--text-2); }
+
+/* ---------- Jadvallar ---------- */
+.table th,
+.table--premium thead th {
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--surface-2) 92%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border-bottom-color: var(--border);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.table td,
+.table--premium td {
+  border-bottom-color: color-mix(in srgb, var(--border) 75%, transparent);
+  color: var(--text);
+}
+
+.table tbody tr { transition: background 0.12s; }
+.table tbody tr:hover > td { background: color-mix(in srgb, var(--p) 4.5%, transparent); }
+
+.cell-muted { color: var(--text-muted); }
+.cell-primary { color: var(--text); }
+a.cell-primary:hover { color: var(--primary); }
+
+/* ---------- Badge ---------- */
+.badge {
+  border: 1px solid transparent;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.badge-green { background: var(--success-soft); color: var(--success-text); border-color: var(--success-border); }
+.badge-red { background: var(--danger-soft); color: var(--danger-text); border-color: var(--danger-border); }
+.badge-amber { background: var(--warning-soft); color: var(--warning-text); border-color: var(--warning-border); }
+.badge-blue { background: var(--primary-soft); color: var(--primary-strong); border-color: var(--primary-border); }
+.badge-gray { background: var(--surface-3); color: var(--text-2); border-color: var(--border); }
+
+/* ---------- Alert ---------- */
+.alert { border-radius: 14px; border: 1px solid var(--border); }
+.alert-error { background: var(--danger-soft); color: var(--danger-text); border-color: var(--danger-border); }
+.alert-success { background: var(--success-soft); color: var(--success-text); border-color: var(--success-border); }
+.alert-warning, .alert-warn { background: var(--warning-soft); color: var(--warning-text); border-color: var(--warning-border); }
+.alert-info { background: var(--info-soft); color: var(--info-text); border-color: var(--info-border); }
+
+/* ---------- Modal ---------- */
+.modal-overlay,
+.confirm-overlay {
+  background: var(--overlay);
+  -webkit-backdrop-filter: blur(6px) saturate(120%);
+  backdrop-filter: blur(6px) saturate(120%);
+}
+
+.modal-panel,
+.org-modal,
+.confirm-dialog,
+.modal {
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg), var(--glass-hi);
+  color: var(--text);
+}
+
+.org-modal__header,
+.org-modal__footer {
+  background: transparent;
+  border-color: var(--border);
+}
+
+.org-modal__close,
+.modal-close {
+  border-radius: 10px;
+  color: var(--text-muted);
+}
+
+.org-modal__close:hover,
+.modal-close:hover { background: var(--surface-3); color: var(--text); }
+
+/* ---------- Tablar / segment ---------- */
+.sch-tabs,
+.tabs,
+[class$='-tabs'] {
+  border-radius: 14px;
+}
+
+.sch-tab.is-active,
+.tab.is-active,
+.tab.active {
+  color: var(--primary-strong);
+}
+
+/* ---------- Bo'sh holat / skeleton ---------- */
+.skeleton {
+  background: linear-gradient(90deg, var(--surface-3) 0%, var(--surface-4) 50%, var(--surface-3) 100%);
+  background-size: 200% 100%;
+}
+
+.empty,
+
+/* ---------- Sahifa sarlavhasi ---------- */
+.page-head {
+  border-radius: var(--radius-lg);
+}
+
+.page-head__stat {
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  border-color: var(--border);
+}
+
+/* ---------- Pager / chip ---------- */
+.pager__btn.is-active,
+.notif-chip.is-active {
+  background: var(--primary-grad);
+  color: var(--on-primary);
+  border-color: transparent;
+}
+
+/* ---------- Leaflet xarita boshqaruvlari ---------- */
+.leaflet-container { background: var(--surface-3); font-family: inherit; }
+.leaflet-bar a,
+.leaflet-control-zoom a {
+  background: var(--glass-strong) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+html[data-mode='dark'] .leaflet-tile-pane { filter: brightness(0.72) contrast(1.08) saturate(0.85); }
+
+/* ---------- Scrollbar / fokus ---------- */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--p) 60%, transparent);
+  outline-offset: 2px;
+}
+
+/* eski sidebar "Chiqish" tugmasidan qolgan .btn-ghost qoidalarini bekor qilamiz */
+.btn.btn-ghost {
+  width: auto;
+  margin-top: 0;
+  padding: 0 14px;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 600;
+}
+.btn.btn-ghost.btn-sm { padding: 0 11px; font-size: 13px; }
+.btn.btn-ghost:hover:not(:disabled) { color: var(--text); }

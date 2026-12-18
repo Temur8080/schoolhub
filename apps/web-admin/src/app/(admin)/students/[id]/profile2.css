@@ -1,0 +1,109 @@
+/* O'quvchi profili (Glass v2): chapda profil kartasi, o'ngda tablar */
+.sp-layout {
+  display: grid;
+  grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.sp-side { display: grid; gap: 14px; min-width: 0; }
+.sp-main { min-width: 0; }
+
+/* sahifadagi eski sc-card'lar (StudentGuardians, StudentPlacements) ham shisha panel bo'lsin */
+.page-shell--student-profile .sc-card {
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  background: var(--card-bg);
+  -webkit-backdrop-filter: var(--card-blur);
+  backdrop-filter: var(--card-blur);
+  box-shadow: var(--shadow), var(--glass-hi);
+  padding: 16px 18px 18px;
+}
+.page-shell--student-profile .sc-card__title {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  text-transform: none;
+  color: var(--text);
+}
+
+/* Profil kartasi */
+.sp-profile { overflow: hidden; }
+.sp-profile__cover {
+  height: 72px;
+  background:
+    radial-gradient(120% 140% at 0% 0%, var(--primary-soft), transparent 70%),
+    linear-gradient(135deg, color-mix(in srgb, var(--primary) 22%, transparent), transparent);
+  border-bottom: 1px solid var(--border);
+}
+.sp-profile__head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 0 18px 14px;
+  margin-top: -44px;
+}
+.sp-avatar {
+  display: grid;
+  place-items: center;
+  width: 88px;
+  height: 88px;
+  overflow: hidden;
+  border-radius: 24px;
+  border: 3px solid var(--surface);
+  background: var(--primary-soft);
+  color: var(--primary-strong);
+  font-size: 28px;
+  font-weight: 800;
+  box-shadow: var(--shadow-sm);
+}
+.sp-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.sp-profile__name { margin: 6px 0 0; font-size: 18px; font-weight: 800; line-height: 1.25; letter-spacing: -0.015em; }
+.sp-profile__sub { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; font-size: 13px; color: var(--text-muted); }
+.sp-profile__sub a { color: var(--primary-strong); font-weight: 600; }
+.sp-profile__chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 4px; }
+
+.sp-quick {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+  gap: 8px;
+  padding: 0 18px 16px;
+}
+.sp-quick__btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color 0.14s, background 0.14s, color 0.14s;
+}
+.sp-quick__btn svg { color: var(--primary); }
+.sp-quick__btn:hover { border-color: var(--primary-border); background: var(--primary-soft); color: var(--primary-strong); }
+.sp-quick__btn:disabled { opacity: 0.6; cursor: default; }
+
+.sp-profile__fields { padding: 14px 18px 18px; border-top: 1px solid var(--border); }
+
+/* Tablar paneli */
+.sp-tabs-panel .panel__body { padding: 0; }
+.sp-tabs-panel__head { padding: 4px 18px 0; border-bottom: 1px solid var(--border); }
+.sp-tabs-panel__head .tabs2 { border-bottom: 0; margin: 0; }
+.sp-tab-body { padding: 18px; min-height: 320px; }
+.sp-section-title { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
+
+@media (max-width: 1100px) {
+  .sp-layout { grid-template-columns: 1fr; }
+}
+@media (max-width: 720px) {
+  .sp-tab-body { padding: 14px 12px; }
+  .sp-tabs-panel__head { padding: 0 8px; overflow-x: auto; }
+}

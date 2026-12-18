@@ -178,7 +178,7 @@ export class OnboardingService {
         const user = await this.prisma.user.findUnique({ where: { id: userId } });
         if (!user)
             throw new NotFoundException('Foydalanuvchi topilmadi');
-        if (!STAFF_ROLES.includes(user.role as never)) {
+        if (user.role !== UserRole.DIRECTOR && !STAFF_ROLES.includes(user.role as never)) {
             throw new ForbiddenException('Faqat hodimlar uchun');
         }
         const photoData = await this.profilePhotoData(dto);

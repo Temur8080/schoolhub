@@ -62,7 +62,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         const user = await this.prisma.user.findUnique({
             where: { id: payload.sub },
             // Har bir so'rovda chaqiriladi — og'ir ustunlarni (rasm, yuz deskriptori) olmaymiz
-            omit: { profilePhotoBase64: true, faceDescriptor: true },
+            omit: { profilePhotoBase64: true, avatarBase64: true, faceDescriptor: true },
             include: {
                 organization: { select: { lockedPermissions: true, isActive: true } },
                 studentProfile: { select: { id: true } },

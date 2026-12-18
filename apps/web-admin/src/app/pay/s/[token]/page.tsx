@@ -53,11 +53,11 @@ const paynetIdBox: CSSProperties = {
   fontSize: 20,
   fontWeight: 700,
   letterSpacing: 1,
-  background: '#fff',
+  background: 'var(--surface)',
   borderRadius: 10,
   padding: '12px 14px',
   textAlign: 'center',
-  color: '#0f172a',
+  color: 'var(--text)',
 };
 
 export default function StudentPublicPayPage() {
@@ -159,7 +159,7 @@ export default function StudentPublicPayPage() {
         minHeight: '100vh',
         margin: 0,
         fontFamily: 'system-ui, -apple-system, sans-serif',
-        background: 'linear-gradient(165deg, #ecfdf5 0%, #f8fafc 45%, #e2e8f0 100%)',
+        background: 'linear-gradient(165deg, var(--success-soft) 0%, var(--surface-2) 45%, var(--surface-4) 100%)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -170,29 +170,29 @@ export default function StudentPublicPayPage() {
         style={{
           width: '100%',
           maxWidth: 480,
-          background: '#fff',
+          background: 'var(--surface)',
           borderRadius: 16,
           padding: '28px 24px',
           boxShadow: '0 12px 40px rgba(15, 23, 42, 0.08)',
         }}
       >
         {loading ? (
-          <p style={{ margin: 0, color: '#64748b', textAlign: 'center' }}>Yuklanmoqda…</p>
+          <p style={{ margin: 0, color: 'var(--text-muted)', textAlign: 'center' }}>Yuklanmoqda…</p>
         ) : error && !info ? (
-          <p style={{ margin: 0, color: '#b91c1c', textAlign: 'center' }}>{error}</p>
+          <p style={{ margin: 0, color: 'var(--danger-text)', textAlign: 'center' }}>{error}</p>
         ) : info ? (
           <>
-            <div style={{ fontSize: 13, color: '#64748b', marginBottom: 6 }}>{info.organization.name}</div>
-            <h1 style={{ margin: '0 0 4px', fontSize: 22, fontWeight: 700, color: '#0f172a' }}>{info.fullName}</h1>
-            <p style={{ margin: '0 0 20px', color: '#475569', fontSize: 14 }}>Kurs to‘lovi / qarzdorlik</p>
+            <div style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 6 }}>{info.organization.name}</div>
+            <h1 style={{ margin: '0 0 4px', fontSize: 22, fontWeight: 700, color: 'var(--text)' }}>{info.fullName}</h1>
+            <p style={{ margin: '0 0 20px', color: 'var(--text-2)', fontSize: 14 }}>Kurs to‘lovi / qarzdorlik</p>
 
             <div style={{ display: 'grid', gap: 10, marginBottom: 20 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14 }}>
-                <span style={{ color: '#64748b' }}>Kurs narxi</span>
+                <span style={{ color: 'var(--text-muted)' }}>Kurs narxi</span>
                 <strong>{formatSom(info.totalFee)}</strong>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14 }}>
-                <span style={{ color: '#64748b' }}>To‘langan</span>
+                <span style={{ color: 'var(--text-muted)' }}>To‘langan</span>
                 <strong>{formatSom(info.paidAmount)}</strong>
               </div>
               <div
@@ -201,17 +201,17 @@ export default function StudentPublicPayPage() {
                   justifyContent: 'space-between',
                   fontSize: 18,
                   paddingTop: 10,
-                  borderTop: '1px dashed #cbd5e1',
+                  borderTop: '1px dashed var(--border-strong)',
                 }}
               >
-                <span style={{ color: '#0f172a' }}>Qarz</span>
+                <span style={{ color: 'var(--text)' }}>Qarz</span>
                 <strong style={{ color: info.debt > 0 ? '#b45309' : '#15803d' }}>{formatSom(info.debt)}</strong>
               </div>
             </div>
 
             {info.debt > 0 ? (
               <>
-                <label style={{ display: 'block', fontSize: 13, color: '#475569', marginBottom: 6 }}>
+                <label style={{ display: 'block', fontSize: 13, color: 'var(--text-2)', marginBottom: 6 }}>
                   To‘lov summasi (so‘m)
                 </label>
                 <input
@@ -225,12 +225,12 @@ export default function StudentPublicPayPage() {
                     boxSizing: 'border-box',
                     padding: '12px 14px',
                     borderRadius: 10,
-                    border: '1px solid #cbd5e1',
+                    border: '1px solid var(--border-strong)',
                     fontSize: 16,
                     marginBottom: 14,
                   }}
                 />
-                {error ? <p style={{ color: '#b91c1c', fontSize: 13, margin: '0 0 12px' }}>{error}</p> : null}
+                {error ? <p style={{ color: 'var(--danger-text)', fontSize: 13, margin: '0 0 12px' }}>{error}</p> : null}
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                   <button
@@ -267,7 +267,7 @@ export default function StudentPublicPayPage() {
                       padding: 14,
                     }}
                   >
-                    <p style={{ margin: '0 0 8px', fontSize: 14, color: '#334155' }}>
+                    <p style={{ margin: '0 0 8px', fontSize: 14, color: 'var(--text-2)' }}>
                       Paynet terminali yoki ilovasida quyidagi raqamni kiriting:
                     </p>
                     <div style={paynetIdBox}>{info.paynetClientId}</div>
@@ -277,7 +277,7 @@ export default function StudentPublicPayPage() {
                         onClick={() => void copyPaynetId(info.paynetClientId!)}
                         style={{
                           border: `1px solid ${PROVIDER_BRANDS.PAYNET.color}`,
-                          background: '#fff',
+                          background: 'var(--surface)',
                           color: PROVIDER_BRANDS.PAYNET.color,
                           borderRadius: 8,
                           padding: '8px 12px',
@@ -305,14 +305,14 @@ export default function StudentPublicPayPage() {
                         </a>
                       ) : null}
                     </div>
-                    <p style={{ margin: '8px 0 0', fontSize: 12, color: '#64748b' }}>
+                    <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
                       To‘lov summasini Paynet’da o‘zingiz kiritasiz.
                     </p>
                   </div>
                 ) : null}
               </>
             ) : (
-              <p style={{ margin: 0, color: '#15803d', fontSize: 15, textAlign: 'center' }}>Qarz yo‘q — rahmat!</p>
+              <p style={{ margin: 0, color: 'var(--success-text)', fontSize: 15, textAlign: 'center' }}>Qarz yo‘q — rahmat!</p>
             )}
           </>
         ) : null}

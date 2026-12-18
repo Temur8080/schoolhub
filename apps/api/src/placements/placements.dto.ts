@@ -23,6 +23,12 @@ export class CreatePlacementsDto {
     @MaxLength(64)
     groupId!: string;
 
+    @ApiPropertyOptional({ description: 'Bo‘sh — fan butunlay shu sinfda. Berilsa — faqat o‘z sinfidagi shu fan darsi vaqtida (masalan, ona tili o‘rniga)' })
+    @IsOptional()
+    @IsString()
+    @MaxLength(64)
+    replacesSubjectId?: string;
+
     @ApiPropertyOptional()
     @IsOptional()
     @IsString()

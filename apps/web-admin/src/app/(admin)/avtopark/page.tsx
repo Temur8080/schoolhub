@@ -2,7 +2,10 @@
 import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
+import Link from 'next/link';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { PageShell } from '@/components/ui/DataTable';
+import './avtopark2.css';
 import { useBranchContext } from '@/lib/branch-context';
 
 const FleetVehiclesPanel = dynamic(() => import('@/components/FleetVehiclesPanel'), { ssr: false });
@@ -14,13 +17,13 @@ type AvtoparkTab = 'mashinalar' | 'servis' | 'yoqilgi';
 const TABS: Array<{ id: AvtoparkTab; label: string }> = [
     { id: 'mashinalar', label: 'Avtobuslar' },
     { id: 'servis', label: 'Servis / Nazorat' },
-    { id: 'yoqilgi', label: "Yoqilg'i joylari" },
+    { id: 'yoqilgi', label: 'Yoqilg‘i joylari' },
 ];
 
 const TAB_TITLES: Record<AvtoparkTab, string> = {
     mashinalar: 'Maktab avtobuslari, haydovchi va marshrut',
     servis: 'Yoqilg‘i, ta’mir va texnik yozuvlar',
-    yoqilgi: "Yoqilg'i joylari",
+    yoqilgi: 'Yoqilg‘i quyish joylari va avtobuslarning kunlik kirishlari',
 };
 
 function resolveTab(raw: string | null): AvtoparkTab {
@@ -57,26 +60,24 @@ export default function AvtoparkPage() {
     }
 
     return (
-        <div className="avtopark-page">
-            <PageHeader title="Avtobuslar" description={TAB_TITLES[tab]}>
-              <div className="sch-tabs" role="tablist" aria-label="Avtobus bo‘limlari">
-                {TABS.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="tab"
-                    className={`sch-tab${tab === item.id ? ' is-active' : ''}`}
-                    onClick={() => goTab(item.id)}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </PageHeader>
+        <PageShell className="page-shell--flow avtopark-page avt2">
+            <PageHeader<AvtoparkTab>
+                title="Avtobuslar"
+                description={TAB_TITLES[tab]}
+                actions={(
+                    <Link href="/fleet" className="btn btn-secondary btn-sm">
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>
+                        <span>Xaritada ko‘rish</span>
+                    </Link>
+                )}
+                tabs={TABS.map((t) => ({ value: t.id, label: t.label }))}
+                tab={tab}
+                onTab={goTab}
+            />
 
             {tab === 'mashinalar' && <FleetVehiclesPanel branchId={branchId} createBranchId={createBranchId} />}
             {tab === 'servis' && <VehicleServicePanel branchId={branchId} initialVehicleId={vehicleId} />}
             {tab === 'yoqilgi' && <FuelLocationsPanel branchId={branchId} />}
-        </div>
+        </PageShell>
     );
 }

@@ -5,11 +5,12 @@ import Link from 'next/link';
 import { api, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
 import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
+import { FilterSelect, PageHeader, SearchInput, Toolbar } from '@/components/ui/PageHeader';
+import './groups2.css';
 import { RowActions } from '@/components/ui/RowActions';
-import { ROLE_LABELS } from '@/lib/permissions';
 import { formatPersonName } from '@/lib/format-text';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
-import { CloseIcon, FormRow, FormSection, Modal } from '@/components/ui/Modal';
+import { FormRow, FormSection, Modal } from '@/components/ui/Modal';
 import { GroupPlacements, type PlacementList } from '@/components/MixedClasses';
 
 function IconContract() {
@@ -48,15 +49,6 @@ function IconMix() {
     );
 }
 
-function IconBook() {
-    return (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
-            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
-        </svg>
-    );
-}
-
 interface PersonRef {
     id: string;
     firstName: string;
@@ -81,12 +73,6 @@ interface SchoolClass {
 
 interface AcademicYear { id: string; name: string; isCurrent: boolean }
 interface Room { id: string; name: string; isActive: boolean }
-interface Subject { id: string; name: string; shortName?: string | null; color?: string | null; isActive: boolean }
-interface ClassSubjectRow {
-    subjectId: string;
-    teacherId: string;
-    hoursPerWeek: number;
-}
 
 const GRADES = Array.from({ length: 11 }, (_, i) => i + 1);
 const EMPTY_FORM = {
@@ -116,9 +102,7 @@ export default function ClassesPage() {
     const [classes, setClasses] = useState<SchoolClass[]>([]);
     const [years, setYears] = useState<AcademicYear[]>([]);
     const [rooms, setRooms] = useState<Room[]>([]);
-    const [subjects, setSubjects] = useState<Subject[]>([]);
     const [classTeachers, setClassTeachers] = useState<PersonRef[]>([]);
-    const [teachingStaff, setTeachingStaff] = useState<PersonRef[]>([]);
 
     const [error, setError] = useState('');
     const [query, setQuery] = useState('');
@@ -137,9 +121,20 @@ export default function ClassesPage() {
     const [form, setForm] = useState(EMPTY_FORM);
     const [saving, setSaving] = useState(false);
 
-    const [subjectsFor, setSubjectsFor] = useState<SchoolClass | null>(null);
-    const [subjectRows, setSubjectRows] = useState<ClassSubjectRow[]>([]);
-    const [subjectsLoading, setSubjectsLoading] = useState(false);
+    /** Ko‘rinish: kartalar yoki jadval (brauzerda eslab qolinadi) */
+    const [view, setView] = useState<'cards' | 'table'>('cards');
+    useEffect(() => {
+        try {
+            const saved = window.localStorage.getItem('groups:view');
+            if (saved === 'table' || saved === 'cards') setView(saved);
+        }
+        catch { /* localStorage yo‘q */ }
+    }, []);
+    function changeView(v: 'cards' | 'table') {
+        setView(v);
+        try { window.localStorage.setItem('groups:view', v); }
+        catch { /* localStorage yo‘q */ }
+    }
 
     function load() {
         if (!orgId) return;
@@ -154,9 +149,7 @@ export default function ClassesPage() {
         api<AcademicYear[]>(`/organizations/${orgId}/academic-years`).then(setYears).catch(() => setYears([]));
         if (canManage) {
             api<Room[]>(`/organizations/${orgId}/rooms`).then(setRooms).catch(() => setRooms([]));
-            api<Subject[]>(`/organizations/${orgId}/subjects`).then(setSubjects).catch(() => setSubjects([]));
             api<PersonRef[]>(`/organizations/${orgId}/groups/leader-candidates${branchQuery}`).then(setClassTeachers).catch(() => setClassTeachers([]));
-            api<PersonRef[]>(`/organizations/${orgId}/teaching-staff`).then(setTeachingStaff).catch(() => setTeachingStaff([]));
             loadMixed();
         }
     }
@@ -297,202 +290,257 @@ export default function ClassesPage() {
         }
     }
 
-    async function openSubjects(c: SchoolClass) {
-        if (!orgId) return;
-        setSubjectsFor(c);
-        setSubjectsLoading(true);
-        setError('');
-        try {
-            // Fanlar sahifa ochilgandan keyin qo‘shilgan bo‘lishi mumkin — ro‘yxatni har safar yangilaymiz.
-            const [fresh, rows] = await Promise.all([
-                api<Subject[]>(`/organizations/${orgId}/subjects`).catch(() => null),
-                api<Array<{ subject: { id: string }; teacher?: { id: string } | null; hoursPerWeek: number }>>(
-                    `/organizations/${orgId}/groups/${c.id}/subjects`,
-                ),
-            ]);
-            if (fresh) setSubjects(fresh);
-            setSubjectRows(rows.map((r) => ({ subjectId: r.subject.id, teacherId: r.teacher?.id ?? '', hoursPerWeek: r.hoursPerWeek })));
+    const statusCounts = useMemo(() => {
+        let active = 0;
+        let completed = 0;
+        for (const c of classes) {
+            if (yearFilter && c.academicYear?.id !== yearFilter) continue;
+            if (c.isActive !== false) active += 1; else completed += 1;
         }
-        catch (e) {
-            setError(e instanceof Error ? e.message : 'Fanlar yuklanmadi');
-            setSubjectRows([]);
-        }
-        finally {
-            setSubjectsLoading(false);
-        }
+        return { active, completed, all: active + completed };
+    }, [classes, yearFilter]);
+    const capacityTotal = useMemo(() => filtered.reduce((s, c) => s + (c.maxStudents || 0), 0), [filtered]);
+    const avgFill = capacityTotal > 0 ? Math.round((studentTotal / capacityTotal) * 100) : 0;
+    const noLeader = useMemo(() => filtered.filter((c) => !c.leader).length, [filtered]);
+    const hasFilters = !!query || !!gradeFilter || (!!yearFilter && yearFilter !== currentYearId);
+    function clearFilters() {
+        setQuery('');
+        setGradeFilter('');
+        setYearFilter(currentYearId);
     }
 
-    async function saveSubjects() {
-        if (!orgId || !subjectsFor) return;
-        setSaving(true);
-        setError('');
-        try {
-            await api(`/organizations/${orgId}/groups/${subjectsFor.id}/subjects`, {
-                method: 'PUT',
-                body: JSON.stringify({
-                    subjects: subjectRows
-                        .filter((r) => r.subjectId)
-                        .map((r) => ({ subjectId: r.subjectId, teacherId: r.teacherId || undefined, hoursPerWeek: r.hoursPerWeek })),
-                }),
-            });
-            setSubjectsFor(null);
-            load();
-        }
-        catch (e) {
-            setError(e instanceof Error ? e.message : 'Saqlanmadi');
-        }
-        finally {
-            setSaving(false);
-        }
+    function renderActions(c: SchoolClass) {
+        const active = c.isActive !== false;
+        return (
+            <div className="row-actions" onClick={(e) => e.stopPropagation()}>
+                {canSendContract && active && (
+                    <button type="button" className="icon-btn icon-btn-schedule" disabled={sendingId === c.id} title="Sinfga shartnoma yuborish" aria-label="Shartnoma yuborish" onClick={() => void sendContract(c)}>
+                        {sendingId === c.id ? <span className="icon-btn__spin" aria-hidden /> : <IconContract />}
+                    </button>
+                )}
+                {canManage && mixed && (mixed.enabled || mixed.counts[c.id]) ? (
+                    <button
+                        type="button"
+                        className="icon-btn icon-btn-schedule grp-mix-btn"
+                        title={`Aralash o‘qish${mixed.counts[c.id] ? ` · ${mixed.counts[c.id]} ta o‘quvchi` : ''}`}
+                        aria-label={`${c.name} — aralash o‘qish`}
+                        onClick={() => setMixedFor(c)}
+                    >
+                        <IconMix />
+                        {mixed.counts[c.id] ? <span className="grp-mix-btn__count">{mixed.counts[c.id]}</span> : null}
+                    </button>
+                ) : null}
+                {canManage && (
+                    <>
+                        <RowActions onEdit={() => openEdit(c)} showDelete={false} />
+                        {active ? (
+                            <button type="button" className="icon-btn icon-btn-archive" title="Sinfni yopish" aria-label={`${c.name} sinfini yopish`} onClick={() => askStatusChange(c, 'close')}>
+                                <IconArchive />
+                            </button>
+                        ) : (
+                            <button type="button" className="icon-btn icon-btn-restore" title="Sinfni qayta ochish" aria-label={`${c.name} sinfini qayta ochish`} onClick={() => askStatusChange(c, 'reopen')}>
+                                <IconRestore />
+                            </button>
+                        )}
+                    </>
+                )}
+            </div>
+        );
     }
 
-    const weeklyHours = subjectRows.reduce((s, r) => s + (r.subjectId ? r.hoursPerWeek : 0), 0);
-    const usedSubjectIds = new Set(subjectRows.map((r) => r.subjectId));
+    function fillTone(pct: number) {
+        if (pct > 100) return 'danger';
+        if (pct >= 90) return 'warning';
+        return 'ok';
+    }
+
+    const toolbar = (
+        <Toolbar
+            end={(
+                <>
+                    {hasFilters && <button type="button" className="tb__clear" onClick={clearFilters}>Filtrlarni tozalash</button>}
+                    <div className="grp-view" role="group" aria-label="Ko‘rinish">
+                        <button type="button" className={`grp-view__btn${view === 'cards' ? ' is-active' : ''}`} aria-pressed={view === 'cards'} title="Kartalar" onClick={() => changeView('cards')}>
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>
+                        </button>
+                        <button type="button" className={`grp-view__btn${view === 'table' ? ' is-active' : ''}`} aria-pressed={view === 'table'} title="Jadval" onClick={() => changeView('table')}>
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" /></svg>
+                        </button>
+                    </div>
+                </>
+            )}
+        >
+            <SearchInput value={query} onChange={setQuery} placeholder="Sinf, rahbar yoki xona…" />
+            <FilterSelect label="O‘quv yili" value={yearFilter} onChange={setYearFilter}>
+                <option value="">Barchasi</option>
+                {years.map((y) => <option key={y.id} value={y.id}>{y.name}{y.isCurrent ? ' (joriy)' : ''}</option>)}
+            </FilterSelect>
+            <FilterSelect label="Daraja" value={gradeFilter} onChange={setGradeFilter}>
+                <option value="">Barchasi</option>
+                {GRADES.map((g) => <option key={g} value={String(g)}>{g}-sinflar</option>)}
+            </FilterSelect>
+        </Toolbar>
+    );
+
+    const emptyText = classes.length === 0 ? 'Hali sinflar yo‘q' : 'Filtr bo‘yicha sinf topilmadi';
 
     return (
         <PageShell className="page-shell--groups">
-            <div className="attendance-top attendance-top--compact page-head">
-                <div className="attendance-top__head">
-                    <div className="page-head__title">
-                        <h1 className="attendance-top__title">Sinflar</h1>
-                        <p className="page-desc">{filtered.length} ta sinf · {studentTotal} o‘quvchi</p>
-                    </div>
-                    <div className="attendance-top__filters students-filters">
-                        <input className="input students-filter-select" style={{ minWidth: 160 }} placeholder="Qidirish..." value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Qidirish" />
-                        <select className="select students-filter-select" value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} aria-label="O‘quv yili">
-                            <option value="">Barcha o‘quv yillari</option>
-                            {years.map((y) => <option key={y.id} value={y.id}>{y.name}{y.isCurrent ? ' (joriy)' : ''}</option>)}
-                        </select>
-                        <select className="select students-filter-select" value={gradeFilter} onChange={(e) => setGradeFilter(e.target.value)} aria-label="Sinf darajasi">
-                            <option value="">Barcha sinflar</option>
-                            {GRADES.map((g) => <option key={g} value={String(g)}>{g}-sinflar</option>)}
-                        </select>
-                        <select className="select students-filter-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as 'active' | 'completed' | '')} aria-label="Holat">
-                            <option value="">Barcha holat</option>
-                            <option value="active">Faol</option>
-                            <option value="completed">Yopilgan</option>
-                        </select>
-                        {canManage && (
-                            <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>+ Sinf</button>
-                        )}
-                    </div>
-                </div>
-            </div>
+            <PageHeader
+                title="Sinflar"
+                description={`${filtered.length} ta sinf · ${studentTotal} o‘quvchi`}
+                actions={canManage ? (
+                    <button type="button" className="btn btn-primary" onClick={openCreate}>
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>
+                        <span>Sinf qo‘shish</span>
+                    </button>
+                ) : undefined}
+                stats={[
+                    { label: 'Sinflar', value: filtered.length, hint: statusFilter === 'active' ? 'faol sinflar' : statusFilter === 'completed' ? 'yopilgan sinflar' : 'barcha sinflar', tone: 'primary' },
+                    { label: 'O‘quvchilar', value: studentTotal, hint: `${capacityTotal} o‘rin`, tone: 'info' },
+                    { label: 'O‘rtacha to‘lganlik', value: <>{avgFill}<small>%</small></>, hint: `${Math.max(capacityTotal - studentTotal, 0)} ta bo‘sh o‘rin`, tone: avgFill > 100 ? 'danger' : avgFill >= 90 ? 'warning' : 'success' },
+                    { label: 'Rahbarsiz', value: noLeader, hint: noLeader ? 'sinf rahbari biriktirilmagan' : 'hammasiga biriktirilgan', tone: noLeader ? 'warning' : 'neutral' },
+                ]}
+                tabs={[
+                    { value: 'active', label: 'Faol', count: statusCounts.active },
+                    { value: 'completed', label: 'Yopilgan', count: statusCounts.completed },
+                    { value: '', label: 'Barchasi', count: statusCounts.all },
+                ]}
+                tab={statusFilter}
+                onTab={(t) => setStatusFilter(t as 'active' | 'completed' | '')}
+            />
             <PageBody>
-                {error && !editing && !subjectsFor && <div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>}
+                {error && !editing && <div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>}
                 {canManage && years.length === 0 && (
                     <div className="alert" style={{ marginBottom: 12 }}>
                         Avval <Link href="/academics">O‘quv jarayoni</Link> sahifasida o‘quv yili, fanlar va xonalarni kiriting.
                     </div>
                 )}
-                <DataTable footer={`${filtered.length} / ${classes.length} sinf`}>
-                    <thead>
-                        <tr>
-                            <th>Sinf</th>
-                            <th>O‘quv yili</th>
-                            <th>Xona</th>
-                            <th>Sinf rahbari</th>
-                            <th>O‘quvchilar</th>
-                            <th>Fanlar</th>
-                            <th>Holat</th>
-                            <th className="col-actions">Amallar</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {filtered.map((c) => {
-                            const active = c.isActive !== false;
-                            const pct = c.maxStudents > 0 ? Math.round((c._count.students / c.maxStudents) * 100) : 0;
-                            return (
-                                <tr key={c.id}>
-                                    <td>
-                                        <Link href={`/students?groupId=${encodeURIComponent(c.id)}`} className="cell-primary" style={{ textDecoration: 'none' }} title="Sinf o‘quvchilari">
-                                            {c.name}
-                                        </Link>
-                                    </td>
-                                    <td className="cell-muted">
-                                        {c.academicYear?.name ?? '—'}
-                                        {c.monthlyFee != null ? <div>{Math.round(Number(c.monthlyFee)).toLocaleString('ru-RU')} so‘m/oy</div> : null}
-                                    </td>
-                                    <td>{c.room?.name ?? <span className="cell-muted">—</span>}</td>
-                                    <td>{c.leader ? personName(c.leader) : <span className="cell-muted">Biriktirilmagan</span>}</td>
-                                    <td style={{ minWidth: 160 }}>
-                                        <div className="progress-bar"><div className="progress-fill" style={{ width: `${Math.min(pct, 100)}%` }} /></div>
-                                        <div className="cell-muted" style={{ marginTop: 6 }}>{c._count.students} / {c.maxStudents}</div>
-                                    </td>
-                                    <td>
-                                        {(() => {
-                                            const n = c._count.subjects ?? 0;
-                                            const inner = (
-                                                <>
-                                                    <span className="subj-chip__icon" aria-hidden><IconBook /></span>
-                                                    {n > 0 ? (
-                                                        <span className="subj-chip__text"><b>{n}</b></span>
-                                                    ) : (
-                                                        <span className="subj-chip__text">{canManage ? 'Biriktirish' : 'Fan yo‘q'}</span>
-                                                    )}
-                                                </>
-                                            );
-                                            const cls = `subj-chip${n === 0 ? ' subj-chip--empty' : ''}`;
-                                            return canManage ? (
-                                                <button type="button" className={cls} onClick={() => void openSubjects(c)} title="Fanlar va o‘qituvchilar">{inner}</button>
-                                            ) : (
-                                                <span className={cls}>{inner}</span>
-                                            );
-                                        })()}
-                                    </td>
-                                    <td>
-                                        <span className={`badge ${active ? 'badge-green' : 'badge-gray'}`} title={active ? 'Sinf joriy o‘quv jarayonida' : `Yopilgan${c.endDate ? ` · ${String(c.endDate).slice(0, 10).split('-').reverse().join('.')}` : ''}`}>
-                                            {active ? 'Faol' : 'Yopilgan'}
-                                        </span>
-                                    </td>
-                                    <td className="col-actions">
-                                        <div className="row-actions" onClick={(e) => e.stopPropagation()}>
-                                            {canSendContract && active && (
-                                                <button type="button" className="icon-btn icon-btn-schedule" disabled={sendingId === c.id} title="Sinfga shartnoma yuborish" aria-label="Shartnoma yuborish" onClick={() => void sendContract(c)}>
-                                                    {sendingId === c.id ? <span className="icon-btn__spin" aria-hidden /> : <IconContract />}
-                                                </button>
-                                            )}
-                                            {canManage && mixed && (mixed.enabled || mixed.counts[c.id]) ? (
-                                                <button
-                                                    type="button"
-                                                    className="icon-btn icon-btn-schedule"
-                                                    title={`Aralash o‘qish${mixed.counts[c.id] ? ` · ${mixed.counts[c.id]} ta o‘quvchi` : ''}`}
-                                                    aria-label={`${c.name} — aralash o‘qish`}
-                                                    onClick={() => setMixedFor(c)}
-                                                    style={{ position: 'relative' }}
-                                                >
-                                                    <IconMix />
-                                                    {mixed.counts[c.id] ? (
-                                                        <span style={{ position: 'absolute', top: -4, right: -4, background: '#6d28d9', color: '#fff', borderRadius: 999, fontSize: 10, minWidth: 16, height: 16, lineHeight: '16px', textAlign: 'center', padding: '0 4px' }}>
-                                                            {mixed.counts[c.id]}
-                                                        </span>
-                                                    ) : null}
-                                                </button>
-                                            ) : null}
-                                            {canManage && (
-                                                <>
-                                                    <RowActions onEdit={() => openEdit(c)} showDelete={false} />
-                                                    {active ? (
-                                                        <button type="button" className="icon-btn icon-btn-archive" title="Sinfni yopish" aria-label={`${c.name} sinfini yopish`} onClick={() => askStatusChange(c, 'close')}>
-                                                            <IconArchive />
-                                                        </button>
-                                                    ) : (
-                                                        <button type="button" className="icon-btn icon-btn-restore" title="Sinfni qayta ochish" aria-label={`${c.name} sinfini qayta ochish`} onClick={() => askStatusChange(c, 'reopen')}>
-                                                            <IconRestore />
-                                                        </button>
-                                                    )}
-                                                </>
-                                            )}
-                                        </div>
-                                    </td>
-                                </tr>
-                            );
-                        })}
-                        {!filtered.length && (
-                            <tr><td colSpan={8} className="empty empty--state">{classes.length === 0 ? 'Sinflar yo‘q' : 'Filter bo‘yicha natija topilmadi'}</td></tr>
+                {view === 'table' ? (
+                    <DataTable toolbar={toolbar} footer={`${filtered.length} / ${classes.length} sinf`}>
+                        <thead>
+                            <tr>
+                                <th>Sinf</th>
+                                <th>O‘quv yili</th>
+                                <th>Xona</th>
+                                <th>Sinf rahbari</th>
+                                <th>O‘quvchilar</th>
+                                <th>Holat</th>
+                                <th className="col-actions">Amallar</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {filtered.map((c) => {
+                                const active = c.isActive !== false;
+                                const pct = c.maxStudents > 0 ? Math.round((c._count.students / c.maxStudents) * 100) : 0;
+                                return (
+                                    <tr key={c.id}>
+                                        <td>
+                                            <Link href={`/students?groupId=${encodeURIComponent(c.id)}`} className="cell-primary" style={{ textDecoration: 'none' }} title="Sinf o‘quvchilari">
+                                                {c.name}
+                                            </Link>
+                                        </td>
+                                        <td className="cell-muted">
+                                            {c.academicYear?.name ?? '—'}
+                                            {c.monthlyFee != null ? <div>{Math.round(Number(c.monthlyFee)).toLocaleString('ru-RU')} so‘m/oy</div> : null}
+                                        </td>
+                                        <td>{c.room?.name ?? <span className="cell-muted">—</span>}</td>
+                                        <td>{c.leader ? personName(c.leader) : <span className="cell-muted">Biriktirilmagan</span>}</td>
+                                        <td style={{ minWidth: 160 }}>
+                                            <div className={`grp-bar grp-bar--${fillTone(pct)}`}><span style={{ width: `${Math.min(pct, 100)}%` }} /></div>
+                                            <div className="cell-muted" style={{ marginTop: 6 }}>{c._count.students} / {c.maxStudents}</div>
+                                        </td>
+                                        <td>
+                                            <span className={`badge ${active ? 'badge-green' : 'badge-gray'}`} title={active ? 'Sinf joriy o‘quv jarayonida' : `Yopilgan${c.endDate ? ` · ${String(c.endDate).slice(0, 10).split('-').reverse().join('.')}` : ''}`}>
+                                                {active ? 'Faol' : 'Yopilgan'}
+                                            </span>
+                                        </td>
+                                        <td className="col-actions">{renderActions(c)}</td>
+                                    </tr>
+                                );
+                            })}
+                            {!filtered.length && (
+                                <tr><td colSpan={7} className="empty empty--state">{emptyText}</td></tr>
+                            )}
+                        </tbody>
+                    </DataTable>
+                ) : (
+                    <section className="panel panel--flush grp-panel">
+                        {toolbar}
+                        {filtered.length === 0 ? (
+                            <div className="grp-empty">
+                                <p>{emptyText}</p>
+                                {canManage && classes.length === 0 && (
+                                    <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}><span>Birinchi sinfni qo‘shish</span></button>
+                                )}
+                                {classes.length > 0 && hasFilters && (
+                                    <button type="button" className="btn btn-secondary btn-sm" onClick={clearFilters}><span>Filtrlarni tozalash</span></button>
+                                )}
+                            </div>
+                        ) : (
+                            <div className="grp-grid">
+                                {filtered.map((c) => {
+                                    const active = c.isActive !== false;
+                                    const pct = c.maxStudents > 0 ? Math.round((c._count.students / c.maxStudents) * 100) : 0;
+                                    const free = c.maxStudents - c._count.students;
+                                    return (
+                                        <article key={c.id} className={`grp-card${active ? '' : ' is-closed'}`}>
+                                            <header className="grp-card__head">
+                                                <Link href={`/students?groupId=${encodeURIComponent(c.id)}`} className="grp-card__badge" title="Sinf o‘quvchilari">
+                                                    {c.gradeLevel ? <>{c.gradeLevel}<small>{(c.letter ?? '').toUpperCase()}</small></> : c.name.slice(0, 2).toUpperCase()}
+                                                </Link>
+                                                <div className="grp-card__titles">
+                                                    <Link href={`/students?groupId=${encodeURIComponent(c.id)}`} className="grp-card__name">{c.name}</Link>
+                                                    <span className="grp-card__year">{c.academicYear?.name ?? 'O‘quv yili yo‘q'}</span>
+                                                </div>
+                                                <span className={`chip ${active ? 'chip--success' : ''}`} title={active ? 'Sinf joriy o‘quv jarayonida' : `Yopilgan${c.endDate ? ` · ${String(c.endDate).slice(0, 10).split('-').reverse().join('.')}` : ''}`}>
+                                                    {active ? 'Faol' : 'Yopilgan'}
+                                                </span>
+                                            </header>
+
+                                            <div className="grp-card__leader">
+                                                <span className="grp-card__avatar" aria-hidden>
+                                                    {c.leader ? `${c.leader.firstName?.[0] ?? ''}${c.leader.lastName?.[0] ?? ''}`.toUpperCase() : '?'}
+                                                </span>
+                                                <div>
+                                                    <span className="grp-card__label">Sinf rahbari</span>
+                                                    <span className={c.leader ? 'grp-card__value' : 'grp-card__value is-muted'}>{c.leader ? personName(c.leader) : 'Biriktirilmagan'}</span>
+                                                </div>
+                                            </div>
+
+                                            <div className="grp-card__fill">
+                                                <div className="grp-card__fill-row">
+                                                    <span><b>{c._count.students}</b> / {c.maxStudents} o‘quvchi</span>
+                                                    <span className={`grp-card__pct grp-card__pct--${fillTone(pct)}`}>{pct}%</span>
+                                                </div>
+                                                <div className={`grp-bar grp-bar--${fillTone(pct)}`}><span style={{ width: `${Math.min(pct, 100)}%` }} /></div>
+                                                <span className="grp-card__free">{free >= 0 ? `${free} ta bo‘sh o‘rin` : `${-free} ta ortiqcha`}</span>
+                                            </div>
+
+                                            <div className="grp-card__meta">
+                                                <span className="grp-card__meta-item" title="Xona">
+                                                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M3 21h18M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16" /><path d="M14 12h.01" /></svg>
+                                                    {c.room?.name ?? 'Xona yo‘q'}
+                                                </span>
+                                                {c.monthlyFee != null && (
+                                                    <span className="grp-card__meta-item" title="Oylik to‘lov">
+                                                        {Math.round(Number(c.monthlyFee)).toLocaleString('ru-RU')} so‘m/oy
+                                                    </span>
+                                                )}
+                                            </div>
+
+                                            <footer className="grp-card__foot">
+                                                <Link href={`/students?groupId=${encodeURIComponent(c.id)}`} className="btn btn-ghost btn-sm"><span>O‘quvchilar</span></Link>
+                                                {renderActions(c)}
+                                            </footer>
+                                        </article>
+                                    );
+                                })}
+                            </div>
                         )}
-                    </tbody>
-                </DataTable>
+                        <div className="grp-foot">{filtered.length} / {classes.length} sinf</div>
+                    </section>
+                )}
             </PageBody>
 
             {editing && (
@@ -630,61 +678,6 @@ export default function ClassesPage() {
                     autoFocus={false}
                 >
                     <GroupPlacements orgId={orgId} group={{ id: mixedFor.id, name: mixedFor.name }} canEdit={canManage} onChanged={loadMixed} />
-                </Modal>
-            )}
-
-            {subjectsFor && (
-                <Modal
-                    title={`${subjectsFor.name} — fanlar`}
-                    subtitle={`Haftasiga jami ${weeklyHours} soat · ${subjectRows.length} ta fan`}
-                    onClose={() => setSubjectsFor(null)}
-                    closeDisabled={saving}
-                    size="lg"
-                    autoFocus={false}
-                    footer={(
-                        <>
-                            <button type="button" className="btn btn-secondary" onClick={() => setSubjectsFor(null)} disabled={saving}>Bekor</button>
-                            <button type="button" className="btn btn-primary" onClick={saveSubjects} disabled={saving || subjectRows.some((r) => !r.subjectId)}>
-                                {saving ? 'Saqlanmoqda...' : 'Saqlash'}
-                            </button>
-                        </>
-                    )}
-                >
-                    {error && <div className="alert alert-error">{error}</div>}
-                    {subjects.length === 0 && (
-                        <div className="alert">Fanlar yo‘q — avval <Link href="/academics?tab=fanlar">O‘quv jarayoni → Fanlar</Link> bo‘limida qo‘shing.</div>
-                    )}
-                    {subjectsLoading ? <p className="cell-muted">Yuklanmoqda...</p> : (
-                        <div className="assign-list">
-                            <div className="assign-list__head" aria-hidden>
-                                <span>Fan</span><span>O‘qituvchi</span><span>Soat/hafta</span><span />
-                            </div>
-                            {subjectRows.map((row, i) => (
-                                <div key={i} className="assign-list__row">
-                                    <select className="select" aria-label="Fan" value={row.subjectId} onChange={(e) => setSubjectRows((rs) => rs.map((r, j) => j === i ? { ...r, subjectId: e.target.value } : r))}>
-                                        <option value="">Fan tanlang</option>
-                                        {subjects.filter((s) => s.id === row.subjectId || (!usedSubjectIds.has(s.id) && s.isActive)).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                                    </select>
-                                    <select className="select" aria-label="O‘qituvchi" value={row.teacherId} onChange={(e) => setSubjectRows((rs) => rs.map((r, j) => j === i ? { ...r, teacherId: e.target.value } : r))}>
-                                        <option value="">Biriktirilmagan</option>
-                                        {teachingStaff.map((t) => (
-                                            <option key={t.id} value={t.id}>
-                                                {personName(t)}{t.role && t.role !== 'TEACHER' ? ` · ${ROLE_LABELS[t.role as keyof typeof ROLE_LABELS] ?? t.role}` : ''}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    <input className="input" type="number" aria-label="Soat/hafta" min={1} max={20} value={row.hoursPerWeek} onChange={(e) => setSubjectRows((rs) => rs.map((r, j) => j === i ? { ...r, hoursPerWeek: Math.max(1, Math.min(20, Number(e.target.value) || 1)) } : r))} />
-                                    <button type="button" className="icon-btn icon-btn-delete" aria-label="Olib tashlash" title="Olib tashlash" onClick={() => setSubjectRows((rs) => rs.filter((_, j) => j !== i))}>
-                                        <CloseIcon />
-                                    </button>
-                                </div>
-                            ))}
-                            {!subjectRows.length && <p className="assign-list__empty">Hali fan biriktirilmagan</p>}
-                            <button type="button" className="assign-list__add" disabled={subjectRows.length >= subjects.length} onClick={() => setSubjectRows((rs) => [...rs, { subjectId: '', teacherId: '', hoursPerWeek: 2 }])}>
-                                + Fan qo‘shish
-                            </button>
-                        </div>
-                    )}
                 </Modal>
             )}
         </PageShell>

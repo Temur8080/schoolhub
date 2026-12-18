@@ -25,13 +25,6 @@ const PLATFORM_PERMISSIONS: Permission[] = [
     Permission.ORG_MANAGE,
 ];
 export const ORG_PERMISSIONS: Permission[] = ALL_PERMISSIONS.filter((p) => !PLATFORM_PERMISSIONS.includes(p));
-export const SCHEDULE_ORGANIZER_ROLES: UserRole[] = [
-    UserRole.DIRECTOR,
-    UserRole.MODERATOR,
-    UserRole.REGISTRAR,
-    UserRole.CLASS_TEACHER,
-    UserRole.HEAD_TEACHER,
-];
 export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, Permission[]> = {
     [UserRole.SUPER_ADMIN]: ALL_PERMISSIONS,
     [UserRole.SUPPORT]: [Permission.PLATFORM_ALL, Permission.ORG_MANAGE, Permission.REPORTS_VIEW],
@@ -208,9 +201,6 @@ export function hasPermission(effective: Permission[], required: Permission | Pe
         return true;
     const list = Array.isArray(required) ? required : [required];
     return list.some((p) => effective.includes(p));
-}
-export function canViewSchedule(effective: Permission[] = []): boolean {
-    return hasPermission(effective, [Permission.SCHEDULE_VIEW, Permission.SCHEDULE_MANAGE]);
 }
 export function canManageSchedule(effective: Permission[] = []): boolean {
     return hasPermission(effective, Permission.SCHEDULE_MANAGE);

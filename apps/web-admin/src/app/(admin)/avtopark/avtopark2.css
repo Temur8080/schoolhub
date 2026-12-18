@@ -1,0 +1,94 @@
+/* Avtobuslar — Glass v2 */
+.avt2 .fleet-vehicles,
+.avt2 .svc,
+.avt2 .fuel2 {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.avt2 .fleet-vehicles__toast { margin: 0; }
+
+/* Ommaviy marshrut: filtr pill + tugma bir guruhda */
+.fleet-vehicles__bulk {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 8px;
+  margin-left: 2px;
+  border-left: 1px solid var(--border);
+}
+
+.avt2 .fleet-vehicles__row--warn td:first-child { box-shadow: inset 3px 0 0 var(--warning); }
+
+/* Yoqilg'i joylari */
+.fuel2-panel .panel__body { padding: 0; }
+.fuel2-panel .tb { border-bottom: 1px solid var(--border); }
+
+.fuel2-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 14px;
+  padding: 16px;
+}
+
+.fuel2-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.fuel2-card:hover { transform: translateY(-2px); border-color: var(--primary-border); box-shadow: var(--shadow-sm); }
+.fuel2-card:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.fuel2-card.is-active { border-color: var(--success-border); }
+
+.fuel2-card__head { display: flex; align-items: flex-start; gap: 12px; }
+.fuel2-card__icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  flex-shrink: 0;
+  background: var(--warning-soft);
+  color: var(--warning-text);
+}
+.fuel2-card.is-active .fuel2-card__icon { background: var(--success-soft); color: var(--success-text); }
+.fuel2-card__titles { flex: 1; min-width: 0; }
+.fuel2-card__name { font-size: 14.5px; font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fuel2-card__addr { margin-top: 2px; font-size: 12.5px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.fuel2-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+.fuel2-card__coords { font-size: 11.5px; color: var(--text-faint); font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+
+.fuel2-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 40px 20px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+.fuel2-empty__title { font-size: 15px; font-weight: 700; color: var(--text); }
+.fuel2-empty p { margin: 0 0 6px; max-width: 420px; line-height: 1.5; }
+
+@media (max-width: 720px) {
+  .fleet-vehicles__bulk { border-left: 0; padding-left: 0; margin-left: 0; width: 100%; }
+  .fuel2-grid { grid-template-columns: 1fr; padding: 12px; }
+}

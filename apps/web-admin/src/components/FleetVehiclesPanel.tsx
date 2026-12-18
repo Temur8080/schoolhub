@@ -5,6 +5,7 @@ import { formatVehicleName } from '@/lib/format-text';
 import { api, getUser } from '@/lib/api';
 import { FormRow, FormSection, Modal } from '@/components/ui/Modal';
 import { RowActions } from '@/components/ui/RowActions';
+import { FilterSelect, SearchInput, StatRow, Toolbar } from '@/components/ui/PageHeader';
 import VehicleHistoryModal from '@/components/VehicleHistoryModal';
 import { canMutateFleet, type Permission } from '@/lib/permissions';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
@@ -406,86 +407,65 @@ export default function FleetVehiclesPanel({
 
     return (
         <div className="fleet-vehicles">
-            {error && <div className="alert-error">{error}</div>}
-            {okMsg && <div className="fleet-vehicles__toast">{okMsg}</div>}
+            {error && <div className="alert alert-error">{error}</div>}
+            {okMsg && <div className="alert alert-success fleet-vehicles__toast" role="status">{okMsg}</div>}
 
-            <div className="fleet-vehicles__kpis">
-                <button
-                    type="button"
-                    className={`fleet-vehicles__kpi${kpiFilter === 'all' ? ' is-active' : ''}`}
-                    onClick={() => selectKpi('all')}
-                >
-                    <span className="fleet-vehicles__kpi-label">Jami</span>
-                    <strong>{summary.total}</strong>
-                </button>
-                <button
-                    type="button"
-                    className={`fleet-vehicles__kpi${kpiFilter === 'with-instructor' ? ' is-active' : ''}`}
-                    onClick={() => selectKpi('with-instructor')}
-                >
-                    <span className="fleet-vehicles__kpi-label">Haydovchi biriktirilgan</span>
-                    <strong style={{ color: '#2563EB' }}>{summary.withInstructor}</strong>
-                </button>
-                <button
-                    type="button"
-                    className={`fleet-vehicles__kpi${kpiFilter === 'with-route' ? ' is-active' : ''}`}
-                    onClick={() => selectKpi('with-route')}
-                >
-                    <span className="fleet-vehicles__kpi-label">Marshrut</span>
-                    <strong style={{ color: '#7C3AED' }}>{summary.withRoute}</strong>
-                </button>
-                <button
-                    type="button"
-                    className={`fleet-vehicles__kpi${kpiFilter === 'gps-online' ? ' is-active' : ''}`}
-                    onClick={() => selectKpi('gps-online')}
-                >
-                    <span className="fleet-vehicles__kpi-label">GPS jonli</span>
-                    <strong style={{ color: '#16A34A' }}>{summary.gpsOnline}</strong>
-                </button>
-                <button
-                    type="button"
-                    className={`fleet-vehicles__kpi fleet-vehicles__kpi--warn${kpiFilter === 'incomplete' ? ' is-active' : ''}`}
-                    onClick={() => selectKpi('incomplete')}
-                >
-                    <span className="fleet-vehicles__kpi-label">To‘liq emas</span>
-                    <strong style={{ color: summary.incomplete ? '#D97706' : '#16A34A' }}>
-                        {summary.incomplete}
-                    </strong>
-                </button>
-            </div>
+            <StatRow
+                stats={[
+                    { label: 'Jami avtobus', value: summary.total, hint: `${summary.gpsLinked} tasida GPS`, tone: 'primary', active: kpiFilter === 'all', onClick: () => selectKpi('all') },
+                    { label: 'Haydovchi bor', value: summary.withInstructor, hint: summary.total ? `${Math.round((summary.withInstructor / summary.total) * 100)}%` : undefined, tone: 'info', active: kpiFilter === 'with-instructor', onClick: () => selectKpi('with-instructor') },
+                    { label: 'Marshrut bor', value: summary.withRoute, tone: 'violet', active: kpiFilter === 'with-route', onClick: () => selectKpi('with-route') },
+                    { label: 'GPS jonli', value: summary.gpsOnline, hint: 'oxirgi 15 daqiqa', tone: 'success', active: kpiFilter === 'gps-online', onClick: () => selectKpi('gps-online') },
+                    { label: 'To‘liq emas', value: summary.incomplete, hint: 'haydovchi yoki marshrut yo‘q', tone: summary.incomplete ? 'warning' : 'neutral', active: kpiFilter === 'incomplete', onClick: () => selectKpi('incomplete') },
+                ]}
+            />
 
-            <div className="data-panel data-panel--fill data-panel--compact">
-                <div className="data-panel-toolbar fleet-vehicles__toolbar">
-                    <input
-                        className="input fleet-vehicles__search"
-                        placeholder="Qidirish: raqam, xodim, marshrut..."
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                    />
-                    <select
-                        className="select fleet-vehicles__bulk-select"
-                        value={bulkRouteId}
-                        onChange={(e) => setBulkRouteId(e.target.value)}
-                        aria-label="Ommaviy marshrut"
+            <div className="data-panel data-panel--fill data-panel--compact fleet-vehicles__panel">
+                <div className="data-panel-toolbar">
+                    <Toolbar
+                        end={(
+                            <>
+                                {(query || kpiFilter !== 'all') && (
+                                    <button type="button" className="tb__clear" onClick={() => { setQuery(''); setKpiFilter('all'); }}>
+                                        Filtrlarni tozalash
+                                    </button>
+                                )}
+                                {canMutate && (
+                                    <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>
+                                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14"/></svg>
+                                        <span>Avtobus qo‘shish</span>
+                                    </button>
+                                )}
+                            </>
+                        )}
                     >
-                        <option value="">Marshrutni hammaga...</option>
-                        {(data?.routes ?? []).map((r) => (
-                            <option key={r.id} value={r.id}>{r.name}</option>
-                        ))}
-                    </select>
-                    <button
-                        type="button"
-                        className="btn btn-secondary"
-                        disabled={!bulkRouteId || bulkAssigning}
-                        onClick={assignRouteToAll}
-                    >
-                        {bulkAssigning ? '...' : 'Hammaga'}
-                    </button>
-                    {canMutate && (
-                        <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>
-                            Avtobus qo‘shish
-                        </button>
-                    )}
+                        <SearchInput value={query} onChange={setQuery} placeholder="Raqam, haydovchi, marshrut…" />
+                        <FilterSelect label="Holat" value={kpiFilter === 'all' ? '' : kpiFilter} onChange={(v) => setKpiFilter((v || 'all') as KpiFilter)}>
+                            <option value="">Barchasi</option>
+                            <option value="with-instructor">Haydovchi bor</option>
+                            <option value="with-route">Marshrut bor</option>
+                            <option value="gps-online">GPS jonli</option>
+                            <option value="incomplete">To‘liq emas</option>
+                        </FilterSelect>
+                        {canMutate && (data?.routes ?? []).length > 0 && (
+                            <span className="fleet-vehicles__bulk">
+                                <FilterSelect label="Hammaga marshrut" value={bulkRouteId} onChange={setBulkRouteId}>
+                                    <option value="">Tanlang</option>
+                                    {(data?.routes ?? []).map((r) => (
+                                        <option key={r.id} value={r.id}>{r.name}</option>
+                                    ))}
+                                </FilterSelect>
+                                <button
+                                    type="button"
+                                    className="btn btn-secondary btn-sm"
+                                    disabled={!bulkRouteId || bulkAssigning}
+                                    onClick={assignRouteToAll}
+                                >
+                                    <span>{bulkAssigning ? '…' : 'Biriktirish'}</span>
+                                </button>
+                            </span>
+                        )}
+                    </Toolbar>
                 </div>
 
                 <div className="table-wrap table-wrap--premium">
@@ -506,7 +486,7 @@ export default function FleetVehiclesPanel({
                                 <tr>
                                     <td colSpan={7} className="empty empty--state">
                                         {summary.total === 0
-                                            ? 'Avtobus yo‘q. “+” tugmasini bosing.'
+                                            ? 'Hali avtobus qo‘shilmagan. «Avtobus qo‘shish» tugmasini bosing.'
                                             : 'Filter yoki qidiruv bo‘yicha natija yo‘q.'}
                                     </td>
                                 </tr>
@@ -577,7 +557,7 @@ export default function FleetVehiclesPanel({
                                                 )}
                                                 {gps === 'offline' && (
                                                     <span className="fleet-vehicles__gps is-offline" title={v.gpsDevice?.imei ?? ''}>
-                                                        Offline
+                                                        Oflayn
                                                     </span>
                                                 )}
                                                 {gps === 'none' && (
@@ -590,7 +570,7 @@ export default function FleetVehiclesPanel({
                                                             setGpsForm({ imei: '', provider: 'Teltonika' });
                                                         }}
                                                     >
-                                                        GPS ulash
+                                                        <span>GPS ulash</span>
                                                     </button>
                                                 )}
                                             </td>
@@ -612,10 +592,14 @@ export default function FleetVehiclesPanel({
                     </table>
                 </div>
                 <div className="data-panel-footer">
-                    Ko‘rsatilmoqda: {filtered.length} / {summary.total}
-                    {summary.incomplete > 0 && (
-                        <> · <strong>{summary.incomplete}</strong> ta avtobusda haydovchi yoki marshrut yo‘q</>
-                    )}
+                    <div className="pager">
+                        <span className="pager__info">
+                            {filtered.length} ta ko‘rsatilmoqda · jami {summary.total} ta avtobus
+                            {summary.incomplete > 0 && (
+                                <> · <strong>{summary.incomplete}</strong> tasida haydovchi yoki marshrut yo‘q</>
+                            )}
+                        </span>
+                    </div>
                 </div>
             </div>
 

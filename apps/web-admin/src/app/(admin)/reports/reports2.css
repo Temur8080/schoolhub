@@ -1,0 +1,97 @@
+/* =====================================================================
+ * Hisobotlar v3 (Glass)
+ * ===================================================================== */
+
+.rpt2 { gap: 16px; }
+.rpt2-stack { display: flex; flex-direction: column; gap: 16px; }
+
+/* ---------- jadval (Panel flush ichida) ---------- */
+.rpt2 .panel--flush .rpt2-table-wrap { margin: 0; }
+.rpt2-table { font-size: 13px; }
+.rpt2-table th,
+.rpt2-table td { padding: 10px 14px; }
+.rpt2-table th:first-child,
+.rpt2-table td:first-child { padding-left: 18px; }
+.rpt2-table th { background: color-mix(in srgb, var(--surface-2) 60%, transparent); }
+.rpt2-table tbody tr:last-child td { border-bottom: 0; }
+.rpt2-table td.col-no { color: var(--text-faint); width: 44px; }
+.rpt-good { color: var(--success-text); font-weight: 650; }
+
+.rpt2-empty { padding: 32px 18px; text-align: center; color: var(--text-muted); font-size: 13.5px; }
+
+/* ---------- Umumiy: bo'lim kartalari ---------- */
+.rpt-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.rpt-card {
+  --c: var(--primary);
+  display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 16px 18px;
+  border: 1px solid var(--border); border-radius: 16px;
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  color: var(--text); font: inherit; text-align: left; cursor: pointer;
+  transition: border-color .14s, transform .14s, box-shadow .14s;
+}
+.rpt-card:hover { border-color: color-mix(in srgb, var(--c) 45%, var(--border)); transform: translateY(-1px); box-shadow: var(--shadow-sm, 0 4px 14px rgb(0 0 0 / .06)); }
+.rpt-card--success { --c: var(--success); }
+.rpt-card--info { --c: #0ea5e9; }
+.rpt-card--violet { --c: #8b5cf6; }
+.rpt-card--warning { --c: var(--warning); }
+.rpt-card--neutral { --c: var(--text-muted); }
+.rpt-card__head { display: flex; align-items: center; gap: 8px; }
+.rpt-card__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.rpt-card__title { flex: 1; font-size: 13.5px; font-weight: 650; color: var(--text-2); }
+.rpt-card__go { color: var(--text-faint); transition: transform .14s, color .14s; }
+.rpt-card:hover .rpt-card__go { color: var(--c); transform: translateX(2px); }
+.rpt-card__value { display: flex; align-items: baseline; gap: 8px; font-size: 26px; font-weight: 750; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.rpt-card__value small { font-size: 12.5px; font-weight: 600; color: var(--text-muted); letter-spacing: 0; }
+.rpt-card.is-bad .rpt-card__value { color: var(--danger-text); }
+.rpt-card__lines { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; color: var(--text-muted); }
+
+/* ---------- Kirim / chiqim juft ustunlar ---------- */
+.rpt-pairs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; height: 230px; }
+.rpt-pairs__col { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.rpt-pairs__net { font-size: 12px; font-weight: 700; color: var(--success-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rpt-pairs__net.is-bad { color: var(--danger-text); }
+.rpt-pairs__bars { flex: 1; display: flex; align-items: flex-end; justify-content: center; gap: 5px; width: 100%; border-bottom: 1px solid var(--border); }
+.rpt-pairs__bars span { width: min(26px, 34%); min-height: 2px; border-radius: 6px 6px 2px 2px; }
+.rpt-pairs__in { background: var(--success); }
+.rpt-pairs__out { background: var(--danger); opacity: .85; }
+.rpt-pairs__label { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+
+/* ---------- Ulush ro'yxati ---------- */
+.rpt-share { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.rpt-share li { display: grid; grid-template-columns: minmax(90px, 150px) minmax(0, 1fr) 40px auto; align-items: center; gap: 12px; font-size: 13.5px; }
+.rpt-share__name { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rpt-share__track { position: relative; height: 8px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+.rpt-share__track span { position: absolute; inset: 0 auto 0 0; border-radius: inherit; }
+.rpt-share__pct { color: var(--text-muted); font-size: 12.5px; text-align: right; font-variant-numeric: tabular-nums; }
+.rpt-share b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Jadval ichidagi kichik chiziq (o'qituvchi yuklamasi) */
+.rpt-inline-bar { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.rpt-inline-bar > span { position: relative; width: 90px; height: 6px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+.rpt-inline-bar > span > span { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--primary); }
+.rpt-inline-bar b { min-width: 22px; text-align: right; }
+
+@media (max-width: 1100px) {
+  .rpt-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .rpt-cards { grid-template-columns: minmax(0, 1fr); }
+  .rpt-pairs { height: 190px; gap: 4px; }
+  .rpt-pairs__net { font-size: 10.5px; }
+  .rpt-share li { grid-template-columns: minmax(0, 1fr) auto; }
+  .rpt-share__track, .rpt-share__pct { display: none; }
+  .rpt-inline-bar > span { display: none; }
+}
+
+/* Kompyuterda ro'yxatli tablar ekran pastigacha, jadval panel ichida aylanadi */
+@media (min-width: 961px) {
+  .page-shell.rpt2:has(.rpt2-fill) { height: 100%; }
+  .rpt2-fill-grid { flex: 1; min-height: 0; align-items: stretch; }
+  .rpt2 > .rpt2-stack:has(.rpt2-fill) { flex: 1; min-height: 0; }
+  .rpt2 .rpt2-stack > .rpt2-fill { min-height: 200px; }
+  .rpt2 .rpt2-fill { flex: 1; min-height: 240px; display: flex; flex-direction: column; }
+  .rpt2-fill-grid > .rpt2-fill { min-height: 0; }
+  .rpt2 .rpt2-fill > .panel__body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .rpt2 .rpt2-fill .rpt2-table-wrap { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+  .rpt2 .rpt2-fill .rpt2-table thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-2); }
+}

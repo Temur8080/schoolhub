@@ -1,0 +1,174 @@
+/* =====================================================================
+ * SchoolHub Glass — tema tizimi
+ * html[data-theme]  : 10 ta tosh-tema (asosiy rang + neytral tus)
+ * html[data-mode]   : light | dark
+ * Barcha boshqa CSS fayllar shu tokenlardan foydalanadi.
+ * Bu fayl oxirida ulanadi, shuning uchun eski :root qiymatlarini almashtiradi.
+ * ===================================================================== */
+
+/* ---------- Temalar: --p (asosiy), --p2 (ikkinchi, gradient uchun), --tint (neytral tus) ---------- */
+:root,
+:root[data-theme='sapphire'] { --p: #4f6bff; --p2: #8b7cff; --tint: #4f6bff; }
+:root[data-theme='emerald']    { --p: #10b981; --p2: #34d399; --tint: #10b981; }
+:root[data-theme='topaz']      { --p: #ea6a1f; --p2: #f59e0b; --tint: #c8935a; }
+:root[data-theme='aquamarine'] { --p: #2b9fc7; --p2: #5ec8e0; --tint: #2b9fc7; }
+:root[data-theme='amethyst']   { --p: #8b5cf6; --p2: #c084fc; --tint: #8b5cf6; }
+:root[data-theme='ruby']       { --p: #e11d48; --p2: #fb7185; --tint: #e11d48; }
+:root[data-theme='citrine']    { --p: #c98a04; --p2: #eab308; --tint: #c9a24a; }
+:root[data-theme='tourmaline'] { --p: #0f7a7a; --p2: #2dbfae; --tint: #b9a27a; }
+:root[data-theme='onyx']       { --p: #3a3f4b; --p2: #6b7280; --tint: #6b7280; }
+:root[data-theme='diamond']    { --p: #111318; --p2: #4b5563; --tint: #9ca3af; }
+
+/* ---------- Light ---------- */
+:root,
+:root[data-mode='light'] {
+  color-scheme: light;
+  --bg: color-mix(in srgb, var(--tint) 7%, #f4f5f9);
+  --surface: color-mix(in srgb, var(--tint) 1.5%, #ffffff);
+  --surface-2: color-mix(in srgb, var(--tint) 4%, #f8f9fc);
+  --surface-3: color-mix(in srgb, var(--tint) 7%, #f1f3f8);
+  --surface-4: color-mix(in srgb, var(--tint) 11%, #e6e9f0);
+  --border: color-mix(in srgb, var(--tint) 9%, #e3e7ef);
+  --border-strong: color-mix(in srgb, var(--tint) 12%, #cbd2de);
+  --text: #0e1424;
+  --text-2: #364156;
+  --text-muted: #667085;
+  --text-faint: #98a2b3;
+
+  --primary: var(--p);
+  --primary-hover: color-mix(in srgb, var(--p) 84%, #000);
+  --primary-strong: color-mix(in srgb, var(--p) 78%, #000);
+  --primary-soft: color-mix(in srgb, var(--p) 9%, var(--surface));
+  --primary-border: color-mix(in srgb, var(--p) 28%, var(--surface));
+  --on-primary: #ffffff;
+  --accent: var(--p2);
+
+  --success: #12b76a;
+  --success-text: #067647;
+  --warning: #f79009;
+  --warning-text: #b54708;
+  --danger: #f04438;
+  --danger-text: #b42318;
+  --info: #2e90fa;
+  --info-text: #175cd3;
+
+  --glass: color-mix(in srgb, var(--surface) 72%, transparent);
+  --glass-strong: color-mix(in srgb, var(--surface) 88%, transparent);
+  --glass-border: color-mix(in srgb, #ffffff 65%, var(--border));
+  --glass-hi: inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --shadow: 0 10px 30px -12px color-mix(in srgb, var(--tint) 30%, rgba(16, 24, 40, 0.28));
+  --shadow-lg: 0 24px 60px -20px color-mix(in srgb, var(--tint) 35%, rgba(16, 24, 40, 0.35));
+  --overlay: rgba(10, 14, 24, 0.42);
+
+  --pastel-k: 100%;
+  --ink-k: 100%;
+  --scrollbar-thumb: color-mix(in srgb, var(--text-muted) 45%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--text-muted) 70%, transparent);
+}
+
+/* ---------- Dark ---------- */
+:root[data-mode='dark'] {
+  color-scheme: dark;
+  --bg: color-mix(in srgb, var(--tint) 9%, #06080d);
+  --surface: color-mix(in srgb, var(--tint) 7%, #0f121a);
+  --surface-2: color-mix(in srgb, var(--tint) 8%, #131722);
+  --surface-3: color-mix(in srgb, var(--tint) 9%, #181d2a);
+  --surface-4: color-mix(in srgb, var(--tint) 10%, #212736);
+  --border: color-mix(in srgb, var(--tint) 12%, #222838);
+  --border-strong: color-mix(in srgb, var(--tint) 14%, #333b4f);
+  --text: #eef1f7;
+  --text-2: #c5ccda;
+  --text-muted: #8f99ad;
+  --text-faint: #636d82;
+
+  --primary-hover: color-mix(in srgb, var(--p) 82%, #fff);
+  --primary-strong: color-mix(in srgb, var(--p) 55%, #fff);
+  --primary-soft: color-mix(in srgb, var(--p) 18%, var(--surface));
+  --primary-border: color-mix(in srgb, var(--p) 40%, var(--surface));
+
+  --success: #17b26a;
+  --success-text: #47cd89;
+  --warning: #f79009;
+  --warning-text: #fdb022;
+  --danger: #f04438;
+  --danger-text: #f97066;
+  --info: #2e90fa;
+  --info-text: #84caff;
+
+  --glass: color-mix(in srgb, var(--surface) 70%, transparent);
+  --glass-strong: color-mix(in srgb, var(--surface) 90%, transparent);
+  --glass-border: color-mix(in srgb, #ffffff 9%, transparent);
+  --glass-hi: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.6);
+  --shadow-lg: 0 28px 70px -20px rgba(0, 0, 0, 0.75);
+  --overlay: rgba(0, 0, 0, 0.6);
+  --pastel-k: 15%;
+  --ink-k: 52%;
+}
+
+/* Monoxrom temalar qorong'ida och asosiy rangga o'tadi */
+:root[data-mode='dark'][data-theme='onyx'] { --p: #a1a8b8; --p2: #d0d5df; }
+:root[data-mode='dark'][data-theme='diamond'] { --p: #f4f5f7; --p2: #b8bdc8; }
+:root[data-mode='dark'][data-theme='diamond'],
+:root[data-mode='dark'][data-theme='onyx'] { --on-primary: #0b0d12; }
+
+/* ---------- Umumiy hosila tokenlar ---------- */
+:root {
+  --success-soft: color-mix(in srgb, var(--success) 12%, var(--surface));
+  --success-border: color-mix(in srgb, var(--success) 32%, var(--surface));
+  --warning-soft: color-mix(in srgb, var(--warning) 13%, var(--surface));
+  --warning-border: color-mix(in srgb, var(--warning) 34%, var(--surface));
+  --danger-soft: color-mix(in srgb, var(--danger) 11%, var(--surface));
+  --danger-border: color-mix(in srgb, var(--danger) 30%, var(--surface));
+  --info-soft: color-mix(in srgb, var(--info) 11%, var(--surface));
+  --info-border: color-mix(in srgb, var(--info) 30%, var(--surface));
+  --ring: 0 0 0 3px color-mix(in srgb, var(--p) 24%, transparent);
+  --primary-grad: linear-gradient(135deg, var(--p) 0%, color-mix(in srgb, var(--p) 55%, var(--p2)) 100%);
+  --radius: 16px;
+  --radius-sm: 11px;
+  --radius-lg: 22px;
+  --blur: blur(18px) saturate(160%);
+  --card-bg: var(--glass-strong);
+  --card-blur: blur(16px) saturate(150%);
+
+  /* eski nomlar (orqaga moslik) */
+  --primary-hover-legacy: var(--primary-hover);
+  --sidebar: var(--surface);
+}
+
+/* ---------- Fon: tema rangidagi yumshoq nur ---------- */
+:root,
+body {
+  background:
+    radial-gradient(1100px 620px at 8% -12%, color-mix(in srgb, var(--p) 16%, transparent), transparent 62%),
+    radial-gradient(900px 560px at 105% -5%, color-mix(in srgb, var(--p2) 13%, transparent), transparent 60%),
+    radial-gradient(800px 600px at 50% 120%, color-mix(in srgb, var(--p) 8%, transparent), transparent 65%),
+    var(--bg);
+  background-attachment: fixed;
+  color: var(--text);
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+body,
+input,
+select,
+textarea,
+button {
+  font-family: 'Figtree', 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+::selection { background: color-mix(in srgb, var(--p) 28%, transparent); }
+
+.app-shell,
+.main {
+  background: transparent !important;
+}
+
+/* Tema almashganda silliq o'tish (bir martalik) */
+html.theme-anim *,
+html.theme-anim *::before,
+html.theme-anim *::after {
+  transition: background-color 0.3s ease, border-color 0.3s ease, color 0.2s ease, fill 0.3s ease !important;
+}

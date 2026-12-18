@@ -60,7 +60,7 @@ function useChartWidth(fallback = 560) {
     }, []);
     return { ref, width };
 }
-export function AreaLineChart({ points, color = '#2563eb', height = 220, showDots = true, }: {
+export function AreaLineChart({ points, color = 'var(--primary)', height = 220, showDots = true, }: {
     points: ChartPoint[];
     color?: string;
     height?: number;
@@ -74,7 +74,7 @@ export function AreaLineChart({ points, color = '#2563eb', height = 220, showDot
     const { line, area, coords, max } = useMemo(() => buildAreaPath(points.length ? points : [{ label: '—', value: 0 }], w, h, padX, padY), [points, w, h]);
     const gridYs = [0.25, 0.5, 0.75, 1].map((t) => padY + (h - padY * 2) * (1 - t));
     return (<div className="chart-wrap" ref={ref}>
-      <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} className="chart-svg chart-svg--fixed" role="img" aria-label="Trend chart" preserveAspectRatio="xMidYMid meet">
+      <svg key={points.map((p) => p.value).join()} viewBox={`0 0 ${w} ${h}`} width={w} height={h} className="chart-svg chart-svg--fixed" role="img" aria-label="Trend chart" preserveAspectRatio="xMidYMid meet">
         <defs>
           <linearGradient id={`fill-${id}`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={color} stopOpacity="0.28"/>
@@ -86,7 +86,7 @@ export function AreaLineChart({ points, color = '#2563eb', height = 220, showDot
         <path d={line} fill="none" stroke={color} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>
         {showDots &&
             coords.map((c, i) => (<g key={i}>
-              <circle cx={c.x} cy={c.y} r={4} fill="#fff" stroke={color} strokeWidth={2} vectorEffect="non-scaling-stroke"/>
+              <circle cx={c.x} cy={c.y} r={4} fill="var(--surface)" stroke={color} strokeWidth={2} vectorEffect="non-scaling-stroke"/>
               <title>
                 {c.label}: {c.value}
               </title>
@@ -128,7 +128,7 @@ export function DonutChart({ slices, centerValue, centerLabel, size = 168, }: {
         });
     return (<div className="donut-chart">
       <div className="donut-chart__visual" style={{ width: size, height: size }}>
-        <svg viewBox="0 0 100 100" width={size} height={size}>
+        <svg key={slices.map((x) => x.value).join()} viewBox="0 0 100 100" width={size} height={size}>
           <circle cx="50" cy="50" r={r} fill="none" stroke="var(--border)" strokeWidth="12"/>
           {arcs.map((a, i) => (<circle key={i} cx="50" cy="50" r={r} fill="none" stroke={a.color} strokeWidth="12" strokeDasharray={`${a.dash} ${a.gap}`} strokeDashoffset={-a.offset} strokeLinecap="butt" transform="rotate(-90 50 50)"/>))}
         </svg>
@@ -150,62 +150,7 @@ export function DonutChart({ slices, centerValue, centerLabel, size = 168, }: {
       </ul>
     </div>);
 }
-export function BarChart({ points, color = '#2563eb', height = 180, }: {
-    points: ChartPoint[];
-    color?: string;
-    height?: number;
-}) {
-    const max = niceMax(Math.max(...points.map((p) => p.value), 0));
-    return (<div className="bar-chart" style={{ height }}>
-      {points.map((p) => {
-            const pct = Math.max(6, (p.value / max) * 100);
-            return (<div key={p.label} className="bar-chart__col">
-            <span className="bar-chart__val">{Math.round(p.value)}</span>
-            <div className="bar-chart__track">
-              <div className="bar-chart__fill" style={{
-                    height: `${pct}%`,
-                    background: `linear-gradient(180deg, ${color}cc, ${color})`,
-                }}/>
-            </div>
-            <span className="bar-chart__label">{p.label}</span>
-          </div>);
-        })}
-    </div>);
-}
-export function Sparkline({ values, color = '#2563eb', fill = true, }: {
-    values: number[];
-    color?: string;
-    fill?: boolean;
-}) {
-    const id = useId().replace(/:/g, '');
-    const w = 120;
-    const h = 44;
-    const max = Math.max(...values, 1);
-    const min = Math.min(...values, 0);
-    const range = Math.max(max - min, 1);
-    const step = values.length <= 1 ? 0 : w / (values.length - 1);
-    const coords = values.map((v, i) => ({
-        x: i * step,
-        y: h - ((v - min) / range) * (h - 6) - 3,
-    }));
-    const line = coords.length === 0
-        ? ''
-        : coords.map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x} ${c.y}`).join(' ');
-    const area = coords.length === 0
-        ? ''
-        : `${line} L ${coords[coords.length - 1].x} ${h} L ${coords[0].x} ${h} Z`;
-    return (<svg viewBox={`0 0 ${w} ${h}`} className="sparkline" aria-hidden>
-      <defs>
-        <linearGradient id={`sp-${id}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity="0.35"/>
-          <stop offset="100%" stopColor={color} stopOpacity="0"/>
-        </linearGradient>
-      </defs>
-      {fill && <path d={area} fill={`url(#sp-${id})`}/>}
-      <path d={line} fill="none" stroke={color} strokeWidth="2" strokeLinecap="round"/>
-    </svg>);
-}
-export function HorizontalBars({ items, color = '#2563eb', }: {
+export function HorizontalBars({ items, color = 'var(--primary)', }: {
     items: Array<{
         label: string;
         value: number;

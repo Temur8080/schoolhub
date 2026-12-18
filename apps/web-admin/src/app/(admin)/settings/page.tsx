@@ -10,6 +10,7 @@ import { OrgNotifyStudentsPanel } from '@/components/settings/OrgNotifyStudentsP
 import { OrgAcademicsPanel } from '@/components/settings/OrgAcademicsPanel';
 import { Spinner } from '@/components/ui/Spinner';
 import { PageHeader } from '@/components/ui/PageHeader';
+import './settings2.css';
 
 type SettingsTab = 'tashkilot' | 'oquv' | 'ish-haqqi' | 'filiallar' | 'bildirishnoma' | 'sms';
 
@@ -57,6 +58,15 @@ const TAB_TITLES: Record<SettingsTab, { title: string; description: string }> = 
     title: 'SMS',
     description: 'O‘quvchilarga telefon orqali SMS yuborish',
   },
+};
+
+const TAB_ICONS: Record<SettingsTab, string> = {
+  tashkilot: 'M3 21h18M5 21V7l7-4 7 4v14M9 9h1m4 0h1M9 13h1m4 0h1M10 21v-4h4v4',
+  oquv: 'M22 10 12 5 2 10l10 5 10-5zM6 12v5c3 2 9 2 12 0v-5',
+  'ish-haqqi': 'M3 7h18v10H3zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 7v10M18 7v10',
+  filiallar: 'M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
+  bildirishnoma: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0',
+  sms: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',
 };
 
 function resolveTab(raw: string | null, available: SettingsTab[]): SettingsTab {
@@ -134,7 +144,8 @@ function SettingsPageInner() {
 
   if (!orgId) {
     return (
-      <div className="settings-page">
+      <div className="page-shell page-shell--flow settings2">
+        <PageHeader title="Sozlamalar" />
         <div className="settings-alert settings-alert--error">
           Tashkilot topilmadi — direktor yoki moderator hisobi bilan kiring
         </div>
@@ -144,7 +155,8 @@ function SettingsPageInner() {
 
   if (!isOrgAdmin && !canNotify) {
     return (
-      <div className="settings-page">
+      <div className="page-shell page-shell--flow settings2">
+        <PageHeader title="Sozlamalar" />
         <div className="settings-alert settings-alert--error">
           Sozlamalarga kirish huquqi yo‘q
         </div>
@@ -155,34 +167,51 @@ function SettingsPageInner() {
   const meta = TAB_TITLES[tab];
 
   return (
-    <div className="settings-page">
-      <PageHeader title={`Sozlamalar · ${meta.title}`} description={meta.description} />
+    <div className="page-shell page-shell--flow settings2">
+      <PageHeader
+        title="Sozlamalar"
+        description="Tashkilot profili, o‘quv jarayoni, ish haqi va xabarnomalar"
+      />
 
-      <nav className="settings-nav" aria-label="Sozlamalar bo‘limlari">
-        {visibleTabs.map((item) => {
-          const active = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              className={`settings-nav__item${active ? ' is-active' : ''}`}
-              onClick={() => goTab(item.id)}
-              aria-current={active ? 'page' : undefined}
-            >
-              <span className="settings-nav__label">{item.label}</span>
-              <span className="settings-nav__hint">{item.hint}</span>
-            </button>
-          );
-        })}
-      </nav>
+      <div className="settings2__layout">
+        <nav className="settings2__nav" aria-label="Sozlamalar bo‘limlari">
+          <div className="settings2__nav-title">Bo‘limlar</div>
+          {visibleTabs.map((item) => {
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`settings2__nav-item${active ? ' is-active' : ''}`}
+                onClick={() => goTab(item.id)}
+                aria-current={active ? 'page' : undefined}
+              >
+                <span className="settings2__nav-icon" aria-hidden>
+                  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                    <path d={TAB_ICONS[item.id]} />
+                  </svg>
+                </span>
+                <span className="settings2__nav-text">
+                  <span className="settings2__nav-label">{item.label}</span>
+                  <span className="settings2__nav-hint">{item.hint}</span>
+                </span>
+              </button>
+            );
+          })}
+        </nav>
 
-      <div className="settings-content" key={tab}>
-        {tab === 'tashkilot' && isOrgAdmin && <OrgProfilePanel orgId={orgId} />}
-        {tab === 'oquv' && isOrgAdmin && <OrgAcademicsPanel orgId={orgId} />}
-        {tab === 'ish-haqqi' && isOrgAdmin && <OrgPayrollDefaultsPanel orgId={orgId} />}
-        {tab === 'filiallar' && isOrgAdmin && isMultiBranch && <OrgBranchesPanel />}
-        {tab === 'bildirishnoma' && canNotify && <OrgNotifyStudentsPanel channel="inApp" />}
-        {tab === 'sms' && canNotify && <OrgNotifyStudentsPanel channel="sms" />}
+        <div className="settings2__content" key={tab}>
+          <div className="settings2__section-head">
+            <h2>{meta.title}</h2>
+            <p>{meta.description}</p>
+          </div>
+          {tab === 'tashkilot' && isOrgAdmin && <OrgProfilePanel orgId={orgId} />}
+          {tab === 'oquv' && isOrgAdmin && <OrgAcademicsPanel orgId={orgId} />}
+          {tab === 'ish-haqqi' && isOrgAdmin && <OrgPayrollDefaultsPanel orgId={orgId} />}
+          {tab === 'filiallar' && isOrgAdmin && isMultiBranch && <OrgBranchesPanel />}
+          {tab === 'bildirishnoma' && canNotify && <OrgNotifyStudentsPanel channel="inApp" />}
+          {tab === 'sms' && canNotify && <OrgNotifyStudentsPanel channel="sms" />}
+        </div>
       </div>
     </div>
   );

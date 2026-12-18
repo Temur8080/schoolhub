@@ -34,27 +34,6 @@ export function IconDownload({ size = 18 }: { size?: number }) {
   );
 }
 
-export function IconWallet({ size = 18 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M19 7V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5" />
-      <path d="M19 7H9a2 2 0 0 0-2 2v1" />
-      <path d="M21 12h-4a1 1 0 0 0 0 2h4v-2Z" />
-    </svg>
-  );
-}
-
-export function IconUserPlus({ size = 18 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-      <circle cx="9" cy="7" r="4" />
-      <line x1="19" y1="8" x2="19" y2="14" />
-      <line x1="22" y1="11" x2="16" y2="11" />
-    </svg>
-  );
-}
-
 export function IconEdit({ size = 16 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
@@ -110,78 +89,9 @@ export function IconActionButton({
   );
 }
 
-/** Soft outlined square icon button (restocontrol-style toolbar). */
-export function SoftIconButton({
-  label,
-  onClick,
-  disabled,
-  children,
-}: {
-  label: string;
-  onClick: () => void;
-  disabled?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      className="toolbar-soft-btn"
-      title={label}
-      aria-label={label}
-      onClick={onClick}
-      disabled={disabled}
-    >
-      {children}
-    </button>
-  );
-}
-
-/** Primary “+” toolbar button for creating records. */
-export function ToolbarAddButton({
-  label,
-  onClick,
-  disabled,
-  soft = false,
-}: {
-  label: string;
-  onClick: () => void;
-  disabled?: boolean;
-  soft?: boolean;
-}) {
-  if (soft) {
-    return (
-      <SoftIconButton label={label} onClick={onClick} disabled={disabled}>
-        <IconUserPlus size={18} />
-      </SoftIconButton>
-    );
-  }
-  return (
-    <IconActionButton label={label} onClick={onClick} disabled={disabled}>
-      <IconPlus />
-    </IconActionButton>
-  );
-}
-
-/** Lavozim / ish haqqi — soft wallet icon */
-export function ToolbarSalaryButton({
-  label = 'Lavozim va ish haqqi',
-  onClick,
-  disabled,
-}: {
-  label?: string;
-  onClick: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <SoftIconButton label={label} onClick={onClick} disabled={disabled}>
-      <IconWallet size={18} />
-    </SoftIconButton>
-  );
-}
-
 /** Download / export toolbar button. */
 export function ToolbarDownloadButton({
-  label = 'Yuklab olish',
+  label = 'Excelga yuklab olish',
   onClick,
   disabled,
 }: {
@@ -190,8 +100,14 @@ export function ToolbarDownloadButton({
   disabled?: boolean;
 }) {
   return (
-    <IconActionButton label={label} variant="ghost" onClick={onClick} disabled={disabled}>
-      <IconDownload />
-    </IconActionButton>
+    <button type="button" className="icon-btn icon-btn-excel" title={label} aria-label={label} onClick={onClick} disabled={disabled} style={squareStyle}>
+      {/* jadval fayli (xlsx) — Excel yashil rangida */}
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+        <path d="M14 3v5h5" />
+        <rect x="8" y="11.5" width="8" height="6" rx="1" />
+        <path d="M8 14.5h8M12 11.5v6" />
+      </svg>
+    </button>
   );
 }

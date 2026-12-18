@@ -4,6 +4,7 @@ import './academics.css';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api, getUser } from '@/lib/api';
 import { PageBody, PageShell } from '@/components/ui/DataTable';
+import { FilterSelect, PageHeader, Panel, SearchInput, Toolbar } from '@/components/ui/PageHeader';
 import { RowActions } from '@/components/ui/RowActions';
 import { FormRow, FormSection, Modal } from '@/components/ui/Modal';
 
@@ -73,6 +74,8 @@ export default function AcademicsPage() {
     const [saving, setSaving] = useState(false);
     const [subjectQuery, setSubjectQuery] = useState('');
     const [subjectFilter, setSubjectFilter] = useState<'all' | 'active' | 'inactive'>('all');
+    /** Chap paneldagi tanlangan o‘quv yili (standart: joriy) */
+    const [focusYearId, setFocusYearId] = useState<string | null>(null);
 
     function load() {
         if (!orgId) return;
@@ -161,59 +164,89 @@ export default function AcademicsPage() {
         .filter((x) => !q || x.name.toLowerCase().includes(q) || (x.shortName ?? '').toLowerCase().includes(q))
         .sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.name.localeCompare(b.name));
 
+    const currentYear = years.find((y) => y.isCurrent) ?? null;
+    const focusYear = sortedYears.find((y) => y.id === focusYearId) ?? currentYear ?? sortedYears[0] ?? null;
+    const curProg = currentYear ? progressOf(currentYear.startDate, currentYear.endDate) : null;
+    const curTerm = currentYear?.terms.find((t) => { const p = progressOf(t.startDate, t.endDate); return p !== null && p > 0 && p < 100; });
+    const activeSubjects = subjects.filter((x) => x.isActive).length;
+    const unassignedSubjects = subjects.filter((x) => x.isActive && !(x._count?.classes ?? 0)).length;
+
+    function yearState(y: AcademicYear) {
+        const prog = progressOf(y.startDate, y.endDate);
+        return prog === null ? 'unknown' : prog <= 0 ? 'upcoming' : prog >= 100 ? 'finished' : 'running';
+    }
+
+    const plusIcon = <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>;
+    const openNewSubject = () => { setSubjectForm({ name: '', shortName: '', color: '' }); setError(''); };
+
     return (
-        <PageShell>
-            <div className="attendance-top attendance-top--compact page-head">
-                <div className="attendance-top__head">
-                    <div className="page-head__title">
-                        <h1 className="attendance-top__title">O‘quv jarayoni</h1>
-                        <p className="page-desc">{tab === 'yil' ? `${years.length} ta o‘quv yili${years.find((y) => y.isCurrent) ? ` · joriy: ${years.find((y) => y.isCurrent)!.name}` : ''}` : `${subjects.length} ta fan · ${subjects.filter((x) => x.isActive).length} faol`}</p>
-                    </div>
-                    <div className="attendance-top__filters">
-                        <div className="sch-tabs" role="tablist">
-                            {TABS.map((t) => (
-                                <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={`sch-tab${tab === t.id ? ' is-active' : ''}`} onClick={() => goTab(t.id)}>
-                                    {t.label}
-                                </button>
-                            ))}
-                        </div>
-                        {canManage && tab === 'yil' && <button type="button" className="btn btn-primary btn-sm" onClick={newYear}>+ O‘quv yili</button>}
-                        {canManage && tab === 'fanlar' && <button type="button" className="btn btn-primary btn-sm" onClick={() => { setSubjectForm({ name: '', shortName: '', color: '' }); setError(''); }}>+ Fan</button>}
-                    </div>
-                </div>
-            </div>
+        <PageShell className="page-shell--academics">
+            <PageHeader
+                title="O‘quv jarayoni"
+                description="O‘quv yillari, choraklar va maktabda o‘qitiladigan fanlar"
+                actions={canManage ? (tab === 'yil' ? (
+                    <button type="button" className="btn btn-primary" onClick={newYear}>{plusIcon}<span>O‘quv yili</span></button>
+                ) : (
+                    <button type="button" className="btn btn-primary" onClick={openNewSubject}>{plusIcon}<span>Fan qo‘shish</span></button>
+                )) : undefined}
+                stats={[
+                    { label: 'Joriy o‘quv yili', value: currentYear?.name ?? '—', hint: currentYear ? `${d(currentYear.startDate)} — ${d(currentYear.endDate)}` : 'belgilanmagan', tone: currentYear ? 'primary' : 'warning' },
+                    { label: 'Yil o‘tdi', value: curProg != null ? <>{Math.max(0, Math.min(100, Math.round(curProg)))}<small>%</small></> : '—', hint: curTerm ? `hozir: ${curTerm.name}` : currentYear ? 'ta’til yoki chorak yo‘q' : '', tone: 'info' },
+                    { label: 'Sinflar', value: currentYear?._count?.classes ?? 0, hint: 'joriy yilda', tone: 'violet' },
+                    { label: 'Fanlar', value: <>{activeSubjects}<small>/ {subjects.length}</small></>, hint: unassignedSubjects ? `${unassignedSubjects} tasi sinfga biriktirilmagan` : 'faol / jami', tone: unassignedSubjects ? 'warning' : 'success' },
+                ]}
+                tabs={TABS.map((t) => ({ value: t.id, label: t.label, count: t.id === 'yil' ? years.length : subjects.length }))}
+                tab={tab}
+                onTab={(t) => goTab(t as Tab)}
+            />
             <PageBody>
                 {error && !anyModal && <div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>}
 
-                {tab === 'yil' && (
-                    <div className="acad-years">
-                        {sortedYears.map((y) => {
+                {tab === 'yil' && (!years.length ? (
+                    <div className="acad-empty">
+                        <strong>O‘quv yili kiritilmagan</strong>
+                        <p>Sinflar, jadval va jurnal o‘quv yiliga bog‘lanadi — avval o‘quv yilini qo‘shing.</p>
+                        {canManage && <button type="button" className="btn btn-primary btn-sm" onClick={newYear}>{plusIcon}<span>O‘quv yili</span></button>}
+                    </div>
+                ) : (
+                    <div className="grid-main-side">
+                        {focusYear && (() => {
+                            const y = focusYear;
                             const prog = progressOf(y.startDate, y.endDate);
-                            const state = prog === null ? 'unknown' : prog <= 0 ? 'upcoming' : prog >= 100 ? 'finished' : 'running';
+                            const state = yearState(y);
                             const currentTerm = y.terms.find((t) => { const p = progressOf(t.startDate, t.endDate); return p !== null && p > 0 && p < 100; });
                             return (
-                                <article key={y.id} className={`acad-year${y.isCurrent ? ' is-current' : ''}`}>
-                                    <header className="acad-year__head">
-                                        <div>
-                                            <div className="acad-year__title">
-                                                <h3>{y.name}</h3>
-                                                {y.isCurrent && <span className="acad-chip acad-chip--primary">Joriy</span>}
-                                                {state === 'upcoming' && <span className="acad-chip">Boshlanmagan</span>}
-                                                {state === 'finished' && <span className="acad-chip">Yakunlangan</span>}
-                                            </div>
-                                            <p className="acad-year__dates">{d(y.startDate)} — {d(y.endDate)}</p>
-                                        </div>
-                                        <div className="acad-year__actions">
-                                            {!y.isCurrent && canManage && (
+                                <Panel
+                                    className={`acad-hero${y.isCurrent ? ' is-current' : ''}`}
+                                    title={(
+                                        <span className="acad-year__title">
+                                            {y.name}
+                                            {y.isCurrent && <span className="chip chip--primary">Joriy</span>}
+                                            {state === 'upcoming' && <span className="chip">Boshlanmagan</span>}
+                                            {state === 'finished' && <span className="chip">Yakunlangan</span>}
+                                        </span>
+                                    )}
+                                    sub={`${d(y.startDate)} — ${d(y.endDate)}`}
+                                    actions={canManage ? (
+                                        <>
+                                            {!y.isCurrent && (
                                                 <button type="button" className="btn btn-secondary btn-sm" disabled={saving} onClick={() => void run(() => api(`/organizations/${orgId}/academic-years/${y.id}`, { method: 'PATCH', body: JSON.stringify({ isCurrent: true }) }))}>
-                                                    Joriy qilish
+                                                    <span>Joriy qilish</span>
                                                 </button>
                                             )}
-                                            {canManage && (
-                                                <RowActions onEdit={() => editYear(y)} onDelete={() => run(() => api(`/organizations/${orgId}/academic-years/${y.id}`, { method: 'DELETE' }))} confirmMessage={`«${y.name}» o‘quv yilini o‘chirasizmi?`} />
-                                            )}
+                                            <RowActions onEdit={() => editYear(y)} onDelete={() => run(() => api(`/organizations/${orgId}/academic-years/${y.id}`, { method: 'DELETE' }))} confirmMessage={`«${y.name}» o‘quv yilini o‘chirasizmi?`} />
+                                        </>
+                                    ) : undefined}
+                                >
+                                    {state === 'running' && prog !== null && (
+                                        <div className="acad-hero__progress">
+                                            <div className="acad-hero__progress-row">
+                                                <span>O‘quv yili jarayoni</span>
+                                                <strong>{Math.round(prog)}%</strong>
+                                            </div>
+                                            <div className="acad-hero__bar"><span style={{ width: `${Math.max(0, Math.min(100, prog))}%` }} /></div>
                                         </div>
-                                    </header>
+                                    )}
 
                                     <div className="acad-year__stats">
                                         <div><span>Sinflar</span><strong>{y._count?.classes ?? 0}</strong></div>
@@ -222,50 +255,64 @@ export default function AcademicsPage() {
                                         <div><span>{state === 'running' ? 'Joriy chorak' : 'Holat'}</span><strong>{state === 'running' ? (currentTerm?.name ?? 'Ta’til') : state === 'upcoming' ? 'Kutilmoqda' : state === 'finished' ? 'Tugagan' : '—'}</strong></div>
                                     </div>
 
-                                    {y.terms.length > 0 && (
-                                        <div className="acad-terms">
+                                    {y.terms.length > 0 ? (
+                                        <div className="acad-timeline">
                                             {y.terms.map((t) => {
                                                 const p = progressOf(t.startDate, t.endDate) ?? 0;
                                                 const tState = p >= 100 ? 'is-done' : p > 0 ? 'is-now' : '';
                                                 return (
                                                     <div key={t.id} className={`acad-term ${tState}`}>
-                                                        <div className="acad-term__bar"><span style={{ width: `${Math.max(0, Math.min(100, p))}%` }} /></div>
+                                                        <span className="acad-term__dot" aria-hidden />
                                                         <div className="acad-term__name">{t.name}</div>
                                                         <div className="acad-term__dates">{d(t.startDate)} — {d(t.endDate)}</div>
+                                                        <div className="acad-term__bar"><span style={{ width: `${Math.max(0, Math.min(100, p))}%` }} /></div>
                                                     </div>
                                                 );
                                             })}
                                         </div>
+                                    ) : (
+                                        <p className="acad-muted">Choraklar kiritilmagan{canManage ? ' — tahrirlash orqali qo‘shing.' : '.'}</p>
                                     )}
-                                    {state === 'running' && prog !== null && (
-                                        <p className="acad-year__progress">O‘quv yilining <strong>{Math.round(prog)}%</strong> o‘tdi</p>
-                                    )}
-                                </article>
+                                </Panel>
                             );
-                        })}
-                        {!years.length && (
-                            <div className="acad-empty">
-                                <strong>O‘quv yili kiritilmagan</strong>
-                                <p>Sinflar, jadval va jurnal o‘quv yiliga bog‘lanadi — avval o‘quv yilini qo‘shing.</p>
-                                {canManage && <button type="button" className="btn btn-primary btn-sm" onClick={newYear}>+ O‘quv yili</button>}
-                            </div>
-                        )}
+                        })()}
+
+                        <Panel title="Barcha o‘quv yillari" sub={`${years.length} ta yil`} flush>
+                            <ul className="acad-ylist">
+                                {sortedYears.map((y) => {
+                                    const state = yearState(y);
+                                    return (
+                                        <li key={y.id}>
+                                            <button type="button" className={`acad-ylist__row${focusYear?.id === y.id ? ' is-active' : ''}`} onClick={() => setFocusYearId(y.id)}>
+                                                <span className="acad-ylist__main">
+                                                    <strong>{y.name}</strong>
+                                                    <span>{d(y.startDate)} — {d(y.endDate)}</span>
+                                                </span>
+                                                <span className={`chip${y.isCurrent ? ' chip--primary' : state === 'running' ? ' chip--success' : ''}`}>
+                                                    {y.isCurrent ? 'Joriy' : state === 'upcoming' ? 'Kelgusi' : state === 'finished' ? 'Tugagan' : state === 'running' ? 'Davom etmoqda' : '—'}
+                                                </span>
+                                            </button>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        </Panel>
                     </div>
-                )}
+                ))}
 
                 {tab === 'fanlar' && (
-                    <>
-                        <div className="acad-toolbar">
-                            <input className="input acad-search" type="search" placeholder="Fan qidirish..." value={subjectQuery} onChange={(e) => setSubjectQuery(e.target.value)} aria-label="Fan qidirish" />
-                            <div className="sch-tabs" role="tablist" aria-label="Holat">
-                                {([['all', `Barchasi ${subjects.length}`], ['active', `Faol ${subjects.filter((x) => x.isActive).length}`], ['inactive', `Nofaol ${subjects.filter((x) => !x.isActive).length}`]] as const).map(([key, label]) => (
-                                    <button key={key} type="button" role="tab" aria-selected={subjectFilter === key} className={`sch-tab${subjectFilter === key ? ' is-active' : ''}`} onClick={() => setSubjectFilter(key)}>{label}</button>
-                                ))}
-                            </div>
-                        </div>
+                    <section className="panel panel--flush acad-panel">
+                        <Toolbar end={(subjectQuery || subjectFilter !== 'all') ? <button type="button" className="tb__clear" onClick={() => { setSubjectQuery(''); setSubjectFilter('all'); }}>Filtrlarni tozalash</button> : undefined}>
+                            <SearchInput value={subjectQuery} onChange={setSubjectQuery} placeholder="Fan qidirish…" />
+                            <FilterSelect label="Holat" value={subjectFilter === 'all' ? '' : subjectFilter} onChange={(v) => setSubjectFilter((v || 'all') as 'all' | 'active' | 'inactive')}>
+                                <option value="">Barchasi ({subjects.length})</option>
+                                <option value="active">Faol ({activeSubjects})</option>
+                                <option value="inactive">Nofaol ({subjects.length - activeSubjects})</option>
+                            </FilterSelect>
+                        </Toolbar>
                         <div className="acad-subjects">
                             {visibleSubjects.map((s) => {
-                                const color = s.color || '#94a3b8';
+                                const color = s.color || 'var(--text-faint)';
                                 return (
                                     <article key={s.id} className={`acad-subject${s.isActive ? '' : ' is-inactive'}`} style={{ '--subject': color } as React.CSSProperties}>
                                         <span className="acad-subject__avatar" aria-hidden>{(s.shortName || s.name).slice(0, 3)}</span>
@@ -290,7 +337,7 @@ export default function AcademicsPage() {
                                                 >
                                                     <span />
                                                 </button>
-                                            ) : <span className={`badge ${s.isActive ? 'badge-green' : 'badge-gray'}`}>{s.isActive ? 'Faol' : 'Nofaol'}</span>}
+                                            ) : <span className={`chip ${s.isActive ? 'chip--success' : ''}`}>{s.isActive ? 'Faol' : 'Nofaol'}</span>}
                                             {canManage && (
                                                 <RowActions onEdit={() => { setSubjectForm({ id: s.id, name: s.name, shortName: s.shortName ?? '', color: s.color ?? '' }); setError(''); }} onDelete={() => run(() => api(`/organizations/${orgId}/subjects/${s.id}`, { method: 'DELETE' }))} confirmMessage={`«${s.name}» fanini o‘chirasizmi?`} />
                                             )}
@@ -299,18 +346,18 @@ export default function AcademicsPage() {
                                 );
                             })}
                             {canManage && subjectFilter !== 'inactive' && !subjectQuery && (
-                                <button type="button" className="acad-subject acad-subject--add" onClick={() => { setSubjectForm({ name: '', shortName: '', color: '' }); setError(''); }}>
+                                <button type="button" className="acad-subject acad-subject--add" onClick={openNewSubject}>
                                     + Fan qo‘shish
                                 </button>
                             )}
+                            {!visibleSubjects.length && (
+                                <div className="acad-empty">
+                                    <strong>{subjects.length ? 'Hech narsa topilmadi' : 'Fanlar kiritilmagan'}</strong>
+                                    <p>{subjects.length ? 'Qidiruv yoki filtrni o‘zgartiring.' : 'Jadval tuzish uchun avval maktabda o‘qitiladigan fanlarni qo‘shing.'}</p>
+                                </div>
+                            )}
                         </div>
-                        {!visibleSubjects.length && (
-                            <div className="acad-empty">
-                                <strong>{subjects.length ? 'Hech narsa topilmadi' : 'Fanlar kiritilmagan'}</strong>
-                                <p>{subjects.length ? 'Qidiruv yoki filterni o‘zgartiring.' : 'Jadval tuzish uchun avval maktabda o‘qitiladigan fanlarni qo‘shing.'}</p>
-                            </div>
-                        )}
-                    </>
+                    </section>
                 )}
 
             </PageBody>

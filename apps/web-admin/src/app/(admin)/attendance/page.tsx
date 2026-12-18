@@ -1,13 +1,16 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { api, getUser } from '@/lib/api';
-import { PageBody, PageShell } from '@/components/ui/DataTable';
+import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
+import { FilterSelect, PageHeader, Toolbar, type HeaderStat } from '@/components/ui/PageHeader';
+import './attendance2.css';
 import { Modal } from '@/components/ui/Modal';
 import { formatPersonName } from '@/lib/format-text';
-import { downloadCsv, formatMonthUz, localMonthValue, localToday, monthRange } from '@/lib/csv';
-import { ToolbarDownloadButton } from '@/components/ui/ToolbarIcons';
+import { downloadXlsx, formatMonthUz, localMonthValue, localToday, monthRange } from '@/lib/csv';
 import { GuestBadge } from '@/components/MixedClasses';
+import { ToolbarDownloadButton } from '@/components/ui/ToolbarIcons';
 
 type Status = 'PRESENT' | 'LATE' | 'ABSENT' | 'EXCUSED';
 type SlotState = 'upcoming' | 'open' | 'locked';
@@ -77,14 +80,15 @@ interface FinalSheet {
 }
 
 const STATUS: Record<Status, { label: string; short: string; color: string; bg: string }> = {
-    PRESENT: { label: 'Keldi', short: '✓', color: '#166534', bg: '#dcfce7' },
-    LATE: { label: 'Kechikdi', short: 'K', color: '#b45309', bg: '#fef3c7' },
-    ABSENT: { label: 'Kelmadi', short: 'Y', color: '#b91c1c', bg: '#fee2e2' },
-    EXCUSED: { label: 'Sababli', short: 'S', color: '#1d4ed8', bg: '#dbeafe' },
+    PRESENT: { label: 'Keldi', short: '✓', color: 'var(--success-text)', bg: 'var(--success-soft)' },
+    LATE: { label: 'Kechikdi', short: 'K', color: 'var(--warning-text)', bg: 'var(--warning-soft)' },
+    ABSENT: { label: 'Kelmadi', short: 'Y', color: 'var(--danger-text)', bg: 'var(--danger-soft)' },
+    EXCUSED: { label: 'Sababli', short: 'S', color: 'var(--primary-strong)', bg: 'var(--primary-soft)' },
 };
 const STATUS_ORDER: Status[] = ['PRESENT', 'LATE', 'ABSENT', 'EXCUSED'];
 const GRADES = [5, 4, 3, 2];
-const GRADE_COLOR: Record<number, string> = { 5: '#166534', 4: '#1d4ed8', 3: '#b45309', 2: '#b91c1c' };
+const GRADE_COLOR: Record<number, string> = { 5: 'var(--success-text)', 4: 'var(--info-text)', 3: 'var(--warning-text)', 2: 'var(--danger-text)' };
+const GRADE_BG: Record<number, string> = { 5: 'var(--success-soft)', 4: 'var(--info-soft)', 3: 'var(--warning-soft)', 2: 'var(--danger-soft)' };
 
 function GradeChip({ value, kind }: { value: number; kind?: GradeKind | null }) {
     return (
@@ -120,7 +124,8 @@ export default function AttendancePage() {
     const role = user?.role ?? '';
     const isTeacher = role === 'TEACHER';
 
-    const [view, setView] = useState<'day' | 'journal' | 'finals'>('day');
+    const searchParams = useSearchParams();
+    const [view, setView] = useState<'day' | 'journal' | 'finals'>(() => (searchParams.get('view') === 'day' ? 'day' : 'journal'));
     const [classes, setClasses] = useState<SchoolClass[]>([]);
     const [error, setError] = useState('');
 
@@ -336,169 +341,196 @@ export default function AttendancePage() {
             s.totals.excused,
             s.rate ?? '',
         ]);
-        downloadCsv(`davomat-${report.group.name}-${month}.csv`, headers, rows);
+        downloadXlsx(`davomat-${report.group.name}-${month}.csv`, headers, rows);
     }
 
+    const dayAttendance = useMemo(() => {
+        const items = day?.items ?? [];
+        let present = 0, late = 0, absent = 0, excused = 0;
+        for (const i of items) {
+            if (!i.marked) continue;
+            present += i.counts.present; late += i.counts.late; absent += i.counts.absent; excused += i.counts.excused;
+        }
+        const total = present + late + absent + excused;
+        const pct = (n: number) => (total ? Math.round((n / total) * 100) : null);
+        return { total, came: pct(present + late), absent: pct(absent), late: pct(late), absentN: absent, lateN: late, cameN: present + late };
+    }, [day]);
+    const isToday = !!day && date === day.today;
+
+    const headerStats: HeaderStat[] = view === 'day'
+        ? [
+            { label: 'Darslar', value: dayStats.total, hint: `${dayStats.marked} tasi belgilangan`, tone: 'primary' },
+            { label: 'Kelgan', value: dayAttendance.came != null ? <>{dayAttendance.came}<small>%</small></> : '—', hint: dayAttendance.total ? `${dayAttendance.cameN} ta belgi` : 'hali belgilanmagan', tone: 'success' },
+            { label: 'Kelmagan', value: dayAttendance.absent != null ? <>{dayAttendance.absent}<small>%</small></> : '—', hint: `${dayAttendance.absentN} ta belgi`, tone: 'danger' },
+            { label: 'Kechikkan', value: dayAttendance.late != null ? <>{dayAttendance.late}<small>%</small></> : '—', hint: `${dayAttendance.lateN} ta belgi`, tone: 'warning' },
+            { label: 'Belgilanmagan', value: Math.max(0, dayStats.total - dayStats.marked), hint: 'dars', tone: dayStats.total - dayStats.marked > 0 ? 'warning' : 'neutral' },
+        ]
+        : view === 'journal'
+            ? (report ? [
+                { label: 'Darslar', value: report.lessons.length, hint: formatMonthUz(month), tone: 'primary' },
+                { label: 'Qatnashish', value: report.totals.rate != null ? <>{report.totals.rate}<small>%</small></> : '—', hint: 'sababli darslarsiz', tone: 'success' },
+                { label: 'Kelmagan', value: report.totals.absent, hint: 'belgi', tone: 'danger' },
+                { label: 'Kechikkan', value: report.totals.late, hint: 'belgi', tone: 'warning' },
+            ] : [])
+            : (finals ? [
+                { label: 'O‘quvchilar', value: finals.students.length, hint: finals.group.name, tone: 'primary' },
+                { label: 'Choraklar', value: finals.terms.length, hint: finals.year.name, tone: 'info' },
+                { label: 'Yillik baho qo‘yilgan', value: finals.students.filter((st) => (finalDraft[st.id]?.[0] ?? null) != null).length, hint: `${finals.students.length} o‘quvchidan`, tone: 'success' },
+            ] : []);
+
+    const groupFilter = (
+        <FilterSelect label="Sinf" value={journalGroup} onChange={setJournalGroup}>
+            {!classes.length && <option value="">—</option>}
+            {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </FilterSelect>
+    );
+
     return (
-        <PageShell>
-            <div className="attendance-top attendance-top--compact page-head">
-                <div className="attendance-top__head">
-                    <div className="page-head__title">
-                        <h1 className="attendance-top__title">Elektron jurnal</h1>
-                        <p className="page-desc">
-                            {view === 'day'
-                                ? `${day?.dayName ?? ''} · ${dayStats.total} ta dars · ${dayStats.marked} tasi belgilangan${dayStats.absent ? ` · ${dayStats.absent} ta kelmagan` : ''}`
-                                : view === 'journal'
-                                    ? ''
-                                    : finals?.year.name ?? ''}
-                        </p>
-                    </div>
-                    <div className="attendance-top__filters students-filters">
-                        <div className="sch-tabs" role="tablist" aria-label="Ko‘rinish">
-                            <button type="button" role="tab" aria-selected={view === 'day'} className={`sch-tab${view === 'day' ? ' is-active' : ''}`} onClick={() => setView('day')}>Kun</button>
-                            <button type="button" role="tab" aria-selected={view === 'journal'} className={`sch-tab${view === 'journal' ? ' is-active' : ''}`} onClick={() => setView('journal')}>Jurnal</button>
-                            <button type="button" role="tab" aria-selected={view === 'finals'} className={`sch-tab${view === 'finals' ? ' is-active' : ''}`} onClick={() => setView('finals')}>Choraklar</button>
-                        </div>
-                        {view === 'day' ? (
-                            <>
-                                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setDate((d) => shiftDay(d, -1))} aria-label="Oldingi kun">‹</button>
-                                <input className="input" type="date" value={date} max={day?.today} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Sana" style={{ width: 150 }} />
-                                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setDate((d) => shiftDay(d, 1))} aria-label="Keyingi kun">›</button>
-                                {!isTeacher && (
-                                    <select className="select students-filter-select" value={groupId} onChange={(e) => setGroupId(e.target.value)} aria-label="Sinf">
-                                        <option value="">{role === 'CLASS_TEACHER' ? 'Sinfim va darslarim' : 'Barcha sinflar'}</option>
-                                        {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                                    </select>
-                                )}
-                            </>
-                        ) : (
-                            <>
-                                <select className="select students-filter-select" value={journalGroup} onChange={(e) => setJournalGroup(e.target.value)} aria-label="Sinf">
-                                    {!classes.length && <option value="">—</option>}
-                                    {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                                </select>
-                                {view === 'journal' ? (
-                                    <>
-                                        <select className="select students-filter-select" value={journalSubject} onChange={(e) => setJournalSubject(e.target.value)} aria-label="Fan">
-                                            <option value="">Barcha fanlar</option>
-                                            {subjects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-                                        </select>
-                                        <select className="select students-filter-select" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Oy">
-                                            {months.map((m) => <option key={m} value={m}>{formatMonthUz(m)}</option>)}
-                                        </select>
-                                        <ToolbarDownloadButton label="CSV yuklab olish" onClick={exportJournal} disabled={!report?.lessons.length} />
-                                    </>
-                                ) : (
-                                    <>
-                                        <select className="select students-filter-select" value={finalSubject} onChange={(e) => setFinalSubject(e.target.value)} aria-label="Fan">
-                                            {!subjects.length && <option value="">—</option>}
-                                            {subjects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-                                        </select>
-                                        {finals?.canEdit && (
-                                            <button type="button" className="btn btn-primary btn-sm" onClick={saveFinals} disabled={finalSaving}>{finalSaving ? 'Saqlanmoqda...' : 'Saqlash'}</button>
-                                        )}
-                                    </>
-                                )}
-                            </>
-                        )}
-                    </div>
-                </div>
-            </div>
+        <PageShell className="page-shell--attendance">
+            <PageHeader
+                title="Elektron jurnal"
+                description={view === 'day'
+                    ? `${day?.dayName ?? ''}${day ? ', ' : ''}${date.split('-').reverse().join('.')} · davomat va baholar`
+                    : view === 'journal'
+                        ? `${classes.find((c) => c.id === journalGroup)?.name ?? ''} · ${formatMonthUz(month)} oylik jurnal`
+                        : `Chorak va yillik baholar${finals?.year.name ? ` · ${finals.year.name}` : ''}`}
+                actions={view === 'journal' ? (
+                    <ToolbarDownloadButton onClick={exportJournal} disabled={!report?.lessons.length} />
+                ) : view === 'finals' && finals?.canEdit ? (
+                    <button type="button" className="btn btn-primary" onClick={saveFinals} disabled={finalSaving}><span>{finalSaving ? 'Saqlanmoqda...' : 'Baholarni saqlash'}</span></button>
+                ) : undefined}
+                stats={headerStats}
+                tabs={[
+                    { value: 'journal', label: 'Oylik jurnal' },
+                    { value: 'day', label: 'Kunlik darslar', count: view === 'day' ? dayStats.total : null },
+                    { value: 'finals', label: 'Choraklar' },
+                ]}
+                tab={view}
+                onTab={(v) => setView(v as 'day' | 'journal' | 'finals')}
+            />
 
             <PageBody>
                 {error && <div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>}
 
                 {view === 'day' && (
-                    <>
-                        {loading && !day && <p className="cell-muted">Yuklanmoqda…</p>}
-                        {day && day.items.length === 0 && (
-                            <div className="alert">
-                                Bu kunda dars yo‘q. Darslar <Link href="/timetable">Dars jadvali</Link> asosida chiqadi.
-                            </div>
+                    <DataTable
+                        toolbar={(
+                            <Toolbar end={!isToday && day ? <button type="button" className="tb__clear" onClick={() => setDate(day.today)}>Bugunga qaytish</button> : undefined}>
+                                <div className="att-date">
+                                    <button type="button" className="att-date__nav" onClick={() => setDate((d) => shiftDay(d, -1))} aria-label="Oldingi kun" title="Oldingi kun">
+                                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="m15 18-6-6 6-6" /></svg>
+                                    </button>
+                                    <input className="att-date__input" type="date" value={date} max={day?.today} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Sana" />
+                                    <button type="button" className="att-date__nav" onClick={() => setDate((d) => shiftDay(d, 1))} aria-label="Keyingi kun" title="Keyingi kun" disabled={!!day && date >= day.today}>
+                                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="m9 18 6-6-6-6" /></svg>
+                                    </button>
+                                </div>
+                                {!isTeacher && (
+                                    <FilterSelect label="Sinf" value={groupId} onChange={setGroupId}>
+                                        <option value="">{role === 'CLASS_TEACHER' ? 'Sinfim va darslarim' : 'Barchasi'}</option>
+                                        {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                                    </FilterSelect>
+                                )}
+                            </Toolbar>
                         )}
-                        {day && day.items.length > 0 && (
-                            <div className="table-wrap">
-                                <table className="table table--premium">
-                                    <thead>
-                                        <tr>
-                                            <th style={{ width: 110 }}>Dars</th>
-                                            <th>Sinf</th>
-                                            <th>Fan</th>
-                                            <th>O‘qituvchi</th>
-                                            <th>Davomat</th>
-                                            <th style={{ width: 140 }} />
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {day.items.map((it) => {
-                                            const action = it.canMark && it.state === 'open' ? (it.marked ? 'Tahrirlash' : 'Belgilash') : 'Ko‘rish';
-                                            return (
-                                                <tr key={`${it.groupId}:${it.periodNumber}`}>
-                                                    <td>
-                                                        <strong>{it.periodNumber}-dars</strong>
-                                                        {it.startTime && <div className="cell-muted" style={{ fontSize: 12 }}>{it.startTime}–{it.endTime}</div>}
-                                                    </td>
-                                                    <td className="cell-primary">{it.group.name}</td>
-                                                    <td>
-                                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                                                            <span style={{ flex: 'none', width: 8, height: 8, borderRadius: 4, background: it.subject.color || '#64748b' }} />
-                                                            {it.subject.name}
-                                                        </span>
-                                                        {it.topic && <div className="cell-muted" style={{ fontSize: 12 }}>{it.topic}</div>}
-                                                    </td>
-                                                    <td className="cell-muted">{personName(it.teacher) || '—'}</td>
-                                                    <td>
-                                                        {it.marked ? (
-                                                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                                                                <span className="badge badge-green">{it.counts.present + it.counts.late}/{it.studentCount || it.counts.present + it.counts.late + it.counts.absent + it.counts.excused} keldi</span>
-                                                                {it.counts.absent > 0 && <span className="badge badge-red">{it.counts.absent} kelmadi</span>}
-                                                                {it.counts.late > 0 && <span className="badge badge-amber">{it.counts.late} kechikdi</span>}
-                                                                {it.counts.excused > 0 && <span className="badge badge-blue">{it.counts.excused} sababli</span>}
-                                                            </div>
-                                                        ) : it.state === 'upcoming' ? (
-                                                            <span className="badge badge-gray">Hali boshlanmagan</span>
-                                                        ) : (
-                                                            <span className="badge badge-amber">Belgilanmagan</span>
-                                                        )}
-                                                    </td>
-                                                    <td style={{ textAlign: 'right' }}>
-                                                        {(it.state !== 'upcoming' || it.marked) && (
-                                                            <button type="button" className={`btn btn-sm ${action === 'Belgilash' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => openSheet(it)}>
-                                                                {action}
-                                                            </button>
-                                                        )}
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                </table>
-                            </div>
-                        )}
-                    </>
+                        footer={day ? `${dayStats.total} ta dars · ${dayStats.marked} tasi belgilangan` : undefined}
+                    >
+                        <thead>
+                            <tr>
+                                <th style={{ width: 110 }}>Dars</th>
+                                <th>Sinf</th>
+                                <th>Fan</th>
+                                <th>O‘qituvchi</th>
+                                <th>Davomat</th>
+                                <th className="col-actions" style={{ width: 140 }}>Amal</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {(day?.items ?? []).map((it) => {
+                                const action = it.canMark && it.state === 'open' ? (it.marked ? 'Tahrirlash' : 'Belgilash') : 'Ko‘rish';
+                                const total = it.studentCount || it.counts.present + it.counts.late + it.counts.absent + it.counts.excused;
+                                const came = it.counts.present + it.counts.late;
+                                const pct = total ? Math.round((came / total) * 100) : 0;
+                                return (
+                                    <tr key={`${it.groupId}:${it.periodNumber}`} className={it.state === 'open' && !it.marked && it.canMark ? 'att-row--todo' : undefined}>
+                                        <td>
+                                            <span className="att-period"><b>{it.periodNumber}</b>{it.startTime ? `${it.startTime}–${it.endTime}` : 'dars'}</span>
+                                        </td>
+                                        <td className="cell-primary">{it.group.name}</td>
+                                        <td>
+                                            <span className="att-subject" style={{ '--subject': it.subject.color || 'var(--text-muted)' } as React.CSSProperties}>
+                                                {it.subject.name}
+                                            </span>
+                                            {it.topic && <div className="cell-muted" style={{ fontSize: 12, marginTop: 2 }}>{it.topic}</div>}
+                                        </td>
+                                        <td className="cell-muted">{personName(it.teacher) || '—'}</td>
+                                        <td>
+                                            {it.marked ? (
+                                                <div className="att-mark">
+                                                    <div className="att-mark__bar" aria-hidden><span style={{ width: `${pct}%` }} /></div>
+                                                    <div className="att-mark__chips">
+                                                        <span className="chip chip--success">{came}/{total} keldi</span>
+                                                        {it.counts.absent > 0 && <span className="chip chip--danger">{it.counts.absent} kelmadi</span>}
+                                                        {it.counts.late > 0 && <span className="chip chip--warning">{it.counts.late} kechikdi</span>}
+                                                        {it.counts.excused > 0 && <span className="chip chip--primary">{it.counts.excused} sababli</span>}
+                                                    </div>
+                                                </div>
+                                            ) : it.state === 'upcoming' ? (
+                                                <span className="chip">Hali boshlanmagan</span>
+                                            ) : (
+                                                <span className="chip chip--warning">Belgilanmagan</span>
+                                            )}
+                                        </td>
+                                        <td className="col-actions" style={{ textAlign: 'right' }}>
+                                            {(it.state !== 'upcoming' || it.marked) && (
+                                                <button type="button" className={`btn btn-sm ${action === 'Belgilash' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => openSheet(it)}>
+                                                    <span>{action}</span>
+                                                </button>
+                                            )}
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                            {(!day || day.items.length === 0) && (
+                                <tr>
+                                    <td colSpan={6} className="empty empty--state">
+                                        {loading || !day ? 'Yuklanmoqda…' : <>Bu kunda dars yo‘q. Darslar <Link href="/timetable">Dars jadvali</Link> asosida chiqadi.</>}
+                                    </td>
+                                </tr>
+                            )}
+                        </tbody>
+                    </DataTable>
                 )}
 
-                {view === 'journal' && report && (
-                    <>
-                        <div className="page-head__stats" style={{ marginBottom: 12 }}>
-                            <div className="page-head__stat"><strong>{report.lessons.length}</strong><span>Dars</span></div>
-                            <div className="page-head__stat"><strong>{report.totals.rate ?? '—'}{report.totals.rate != null ? '%' : ''}</strong><span>Qatnashish</span></div>
-                            <div className="page-head__stat"><strong>{report.totals.absent}</strong><span>Kelmagan</span></div>
-                            <div className="page-head__stat"><strong>{report.totals.late}</strong><span>Kechikkan</span></div>
-                        </div>
-                        {report.lessons.length === 0 ? (
-                            <div className="alert">{formatMonthUz(month)} oyida bu sinfda davomat belgilangan dars yo‘q.</div>
+                {view === 'journal' && (
+                    <section className="panel panel--flush att-panel">
+                        <Toolbar>
+                            {groupFilter}
+                            <FilterSelect label="Fan" value={journalSubject} onChange={setJournalSubject}>
+                                <option value="">Barchasi</option>
+                                {subjects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                            </FilterSelect>
+                            <FilterSelect label="Oy" value={month} onChange={setMonth}>
+                                {months.map((m) => <option key={m} value={m}>{formatMonthUz(m)}</option>)}
+                            </FilterSelect>
+                        </Toolbar>
+                        {!report ? (
+                            <div className="att-empty">{classes.length ? 'Yuklanmoqda…' : 'Faol sinflar yo‘q.'}</div>
+                        ) : report.lessons.length === 0 ? (
+                            <div className="att-empty">{formatMonthUz(month)} oyida bu sinfda davomat belgilangan dars yo‘q.</div>
                         ) : (
-                            <div style={{ overflowX: 'auto' }}>
+                            <>
+                                <div className="att-scroll">
                                 <table className="table" style={{ borderCollapse: 'collapse', fontSize: 13 }}>
                                     <thead>
                                         <tr>
-                                            <th style={{ position: 'sticky', left: 0, background: 'var(--surface, #fff)', minWidth: 200, zIndex: 1 }}>O‘quvchi</th>
+                                            <th className="col-no" style={{ position: 'sticky', left: 0, background: 'var(--surface)', width: 36, minWidth: 36, zIndex: 2 }}>№</th>
+                                            <th style={{ position: 'sticky', left: 36, background: 'var(--surface)', minWidth: 200, zIndex: 1 }}>O‘quvchi</th>
                                             {report.lessons.map((l) => (
-                                                <th key={l.id} title={`${l.date}, ${l.periodNumber}-dars · ${l.subject.name}${l.foreign && l.group ? ` · ${l.group.name} sinfi bilan (shu sinf o‘quvchilari uchun)` : ''}${l.topic ? ` · ${l.topic}` : ''}`} style={{ textAlign: 'center', padding: '6px 4px', minWidth: 34, borderBottom: `3px ${l.foreign ? 'dashed' : 'solid'} ${l.subject.color || '#cbd5e1'}`, background: l.foreign ? '#f5f3ff' : undefined }}>
+                                                <th key={l.id} title={`${l.date}, ${l.periodNumber}-dars · ${l.subject.name}${l.foreign && l.group ? ` · ${l.group.name} sinfi bilan (shu sinf o‘quvchilari uchun)` : ''}${l.topic ? ` · ${l.topic}` : ''}`} style={{ textAlign: 'center', padding: '6px 4px', minWidth: 34, borderBottom: `3px ${l.foreign ? 'dashed' : 'solid'} ${l.subject.color || 'var(--border-strong)'}`, background: l.foreign ? 'var(--primary-soft)' : undefined }}>
                                                     <div style={{ fontWeight: 600 }}>{shortDate(l.date)}</div>
                                                     <div className="cell-muted" style={{ fontSize: 11 }}>{(l.subject.shortName || l.subject.name).slice(0, 4)}</div>
-                                                    {l.foreign && l.group && <div style={{ fontSize: 10, color: '#6d28d9', fontWeight: 600 }}>{l.group.name}</div>}
+                                                    {l.foreign && l.group && <div style={{ fontSize: 10, color: 'var(--primary-strong)', fontWeight: 600 }}>{l.group.name}</div>}
                                                 </th>
                                             ))}
                                             <th style={{ textAlign: 'center' }} title="O‘rtacha baho">O‘rt.</th>
@@ -509,9 +541,10 @@ export default function AttendancePage() {
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {report.students.map((s) => (
+                                        {report.students.map((s, i) => (
                                             <tr key={s.id}>
-                                                <td style={{ position: 'sticky', left: 0, background: 'var(--surface, #fff)', zIndex: 1 }}>
+                                                <td className="col-no" style={{ position: 'sticky', left: 0, background: 'var(--surface)', width: 36, minWidth: 36, zIndex: 2 }}>{i + 1}</td>
+                                                <td style={{ position: 'sticky', left: 36, background: 'var(--surface)', zIndex: 1 }}>
                                                     <Link href={`/students/${s.id}`} className="cell-primary">{s.lastName} {s.firstName}</Link>
                                                     {s.guestFrom && <GuestBadge group={s.guestFrom} />}
                                                 </td>
@@ -534,28 +567,45 @@ export default function AttendancePage() {
                                         ))}
                                     </tbody>
                                 </table>
-                                <p className="cell-muted" style={{ fontSize: 12, marginTop: 8 }}>· keldi · K — kechikdi · Y — kelmadi · S — sababli · raqam — baho (ramkada — nazorat ishi). Qatnashish foizida sababli darslar hisobga olinmaydi.</p>
-                            </div>
+                                </div>
+                                <div className="att-legend">
+                                    <span><b>·</b> keldi</span><span><b>K</b> kechikdi</span><span><b>Y</b> kelmadi</span><span><b>S</b> sababli</span>
+                                    <span>raqam — baho (ramkada — nazorat ishi)</span>
+                                    <span className="att-legend__note">Qatnashish foizida sababli darslar hisobga olinmaydi.</span>
+                                </div>
+                            </>
                         )}
-                    </>
+                    </section>
                 )}
                 {view === 'finals' && (
-                    <>
-                        {finalMsg && <div className="alert" style={{ marginBottom: 12 }}>{finalMsg}</div>}
-                        {!subjects.length && <div className="alert">Bu sinfda sizga tegishli fan yo‘q.</div>}
-                        {finals && (
-                            <div style={{ overflowX: 'auto' }}>
+                    <section className="panel panel--flush att-panel">
+                        <Toolbar end={finalMsg ? <span className="chip chip--success">{finalMsg}</span> : undefined}>
+                            {groupFilter}
+                            <FilterSelect label="Fan" value={finalSubject} onChange={setFinalSubject}>
+                                {!subjects.length && <option value="">—</option>}
+                                {subjects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                            </FilterSelect>
+                        </Toolbar>
+                        {!subjects.length ? (
+                            <div className="att-empty">Bu sinfda sizga tegishli fan yo‘q.</div>
+                        ) : !finals ? (
+                            <div className="att-empty">Yuklanmoqda…</div>
+                        ) : (
+                            <>
+                                <div className="att-scroll">
                                 <table className="table" style={{ fontSize: 13 }}>
                                     <thead>
                                         <tr>
+                                            <th className="col-no" style={{ width: 36 }}>№</th>
                                             <th style={{ minWidth: 200 }}>O‘quvchi</th>
                                             {finals.terms.map((t) => <th key={t.number} style={{ textAlign: 'center' }} title={`${t.startDate} — ${t.endDate}`}>{t.name}</th>)}
                                             <th style={{ textAlign: 'center' }}>Yillik</th>
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {finals.students.map((st) => (
+                                        {finals.students.map((st, i) => (
                                             <tr key={st.id}>
+                                                <td className="col-no" style={{ width: 36 }}>{i + 1}</td>
                                                 <td>
                                                     <Link href={`/students/${st.id}`} className="cell-primary">{st.lastName} {st.firstName}</Link>
                                                     {st.guestFrom && <GuestBadge group={st.guestFrom} />}
@@ -590,12 +640,13 @@ export default function AttendancePage() {
                                         ))}
                                     </tbody>
                                 </table>
-                                <p className="cell-muted" style={{ fontSize: 12, marginTop: 8 }}>
-                                    Kulrang raqam — dars baholarining o‘rtachasi (yillik ustunda — chorak baholarining o‘rtachasi). Bahoni fan o‘qituvchisi yoki rahbariyat qo‘yadi.
-                                </p>
-                            </div>
+                                </div>
+                                <div className="att-legend">
+                                    <span className="att-legend__note">Kulrang raqam — dars baholarining o‘rtachasi (yillik ustunda — chorak baholarining o‘rtachasi). Bahoni fan o‘qituvchisi yoki rahbariyat qo‘yadi.</span>
+                                </div>
+                            </>
                         )}
-                    </>
+                    </section>
                 )}
             </PageBody>
 
@@ -668,7 +719,7 @@ export default function AttendancePage() {
                                                                         style={{
                                                                             padding: '4px 10px',
                                                                             borderRadius: 8,
-                                                                            border: `1px solid ${on ? STATUS[st].color : 'var(--border, #e2e8f0)'}`,
+                                                                            border: `1px solid ${on ? STATUS[st].color: 'var(--border)'}`,
                                                                             background: on ? STATUS[st].bg : 'transparent',
                                                                             color: on ? STATUS[st].color : 'inherit',
                                                                             fontWeight: on ? 700 : 400,
@@ -717,9 +768,10 @@ export default function AttendancePage() {
                                                                             width: 30,
                                                                             height: 30,
                                                                             borderRadius: 8,
-                                                                            border: `1px solid ${on ? GRADE_COLOR[g] : 'var(--border, #e2e8f0)'}`,
-                                                                            background: on ? GRADE_COLOR[g] : 'transparent',
-                                                                            color: on ? '#fff' : disabled ? '#cbd5e1' : GRADE_COLOR[g],
+                                                                            border: `1px solid ${on ? GRADE_COLOR[g] : 'var(--border)'}`,
+                                                                            background: on ? GRADE_BG[g] : 'transparent',
+                                                                            color: disabled ? 'var(--text-faint)' : GRADE_COLOR[g],
+                                                                            boxShadow: on ? `inset 0 0 0 1px ${GRADE_COLOR[g]}` : undefined,
                                                                             fontWeight: 800,
                                                                             cursor: disabled ? 'not-allowed' : 'pointer',
                                                                             fontFamily: 'inherit',

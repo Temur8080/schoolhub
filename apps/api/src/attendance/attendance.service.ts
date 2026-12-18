@@ -216,7 +216,7 @@ export class AttendanceService {
         const rosterYear = year?.id ?? [...slots.values()][0]?.academicYearId;
         const [studentCounts, attCounts] = await Promise.all([
             rosterYear
-                ? this.roster.countsFor(organizationId, rosterYear, [...slots.values()].map((s) => ({ groupId: s.groupId, subjectId: s.subject.id })))
+                ? this.roster.countsFor(organizationId, rosterYear, day.dayOfWeek, [...slots.values()].map((s) => ({ groupId: s.groupId, subjectId: s.subject.id, periodNumber: s.periodNumber })))
                 : Promise.resolve(new Map<string, number>()),
             lessonIds.length
                 ? this.prisma.lessonAttendance.groupBy({ by: ['lessonId', 'status'], where: { lessonId: { in: lessonIds } }, _count: { _all: true } })
@@ -239,7 +239,7 @@ export class AttendanceService {
                     ...s,
                     startTime: p?.startTime ?? null,
                     endTime: p?.endTime ?? null,
-                    studentCount: studentCounts.get(`${s.groupId}:${s.subject.id}`) ?? 0,
+                    studentCount: studentCounts.get(`${s.groupId}:${s.periodNumber}`) ?? 0,
                     marked: !!counts && counts.present + counts.late + counts.absent + counts.excused > 0,
                     counts: counts ?? emptyCounts(),
                     canMark: this.canMark(scope, { groupId: s.groupId, teacherId: s.teacher?.id ?? null }),
@@ -314,11 +314,11 @@ export class AttendanceService {
      */
     private async sheetStudents(
         organizationId: string,
-        slot: { groupId: string; subjectId: string; academicYearId: string },
+        slot: { groupId: string; subjectId: string; academicYearId: string; dayOfWeek: number; periodNumber: number },
         lessonId: string | null,
     ) {
         const [inClass, marked, grades] = await Promise.all([
-            this.roster.forClassSubject(organizationId, slot.groupId, slot.subjectId, slot.academicYearId),
+            this.roster.forClassSubject(organizationId, slot.groupId, slot.subjectId, slot.academicYearId, slot),
             lessonId
                 ? this.prisma.lessonAttendance.findMany({
                     where: { lessonId },
@@ -365,7 +365,7 @@ export class AttendanceService {
         const ref = { groupId: slot.group.id, teacherId: slot.teacher?.id ?? null };
         if (!this.canView(scope, ref))
             throw new ForbiddenException('Bu dars davomatini ko‘rishga ruxsat yo‘q');
-        const students = await this.sheetStudents(organizationId, { groupId: slot.group.id, subjectId: slot.subject.id, academicYearId: slot.academicYearId }, slot.lesson?.id ?? null);
+        const students = await this.sheetStudents(organizationId, { groupId: slot.group.id, subjectId: slot.subject.id, academicYearId: slot.academicYearId, dayOfWeek: slot.day.dayOfWeek, periodNumber }, slot.lesson?.id ?? null);
         const counts = emptyCounts();
         for (const s of students) if (s.status) bump(counts, s.status);
         return {
@@ -406,7 +406,7 @@ export class AttendanceService {
                 throw new BadRequestException('Bir o‘quvchi ikki marta yuborilgan');
             seen.add(r.studentId);
         }
-        const roster = await this.sheetStudents(organizationId, { groupId: slot.group.id, subjectId: slot.subject.id, academicYearId: slot.academicYearId }, slot.lesson?.id ?? null);
+        const roster = await this.sheetStudents(organizationId, { groupId: slot.group.id, subjectId: slot.subject.id, academicYearId: slot.academicYearId, dayOfWeek: slot.day.dayOfWeek, periodNumber: dto.periodNumber }, slot.lesson?.id ?? null);
         const allowed = new Map(roster.map((s) => [s.id, s]));
         if (dto.records.some((r) => !allowed.has(r.studentId)))
             throw new BadRequestException('Ro‘yxatda shu darsga tegishli bo‘lmagan o‘quvchi bor');
@@ -672,7 +672,8 @@ export class AttendanceService {
                 grades: { where: { studentId: { in: studentIds } }, select: { studentId: true, value: true, kind: true } },
             },
         });
-        // Faqat aynan shu juftlikka joylashtirilgan o‘quvchilar yozuvlari
+        // Faqat aynan shu juftlikka joylashtirilgan o‘quvchilar yozuvlari; ular qatnashmagan darslar (vaqt bo‘yicha
+        // joylashtirishda o‘quvchi o‘sha sinfning hamma darsiga bormaydi) ko‘rsatilmaydi
         return lessons.map((l) => {
             const allowed = pairs.get(`${l.groupId}:${l.subjectId}`)?.studentIds ?? new Set<string>();
             return {
@@ -680,7 +681,7 @@ export class AttendanceService {
                 attendances: l.attendances.filter((a) => allowed.has(a.studentId)),
                 grades: l.grades.filter((g) => allowed.has(g.studentId)),
             };
-        });
+        }).filter((l) => l.attendances.length || l.grades.length);
     }
 
     // ───────────── O‘quvchi tarixi ─────────────

@@ -51,17 +51,6 @@ export enum SubscriptionPlan {
     PRO = 'PRO',
     ENTERPRISE = 'ENTERPRISE'
 }
-export interface PaginationQuery {
-    page?: number;
-    limit?: number;
-}
-export interface PaginatedResult<T> {
-    data: T[];
-    total: number;
-    page: number;
-    limit: number;
-    totalPages: number;
-}
 export function normalizePhone(phone: string): string {
     const digits = phone.replace(/\D/g, '');
     if (digits.startsWith('998') && digits.length === 12)

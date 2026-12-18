@@ -2,9 +2,102 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { isCameraOnline } from '../cameras/camera-online.util';
 import { tashkentParts } from '../common/geo.util';
+import { ExpensesService } from '../expenses/expenses.service';
 @Injectable()
 export class ReportsService {
-    constructor(private prisma: PrismaService) { }
+    constructor(private prisma: PrismaService, private expenses: ExpensesService) { }
+    /**
+     * Oylar kesimida moliya: hisoblangan (oylik hisoblar), kassaga tushgan kirim, chiqim va sof natija.
+     * `toMonth` (YYYY-MM) bilan tugaydigan `months` oy.
+     */
+    /** `period` (YYYY-MM-DD) berilsa, o'sha kunlar uchun aniq yig'indi ham qaytadi; hisoblar oylik — davr tegib o'tgan oylar olinadi. */
+    async getFinanceTrend(organizationId: string, toMonth?: string, months = 6, branchId?: string, period?: { from?: string; to?: string }) {
+        const n = Math.min(24, Math.max(1, months));
+        const now = new Date();
+        const m = /^(\d{4})-(\d{2})$/.exec(toMonth ?? '');
+        const endY = m ? Number(m[1]) : now.getFullYear();
+        const endM = m ? Number(m[2]) - 1 : now.getMonth();
+        const list = Array.from({ length: n }, (_, i) => {
+            const d = new Date(endY, endM - (n - 1 - i), 1);
+            const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+            return { key, from: d, to: new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59, 999) };
+        });
+        const day = (v: string | undefined, end: boolean) => {
+            const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v ?? '');
+            return dm ? (end ? new Date(+dm[1], +dm[2] - 1, +dm[3], 23, 59, 59, 999) : new Date(+dm[1], +dm[2] - 1, +dm[3])) : null;
+        };
+        const pFrom = day(period?.from, false);
+        const pTo = day(period?.to, true);
+        const hasPeriod = !!(pFrom && pTo && pFrom <= pTo);
+        const periodKeys: string[] = [];
+        if (hasPeriod) {
+            for (let d = new Date(pFrom!.getFullYear(), pFrom!.getMonth(), 1); d <= pTo! && periodKeys.length < 60; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
+                periodKeys.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+            }
+        }
+        const rangeFrom = hasPeriod && pFrom! < list[0].from ? pFrom! : list[0].from;
+        const rangeTo = hasPeriod && pTo! > list[n - 1].to ? pTo! : list[n - 1].to;
+        const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const studentFilter = branchId ? { student: { OR: [{ branchId }, { branchId: null }] } } : {};
+        const [payments, invoices, feed] = await Promise.all([
+            this.prisma.payment.findMany({
+                where: { organizationId, status: 'COMPLETED', OR: [{ paidAt: { gte: rangeFrom, lte: rangeTo } }, { paidAt: null, createdAt: { gte: rangeFrom, lte: rangeTo } }], ...studentFilter },
+                select: { amount: true, paidAt: true, createdAt: true, provider: true },
+            }),
+            this.prisma.invoice.groupBy({
+                by: ['period'],
+                where: { organizationId, period: { in: [...new Set([...list.map((x) => x.key), ...periodKeys])] }, status: { not: 'CANCELLED' }, ...(branchId ? { group: { branchId } } : {}) },
+                _sum: { amount: true, paidAmount: true },
+            }),
+            this.expenses.collectFeed(organizationId, { from: ymd(rangeFrom), to: ymd(rangeTo), branchId }),
+        ]);
+        const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        const rows = new Map(list.map((x) => [x.key, {
+            month: x.key, billed: 0, collected: 0, income: 0, expenses: 0, net: 0,
+            byProvider: {} as Record<string, number>, byCategory: {} as Record<string, number>,
+        }]));
+        for (const p of payments) {
+            const r = rows.get(monthKey(p.paidAt ?? p.createdAt));
+            if (!r) continue;
+            const amt = Number(p.amount);
+            r.income += amt;
+            r.byProvider[p.provider] = (r.byProvider[p.provider] ?? 0) + amt;
+        }
+        for (const inv of invoices) {
+            const r = rows.get(inv.period);
+            if (!r) continue;
+            r.billed = Number(inv._sum.amount ?? 0);
+            r.collected = Number(inv._sum.paidAmount ?? 0);
+        }
+        for (const e of feed) {
+            const r = rows.get(monthKey(new Date(e.spentAt)));
+            if (!r) continue;
+            r.expenses += e.amount;
+            r.byCategory[String(e.category)] = (r.byCategory[String(e.category)] ?? 0) + e.amount;
+        }
+        const months_ = [...rows.values()].map((r) => ({ ...r, net: r.income - r.expenses }));
+        if (!hasPeriod) return { months: months_, period: null };
+        const inP = (d: Date) => d >= pFrom! && d <= pTo!;
+        const sum = { from: period!.from!, to: period!.to!, months: periodKeys, billed: 0, collected: 0, income: 0, expenses: 0, net: 0, byProvider: {} as Record<string, number>, byCategory: {} as Record<string, number> };
+        for (const p of payments) {
+            if (!inP(p.paidAt ?? p.createdAt)) continue;
+            const amt = Number(p.amount);
+            sum.income += amt;
+            sum.byProvider[p.provider] = (sum.byProvider[p.provider] ?? 0) + amt;
+        }
+        for (const inv of invoices) {
+            if (!periodKeys.includes(inv.period)) continue;
+            sum.billed += Number(inv._sum.amount ?? 0);
+            sum.collected += Number(inv._sum.paidAmount ?? 0);
+        }
+        for (const e of feed) {
+            if (!inP(new Date(e.spentAt))) continue;
+            sum.expenses += e.amount;
+            sum.byCategory[String(e.category)] = (sum.byCategory[String(e.category)] ?? 0) + e.amount;
+        }
+        sum.net = sum.income - sum.expenses;
+        return { months: months_, period: sum };
+    }
     async getDashboard(organizationId: string) {
         const today = new Date();
         today.setHours(0, 0, 0, 0);

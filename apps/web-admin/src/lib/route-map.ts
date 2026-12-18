@@ -1,4 +1,3 @@
-import L from 'leaflet';
 import { api, getUser } from './api';
 
 export interface MapPoint {
@@ -32,13 +31,6 @@ export function pathLengthMeters(points: MapPoint[]): number {
         total += Math.sqrt(dx * dx + dy * dy);
     }
     return Math.round(total);
-}
-
-export function formatDistanceKm(distanceM: number): string {
-    if (distanceM <= 0) return '0 km';
-    const km = distanceM / 1000;
-    if (km < 0.1) return `${distanceM} m`;
-    return `${km.toFixed(2)} km`;
 }
 
 export async function resolveRoadGeometry(waypoints: MapPoint[], cacheKey?: string): Promise<MapPoint[]> {
@@ -79,28 +71,4 @@ export async function resolveRoadGeometryWithDistance(
     } catch {
     }
     return { geometry: waypoints, distanceM: pathLengthMeters(waypoints) };
-}
-
-export function drawRoadRoute(
-    group: L.LayerGroup,
-    points: MapPoint[],
-    options?: {
-        color?: string;
-        weight?: number;
-        dashArray?: string;
-        opacity?: number;
-    },
-) {
-    if (points.length < 2) return;
-    L.polyline(
-        points.map((p) => [p.lat, p.lng] as [number, number]),
-        {
-            color: options?.color ?? ROUTE_LINE.active,
-            weight: options?.weight ?? 3,
-            opacity: options?.opacity ?? 0.95,
-            lineJoin: 'round',
-            lineCap: 'round',
-            dashArray: options?.dashArray,
-        },
-    ).addTo(group);
 }

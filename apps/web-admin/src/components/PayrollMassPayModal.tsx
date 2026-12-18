@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { ROLE_LABELS } from '@/lib/permissions';
+import { formatPersonDisplay } from '@/lib/format-text';
 
 export type MassPayStaffRow = {
   staffId: string;
@@ -235,7 +236,7 @@ export function PayrollMassPayModal({
                 <div className="mass-pay-item__main">
                   <strong>
                     <span className="list-no">{i + 1}</span>
-                    {r.firstName} {r.lastName}
+                    {formatPersonDisplay(r)}
                   </strong>
                   <span>
                     {r.position || (ROLE_LABELS[r.role as keyof typeof ROLE_LABELS] ?? r.role)}

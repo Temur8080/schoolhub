@@ -6,6 +6,7 @@ import { Modal } from '@/components/ui/Modal';
 import { PERIOD_OPTIONS, SalaryPeriod } from '@/components/PayrollSettingsForm';
 import { IconDelete, IconPlus } from '@/components/ui/ToolbarIcons';
 import { MoneyInput } from '@/components/ui/FormattedInputs';
+import { formatPersonDisplay, byPersonName } from '@/lib/format-text';
 
 type PositionRow = {
     position: string;
@@ -43,10 +44,8 @@ function money(v: number | null | undefined) {
     return `${Math.round(v).toLocaleString('ru-RU')} so‘m`;
 }
 
-const FIRST_PERIOD = PERIOD_OPTIONS[0].value;
-
 function knownPeriod(p: SalaryPeriod | null | undefined): SalaryPeriod {
-    return PERIOD_OPTIONS.some((x) => x.value === p) ? (p as SalaryPeriod) : FIRST_PERIOD;
+    return PERIOD_OPTIONS.some((x) => x.value === p) ? (p as SalaryPeriod) : 'MONTH';
 }
 
 function periodShort(p: SalaryPeriod | null | undefined) {
@@ -120,9 +119,9 @@ export function StaffSalaryRatesModal({
                     : [{ position: '', amount: '', period: 'MONTH' as SalaryPeriod }];
             setPositions(posRows);
             setStaffRows(
-                (data.staff ?? []).map((s) => ({
+                [...(data.staff ?? [])].sort(byPersonName).map((s) => ({
                     staffId: s.staffId,
-                    name: `${s.firstName} ${s.lastName}`.trim(),
+                    name: formatPersonDisplay(s),
                     position: s.position || '—',
                     baseAmount: s.baseAmount,
                     basePeriod: s.basePeriod,
@@ -130,7 +129,7 @@ export function StaffSalaryRatesModal({
                         s.hasCustomSalaryRate && s.overrideAmount != null
                             ? String(s.overrideAmount)
                             : '',
-                    period: s.overridePeriod ?? FIRST_PERIOD,
+                    period: knownPeriod(s.overridePeriod ?? s.basePeriod ?? 'MONTH'),
                 })),
             );
         } catch (e) {
@@ -360,7 +359,7 @@ export function StaffSalaryRatesModal({
                         <div className="salary-emp-header">
                             <span>Xodim</span>
                             <span>Davr</span>
-                            <span>Maxsus</span>
+                            <span>Maxsus summa</span>
                             <span aria-hidden="true" />
                         </div>
                         <div className="salary-emp-list">
@@ -375,12 +374,17 @@ export function StaffSalaryRatesModal({
                                         className={`salary-emp-row${hasOverride ? ' salary-emp-row--override' : ''}`}
                                     >
                                         <div className="salary-emp-info">
-                                            <div className="salary-emp-name"><span className="list-no">{i + 1}</span>{row.name}</div>
+                                            <div className="salary-emp-name">
+                                                <span className="list-no">{i + 1}</span>
+                                                <span className="salary-emp-name__text">{row.name}</span>
+                                                {hasOverride && <span className="salary-badge">maxsus</span>}
+                                            </div>
                                             <div className="salary-emp-meta">
                                                 {row.position}
                                                 {' · '}
-                                                bazaviy: {money(baseAmount)}
-                                                {basePeriod ? ` / ${periodShort(basePeriod)}` : ''}
+                                                {baseAmount
+                                                    ? <>lavozim: {money(baseAmount)}{basePeriod ? ` / ${periodShort(basePeriod)}` : ''}</>
+                                                    : <span className="salary-emp-meta__warn">lavozim stavkasi yo‘q</span>}
                                             </div>
                                         </div>
                                         <select
@@ -429,7 +433,7 @@ export function StaffSalaryRatesModal({
                                                 setStaffRows((prev) =>
                                                     prev.map((r) =>
                                                         r.staffId === row.staffId
-                                                            ? { ...r, value: '', period: FIRST_PERIOD }
+                                                            ? { ...r, value: '', period: knownPeriod(basePeriod ?? 'MONTH') }
                                                             : r,
                                                     ),
                                                 )

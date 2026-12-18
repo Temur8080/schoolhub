@@ -155,3 +155,11 @@ export function formatVehicleName(brand?: string | null, model?: string | null):
   }
   return out.join(' ');
 }
+
+/** Ro'yxatlar uchun yagona tartib: familiya, keyin ism (alifbo). */
+export function byPersonName(
+  a: { lastName?: string | null; firstName?: string | null },
+  b: { lastName?: string | null; firstName?: string | null },
+): number {
+  return (a.lastName ?? '').localeCompare(b.lastName ?? '', 'uz') || (a.firstName ?? '').localeCompare(b.firstName ?? '', 'uz');
+}

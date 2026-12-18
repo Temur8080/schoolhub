@@ -168,7 +168,7 @@ export class GradesService {
         if (!(await this.roster.mixedEnabled(organizationId)))
             return [];
         const rows = await this.prisma.studentSubjectPlacement.findMany({
-            where: { academicYearId, subjectId, groupId: { not: groupId }, student: { groupId, status: { in: IN_CLASS } } },
+            where: { academicYearId, subjectId, groupId: { not: groupId }, replacesSubjectId: null, student: { groupId, status: { in: IN_CLASS } } },
             select: { group: { select: { id: true, name: true } }, student: { select: { id: true, firstName: true, lastName: true } } },
         });
         return rows.map((r) => ({ ...r.student, guestFrom: null as { id: string; name: string } | null, placedIn: r.group as { id: string; name: string } | null }));
@@ -196,7 +196,9 @@ export class GradesService {
         const subjects = new Map<string, { subject: { id: string; name: string; shortName: string | null; color: string | null }; teacher: { id: string; firstName: string; lastName: string } | null }>();
         for (const cs of classSubjects) subjects.set(cs.subject.id, { subject: cs.subject, teacher: cs.teacher });
         // Aralash o‘qish: boshqa sinf bilan o‘qiydigan fanlar — o‘qituvchi o‘sha sinfdan
-        const placed = await this.roster.placementsOf(student.organizationId, studentId, year.id);
+        // Vaqt bo‘yicha joylashtirish (`replacesSubjectId`) — fan o‘z sinfida qoladi, agar u yerda bo‘lsa
+        const placed = new Map([...(await this.roster.placementsOf(student.organizationId, studentId, year.id))]
+            .filter(([subjectId, p]) => !p.replacesSubjectId || !subjects.has(subjectId)));
         if (placed.size) {
             const other = await this.prisma.classSubject.findMany({
                 where: { OR: [...placed.entries()].map(([subjectId, p]) => ({ groupId: p.groupId, subjectId })) },

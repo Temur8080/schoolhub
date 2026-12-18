@@ -1,26 +1,55 @@
-/* ---------- O‘quv jarayoni: o‘quv yillari ---------- */
-.acad-years {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr));
-  gap: 14px;
-}
+/* ---------- O‘quv jarayoni: o‘quv yillari (Glass v2) ---------- */
+.acad-hero.is-current { border-color: var(--primary-border); }
+.acad-hero .panel__body { display: flex; flex-direction: column; gap: 18px; }
+.acad-hero__progress { display: flex; flex-direction: column; gap: 8px; }
+.acad-hero__progress-row { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--text-muted); }
+.acad-hero__progress-row strong { font-size: 22px; font-weight: 700; color: var(--text); letter-spacing: -0.03em; }
+.acad-hero__bar { height: 10px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.acad-hero__bar span { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
+.acad-muted { margin: 0; font-size: 13px; color: var(--text-muted); }
 
-.acad-year {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 18px 20px;
-  background: var(--surface);
+.acad-timeline {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+.acad-timeline .acad-term {
+  position: relative;
+  padding: 12px 14px;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-sm);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
 }
-.acad-year.is-current {
-  grid-column: 1 / -1;
-  border-color: #bfdbfe;
-  background: linear-gradient(180deg, #f5f9ff 0%, var(--surface) 70%);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.06), var(--shadow-sm);
+.acad-timeline .acad-term.is-now { border-color: var(--primary-border); background: var(--primary-soft); }
+.acad-term__dot { display: block; width: 10px; height: 10px; margin-bottom: 8px; border-radius: 50%; background: var(--border-strong); }
+.acad-term.is-done .acad-term__dot { background: var(--success); }
+.acad-term.is-now .acad-term__dot { background: var(--primary); box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 20%, transparent); }
+.acad-timeline .acad-term__bar { margin-top: 10px; }
+
+.acad-ylist { list-style: none; margin: 0; padding: 0 8px 8px; display: flex; flex-direction: column; gap: 2px; }
+.acad-ylist__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
+.acad-ylist__row:hover { background: var(--surface-2); }
+.acad-ylist__row.is-active { background: var(--primary-soft); border-color: var(--primary-border); }
+.acad-ylist__main { display: flex; flex-direction: column; min-width: 0; }
+.acad-ylist__main strong { font-size: 14px; color: var(--text); font-variant-numeric: tabular-nums; }
+.acad-ylist__main span { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
+.acad-panel { overflow: hidden; }
+.acad-panel > .tb { border-bottom: 1px solid var(--border); }
 
 .acad-year__head {
   display: flex;
@@ -67,7 +96,7 @@
 .acad-chip--primary {
   background: var(--primary);
   border-color: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
 }
 
 .acad-year__stats {
@@ -121,7 +150,7 @@
   background: var(--primary);
   border-radius: inherit;
 }
-.acad-term.is-done .acad-term__bar span { background: #93c5fd; }
+.acad-term.is-done .acad-term__bar span { background: var(--primary-border); }
 .acad-term__name {
   margin-top: 8px;
   font-size: 13px;
@@ -167,6 +196,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: 12px;
+  padding: 16px;
 }
 .acad-subject {
   position: relative;
@@ -174,7 +204,7 @@
   align-items: center;
   gap: 12px;
   padding: 14px;
-  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-sm);
@@ -190,12 +220,12 @@
 }
 .acad-subject:hover {
   border-color: color-mix(in srgb, var(--subject) 35%, var(--border));
-  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+  box-shadow: var(--shadow);
 }
 .acad-subject.is-inactive { background: var(--surface-2); }
 .acad-subject.is-inactive .acad-subject__avatar,
 .acad-subject.is-inactive .acad-subject__name { opacity: 0.55; }
-.acad-subject.is-inactive::before { background: #cbd5e1; }
+.acad-subject.is-inactive::before { background: var(--border-strong); }
 
 .acad-subject__avatar {
   flex: 0 0 auto;
@@ -205,8 +235,8 @@
   width: 42px;
   height: 42px;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--subject) 14%, #fff);
-  color: color-mix(in srgb, var(--subject) 80%, #0f172a);
+  background: color-mix(in srgb, var(--subject) 14%, var(--surface));
+  color: color-mix(in srgb, var(--subject) 80%, var(--text));
   font-size: 13px;
   font-weight: 700;
   text-transform: uppercase;
@@ -235,7 +265,7 @@
 .acad-subject--add {
   justify-content: center;
   min-height: 72px;
-  border: 1px dashed #c7d2fe;
+  border: 1px dashed var(--primary-border);
   background: var(--primary-soft);
   color: var(--primary);
   font: inherit;
@@ -245,7 +275,7 @@
   cursor: pointer;
 }
 .acad-subject--add::before { display: none; }
-.acad-subject--add:hover { background: #dbeafe; border-color: #93c5fd; box-shadow: none; }
+.acad-subject--add:hover { background: var(--primary-soft); border-color: var(--primary-border); box-shadow: none; }
 
 /* Yoqish/o‘chirish tugmasi */
 .acad-switch {
@@ -256,7 +286,7 @@
   padding: 0;
   border: none;
   border-radius: 999px;
-  background: #cbd5e1;
+  background: var(--border-strong);
   cursor: pointer;
   transition: background 0.15s;
 }
@@ -267,8 +297,8 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
   transition: transform 0.15s;
 }
 .acad-switch.is-on { background: var(--success); }
@@ -283,7 +313,7 @@
   gap: 6px;
   padding: 40px 20px;
   text-align: center;
-  background: var(--surface);
+  background: var(--card-bg);
   border: 1px dashed var(--border);
   border-radius: var(--radius);
   grid-column: 1 / -1;

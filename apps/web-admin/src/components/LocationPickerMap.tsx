@@ -91,7 +91,7 @@ export default function LocationPickerMap({ lat, lng, radiusMeters, onChange, on
         markerRef.current = marker;
         const circle = L.circle([centerLat, centerLng], {
             radius: radiusMeters,
-            color: '#2563EB',
+            color: 'var(--primary)',
             fillColor: '#2563EB',
             fillOpacity: 0.15,
             weight: 2,

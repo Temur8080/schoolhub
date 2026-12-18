@@ -15,7 +15,10 @@ import { StudentPlacements } from '@/components/MixedClasses';
 import { StudentGuardians } from '@/components/StudentGuardians';
 import { Modal } from '@/components/ui/Modal';
 import { PhoneInput, phonePayload } from '@/components/ui/FormattedInputs';
+import { PageBody, PageShell } from '@/components/ui/DataTable';
+import { PageHeader, Panel, Tabs, type HeaderStat } from '@/components/ui/PageHeader';
 import '../student-card.css';
+import './profile2.css';
 
 type Person = { id: string; firstName: string; lastName: string; phone?: string | null };
 
@@ -221,14 +224,22 @@ export default function StudentCardPage() {
     }
 
     if (loading) {
-        return <div className="sc-page"><p className="cell-muted">Yuklanmoqda…</p></div>;
+        return (
+            <PageShell className="page-shell--flow page-shell--student-profile">
+                <PageHeader eyebrow={<Link href="/students">O‘quvchilar</Link>} title="O‘quvchi kartasi" description="Yuklanmoqda…" />
+            </PageShell>
+        );
     }
     if (!profile) {
         return (
-            <div className="sc-page">
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => router.back()}>← Orqaga</button>
-                <div className="alert alert-error" style={{ marginTop: 12 }}>{error || 'O‘quvchi topilmadi'}</div>
-            </div>
+            <PageShell className="page-shell--flow page-shell--student-profile">
+                <PageHeader
+                    eyebrow={<Link href="/students">O‘quvchilar</Link>}
+                    title="O‘quvchi kartasi"
+                    actions={<button type="button" className="btn btn-secondary" onClick={() => router.back()}><span>← Orqaga</span></button>}
+                />
+                <div className="alert alert-error">{error || 'O‘quvchi topilmadi'}</div>
+            </PageShell>
         );
     }
 
@@ -236,49 +247,140 @@ export default function StudentCardPage() {
     const fullName = [s.lastName, s.firstName, s.middleName].filter(Boolean).join(' ');
     const medical = profile.documents.find((d) => d.type === 'MEDICAL_086');
     const contract = profile.contract ? CONTRACT_STATUS[profile.contract.status] : null;
-    const statusTone = s.status === 'ACTIVE' || s.status === 'ENROLLED' ? 'badge-green'
-        : s.status === 'DROPPED' || s.status === 'SUSPENDED' ? 'badge-red'
-            : s.status === 'GRADUATED' ? 'badge-blue' : 'badge-gray';
+    const statusChip = s.status === 'ACTIVE' || s.status === 'ENROLLED' ? 'chip--success'
+        : s.status === 'DROPPED' || s.status === 'SUSPENDED' ? 'chip--danger'
+            : s.status === 'GRADUATED' ? 'chip--primary' : '';
+    const contractChip = contract
+        ? (contract.tone === 'badge-green' ? 'chip--success' : contract.tone === 'badge-red' ? 'chip--danger' : 'chip--warning')
+        : '';
     const teachers: Array<{ person: Person; role: string }> = [
         ...(group?.leader ? [{ person: group.leader, role: 'Sinf rahbari' }] : []),
     ];
+    const att = stats.attendance;
+    const activeDiscipline = profile.discipline.events.filter((e) => !e.revokedAt).length;
+    const headerStats: HeaderStat[] = [
+        {
+            label: 'Davomat',
+            value: att.rate == null ? '—' : `${att.rate}%`,
+            tone: att.rate == null ? 'neutral' : att.rate >= 90 ? 'success' : att.rate >= 75 ? 'warning' : 'danger',
+            hint: `${att.present + att.late} / ${att.marked} dars`,
+            active: tab === 'attendance',
+            onClick: () => setTab('attendance'),
+        },
+        {
+            label: 'Kelmagan',
+            value: att.absent,
+            tone: att.absent > 0 ? 'danger' : 'neutral',
+            hint: `${att.excused} sababli · ${att.late} kechikkan`,
+        },
+        {
+            label: finance.debt > 0 ? 'Qarzdorlik' : 'To‘lov',
+            value: finance.debt > 0 ? `−${formatMoney(finance.debt)}` : 'To‘langan',
+            tone: finance.debt > 0 ? 'danger' : 'success',
+            hint: `${formatMoney(finance.paid, { currency: false })} / ${formatMoney(finance.totalFee)}`,
+            active: tab === 'payments',
+            onClick: () => setTab('payments'),
+        },
+        {
+            label: 'Intizom bali',
+            value: profile.discipline.score,
+            tone: profile.discipline.score > 0 ? 'warning' : 'success',
+            hint: activeDiscipline ? `${activeDiscipline} ta amaldagi hodisa` : 'Muammo yo‘q',
+            active: tab === 'discipline',
+            onClick: () => setTab('discipline'),
+        },
+    ];
+    const tabs: Array<{ value: Tab; label: string; count?: number | null }> = [
+        { value: 'attendance', label: 'Davomat' },
+        { value: 'grades', label: 'Baholar' },
+        { value: 'payments', label: 'To‘lovlar' },
+        { value: 'documents', label: 'Hujjatlar', count: profile.documents.length },
+        { value: 'discipline', label: 'Intizom', count: activeDiscipline || null },
+    ];
+    const descParts = [
+        group ? formatGroupName(group.name) : 'Sinfga biriktirilmagan',
+        s.branch?.name,
+        `Qabul: ${formatDate(s.enrolledAt ?? s.createdAt)}`,
+    ].filter(Boolean);
 
     return (
-        <div className="sc-page">
-            <div className="sc-topbar">
-                <button type="button" className="sc-back" onClick={() => router.back()} aria-label="Orqaga">←</button>
-                <nav className="sc-crumbs">
-                    <Link href="/students">O‘quvchilar</Link>
-                    <span>/</span>
-                    <span>O‘quvchi kartasi</span>
-                </nav>
-            </div>
+        <PageShell className="page-shell--flow page-shell--student-profile">
+            <PageHeader
+                eyebrow={<Link href="/students">O‘quvchilar</Link>}
+                title={fullName}
+                description={descParts.join(' · ')}
+                actions={(
+                    <>
+                        <button type="button" className="btn btn-ghost" onClick={() => router.back()}>
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M19 12H5m6-6-6 6 6 6"/></svg>
+                            <span>Orqaga</span>
+                        </button>
+                        {canPay && (
+                            <button type="button" className="btn btn-primary" onClick={() => setPaymentOpen(true)}>
+                                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14"/></svg>
+                                <span>To‘lov qabul qilish</span>
+                            </button>
+                        )}
+                    </>
+                )}
+                stats={headerStats}
+            />
 
             {error && <div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>}
 
-            <div className="sc-grid">
-                {/* ── Chap ustun ── */}
-                <aside className="sc-side">
-                    <section className="sc-card sc-identity">
-                        <div className="sc-photo">
-                            {photoUrl
-                                ? <img src={photoUrl} alt={fullName} />
-                                : <span>{initials(s.firstName, s.lastName)}</span>}
-                        </div>
-                        <div className="sc-identity__body">
-                            <h1 className="sc-name">{fullName}</h1>
-                            <div className="sc-badges">
-                                <span className={`badge ${statusTone}`}>{STUDENT_STATUS_LABELS[s.status] ?? s.status}</span>
-                                {contract
-                                    ? <span className={`badge ${contract.tone}`}>{contract.label}</span>
-                                    : <span className="badge badge-gray">Shartnoma yo‘q</span>}
+            <PageBody>
+            <div className="sp-layout">
+                {/* ── Chap ustun: profil kartasi ── */}
+                <aside className="sp-side">
+                    <section className="panel sp-profile">
+                        <div className="sp-profile__cover" aria-hidden />
+                        <div className="sp-profile__head">
+                            <div className="sp-avatar">
+                                {photoUrl
+                                    ? <img src={photoUrl} alt={fullName} />
+                                    : <span>{initials(s.firstName, s.lastName)}</span>}
                             </div>
-                            {s.branch && <div className="sc-meta">{s.branch.name}</div>}
+                            <h2 className="sp-profile__name">{fullName}</h2>
+                            <div className="sp-profile__sub">
+                                {group
+                                    ? <Link href={`/students?groupId=${encodeURIComponent(group.id)}`}>{formatGroupName(group.name)}</Link>
+                                    : <span>Sinfsiz</span>}
+                                {s.branch && <><span aria-hidden>·</span><span>{s.branch.name}</span></>}
+                            </div>
+                            <div className="sp-profile__chips">
+                                <span className={`chip ${statusChip}`}>{STUDENT_STATUS_LABELS[s.status] ?? s.status}</span>
+                                {contract
+                                    ? <span className={`chip ${contractChip}`}>{contract.label}</span>
+                                    : <span className="chip">Shartnoma yo‘q</span>}
+                            </div>
                         </div>
-                    </section>
 
-                    <section className="sc-card">
-                        <dl className="sc-fields">
+                        <div className="sp-quick">
+                            {s.phone ? (
+                                <a className="sp-quick__btn" href={`tel:${s.phone}`}>
+                                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2Z"/></svg>
+                                    <span>Qo‘ng‘iroq</span>
+                                </a>
+                            ) : null}
+                            {canPay && (
+                                <button type="button" className="sp-quick__btn" onClick={() => setPaymentOpen(true)}>
+                                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
+                                    <span>To‘lov</span>
+                                </button>
+                            )}
+                            {canMutate && (
+                                <button type="button" className="sp-quick__btn" disabled={credsBusy} onClick={() => void showCredentials()}>
+                                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 9.2-9.2M17 6l3 3"/></svg>
+                                    <span>{credsBusy ? '…' : 'Kirish'}</span>
+                                </button>
+                            )}
+                            <button type="button" className="sp-quick__btn" onClick={() => setTab('documents')}>
+                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+                                <span>Hujjatlar</span>
+                            </button>
+                        </div>
+
+                        <dl className="sc-fields sp-profile__fields">
                             <div className="sc-field sc-field--editable">
                                 <dt>Telefon</dt>
                                 <dd>
@@ -290,7 +392,7 @@ export default function StudentCardPage() {
                                         </span>
                                     ) : (
                                         <>
-                                            {s.phone ? <a href={`tel:${s.phone}`}>{formatPhone(s.phone)}</a> : <span className="badge badge-red">Kiritilmagan</span>}
+                                            {s.phone ? <a href={`tel:${s.phone}`}>{formatPhone(s.phone)}</a> : <span className="chip chip--danger">Kiritilmagan</span>}
                                             {canMutate && (
                                                 <button type="button" className="sc-edit" title="Tahrirlash" onClick={() => { setEditField('phone'); setEditValue(s.phone ?? ''); }}>✎</button>
                                             )}
@@ -309,7 +411,7 @@ export default function StudentCardPage() {
                                         </span>
                                     ) : (
                                         <>
-                                            {s.address || <span className="badge badge-red">Kiritilmagan</span>}
+                                            {s.address || <span className="chip chip--danger">Kiritilmagan</span>}
                                             {canMutate && (
                                                 <button type="button" className="sc-edit" title="Tahrirlash" onClick={() => { setEditField('address'); setEditValue(s.address ?? ''); }}>✎</button>
                                             )}
@@ -321,26 +423,20 @@ export default function StudentCardPage() {
                                 <dt>Tibbiy ma’lumotnoma</dt>
                                 <dd>
                                     {medical
-                                        ? <span className="badge badge-green">Yuklangan · {formatDate(medical.uploadedAt)}</span>
-                                        : <span className="badge badge-red">Yuklanmagan</span>}
+                                        ? <span className="chip chip--success">Yuklangan · {formatDate(medical.uploadedAt)}</span>
+                                        : <span className="chip chip--danger">Yuklanmagan</span>}
                                 </dd>
                             </div>
                             <div className="sc-field">
                                 <dt>Ilova login</dt>
                                 <dd>
                                     {s.login ? <code>{s.login}</code> : <span className="cell-muted">Yaratilmagan</span>}
-                                    {canMutate && (
-                                        <button type="button" className="btn btn-secondary btn-sm" style={{ marginLeft: 8 }} disabled={credsBusy} onClick={() => void showCredentials()}>
-                                            {credsBusy ? '…' : 'Kirish hisoblari'}
-                                        </button>
-                                    )}
                                 </dd>
                             </div>
                         </dl>
                     </section>
 
-                    <section className="sc-card">
-                        <h2 className="sc-card__title">Shaxsiy ma’lumotlar</h2>
+                    <Panel title="Shaxsiy ma’lumotlar">
                         <dl className="sc-fields sc-fields--grid">
                             <div className="sc-field">
                                 <dt>JShShIR</dt>
@@ -356,10 +452,9 @@ export default function StudentCardPage() {
                             <div className="sc-field"><dt>Tug‘ilgan sana</dt><dd>{formatDate(s.birthDate)}</dd></div>
                             <div className="sc-field"><dt>Qabul qilingan</dt><dd>{formatDate(s.enrolledAt ?? s.createdAt)}</dd></div>
                         </dl>
-                    </section>
+                    </Panel>
 
-                    <section className="sc-card">
-                        <h2 className="sc-card__title">Sinf ma’lumotlari</h2>
+                    <Panel title="Sinf ma’lumotlari">
                         {group ? (
                             <>
                                 <dl className="sc-fields sc-fields--grid">
@@ -393,9 +488,13 @@ export default function StudentCardPage() {
                                 )}
                             </>
                         ) : (
-                            <p className="cell-muted">Sinfga biriktirilmagan</p>
+                            <p className="sc-empty">Sinfga biriktirilmagan</p>
                         )}
-                    </section>
+                    </Panel>
+
+                    {orgId && ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'CLASS_TEACHER', 'SUPER_ADMIN'].includes(role) && (
+                        <StudentGuardians orgId={orgId} studentId={s.id} canMutate={canMutate} />
+                    )}
 
                     {orgId && ['DIRECTOR', 'HEAD_TEACHER', 'MODERATOR', 'REGISTRAR', 'CLASS_TEACHER', 'SUPER_ADMIN'].includes(role) && (
                         <StudentPlacements
@@ -405,61 +504,15 @@ export default function StudentCardPage() {
                             canEdit={['DIRECTOR', 'HEAD_TEACHER', 'MODERATOR'].includes(role)}
                         />
                     )}
-
-                    {orgId && ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'CLASS_TEACHER', 'SUPER_ADMIN'].includes(role) && (
-                        <StudentGuardians orgId={orgId} studentId={s.id} canMutate={canMutate} />
-                    )}
                 </aside>
 
-                {/* ── O‘ng ustun ── */}
-                <main className="sc-main">
-                    <div className="sc-stats">
-                        <div className="sc-stat">
-                            <span>Davomat (o‘quv yili)</span>
-                            {stats.attendance.rate == null ? (
-                                <strong>—</strong>
-                            ) : (
-                                <strong className={stats.attendance.rate >= 90 ? 'is-good' : stats.attendance.rate >= 75 ? 'is-warn' : 'is-bad'}>{stats.attendance.rate}%</strong>
-                            )}
-                            <div className="sc-bar"><i style={{ width: `${Math.min(100, stats.attendance.rate ?? 0)}%` }} /></div>
-                            <small>{stats.attendance.present + stats.attendance.late} / {stats.attendance.marked} dars</small>
+                {/* ── O‘ng ustun: tablar ── */}
+                <main className="sp-main">
+                    <section className="panel panel--flush sp-tabs-panel">
+                        <div className="sp-tabs-panel__head">
+                            <Tabs tabs={tabs} value={tab} onChange={setTab} />
                         </div>
-                        <div className="sc-stat">
-                            <span>Kelmagan</span>
-                            <strong className={stats.attendance.absent > 0 ? 'is-bad' : ''}>{stats.attendance.absent}</strong>
-                            <small>{stats.attendance.excused} ta sababli · {stats.attendance.late} kechikkan</small>
-                        </div>
-                        <div className="sc-stat">
-                            <span>To‘lov</span>
-                            <strong className={finance.debt > 0 ? 'is-bad' : 'is-good'}>
-                                {finance.debt > 0 ? `−${formatMoney(finance.debt)}` : 'To‘langan'}
-                            </strong>
-                            <small>To‘langan {formatMoney(finance.paid, { currency: false })} / {formatMoney(finance.totalFee)}</small>
-                        </div>
-                    </div>
-
-                    <section className="sc-card sc-tabs-card">
-                        <div className="sc-tabs" role="tablist">
-                            {([
-                                ['attendance', 'Davomat'],
-                                ['grades', 'Baholar'],
-                                ['payments', 'To‘lovlar'],
-                                ['documents', `Hujjatlar · ${profile.documents.length}`],
-                                ['discipline', 'Intizom'],
-                            ] as Array<[Tab, string]>).map(([key, label]) => (
-                                <button
-                                    key={key}
-                                    type="button"
-                                    role="tab"
-                                    aria-selected={tab === key}
-                                    className={`sc-tab${tab === key ? ' is-active' : ''}`}
-                                    onClick={() => setTab(key)}
-                                >
-                                    {label}
-                                </button>
-                            ))}
-                        </div>
-                        <div className="sc-tab-body">
+                        <div className="sc-tab-body sp-tab-body">
                             {tab === 'attendance' && <StudentAttendanceHistory studentId={s.id} />}
                             {tab === 'grades' && <StudentGrades studentId={s.id} />}
                             {tab === 'payments' && orgId && (
@@ -473,6 +526,7 @@ export default function StudentCardPage() {
                     </section>
                 </main>
             </div>
+            </PageBody>
 
             {paymentOpen && orgId && (
                 <StudentPaymentModal
@@ -500,7 +554,7 @@ export default function StudentCardPage() {
                     </div>
                 </Modal>
             )}
-        </div>
+        </PageShell>
     );
 }
 
@@ -529,7 +583,10 @@ function PaymentsTab({ orgId, studentId, canPay, onAdd }: { orgId: string; stude
         <>
             {canPay && (
                 <div className="sc-tab-actions">
-                    <button type="button" className="btn btn-primary btn-sm" onClick={onAdd}>+ To‘lov / QR</button>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={onAdd}>
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14"/></svg>
+                        <span>To‘lov / QR</span>
+                    </button>
                 </div>
             )}
             {billing && (
@@ -537,7 +594,7 @@ function PaymentsTab({ orgId, studentId, canPay, onAdd }: { orgId: string; stude
                     <StudentInvoicesTable invoices={billing.invoices} />
                 </div>
             )}
-            <h4 style={{ margin: '0 0 8px' }}>To‘lovlar tarixi</h4>
+            <h4 className="sp-section-title">To‘lovlar tarixi</h4>
             {error && <div className="alert alert-error">{error}</div>}
             {!rows && !error && <p className="cell-muted">Yuklanmoqda…</p>}
             {rows && !rows.length && <p className="sc-empty">To‘lovlar yo‘q</p>}

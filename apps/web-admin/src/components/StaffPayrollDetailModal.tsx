@@ -5,6 +5,9 @@ import { api } from '@/lib/api';
 import { Modal } from '@/components/ui/Modal';
 import { MoneyInput } from '@/components/ui/FormattedInputs';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
+import { Panel, StatRow } from '@/components/ui/PageHeader';
+import { IconDelete, IconEdit, IconPlus } from '@/components/ui/ToolbarIcons';
+import { formatSom } from '@/components/charts/Charts';
 
 type AdjType = 'BONUS' | 'FINE' | 'ADVANCE';
 
@@ -424,44 +427,15 @@ export function StaffPayrollDetailModal({
 
       {!loading && report && (
         <div className="payroll-detail">
-          <section className="payroll-detail-metrics">
-            <div className="payroll-detail-metric">
-              <p>Maosh</p>
-              <strong>{money(ledger.salaryTotal)}</strong>
-            </div>
-            <div className="payroll-detail-metric">
-              <p>Tuzatilgan</p>
-              <strong>{money(ledger.adjustedTotal)}</strong>
-            </div>
-            <div className="payroll-detail-metric is-ok">
-              <p>To‘langan</p>
-              <strong>{money(ledger.paidTotal)}</strong>
-            </div>
-            <div className="payroll-detail-metric">
-              <p>Qoldiq</p>
-              <strong>{money(ledger.remainingTotal)}</strong>
-            </div>
-            <div className="payroll-detail-metric">
-              <p>Bonus</p>
-              <strong>{money(ledger.bonusTotal)}</strong>
-            </div>
-            <div className="payroll-detail-metric is-danger">
-              <p>Jarima</p>
-              <strong>{money(ledger.fineTotal)}</strong>
-            </div>
-            <div className="payroll-detail-metric">
-              <p>Avans</p>
-              <strong>{money(ledger.advanceTotal)}</strong>
-            </div>
-            <div className="payroll-detail-metric is-total">
-              <p>Jami</p>
-              <strong>{money(ledger.netTotal)}</strong>
-            </div>
-          </section>
+          <StatRow stats={[
+            { label: 'Hisoblangan', value: formatSom(ledger.salaryTotal), tone: 'primary' },
+            { label: 'To‘langan', value: formatSom(ledger.paidTotal), tone: 'success' },
+            { label: 'Qoldiq', value: formatSom(ledger.remainingTotal), tone: 'warning' },
+            { label: 'Jami', value: formatSom(ledger.netTotal), tone: 'info' },
+          ]} />
 
           <section className="payroll-detail-grid">
-            <article className="payroll-detail-card payroll-detail-card--salary">
-              <h4>Maoshlar</h4>
+            <Panel title="Maoshlar" sub={`${ledger.salaryItems.length} ta yozuv · ${money(ledger.salaryTotal)}`} className="payroll-detail-card">
               {ledger.salaryItems.length === 0 ? (
                 <p className="payroll-detail-empty">Yozuv yo‘q</p>
               ) : (
@@ -493,21 +467,14 @@ export function StaffPayrollDetailModal({
                   })}
                 </div>
               )}
-            </article>
+            </Panel>
 
-            <article className="payroll-detail-card">
-              <div className="payroll-detail-card__head">
-                <h4>Bonuslar</h4>
-                <button
-                  type="button"
-                  className="payroll-detail-icon-btn"
-                  onClick={() => openAdd('BONUS')}
-                  aria-label="Bonus qo‘shish"
-                  title="Bonus qo‘shish"
-                >
-                  +
-                </button>
-              </div>
+            <Panel
+              title="Bonuslar"
+              sub={`${ledger.bonusItems.length} ta yozuv · ${money(ledger.bonusTotal)}`}
+              className="payroll-detail-card"
+              actions={<button type="button" className="btn btn-ghost btn-sm" onClick={() => openAdd('BONUS')} aria-label="Bonus qo‘shish"><IconPlus size={14} /><span>Qo‘shish</span></button>}
+            >
               {ledger.bonusItems.length === 0 ? (
                 <p className="payroll-detail-empty">Yozuv yo‘q</p>
               ) : (
@@ -528,19 +495,19 @@ export function StaffPayrollDetailModal({
                           <>
                             <button
                               type="button"
-                              className="payroll-detail-icon-btn"
+                              className="icon-btn"
                               onClick={() => openEdit('BONUS', item)}
                               aria-label="Tahrirlash"
-                            >
-                              ✎
+                            title="Tahrirlash">
+                              <IconEdit size={15} />
                             </button>
                             <button
                               type="button"
-                              className="payroll-detail-icon-btn is-danger"
+                              className="icon-btn icon-btn-delete"
                               onClick={() => void removeAdjustment(item.id!)}
                               aria-label="O‘chirish"
-                            >
-                              🗑
+                            title="O‘chirish">
+                              <IconDelete size={15} />
                             </button>
                           </>
                         ) : null}
@@ -549,20 +516,14 @@ export function StaffPayrollDetailModal({
                   ))}
                 </div>
               )}
-            </article>
+            </Panel>
 
-            <article className="payroll-detail-card">
-              <div className="payroll-detail-card__head">
-                <h4>Jarimalar</h4>
-                <button
-                  type="button"
-                  className="payroll-detail-icon-btn"
-                  onClick={() => openAdd('FINE')}
-                  aria-label="Jarima qo‘shish"
-                >
-                  +
-                </button>
-              </div>
+            <Panel
+              title="Jarimalar"
+              sub={`${ledger.fineItems.length} ta yozuv · ${money(ledger.fineTotal)}`}
+              className="payroll-detail-card"
+              actions={<button type="button" className="btn btn-ghost btn-sm" onClick={() => openAdd('FINE')} aria-label="Jarima qo‘shish"><IconPlus size={14} /><span>Qo‘shish</span></button>}
+            >
               {ledger.fineItems.length === 0 ? (
                 <p className="payroll-detail-empty">Yozuv yo‘q</p>
               ) : (
@@ -593,19 +554,19 @@ export function StaffPayrollDetailModal({
                           <>
                             <button
                               type="button"
-                              className="payroll-detail-icon-btn"
+                              className="icon-btn"
                               onClick={() => openEdit('FINE', item)}
                               aria-label="Tahrirlash"
-                            >
-                              ✎
+                            title="Tahrirlash">
+                              <IconEdit size={15} />
                             </button>
                             <button
                               type="button"
-                              className="payroll-detail-icon-btn is-danger"
+                              className="icon-btn icon-btn-delete"
                               onClick={() => void removeAdjustment(item.id!)}
                               aria-label="O‘chirish"
-                            >
-                              🗑
+                            title="O‘chirish">
+                              <IconDelete size={15} />
                             </button>
                           </>
                         ) : null}
@@ -614,20 +575,14 @@ export function StaffPayrollDetailModal({
                   ))}
                 </div>
               )}
-            </article>
+            </Panel>
 
-            <article className="payroll-detail-card">
-              <div className="payroll-detail-card__head">
-                <h4>Avanslar</h4>
-                <button
-                  type="button"
-                  className="payroll-detail-icon-btn"
-                  onClick={() => openAdd('ADVANCE')}
-                  aria-label="Avans qo‘shish"
-                >
-                  +
-                </button>
-              </div>
+            <Panel
+              title="Avanslar"
+              sub={`${ledger.advanceItems.length} ta yozuv · ${money(ledger.advanceTotal)}`}
+              className="payroll-detail-card"
+              actions={<button type="button" className="btn btn-ghost btn-sm" onClick={() => openAdd('ADVANCE')} aria-label="Avans qo‘shish"><IconPlus size={14} /><span>Qo‘shish</span></button>}
+            >
               {ledger.advanceItems.length === 0 ? (
                 <p className="payroll-detail-empty">Yozuv yo‘q</p>
               ) : (
@@ -644,19 +599,19 @@ export function StaffPayrollDetailModal({
                           <>
                             <button
                               type="button"
-                              className="payroll-detail-icon-btn"
+                              className="icon-btn"
                               onClick={() => openEdit('ADVANCE', item)}
                               aria-label="Tahrirlash"
-                            >
-                              ✎
+                            title="Tahrirlash">
+                              <IconEdit size={15} />
                             </button>
                             <button
                               type="button"
-                              className="payroll-detail-icon-btn is-danger"
+                              className="icon-btn icon-btn-delete"
                               onClick={() => void removeAdjustment(item.id!)}
                               aria-label="O‘chirish"
-                            >
-                              🗑
+                            title="O‘chirish">
+                              <IconDelete size={15} />
                             </button>
                           </>
                         ) : null}
@@ -665,7 +620,7 @@ export function StaffPayrollDetailModal({
                   ))}
                 </div>
               )}
-            </article>
+            </Panel>
           </section>
 
           <section className="payroll-detail-calendar">
@@ -676,7 +631,7 @@ export function StaffPayrollDetailModal({
                 onClick={() => changeMonth(-1)}
                 aria-label="Oldingi oy"
               >
-                {'<'}
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="m15 18-6-6 6-6" /></svg>
               </button>
               <strong>
                 {MONTHS_FULL[viewMonth - 1]}, {viewYear}
@@ -687,7 +642,7 @@ export function StaffPayrollDetailModal({
                 onClick={() => changeMonth(1)}
                 aria-label="Keyingi oy"
               >
-                {'>'}
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="m9 18 6-6-6-6" /></svg>
               </button>
             </div>
             <div className="payroll-cal-weekdays">

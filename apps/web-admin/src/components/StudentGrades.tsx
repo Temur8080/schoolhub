@@ -79,7 +79,7 @@ export function StudentGrades({ studentId }: { studentId: string }) {
                   <td>
                     <div className="cell-primary">{row.subject.name}</div>
                     {row.teacher && <div className="cell-muted">{formatPersonDisplay(row.teacher)}</div>}
-                    {row.withGroup && <div style={{ fontSize: 11, color: '#6d28d9', fontWeight: 600 }}>{row.withGroup.name} bilan o‘qiydi</div>}
+                    {row.withGroup && <div style={{ fontSize: 11, color: 'color-mix(in srgb, #6d28d9 var(--ink-k), #fff)', fontWeight: 600 }}>{row.withGroup.name} bilan o‘qiydi</div>}
                   </td>
                   <td>
                     {row.grades.length === 0 ? <span className="cell-muted">—</span> : (

@@ -1,4 +1,5 @@
 'use client';
+import { createPortal } from 'react-dom';
 import { ReactNode, useEffect, useId, useRef } from 'react';
 
 const SIZE_WIDTH = {
@@ -105,7 +106,7 @@ export function Modal({
         };
     }, [autoFocus]);
 
-    return (
+    return (createPortal(
         <div
             className="modal-overlay"
             onMouseDown={(e) => {
@@ -143,8 +144,7 @@ export function Modal({
                 <div className="form-modal__body">{children}</div>
                 {footer ? <div className="form-modal__footer">{footer}</div> : null}
             </div>
-        </div>
-    );
+        </div>, document.body));
 }
 
 export function FormSection({ title, hint, children }: { title?: string; hint?: string; children: ReactNode }) {

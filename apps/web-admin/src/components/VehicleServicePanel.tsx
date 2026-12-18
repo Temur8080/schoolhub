@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, getUser } from '@/lib/api';
 import { RowActions } from '@/components/ui/RowActions';
+import { DataTable } from '@/components/ui/DataTable';
+import { FilterSelect, SearchInput, StatRow, Toolbar } from '@/components/ui/PageHeader';
 import { MoneyInput } from '@/components/ui/FormattedInputs';
 import { FormRow, Modal } from '@/components/ui/Modal';
 import { formatDateTime, formatPlate } from '@/lib/format';
@@ -97,6 +99,8 @@ export default function VehicleServicePanel({
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [metanBalance, setMetanBalance] = useState<FuelPrepaidBalance | null>(null);
+    const [svcQuery, setSvcQuery] = useState('');
+    const [kindFilter, setKindFilter] = useState<ServiceKind | ''>('');
 
     useEffect(() => {
         if (initialVehicleId) setVehicleId(initialVehicleId);
@@ -106,6 +110,15 @@ export default function VehicleServicePanel({
         () => vehicles.find((v) => v.id === vehicleId) ?? null,
         [vehicles, vehicleId],
     );
+    const shownRecords = useMemo(() => {
+        const q = svcQuery.trim().toLowerCase();
+        return records.filter((r) => {
+            if (kindFilter && r.kind !== kindFilter) return false;
+            if (!q) return true;
+            return [r.title, r.description, r.vehicle?.plateNumber, r.vehicle?.brand, r.vehicle?.model]
+                .filter(Boolean).join(' ').toLowerCase().includes(q);
+        });
+    }, [records, svcQuery, kindFilter]);
 
     const estimatedPrepaidCost = useMemo(() => {
         if (!form.usePrepaid || form.kind !== 'FUEL' || !metanBalance) return null;
@@ -247,69 +260,71 @@ export default function VehicleServicePanel({
 
     return (
         <div className="svc">
-            <div className="svc-toolbar">
-                <div>
-                    <label className="field-label" htmlFor="svc-vehicle">Avtobus</label>
-                    <select
-                        id="svc-vehicle"
-                        className="select"
-                        value={vehicleId}
-                        onChange={(e) => setVehicleId(e.target.value)}
-                    >
-                        <option value="">Barcha avtobuslar</option>
-                        {vehicles.map((v) => (
-                            <option key={v.id} value={v.id}>{vehicleLabel(v)}</option>
-                        ))}
-                    </select>
-                </div>
-                <button type="button" className="btn btn-primary" onClick={openForm} disabled={vehicles.length === 0}>
-                    + Yozuv
-                </button>
-            </div>
+            {error && <div className="alert alert-error">{error}</div>}
+            {ok && <div className="alert alert-success" role="status">{ok}</div>}
 
-            <div className="svc-kpis">
-                <div className="pay-kpi">
-                    <span>Jami xarajat</span>
-                    <strong>{money(totalCost)}</strong>
-                    <small>{loading ? '…' : `${totalCount} ta yozuv`}</small>
-                </div>
-                <div className="pay-kpi">
-                    <span>Metan qoldiq</span>
-                    <strong>
-                        {metanBalance
-                            ? `${Number(metanBalance.remainingM3).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} m³`
-                            : '—'}
-                    </strong>
-                    <small>
-                        {metanBalance
-                            ? `${Number(metanBalance.usedM3).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} / ${Number(metanBalance.purchasedM3).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} m³`
-                            : 'Oldindan to‘lov yo‘q'}
-                    </small>
-                </div>
-                {selected ? (
-                    <>
-                        <div className="pay-kpi">
-                            <span>Odometr</span>
-                            <strong>{selected.mileage != null ? `${selected.mileage} km` : '—'}</strong>
-                        </div>
-                        <div className="pay-kpi">
-                            <span>Bak</span>
-                            <strong>{selected.fuelLevel != null ? `${selected.fuelLevel}%` : '—'}</strong>
-                        </div>
-                    </>
-                ) : (
-                    <div className="pay-kpi">
-                        <span>Avtobuslar</span>
-                        <strong>{vehicles.length}</strong>
+            <StatRow
+                stats={[
+                    { label: 'Jami xarajat', value: money(totalCost), hint: loading ? '…' : `${totalCount} ta yozuv`, tone: 'primary' },
+                    {
+                        label: 'Metan qoldiq',
+                        value: metanBalance
+                            ? <>{Number(metanBalance.remainingM3).toLocaleString('ru-RU', { maximumFractionDigits: 1 })}<small>m³</small></>
+                            : '—',
+                        hint: metanBalance
+                            ? `${Number(metanBalance.usedM3).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} / ${Number(metanBalance.purchasedM3).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} m³ ishlatildi`
+                            : 'Oldindan to‘lov yo‘q',
+                        tone: 'success',
+                    },
+                    ...(selected
+                        ? [
+                            { label: 'Odometr', value: selected.mileage != null ? <>{selected.mileage}<small>km</small></> : '—', hint: vehicleLabel(selected), tone: 'info' as const },
+                            { label: 'Bak', value: selected.fuelLevel != null ? `${selected.fuelLevel}%` : '—', hint: 'yoqilg‘i darajasi', tone: (selected.fuelLevel != null && selected.fuelLevel < 20 ? 'warning' : 'neutral') as 'warning' | 'neutral' },
+                        ]
+                        : [{ label: 'Avtobuslar', value: vehicles.length, hint: 'servis yuritiladi', tone: 'info' as const }]),
+                ]}
+            />
+
+            <DataTable
+                toolbar={(
+                    <Toolbar
+                        end={(
+                            <>
+                                {(svcQuery || kindFilter || vehicleId) && (
+                                    <button type="button" className="tb__clear" onClick={() => { setSvcQuery(''); setKindFilter(''); setVehicleId(''); }}>
+                                        Filtrlarni tozalash
+                                    </button>
+                                )}
+                                <button type="button" className="btn btn-primary btn-sm" onClick={openForm} disabled={vehicles.length === 0}>
+                                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14"/></svg>
+                                    <span>Yozuv qo‘shish</span>
+                                </button>
+                            </>
+                        )}
+                    >
+                        <SearchInput value={svcQuery} onChange={setSvcQuery} placeholder="Izoh yoki raqam…" />
+                        <FilterSelect label="Avtobus" value={vehicleId} onChange={setVehicleId}>
+                            <option value="">Barchasi</option>
+                            {vehicles.map((v) => (
+                                <option key={v.id} value={v.id}>{vehicleLabel(v)}</option>
+                            ))}
+                        </FilterSelect>
+                        <FilterSelect label="Turi" value={kindFilter} onChange={(v) => setKindFilter(v as ServiceKind | '')}>
+                            <option value="">Barchasi</option>
+                            {(Object.keys(KIND_LABELS) as ServiceKind[]).map((k) => (
+                                <option key={k} value={k}>{KIND_LABELS[k]}</option>
+                            ))}
+                        </FilterSelect>
+                    </Toolbar>
+                )}
+                footer={(
+                    <div className="pager">
+                        <span className="pager__info">
+                            {shownRecords.length} ta ko‘rsatilmoqda · jami {totalCount} ta yozuv · {money(totalCost)}
+                        </span>
                     </div>
                 )}
-            </div>
-
-            {error && <div className="alert alert-error">{error}</div>}
-            {ok && <div className="fleet-vehicles__toast">{ok}</div>}
-
-            <div className="pay-table-wrap">
-                <table className="pay-table">
+            >
                     <thead>
                         <tr>
                             <th className="col-no">№</th>
@@ -319,24 +334,24 @@ export default function VehicleServicePanel({
                             <th>Izoh</th>
                             <th>Km</th>
                             <th>Summa</th>
-                            <th />
+                            <th className="col-actions" />
                         </tr>
                     </thead>
                     <tbody>
-                        {records.length === 0 && (
+                        {shownRecords.length === 0 && (
                             <tr>
-                                <td colSpan={selected ? 7 : 8} style={{ color: 'var(--text-muted)' }}>
-                                    {loading ? 'Yuklanmoqda…' : 'Yozuv yo‘q'}
+                                <td colSpan={selected ? 7 : 8} className="empty empty--state">
+                                    {loading ? 'Yuklanmoqda…' : records.length === 0 ? 'Hali servis yozuvi yo‘q. «Yozuv qo‘shish» tugmasini bosing.' : 'Filtrga mos yozuv topilmadi'}
                                 </td>
                             </tr>
                         )}
-                        {records.map((r, i) => (
+                        {shownRecords.map((r, i) => (
                             <tr key={r.id}>
                                 <td className="col-no">{i + 1}</td>
                                 <td>{formatDateTime(r.performedAt)}</td>
-                                {!selected && <td>{r.vehicle?.plateNumber ?? '—'}</td>}
+                                {!selected && <td><span className="fleet-vehicles__plate-badge">{r.vehicle?.plateNumber ? formatPlate(r.vehicle.plateNumber) : '—'}</span></td>}
                                 <td>
-                                    <span className="exp-pill">{KIND_LABELS[r.kind] ?? r.kind}</span>
+                                    <span className={`chip${r.kind === 'FUEL' ? ' chip--success' : r.kind === 'REPAIR' ? ' chip--danger' : r.kind === 'MAINTENANCE' || r.kind === 'INSPECTION' ? ' chip--primary' : ''}`}>{KIND_LABELS[r.kind] ?? r.kind}</span>
                                     {r.kind === 'FUEL' && (r.liters != null || r.fuelLevel != null) && (
                                         <div className="svc-sub">
                                             {r.liters != null
@@ -350,15 +365,14 @@ export default function VehicleServicePanel({
                                 </td>
                                 <td className="exp-title">{r.description || r.title}</td>
                                 <td>{r.odometerKm != null ? r.odometerKm : '—'}</td>
-                                <td>{r.cost != null && Number(r.cost) > 0 ? money(Number(r.cost)) : '—'}</td>
-                                <td>
+                                <td className="cell-primary">{r.cost != null && Number(r.cost) > 0 ? money(Number(r.cost)) : '—'}</td>
+                                <td className="col-actions">
                                     <RowActions showEdit={false} onDelete={() => removeRecord(r.id)} confirmMessage="Yozuvni o‘chirishni tasdiqlaysizmi?" />
                                 </td>
                             </tr>
                         ))}
                     </tbody>
-                </table>
-            </div>
+            </DataTable>
 
             {open && (
                 <Modal

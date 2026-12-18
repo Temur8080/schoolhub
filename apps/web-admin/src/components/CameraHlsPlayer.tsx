@@ -245,7 +245,7 @@ export function CameraHlsPlayer({ orgId, cameraId, enabled, offline = false, cla
             zIndex: 5,
             padding: '3px 6px',
             borderRadius: 6,
-            border: '1px solid rgba(255,255,255,0.25)',
+            border: '1px solid color-mix(in srgb, var(--surface) 25%, transparent)',
             background: 'rgba(0,0,0,0.6)',
             color: '#fff',
             fontSize: 12,

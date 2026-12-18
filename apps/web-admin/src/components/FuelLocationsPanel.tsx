@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import { api, getUser } from '@/lib/api';
 import { FormRow, FormSection, Modal } from '@/components/ui/Modal';
 import { RowActions } from '@/components/ui/RowActions';
-import { ToolbarAddButton } from '@/components/ui/ToolbarIcons';
+import { Panel, SearchInput, StatRow, Toolbar } from '@/components/ui/PageHeader';
 import { canMutateFleet, type Permission } from '@/lib/permissions';
 import { localToday } from '@/lib/csv';
 import { formatTime as uzFormatTime, formatPlate } from '@/lib/format';
@@ -80,6 +80,7 @@ export default function FuelLocationsPanel({ branchId = '' }: {
     const [editingId, setEditingId] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
     const [form, setForm] = useState(emptyForm);
+    const [fuelQuery, setFuelQuery] = useState('');
 
     const [visitsLoc, setVisitsLoc] = useState<FuelLocation | null>(null);
     const [visitsDate, setVisitsDate] = useState(localToday);
@@ -228,27 +229,43 @@ export default function FuelLocationsPanel({ branchId = '' }: {
     };
     if (loading)
         return <p className="cell-muted">Yuklanmoqda...</p>;
-    return (<div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <div>
-          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Yoqilg&apos;i quyish joylari</h3>
-          <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
-            Avtobus belgilangan joyga kirganda avtomatik qayd etiladi. Joyga bosing — kunlik kirishlar.
-          </p>
-        </div>
-        {canMutate && <ToolbarAddButton label="Joy qo‘shish" onClick={openCreate} />}
-      </div>
+    const fq = fuelQuery.trim().toLowerCase();
+    const shownLocations = locations.filter((l) => !fq || [l.name, l.address].filter(Boolean).join(' ').toLowerCase().includes(fq));
+    const todayTotal = locations.reduce((sum, l) => sum + (l.todayVisitCount ?? 0), 0);
+    const visitedToday = locations.filter((l) => (l.todayVisitCount ?? 0) > 0).length;
+    const avgRadius = locations.length ? Math.round(locations.reduce((sum, l) => sum + l.radiusMeters, 0) / locations.length) : 0;
+    return (<div className="fuel2">
+      <StatRow stats={[
+        { label: 'Yoqilg‘i joylari', value: loading ? <span className="skeleton">0</span> : locations.length, hint: locations.length ? `o‘rtacha radius ${avgRadius} m` : undefined, tone: 'primary' },
+        { label: 'Bugungi kirishlar', value: loading ? <span className="skeleton">0</span> : todayTotal, hint: 'avtomatik qayd etildi', tone: 'success' },
+        { label: 'Bugun faol joylar', value: loading ? <span className="skeleton">0</span> : visitedToday, hint: `${Math.max(0, locations.length - visitedToday)} tasiga kirilmagan`, tone: 'warning' },
+      ]}/>
 
-      {error && !showForm && (<div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>)}
+      {error && !showForm && (<div className="alert alert-error">{error}</div>)}
 
-      {!locations.length ? (<div className="card card-pad cell-muted">Hali yoqilg&apos;i quyish joylari belgilanmagan</div>) : (<div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {locations.map((loc, i) => {
+      <Panel
+        className="fuel2-panel"
+        title="Yoqilg‘i quyish joylari"
+        sub="Avtobus belgilangan joyga kirganda avtomatik qayd etiladi. Kartaga bosing — kunlik kirishlar."
+        flush
+      >
+        <Toolbar end={canMutate ? (<button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14"/></svg>
+            <span>Joy qo‘shish</span>
+          </button>) : undefined}>
+          <SearchInput value={fuelQuery} onChange={setFuelQuery} placeholder="Nomi yoki manzil…"/>
+        </Toolbar>
+        {!locations.length ? (<div className="fuel2-empty">
+            <div className="fuel2-empty__title">{loading ? 'Yuklanmoqda…' : 'Hali yoqilg‘i quyish joylari belgilanmagan'}</div>
+            {!loading && <p>Joy qo‘shing — xaritada nuqta va radius belgilanadi, avtobus kirishi avtomatik hisoblanadi.</p>}
+            {!loading && canMutate && (<button type="button" className="btn btn-primary btn-sm" onClick={openCreate}><span>Joy qo‘shish</span></button>)}
+          </div>) : !shownLocations.length ? (<div className="fuel2-empty">Qidiruvga mos joy topilmadi</div>) : (<div className="fuel2-grid">
+          {shownLocations.map((loc, i) => {
             const count = loc.todayVisitCount ?? 0;
             return (
               <div
                 key={loc.id}
-                className="card card-pad"
-                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, cursor: 'pointer' }}
+                className={`fuel2-card${count > 0 ? ' is-active' : ''}`}
                 onClick={() => openVisits(loc)}
                 onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ')
@@ -257,36 +274,31 @@ export default function FuelLocationsPanel({ branchId = '' }: {
                 role="button"
                 tabIndex={0}
               >
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <div style={{ fontWeight: 700 }}><span className="list-no">{i + 1}</span>{loc.name}</div>
-                    <span style={{
-                      fontSize: 12,
-                      fontWeight: 700,
-                      padding: '3px 8px',
-                      borderRadius: 999,
-                      background: count > 0 ? '#DCFCE7' : '#F1F5F9',
-                      color: count > 0 ? '#166534' : '#64748b',
-                    }}>
-                      Bugun: {count} kirish
-                    </span>
+                <div className="fuel2-card__head">
+                  <span className="fuel2-card__icon" aria-hidden>
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M7 8h4"/><path d="M14 10h2a2 2 0 0 1 2 2v4a1.5 1.5 0 0 0 3 0V9l-3-3"/></svg>
+                  </span>
+                  <div className="fuel2-card__titles">
+                    <div className="fuel2-card__name"><span className="list-no">{i + 1}</span>{loc.name}</div>
+                    <div className="fuel2-card__addr">{loc.address || 'Manzil ko‘rsatilmagan'}</div>
                   </div>
-                  {loc.address && <div style={{ fontSize: 13, color: '#64748b' }}>{loc.address}</div>}
-                  <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>
-                    {loc.lat.toFixed(5)}, {loc.lng.toFixed(5)} · radius {loc.radiusMeters} m
+                  <div onClick={(e) => e.stopPropagation()}>
+                    <RowActions
+                      onEdit={canMutate ? () => openEdit(loc) : undefined}
+                      onDelete={canMutate ? () => remove(loc.id) : undefined}
+                      confirmMessage="Joyni o‘chirishni tasdiqlaysizmi?"
+                    />
                   </div>
                 </div>
-                <div onClick={(e) => e.stopPropagation()}>
-                  <RowActions
-                    onEdit={canMutate ? () => openEdit(loc) : undefined}
-                    onDelete={canMutate ? () => remove(loc.id) : undefined}
-                    confirmMessage="Joyni o‘chirishni tasdiqlaysizmi?"
-                  />
+                <div className="fuel2-card__foot">
+                  <span className={`chip${count > 0 ? ' chip--success' : ''}`}>Bugun: {count} kirish</span>
+                  <span className="fuel2-card__coords">{loc.lat.toFixed(5)}, {loc.lng.toFixed(5)} · {loc.radiusMeters} m</span>
                 </div>
               </div>
             );
           })}
         </div>)}
+      </Panel>
 
       {visitsLoc && (
         <Modal
@@ -309,10 +321,10 @@ export default function FuelLocationsPanel({ branchId = '' }: {
             />
             {visits && (
               <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 12, fontWeight: 700, padding: '6px 10px', borderRadius: 8, background: '#EFF6FF', color: '#1D4ED8' }}>
+                <span style={{ fontSize: 12, fontWeight: 700, padding: '6px 10px', borderRadius: 8, background: 'var(--primary-soft)', color: 'var(--primary-strong)' }}>
                   {visits.uniqueVehicles} ta avtobus
                 </span>
-                <span style={{ fontSize: 12, fontWeight: 700, padding: '6px 10px', borderRadius: 8, background: '#F0FDF4', color: '#166534' }}>
+                <span style={{ fontSize: 12, fontWeight: 700, padding: '6px 10px', borderRadius: 8, background: 'var(--success-soft)', color: 'var(--success-text)' }}>
                   {visits.totalVisits} ta kirish
                 </span>
               </div>
@@ -349,7 +361,7 @@ export default function FuelLocationsPanel({ branchId = '' }: {
                     >
                       <div>
                         <div style={{ fontWeight: 700 }}><span className="list-no">{i + 1}</span>{vehicleLabel(row.vehicle)}</div>
-                        <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                        <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
                           Oxirgi kirish: {formatTime(row.lastEnteredAt)}
                         </div>
                       </div>
@@ -358,15 +370,15 @@ export default function FuelLocationsPanel({ branchId = '' }: {
                         fontWeight: 800,
                         padding: '6px 10px',
                         borderRadius: 8,
-                        background: '#FEF3C7',
-                        color: '#92400E',
+                        background: 'var(--warning-soft)',
+                        color: 'var(--warning-text)',
                         whiteSpace: 'nowrap',
                       }}>
                         {row.visitCount} marta
                       </span>
                     </button>
                     {open && (
-                      <div style={{ marginTop: 10, borderTop: '1px solid #E2E8F0', paddingTop: 10 }}>
+                      <div style={{ marginTop: 10, borderTop: '1px solid var(--border)', paddingTop: 10 }}>
                         {row.entries.map((entry, ei) => {
                           const instructor = entry.instructor
                             ? `${entry.instructor.firstName} ${entry.instructor.lastName}`.trim()
@@ -380,11 +392,11 @@ export default function FuelLocationsPanel({ branchId = '' }: {
                                 gap: 8,
                                 fontSize: 13,
                                 padding: '6px 0',
-                                borderBottom: '1px solid #F1F5F9',
+                                borderBottom: '1px solid var(--border)',
                               }}
                             >
                               <span style={{ fontWeight: 600 }}><span className="list-no">{ei + 1}</span>{formatTime(entry.enteredAt)}</span>
-                              <span style={{ color: '#64748b' }}>{instructor || 'Haydovchi nomaʼlum'}</span>
+                              <span style={{ color: 'var(--text-muted)' }}>{instructor || 'Haydovchi nomaʼlum'}</span>
                             </div>
                           );
                         })}

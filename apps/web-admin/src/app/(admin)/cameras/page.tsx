@@ -1,8 +1,9 @@
 'use client';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { PageHeader } from '@/components/ui/PageHeader';
-import { DataTable } from '@/components/ui/DataTable';
+import { FilterSelect, PageHeader, Panel, SearchInput, Toolbar, type HeaderStat, type HeaderTab } from '@/components/ui/PageHeader';
+import { DataTable, PageShell } from '@/components/ui/DataTable';
 import { Spinner } from '@/components/ui/Spinner';
 import { FormSection, Modal } from '@/components/ui/Modal';
 import { CameraHlsPlayer } from '@/components/CameraHlsPlayer';
@@ -11,6 +12,7 @@ import { useBranchContext } from '@/lib/branch-context';
 import { formatDateTime } from '@/lib/format';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { CloseIcon } from '@/components/ui/Modal';
+import './cameras2.css';
 type Tab = 'live' | 'devices' | 'agent';
 interface CameraItem {
     id: string;
@@ -66,14 +68,14 @@ function StatusBadge({ online, warn }: {
     warn?: boolean;
 }) {
     if (warn) {
-        return (<span className="camera-badge camera-badge--warn">
-        <span className="camera-status__dot" style={{ width: 6, height: 6, background: '#f59e0b' }}/>
+        return (<span className="chip chip--warning cam2-chip">
+        <span className="cam2-dot cam2-dot--warn" aria-hidden/>
         Parol kerak
       </span>);
     }
-    return (<span className={`camera-badge ${online ? 'camera-badge--live' : 'camera-badge--offline'}`}>
-      <span className="camera-status__dot" style={{ width: 6, height: 6, background: online ? '#22c55e' : '#94a3b8' }}/>
-      {online ? 'Jonli' : 'Offline'}
+    return (<span className={`chip cam2-chip${online ? ' chip--success' : ''}`}>
+      <span className={`cam2-dot ${online ? 'cam2-dot--online' : 'cam2-dot--offline'}`} aria-hidden/>
+      {online ? 'Jonli' : 'Oflayn'}
     </span>);
 }
 function CameraViewerModal({ orgId, camera, onClose, }: {
@@ -93,13 +95,13 @@ function CameraViewerModal({ orgId, camera, onClose, }: {
             document.body.style.overflow = '';
         };
     }, [onClose]);
-    return (<div className="modal-overlay" onClick={onClose} role="presentation">
+    return (createPortal(<div className="modal-overlay" onClick={onClose} role="presentation">
       <div className="modal-panel camera-viewer-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={camera.name}>
         <div className="modal-header">
           <div>
             <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>{cameraDisplayName(camera)}</h2>
             <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
-              {camera.room?.name && <>🏫 {camera.room.name} · </>}
+              {camera.room?.name && <>{camera.room.name} · </>}
               {camera.ipAddress ?? 'IP noma\'lum'}
               {camera.branch && <> · {camera.branch.name}</>}
             </p>
@@ -117,7 +119,7 @@ function CameraViewerModal({ orgId, camera, onClose, }: {
           <CameraHlsPlayer orgId={orgId} cameraId={camera.id} enabled={camera.credentialsSet} className="camera-hls-video camera-hls-video--modal"/>
         </div>
       </div>
-    </div>);
+    </div>, document.body));
 }
 /** Avtomatik nom ("GENERIC 192.168.1.8") o'rniga tushunarli nom; IP pastda alohida ko'rsatiladi. */
 function cameraDisplayName(camera: CameraItem) {
@@ -129,56 +131,73 @@ function cameraDisplayName(camera: CameraItem) {
     const tail = camera.ipAddress?.split('.').slice(-1)[0];
     return tail ? `Kamera #${tail}` : 'Nomsiz kamera';
 }
+type CamState = 'online' | 'offline' | 'warn';
+function cameraState(camera: CameraItem): CamState {
+    return camera.isOnline ? 'online' : camera.credentialsSet ? 'offline' : 'warn';
+}
+function cameraMatches(camera: CameraItem, q: string) {
+    if (!q)
+        return true;
+    const hay = [cameraDisplayName(camera), camera.name, camera.room?.name, camera.ipAddress, camera.vendor, camera.branch?.name]
+        .filter(Boolean).join(' ').toLowerCase();
+    return hay.includes(q);
+}
 function CameraFeed({ orgId, camera, onExpand, }: {
     orgId: string;
     camera: CameraItem;
     onExpand?: () => void;
 }) {
     const canExpand = camera.credentialsSet && !!onExpand;
-    return (<div className="camera-tile">
-      <div className="camera-tile-header">
-        <div>
-          <div className="camera-tile-name">{cameraDisplayName(camera)}</div>
-          {camera.room && <div className="camera-tile-meta">🏫 {camera.room.name}</div>}
-          {camera.ipAddress && <div className="camera-tile-meta">{camera.ipAddress}</div>}
-        </div>
-        <span className={`camera-status ${camera.isOnline ? 'online' : camera.credentialsSet ? 'offline' : 'warn'}`}>
-          <span className="camera-status__dot"/>
-          {camera.isOnline ? 'Jonli' : camera.credentialsSet ? 'Offline' : 'Kutilmoqda'}
-        </span>
-      </div>
-      <div className={`camera-tile-view${canExpand ? ' camera-tile-view--clickable' : ''}`} onClick={canExpand ? onExpand : undefined} onKeyDown={canExpand ? (e) => { if (e.key === 'Enter' || e.key === ' ') {
+    const state = cameraState(camera);
+    return (<article className={`cam2-card cam2-card--${state}`}>
+      <div className={`cam2-card__view${canExpand ? ' is-clickable' : ''}`} onClick={canExpand ? onExpand : undefined} onKeyDown={canExpand ? (e) => { if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         onExpand();
     } } : undefined} role={canExpand ? 'button' : undefined} tabIndex={canExpand ? 0 : undefined} aria-label={canExpand ? `${camera.name} — kattalashtirish` : undefined}>
-        {camera.isOnline && camera.credentialsSet && (<span className="camera-tile-rec">
-            <span className="camera-tile-rec__dot"/>
+        {camera.isOnline && camera.credentialsSet && (<span className="cam2-live">
+            <span className="cam2-live__dot"/>
             Live
           </span>)}
-        {canExpand && (<span className="camera-tile-expand-hint">Kattalashtirish</span>)}
+        {canExpand && (<span className="cam2-card__expand" aria-hidden>
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+          </span>)}
         <CameraHlsPlayer orgId={orgId} cameraId={camera.id} enabled={camera.credentialsSet} offline={!camera.isOnline} className="camera-hls-video"/>
       </div>
-      {camera.branch && (<div className="camera-tile-footer">
-          <span>{camera.branch.name}</span>
-          {camera.vendor && <span className="camera-badge camera-badge--vendor">{camera.vendor}</span>}
-        </div>)}
-    </div>);
+      <div className="cam2-card__body">
+        <div className="cam2-card__head">
+          <span className={`cam2-dot cam2-dot--${state}`} aria-hidden/>
+          <div className="cam2-card__titles">
+            <div className="cam2-card__name" title={camera.name}>{cameraDisplayName(camera)}</div>
+            <div className="cam2-card__room">{camera.room?.name ?? 'Xonaga biriktirilmagan'}</div>
+          </div>
+          <span className={`cam2-state cam2-state--${state}`}>
+            {state === 'online' ? 'Onlayn' : state === 'offline' ? 'Oflayn' : 'Parolsiz'}
+          </span>
+        </div>
+        {(camera.ipAddress || camera.branch || camera.vendor) && (<div className="cam2-card__meta">
+            {camera.ipAddress && <code>{camera.ipAddress}</code>}
+            {camera.branch && <span>{camera.branch.name}</span>}
+            {camera.vendor && <span className="cam2-card__vendor">{camera.vendor}</span>}
+          </div>)}
+      </div>
+    </article>);
 }
 function EmptyBlock({ icon, title, text, action }: {
-    icon: string;
+    icon: ReactNode;
     title: string;
     text: string;
     action?: ReactNode;
 }) {
-    return (<div className="card">
-      <div className="camera-empty">
-        <div className="camera-empty__icon">{icon}</div>
-        <div className="camera-empty__title">{title}</div>
-        <p className="camera-empty__text">{text}</p>
-        {action}
-      </div>
+    return (<div className="panel cam2-empty">
+      <div className="cam2-empty__icon" aria-hidden>{icon}</div>
+      <div className="cam2-empty__title">{title}</div>
+      <p className="cam2-empty__text">{text}</p>
+      {action}
     </div>);
 }
+const CamIcon = (<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="2.5" y="6" width="13" height="12" rx="2.5"/><path d="m15.5 10 6-3.5v11l-6-3.5"/></svg>);
+const SearchIcon = (<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>);
+const PcIcon = (<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>);
 export default function CamerasPage() {
     const user = getUser();
     const orgId = user?.organizationId;
@@ -203,6 +222,8 @@ export default function CamerasPage() {
     const [credSaving, setCredSaving] = useState(false);
     const [discovering, setDiscovering] = useState(false);
     const [discoverMsg, setDiscoverMsg] = useState<string | null>(null);
+    const [query, setQuery] = useState('');
+    const [statusFilter, setStatusFilter] = useState<CamState | ''>('');
     const load = useCallback(async () => {
         if (!orgId)
             return;
@@ -337,77 +358,116 @@ export default function CamerasPage() {
     const onlineCount = cameras.filter((c) => c.isOnline).length;
     const needsAuth = cameras.filter((c) => !c.credentialsSet).length;
     const agentsOnline = agents.filter((a) => a.isOnline).length;
+    const offlineCount = cameras.filter((c) => !c.isOnline && c.credentialsSet).length;
+    const q = query.trim().toLowerCase();
+    const liveVisible = liveCameras.filter((c) => cameraMatches(c, q)
+        && (statusFilter === '' || cameraState(c) === statusFilter));
+    const devicesVisible = cameras.filter((c) => cameraMatches(c, q)
+        && (statusFilter === '' || cameraState(c) === statusFilter));
+    const hasFilters = q !== '' || statusFilter !== '';
+    const clearFilters = () => { setQuery(''); setStatusFilter(''); };
+    const switchTab = (t: Tab) => {
+        setTab(t);
+        if (t === 'live' && statusFilter === 'warn')
+            setStatusFilter('');
+    };
+    const toggleStatus = (s: CamState, toTab: Tab) => {
+        if (tab === toTab && statusFilter === s) {
+            setStatusFilter('');
+            return;
+        }
+        setTab(toTab);
+        setStatusFilter(s);
+    };
+    const openAgentModal = () => {
+        setShowAgentModal(true);
+        setNewAgentName('');
+        setNewAgentWgIp('10.67.0.');
+    };
     if (!orgId) {
-        return <div className="card card-pad">Tashkilot topilmadi</div>;
+        return <div className="panel cam2-empty">Tashkilot topilmadi</div>;
     }
-    return (<div>
-      <PageHeader
+    const sk = (v: ReactNode) => (loading ? <span className="skeleton">0</span> : v);
+    const stats: HeaderStat[] = [
+        { label: 'Jami kamera', value: sk(cameras.length), hint: `${roomCount} ta kamerali xona`, tone: 'primary', active: tab !== 'agent' && statusFilter === '', onClick: () => { setStatusFilter(''); if (tab === 'agent') setTab('live'); } },
+        { label: 'Onlayn', value: sk(onlineCount), hint: cameras.length ? `${Math.round((onlineCount / cameras.length) * 100)}% ishlayapti` : undefined, tone: 'success', active: tab !== 'agent' && statusFilter === 'online', onClick: () => toggleStatus('online', tab === 'devices' ? 'devices' : 'live') },
+        { label: 'Oflayn', value: sk(offlineCount), hint: 'Aloqa yo‘q', tone: 'danger', active: tab !== 'agent' && statusFilter === 'offline', onClick: () => toggleStatus('offline', tab === 'devices' ? 'devices' : 'live') },
+        { label: 'Parolsiz', value: sk(needsAuth), hint: 'Login/parol kerak', tone: 'warning', active: tab === 'devices' && statusFilter === 'warn', onClick: () => toggleStatus('warn', 'devices') },
+    ];
+    if (canManage) {
+        stats.push({ label: 'PC agentlar', value: sk(<>{agentsOnline}<small>/ {agents.length}</small></>), hint: 'onlayn', tone: 'info', active: tab === 'agent', onClick: () => setTab('agent') });
+    }
+    const tabs: HeaderTab<Tab>[] = [
+        { value: 'live', label: 'Jonli ko‘rish', count: loading ? null : liveCameras.length },
+        { value: 'devices', label: 'Qurilmalar', count: loading ? null : cameras.length },
+        ...(canManage ? [{ value: 'agent' as Tab, label: 'PC agent', count: loading ? null : agents.length }] : []),
+    ];
+    const statusSelect = (withAuth: boolean) => (<FilterSelect label="Holat" value={statusFilter} onChange={(v) => setStatusFilter(v as CamState | '')}>
+        <option value="">Barchasi</option>
+        <option value="online">Onlayn</option>
+        <option value="offline">Oflayn</option>
+        {withAuth && <option value="warn">Parol kerak</option>}
+      </FilterSelect>);
+    const clearBtn = hasFilters ? <button type="button" className="tb__clear" onClick={clearFilters}>Filtrlarni tozalash</button> : undefined;
+    return (<PageShell className="page-shell--flow cam2">
+      <PageHeader<Tab>
         title="Kameralar"
-        actions={canManage && tab === 'agent' ? (
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={() => {
-              setShowAgentModal(true);
-              setNewAgentName('');
-              setNewAgentWgIp('10.67.0.');
-            }}
-          >
-            Yangi agent
-          </button>
-        ) : undefined}
-      >
-        <div className="page-head__stats">
-          <div className="page-head__stat"><strong>{loading ? <span className="skeleton">0</span> : cameras.length}</strong><span>Jami kamera</span></div>
-          <div className="page-head__stat"><strong>{loading ? <span className="skeleton">0</span> : onlineCount}</strong><span>Jonli</span></div>
-          <div className="page-head__stat"><strong>{loading ? <span className="skeleton">0</span> : needsAuth}</strong><span>Parol kutilmoqda</span></div>
-          <div className="page-head__stat"><strong>{loading ? <span className="skeleton">0</span> : roomCount}</strong><span><Link href="/rooms">Kamerali xona</Link></span></div>
-        </div>
-        <div className="sch-tabs" role="tablist" aria-label="Kameralar">
-          <button type="button" role="tab" className={`sch-tab${tab === 'live' ? ' is-active' : ''}`} onClick={() => setTab('live')}>Jonli ko‘rish</button>
-          <button type="button" role="tab" className={`sch-tab${tab === 'devices' ? ' is-active' : ''}`} onClick={() => setTab('devices')}>Qurilmalar</button>
-          <button type="button" role="tab" className={`sch-tab${tab === 'agent' ? ' is-active' : ''}`} onClick={() => setTab('agent')}>PC agent</button>
-        </div>
-      </PageHeader>
+        description="Filial kameralarini jonli kuzatish, qurilmalar va PC agentlarni boshqarish"
+        actions={(<>
+            <Link href="/rooms" className="btn btn-ghost btn-sm"><span>Kamerali xonalar</span></Link>
+            {canManage && tab === 'devices' && (<button type="button" className="btn btn-secondary btn-sm" disabled={discovering} onClick={() => void runSsdpDiscover()}>
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <span>{discovering ? 'Qidirilmoqda…' : 'SSDP qidirish'}</span>
+              </button>)}
+            {canManage && tab === 'agent' && (<button type="button" className="btn btn-primary btn-sm" onClick={openAgentModal}>
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14"/></svg>
+                <span>Yangi agent</span>
+              </button>)}
+          </>)}
+        stats={stats}
+        tabs={tabs}
+        tab={tab}
+        onTab={switchTab}
+      />
 
-      {loading ? (<div className="card card-pad" style={{ display: 'flex', justifyContent: 'center', padding: 48 }}>
+      {discoverMsg && tab === 'devices' && (<div className="alert alert-info cam2-alert" role="status">{discoverMsg}</div>)}
+
+      {loading ? (<div className="panel cam2-empty">
           <Spinner size={36} label="Yuklanmoqda..."/>
-        </div>) : tab === 'live' ? (liveCameras.length === 0 ? (<EmptyBlock icon="📹" title="Jonli kamera yo'q" text="PC agentni ishga tushiring, kameralar avtomatik topiladi. Keyin login/parol kiriting." action={canManage && (<button type="button" className="btn" onClick={() => setTab('devices')}>
-                  Qurilmalarni ko'rish
-                </button>)}/>) : (<div className="camera-grid">
-            {liveCameras.map((c) => (<CameraFeed key={c.id} orgId={orgId} camera={c} onExpand={() => setExpandedCamera(c)}/>))}
-          </div>)) : tab === 'devices' ? (<>
-          {discoverMsg && (
-            <div className="card card-pad" style={{ marginBottom: 12, fontSize: 13, color: 'var(--muted, #64748b)' }}>
-              {discoverMsg}
-            </div>
-          )}
-          {cameras.length === 0 ? (<EmptyBlock icon="🔍" title="Kamera topilmadi" text="SSDP tugmasi bilan filial tarmog‘ini skanerlang — Hikvision, Dahua, ONVIF va boshqa modellarni topadi." action={canManage && (<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
-                  <button type="button" className="btn" disabled={discovering} onClick={() => void runSsdpDiscover()}>
-                    {discovering ? 'Qidirilmoqda…' : 'SSDP qidirish'}
+        </div>) : tab === 'live' ? (liveCameras.length === 0 ? (<EmptyBlock icon={CamIcon} title="Jonli kamera yo‘q" text="PC agentni ishga tushiring, kameralar avtomatik topiladi. Keyin login/parol kiriting." action={canManage && (<button type="button" className="btn btn-primary" onClick={() => setTab('devices')}>
+                  <span>Qurilmalarni ko‘rish</span>
+                </button>)}/>) : (<Panel className="cam2-live-panel" title="Jonli ko‘rish" sub={`${liveVisible.length} ta kamera · har 15 soniyada yangilanadi`} flush actions={(<>
+              {clearBtn}
+              <SearchInput value={query} onChange={setQuery} placeholder="Kamera, xona yoki IP…"/>
+              {statusSelect(false)}
+            </>)}>
+            {liveVisible.length === 0 ? (<div className="cam2-none">
+                Filtrga mos kamera topilmadi.
+                <button type="button" className="btn btn-ghost btn-sm" onClick={clearFilters}><span>Tozalash</span></button>
+              </div>) : (<div className="cam2-grid">
+                {liveVisible.map((c) => (<CameraFeed key={c.id} orgId={orgId} camera={c} onExpand={() => setExpandedCamera(c)}/>))}
+              </div>)}
+          </Panel>)) : tab === 'devices' ? (cameras.length === 0 ? (<EmptyBlock icon={SearchIcon} title="Kamera topilmadi" text="SSDP tugmasi bilan filial tarmog‘ini skanerlang — Hikvision, Dahua, ONVIF va boshqa modellarni topadi." action={canManage && (<div className="cam2-empty__actions">
+                  <button type="button" className="btn btn-primary" disabled={discovering} onClick={() => void runSsdpDiscover()}>
+                    <span>{discovering ? 'Qidirilmoqda…' : 'SSDP qidirish'}</span>
                   </button>
                   <button type="button" className="btn btn-secondary" onClick={() => setTab('agent')}>
-                    Agent sozlash
+                    <span>Agent sozlash</span>
                   </button>
-                </div>)}/>) : (<DataTable toolbar={<div className="attendance-table-toolbar">
-                <span className="attendance-table-toolbar__meta">{cameras.length} ta kamera</span>
-                {needsAuth > 0 && (<span className="text-warn">{needsAuth} tasiga parol kerak</span>)}
-                {canManage && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    style={{ marginLeft: 'auto', fontSize: 13, padding: '6px 14px' }}
-                    disabled={discovering}
-                    onClick={() => void runSsdpDiscover()}
-                  >
-                    {discovering ? 'SSDP…' : 'SSDP qidirish'}
-                  </button>
-                )}
-              </div>}>
+                </div>)}/>) : (<DataTable toolbar={(<Toolbar end={clearBtn}>
+                <SearchInput value={query} onChange={setQuery} placeholder="Nomi, xona, IP yoki vendor…"/>
+                {statusSelect(true)}
+              </Toolbar>)} footer={(<div className="pager">
+                <span className="pager__info">
+                  {devicesVisible.length} ta ko‘rsatilmoqda · jami {cameras.length} ta kamera
+                  {needsAuth > 0 && <> · <span className="text-warn">{needsAuth} tasiga parol kerak</span></>}
+                </span>
+              </div>)}>
             <thead>
               <tr>
                 <th className="col-no">№</th>
-                <th>Nomi</th>
+                <th>Kamera</th>
+                <th>Xona</th>
                 <th>IP manzil</th>
                 <th>Vendor</th>
                 <th>Holat</th>
@@ -415,25 +475,32 @@ export default function CamerasPage() {
               </tr>
             </thead>
             <tbody>
-              {cameras.map((c, i) => (<tr key={c.id}>
+              {devicesVisible.length === 0 && (<tr><td className="empty" colSpan={canManage ? 7 : 6}>Filtrga mos kamera topilmadi</td></tr>)}
+              {devicesVisible.map((c, i) => (<tr key={c.id}>
                   <td className="col-no">{i + 1}</td>
                   <td>
-                    <div className="cell-primary">{cameraDisplayName(c)}</div>
-                    {c.isDiscovered && (<span className="camera-badge camera-badge--discovered" style={{ marginTop: 4 }}>
-                        Avtomatik topilgan
-                      </span>)}
+                    <div className="cam2-cell">
+                      <span className={`cam2-cell__icon cam2-cell__icon--${cameraState(c)}`} aria-hidden>
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2.5" y="6" width="13" height="12" rx="2.5"/><path d="m15.5 10 6-3.5v11l-6-3.5"/></svg>
+                      </span>
+                      <div>
+                        <div className="cell-primary">{cameraDisplayName(c)}</div>
+                        {c.isDiscovered && (<span className="cam2-cell__sub">Avtomatik topilgan</span>)}
+                      </div>
+                    </div>
+                  </td>
+                  <td>{c.room?.name ?? <span className="cam2-muted">—</span>}</td>
+                  <td>
+                    <code className="cam2-code">{c.ipAddress ?? '—'}</code>
                   </td>
                   <td>
-                    <code style={{ fontSize: 13 }}>{c.ipAddress ?? '—'}</code>
-                  </td>
-                  <td>
-                    {c.vendor ? (<span className="camera-badge camera-badge--vendor">{c.vendor}</span>) : '—'}
+                    {c.vendor ? (<span className="cam2-card__vendor">{c.vendor}</span>) : '—'}
                   </td>
                   <td>
                     {c.credentialsSet ? (<StatusBadge online={c.isOnline}/>) : (<StatusBadge warn/>)}
                   </td>
                   {canManage && (<td>
-                      <button type="button" className="btn btn-secondary" style={{ fontSize: 12, padding: '6px 12px' }} onClick={() => {
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => {
                         setCredCamera(c);
                         setCredError(null);
                         setCredForm({
@@ -443,96 +510,49 @@ export default function CamerasPage() {
                             channel: 1,
                         });
                     }}>
-                        🔑 Login
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 9.2-9.2M17 6l3 3M15 8l2 2"/></svg>
+                        <span>Login</span>
                       </button>
                     </td>)}
                 </tr>))}
             </tbody>
-          </DataTable>)}
-        </>) : (<>
-          <div className="camera-agent-panel">
-            <div className="camera-agent-panel__summary">
-              <div>
-                <div className="camera-agent-panel__title">Filial PC agentlari</div>
-                <div className="camera-agent-panel__subtitle">
-                  {agents.length === 0
-                    ? 'Hali agent yo‘q'
-                    : `${agentsOnline} / ${agents.length} onlayn`}
-                </div>
-              </div>
-            </div>
-
-            {agents.length === 0 ? (
-              <div className="camera-agent-empty">
-                <p>Filial PC WireGuard IP sini kiriting — server agent holatini shu IP orqali tekshiradi. Token kerak emas.</p>
-                {canManage && (
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => {
-                      setShowAgentModal(true);
-                      setNewAgentName('');
-                      setNewAgentWgIp('10.67.0.');
-                    }}
-                  >
-                    Yangi agent
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div className="camera-agent-list">
-                {agents.map((a, i) => (
-                  <div
-                    key={a.id}
-                    className={`camera-agent-row${a.isOnline ? ' is-online' : ''}${a.isActive === false ? ' is-inactive' : ''}`}
-                  >
-                    <div className="camera-agent-row__main">
-                      <div className="camera-agent-row__top">
-                        <div className="camera-agent-row__name"><span className="list-no">{i + 1}</span>{a.name}</div>
-                        {a.isActive === false ? (
-                          <span className="camera-badge camera-badge--offline">O‘chirilgan</span>
-                        ) : (
-                          <StatusBadge online={a.isOnline}/>
-                        )}
-                      </div>
-                      <div className="camera-agent-row__meta">
-                        <span className="camera-agent-row__url">{a.wgIp || 'WG IP yo‘q'}</span>
-                        {a.hostname && <span>{a.hostname}</span>}
-                        {a.version && <span>v{a.version}</span>}
-                        <span>{a.cameraCount} kamera</span>
-                        {a.branch?.name && <span>{a.branch.name}</span>}
-                      </div>
-                      <div className="camera-agent-row__meta camera-agent-row__meta--secondary">
-                        <span>{formatSeenAt(a.lastSeenAt)}</span>
-                        {a.publicUrl && <span className="camera-agent-row__url">{a.publicUrl}</span>}
-                      </div>
+          </DataTable>)) : (<Panel title="Filial PC agentlari" sub={agents.length === 0 ? 'Hali agent yo‘q' : `${agentsOnline} / ${agents.length} onlayn · server agentni WireGuard IP orqali tekshiradi`}>
+          {agents.length === 0 ? (<div className="cam2-empty cam2-empty--inner">
+              <div className="cam2-empty__icon" aria-hidden>{PcIcon}</div>
+              <div className="cam2-empty__title">Agent qo‘shilmagan</div>
+              <p className="cam2-empty__text">Filial PC WireGuard IP sini kiriting — server agent holatini shu IP orqali tekshiradi. Token kerak emas.</p>
+              {canManage && (<button type="button" className="btn btn-primary" onClick={openAgentModal}>
+                  <span>Yangi agent</span>
+                </button>)}
+            </div>) : (<div className="cam2-agents">
+              {agents.map((a) => (<div key={a.id} className={`cam2-agent${a.isOnline ? ' is-online' : ''}${a.isActive === false ? ' is-inactive' : ''}`}>
+                  <div className="cam2-agent__head">
+                    <span className="cam2-agent__icon" aria-hidden>{PcIcon}</span>
+                    <div className="cam2-agent__titles">
+                      <div className="cam2-agent__name">{a.name}</div>
+                      <div className="cam2-agent__sub">{formatSeenAt(a.lastSeenAt)}</div>
                     </div>
-                    {canManage && (
-                      <div className="camera-agent-row__actions">
-                        <button
-                          type="button"
-                          className="btn btn-secondary"
-                          disabled={busyAgentId === a.id}
-                          onClick={() => rotateAgentToken(a.id, a.name)}
-                        >
-                          Yangi token
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-secondary"
-                          disabled={busyAgentId === a.id}
-                          onClick={() => deleteAgent(a.id, a.name)}
-                        >
-                          O‘chirish
-                        </button>
-                      </div>
-                    )}
+                    {a.isActive === false ? (<span className="chip cam2-chip">O‘chirilgan</span>) : (<StatusBadge online={a.isOnline}/>)}
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </>)}
+                  <dl className="cam2-agent__kv">
+                    <div><dt>WG IP</dt><dd><code className="cam2-code">{a.wgIp || 'yo‘q'}</code></dd></div>
+                    <div><dt>Kameralar</dt><dd>{a.cameraCount} ta</dd></div>
+                    {a.hostname && <div><dt>Host</dt><dd>{a.hostname}</dd></div>}
+                    {a.version && <div><dt>Versiya</dt><dd>v{a.version}</dd></div>}
+                    {a.branch?.name && <div><dt>Filial</dt><dd>{a.branch.name}</dd></div>}
+                    {a.publicUrl && <div className="cam2-agent__wide"><dt>Public URL</dt><dd><code className="cam2-code">{a.publicUrl}</code></dd></div>}
+                  </dl>
+                  {canManage && (<div className="cam2-agent__actions">
+                      <button type="button" className="btn btn-secondary btn-sm" disabled={busyAgentId === a.id} onClick={() => rotateAgentToken(a.id, a.name)}>
+                        <span>Yangi token</span>
+                      </button>
+                      <button type="button" className="btn btn-ghost btn-sm cam2-danger" disabled={busyAgentId === a.id} onClick={() => deleteAgent(a.id, a.name)}>
+                        <span>O‘chirish</span>
+                      </button>
+                    </div>)}
+                </div>))}
+            </div>)}
+        </Panel>)}
 
       {expandedCamera && (<CameraViewerModal orgId={orgId} camera={expandedCamera} onClose={() => setExpandedCamera(null)}/>)}
 
@@ -649,5 +669,5 @@ export default function CamerasPage() {
           </FormSection>
         </Modal>
       )}
-    </div>);
+    </PageShell>);
 }

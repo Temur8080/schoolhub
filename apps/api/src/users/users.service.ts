@@ -342,7 +342,7 @@ export class UsersService {
                 ...this.staffListSelect(),
                 branch: { select: { id: true, name: true } },
             },
-            orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+            orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
         });
         return rows.map((r) => this.withEffective(r, orgLocked));
     }
@@ -375,7 +375,7 @@ export class UsersService {
                 phone: true,
                 branchId: true,
             },
-            orderBy: { firstName: 'asc' },
+            orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
         });
     }
     private staffListSelect() {

@@ -33,7 +33,6 @@ import { ContractsModule } from './contracts/contracts.module';
 import { DisciplineModule } from './discipline/discipline.module';
 import { ExpensesModule } from './expenses/expenses.module';
 import { FuelPrepaidModule } from './fuel-prepaid/fuel-prepaid.module';
-import { PublicOrgModule } from './public-org/public-org.module';
 import { PublicLeadModule } from './public-lead/public-lead.module';
 import { PublicPayModule } from './public-pay/public-pay.module';
 @Global()
@@ -49,7 +48,6 @@ export class PrismaModule {
         PrismaModule,
         CommonModule,
         LocationsModule,
-        PublicOrgModule,
         PublicLeadModule,
         PublicPayModule,
         AuthModule,

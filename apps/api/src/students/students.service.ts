@@ -948,7 +948,7 @@ export class StudentsService {
                         take: 1,
                     },
                 },
-                orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+                orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
             }),
             this.prisma.student.count({ where }),
         ]);

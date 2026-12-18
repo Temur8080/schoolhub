@@ -326,7 +326,7 @@ export class GroupsService {
                 ...(scopedBranchId ? this.branchScope.listBranchWhere(scopedBranchId) : {}),
             },
             select: { id: true, firstName: true, lastName: true, branchId: true },
-            orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+            orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
         });
     }
 

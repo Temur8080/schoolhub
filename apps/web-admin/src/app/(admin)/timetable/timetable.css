@@ -1,144 +1,148 @@
-/* Haftalik dars jadvali — ramkali karta ichidagi to‘r */
-.tt-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-sm);
-  overflow: hidden;
-}
+/* Haftalik dars jadvali — Glass v2 */
+.tt-panel { overflow: hidden; }
+.tt-panel > .tb { border-bottom: 1px solid var(--border); }
 
-.tt-card__head {
+.tt-picker { display: inline-flex; align-items: center; gap: 4px; }
+.tt-picker__nav {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.tt-picker__nav:hover:not(:disabled) { color: var(--primary-strong); border-color: var(--primary-border); }
+.tt-picker__nav:disabled { opacity: 0.4; cursor: default; }
+.tt-span { font-size: 12.5px; color: var(--text-muted); }
+
+.tt-legend { display: flex; align-items: center; gap: 12px; }
+.tt-legend__item { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
+.tt-legend__sw { width: 12px; height: 12px; border-radius: 4px; }
+.tt-legend__sw.is-today { background: var(--primary-soft); box-shadow: inset 0 0 0 1px var(--primary-border); }
+.tt-legend__sw.is-now { background: var(--primary); }
+
+.tt-empty {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  flex-wrap: wrap;
-  padding: 14px 18px;
-  border-bottom: 1px solid var(--border);
-}
-.tt-card__title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--text);
-}
-.tt-card__sub {
-  margin: 2px 0 0;
-  font-size: 12.5px;
+  padding: 48px 16px;
   color: var(--text-muted);
+  text-align: center;
 }
-.tt-card__meta {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.tt-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-muted);
-}
-.tt-pill strong { color: var(--text); font-variant-numeric: tabular-nums; }
+.tt-empty p { margin: 0; font-size: 14px; }
 
-.tt-scroll { overflow-x: auto; }
+.tt-scroll { overflow-x: auto; padding: 12px; }
 
 .tt-grid {
   width: 100%;
   min-width: 820px;
   table-layout: fixed;
   border-collapse: separate;
-  border-spacing: 0;
+  border-spacing: 6px;
 }
 
 .tt-grid th {
   padding: 10px 12px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 700;
   text-align: left;
   color: var(--text-muted);
+  border-radius: 12px;
   background: var(--surface-2);
-  border-bottom: 1px solid var(--border);
-  border-left: 1px solid var(--border);
 }
-.tt-grid th:first-child { border-left: none; }
+.tt-grid__corner { width: 78px; text-align: center !important; }
 .tt-grid th.is-today {
-  color: var(--primary);
+  color: var(--primary-strong);
   background: var(--primary-soft);
-  box-shadow: inset 0 -2px 0 var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary-border);
 }
+.tt-day { letter-spacing: -0.01em; }
 .tt-today-dot {
   display: inline-block;
   margin-left: 6px;
-  padding: 1px 6px;
+  padding: 1px 7px;
   border-radius: 999px;
   background: var(--primary);
-  color: #fff;
-  font-size: 9.5px;
-  letter-spacing: 0.04em;
+  color: var(--on-primary);
+  font-size: 10px;
+  font-weight: 700;
   vertical-align: 1px;
 }
 
 .tt-grid td {
-  padding: 6px;
+  padding: 0;
   vertical-align: top;
-  border-bottom: 1px solid var(--border);
-  border-left: 1px solid var(--border);
+  border-radius: 12px;
 }
-.tt-grid td:first-child { border-left: none; }
-.tt-grid tbody tr:last-child td { border-bottom: none; }
-.tt-grid td.is-today { background: rgba(37, 99, 235, 0.035); }
+.tt-grid td.is-today { background: color-mix(in srgb, var(--primary) 6%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 6%, transparent); }
 
 .tt-period {
-  width: 96px;
-  padding: 12px 14px !important;
-  background: var(--surface-2);
+  padding: 6px 4px !important;
+  vertical-align: middle !important;
+  white-space: nowrap;
 }
+.tt-period > * { vertical-align: middle; }
 .tt-period__num {
-  display: block;
-  font-size: 13px;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--primary-soft);
+  box-shadow: inset 0 0 0 1px var(--primary-border);
+  font-size: 12.5px;
   font-weight: 700;
-  color: var(--text);
+  color: var(--primary);
 }
+tr.is-now .tt-period__num { background: var(--primary); color: var(--on-primary); box-shadow: none; }
 .tt-period__time {
-  display: block;
-  margin-top: 3px;
-  font-size: 11.5px;
-  color: var(--text-muted);
+  flex-direction: column;
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
   font-variant-numeric: tabular-nums;
+  line-height: 1.25;
 }
+.tt-period__time b { font-size: 12.5px; font-weight: 600; color: var(--text); }
+.tt-period__time span { font-size: 11px; color: var(--text-muted); }
+.tt-period__time span::before { content: ''; display: block; width: 1px; height: 6px; margin: 2px auto; background: var(--border); }
+tr.is-now .tt-period__time b { color: var(--primary); }
 
 .tt-cell {
   display: block;
   width: 100%;
-  min-height: 66px;
-  padding: 9px 11px;
+  min-height: 68px;
+  padding: 10px 12px;
   text-align: left;
   font: inherit;
   color: inherit;
   border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+  border-radius: 12px;
   background: transparent;
   transition: background 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.15s;
 }
 .tt-cell:disabled { cursor: default; }
 .tt-cell.is-filled {
-  background: color-mix(in srgb, var(--subject) 11%, #fff);
-  border-color: color-mix(in srgb, var(--subject) 18%, transparent);
-  box-shadow: inset 3px 0 0 var(--subject);
+  background: color-mix(in srgb, var(--subject) 14%, var(--surface));
+  border-color: color-mix(in srgb, var(--subject) 24%, transparent);
 }
-.tt-cell.is-filled:not(:disabled):hover {
-  box-shadow: inset 3px 0 0 var(--subject), 0 4px 14px rgba(15, 23, 42, 0.08);
-  transform: translateY(-1px);
+.tt-cell.is-filled::before {
+  content: '';
+  display: block;
+  width: 18px;
+  height: 4px;
+  margin-bottom: 7px;
+  border-radius: 999px;
+  background: var(--subject);
 }
+.tt-cell.is-filled:not(:disabled):hover { box-shadow: var(--shadow-sm); transform: translateY(-1px); border-color: color-mix(in srgb, var(--subject) 45%, transparent); }
+td.is-now .tt-cell { box-shadow: 0 0 0 2px var(--primary); }
 .tt-cell__subject {
+  display: block;
   font-size: 13px;
   font-weight: 700;
   color: var(--text);
@@ -147,46 +151,75 @@
   text-overflow: ellipsis;
 }
 .tt-cell__meta {
+  display: block;
   margin-top: 3px;
   font-size: 11.5px;
   line-height: 1.35;
   color: var(--text-muted);
 }
-.tt-cell__meta.is-warn { color: #b45309; }
+.tt-cell__meta.is-warn { color: var(--warning-text); }
 
 .tt-cell.is-empty {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #cbd5e1;
+  color: var(--text-faint);
   font-size: 18px;
   line-height: 1;
+  border: 1px dashed var(--border);
 }
-.tt-cell.is-empty:not(:disabled) {
-  cursor: pointer;
-  border: 1px dashed transparent;
-}
+.tt-cell.is-empty:disabled { border-color: transparent; background: color-mix(in srgb, var(--surface-2) 50%, transparent); }
+.tt-cell.is-empty:not(:disabled) { cursor: pointer; }
 .tt-cell.is-empty:not(:disabled):hover {
   color: var(--primary);
   background: var(--primary-soft);
-  border-color: color-mix(in srgb, var(--primary) 35%, transparent);
+  border-color: var(--primary-border);
 }
 
-.tt-card__foot {
+/* Telefon uchun kunlik ro'yxat */
+.tt-agenda { display: none; padding: 0 12px 12px; }
+.tt-agenda__list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.tt-agenda__row {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+.tt-agenda__row.is-filled {
+  background: color-mix(in srgb, var(--subject) 13%, var(--surface));
+  border-color: color-mix(in srgb, var(--subject) 24%, transparent);
+  box-shadow: inset 3px 0 0 var(--subject);
+}
+.tt-agenda__row.is-now { box-shadow: 0 0 0 2px var(--primary); }
+.tt-agenda__time { display: flex; flex-direction: column; min-width: 44px; font-size: 11.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.tt-agenda__time b { font-size: 15px; color: var(--text); }
+.tt-agenda__body { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+.tt-agenda__body.is-empty { color: var(--text-faint); font-size: 13px; }
+
+@media (max-width: 720px) {
+  .tt-scroll { display: none; }
+  .tt-agenda { display: block; padding-top: 12px; }
+  .tt-legend { display: none; }
+  .tt-span { display: none; }
+}
+
+.tt-hours-bar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
-  padding: 12px 18px;
+  padding: 12px 16px;
   border-top: 1px solid var(--border);
-  background: var(--surface-2);
+  background: color-mix(in srgb, var(--surface-2) 60%, transparent);
 }
-.tt-card__foot-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-muted);
-  margin-right: 4px;
-}
+.tt-hours-bar__label { font-size: 12px; font-weight: 600; color: var(--text-muted); margin-right: 4px; }
 .tt-hours {
   display: inline-flex;
   align-items: center;
@@ -201,9 +234,9 @@
 }
 .tt-hours__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--subject); }
 .tt-hours__count { font-variant-numeric: tabular-nums; color: var(--text-muted); }
-.tt-hours.is-ok .tt-hours__count { color: #15803d; }
-.tt-hours.is-over { border-color: #fcd34d; background: #fffbeb; }
-.tt-hours.is-over .tt-hours__count { color: #b45309; }
+.tt-hours.is-ok .tt-hours__count { color: var(--success-text); }
+.tt-hours.is-over { border-color: var(--warning-border); background: var(--warning-soft); }
+.tt-hours.is-over .tt-hours__count { color: var(--warning-text); }
 .tt-hours.is-under .tt-hours__count { color: var(--danger); }
 
 /* Qo‘ng‘iroq jadvali oynasi */
@@ -242,3 +275,11 @@
   margin-top: 4px;
 }
 .bell-list__actions .assign-list__add { margin-top: 0; }
+
+.tt-monitor-btn {
+  background: var(--success);
+  color: #fff;
+  border: 1px solid transparent;
+  box-shadow: 0 10px 22px -12px color-mix(in srgb, var(--success) 85%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+.tt-monitor-btn:hover { filter: brightness(1.06); }

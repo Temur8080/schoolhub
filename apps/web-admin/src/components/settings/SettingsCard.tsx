@@ -16,17 +16,17 @@ export function SettingsCard({
   className?: string;
 }) {
   return (
-    <section className={`settings-card ${className}`.trim()}>
+    <section className={`panel settings-card settings-card--glass ${className}`.trim()}>
       {(title || description || actions) && (
-        <header className="settings-card__head">
-          <div className="settings-card__titles">
-            {title ? <h2 className="settings-card__title">{title}</h2> : null}
-            {description ? <p className="settings-card__desc">{description}</p> : null}
+        <header className="panel__head settings-card__head">
+          <div className="panel__titles settings-card__titles">
+            {title ? <h2 className="panel__title settings-card__title">{title}</h2> : null}
+            {description ? <p className="panel__sub settings-card__desc">{description}</p> : null}
           </div>
-          {actions ? <div className="settings-card__actions">{actions}</div> : null}
+          {actions ? <div className="panel__actions settings-card__actions">{actions}</div> : null}
         </header>
       )}
-      <div className="settings-card__body">{children}</div>
+      <div className="panel__body settings-card__body">{children}</div>
     </section>
   );
 }

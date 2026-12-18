@@ -13,6 +13,8 @@ export interface AuthUser {
     /** Tashkilot uchun platforma o'chirgan huquqlar */
     lockedPermissions?: string[];
     organizationName?: string;
+    profilePhotoBase64?: string | null;
+    avatarBase64?: string | null;
 }
 export function getToken(): string | null {
     if (typeof window === 'undefined')

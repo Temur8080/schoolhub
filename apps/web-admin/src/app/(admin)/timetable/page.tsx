@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { api, getUser } from '@/lib/api';
 import { PageBody, PageShell } from '@/components/ui/DataTable';
+import { FilterSelect, PageHeader, Tabs, Toolbar, type HeaderStat } from '@/components/ui/PageHeader';
 import { FormSection, Modal } from '@/components/ui/Modal';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { formatPersonName } from '@/lib/format-text';
@@ -22,11 +23,7 @@ interface Entry {
 interface TimetableResponse { academicYearId: string | null; periods: Period[]; entries: Entry[] }
 interface SchoolClass { id: string; name: string; room?: { id: string; name: string } | null; isActive?: boolean }
 interface Room { id: string; name: string; isActive: boolean }
-interface ClassSubject {
-    subject: { id: string; name: string; color?: string | null };
-    teacher?: PersonRef | null;
-    hoursPerWeek: number;
-}
+interface Subject { id: string; name: string; isActive: boolean }
 
 type ViewMode = 'class' | 'teacher' | 'room';
 const DAYS = ['Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba'];
@@ -47,7 +44,7 @@ export default function TimetablePage() {
     const [teachers, setTeachers] = useState<PersonRef[]>([]);
     const [rooms, setRooms] = useState<Room[]>([]);
     const [data, setData] = useState<TimetableResponse | null>(null);
-    const [classSubjects, setClassSubjects] = useState<ClassSubject[]>([]);
+    const [subjects, setSubjects] = useState<Subject[]>([]);
     const [error, setError] = useState('');
     const [saving, setSaving] = useState(false);
 
@@ -64,8 +61,10 @@ export default function TimetablePage() {
             })
             .catch(() => setClasses([]));
         api<Room[]>(`/organizations/${orgId}/rooms`).then(setRooms).catch(() => setRooms([]));
-        if (canManage)
+        if (canManage) {
             api<PersonRef[]>(`/organizations/${orgId}/teaching-staff`).then(setTeachers).catch(() => setTeachers([]));
+            api<Subject[]>(`/organizations/${orgId}/subjects`).then(setSubjects).catch(() => setSubjects([]));
+        }
     }, [orgId]);
 
     function load() {
@@ -77,25 +76,12 @@ export default function TimetablePage() {
         api<TimetableResponse>(`/organizations/${orgId}/timetable?${key}=${encodeURIComponent(selected)}`)
             .then(setData)
             .catch((e) => setError(e instanceof Error ? e.message : 'Jadval yuklanmadi'));
-        if (mode === 'class' && canManage) {
-            api<ClassSubject[]>(`/organizations/${orgId}/groups/${selected}/subjects`).then(setClassSubjects).catch(() => setClassSubjects([]));
-        }
-        else {
-            setClassSubjects([]);
-        }
     }
     useEffect(() => { load(); }, [orgId, mode, selected]);
 
     const grid = useMemo(() => {
         const m = new Map<string, Entry>();
         for (const e of data?.entries ?? []) m.set(`${e.dayOfWeek}:${e.periodNumber}`, e);
-        return m;
-    }, [data]);
-
-    /** Fan bo‘yicha jadvaldagi soatlar (rejadagi soat bilan solishtirish uchun). */
-    const scheduledBySubject = useMemo(() => {
-        const m = new Map<string, number>();
-        for (const e of data?.entries ?? []) m.set(e.subject.id, (m.get(e.subject.id) ?? 0) + 1);
         return m;
     }, [data]);
 
@@ -122,15 +108,10 @@ export default function TimetablePage() {
             setCell({ day, period, entry, subjectId: entry.subject.id, teacherId: entry.teacher?.id ?? '', roomId: entry.room?.id ?? '' });
         }
         else {
-            const first = classSubjects[0];
-            setCell({ day, period, subjectId: first?.subject.id ?? '', teacherId: first?.teacher?.id ?? '', roomId: selectedClass?.room?.id ?? '' });
+            setCell({ day, period, subjectId: subjects.find((x) => x.isActive)?.id ?? '', teacherId: '', roomId: selectedClass?.room?.id ?? '' });
         }
     }
 
-    function pickSubject(subjectId: string) {
-        const cs = classSubjects.find((x) => x.subject.id === subjectId);
-        setCell((c) => c && ({ ...c, subjectId, teacherId: cs?.teacher?.id ?? '' }));
-    }
 
     async function saveCell() {
         if (!orgId || !cell) return;
@@ -224,134 +205,204 @@ export default function TimetablePage() {
             ? (role === 'TEACHER' ? [{ id: user?.id ?? '', label: 'Mening darslarim' }] : teachers.map((t) => ({ id: t.id, label: personName(t) })))
             : rooms.map((r) => ({ id: r.id, label: r.name }));
     const selectedLabel = options.find((o) => o.id === selected)?.label ?? '';
+    const selectedIdx = options.findIndex((o) => o.id === selected);
+    const modeLabel = mode === 'class' ? 'Sinf' : mode === 'teacher' ? 'O‘qituvchi' : 'Xona';
+
+    const entries = data?.entries ?? [];
+    const lessonCount = entries.length;
+    const freeSlots = Math.max(0, periods.length * usedDays - lessonCount);
+    const todayCount = entries.filter((e) => e.dayOfWeek === today).length;
+    const subjectCount = new Set(entries.map((e) => e.subject.id)).size;
+
+    /** Hozir ketayotgan dars (bugungi ustunda ajratib ko‘rsatish uchun) */
+    const nowMin = (() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); })();
+    const toMin = (t: string) => { const [h, m] = t.split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+    const currentPeriod = periods.find((p) => nowMin >= toMin(p.startTime) && nowMin < toMin(p.endTime))?.number ?? null;
+
+    const [agendaDay, setAgendaDay] = useState(String(today <= 6 ? today : 1));
+
+    const stats: HeaderStat[] = [
+        { label: 'Haftalik darslar', value: lessonCount, hint: periods.length ? `${periods.length} ta dars kuniga` : 'qo‘ng‘iroqlar kiritilmagan', tone: 'primary' },
+        { label: 'Bugun', value: todayCount, hint: today <= usedDays ? DAYS[today - 1] : 'dam olish kuni', tone: 'info' },
+        { label: 'Bo‘sh soatlar', value: freeSlots, hint: `${usedDays} kunlik hafta`, tone: freeSlots > 0 ? 'warning' : 'success' },
+        { label: 'Fanlar', value: subjectCount, hint: 'jadvaldagi fanlar', tone: 'violet' },
+    ];
+
+    function cellMeta(e: Entry) {
+        return (
+            <>
+                {mode === 'class' ? (personName(e.teacher) || 'O‘qituvchisiz') : e.group.name}
+                {e.room && mode !== 'room' ? ` · ${e.room.name}` : ''}
+                {mode === 'room' && e.teacher ? ` · ${personName(e.teacher)}` : ''}
+            </>
+        );
+    }
 
     return (
-        <PageShell>
-            <div className="attendance-top attendance-top--compact page-head">
-                <div className="attendance-top__head">
-                    <div className="page-head__title">
-                        <h1 className="attendance-top__title">Dars jadvali</h1>
-                        <p className="page-desc">
-                            {data?.entries.length ?? 0} ta dars
-                        </p>
-                    </div>
-                    <div className="attendance-top__filters students-filters">
-                        <div className="sch-tabs" role="tablist" aria-label="Ko‘rinish">
-                            {(['class', 'teacher', 'room'] as ViewMode[])
-                                .filter((m) => role !== 'TEACHER' || m !== 'room')
-                                .map((m) => (
-                                    <button key={m} type="button" role="tab" aria-selected={mode === m} className={`sch-tab${mode === m ? ' is-active' : ''}`} onClick={() => changeMode(m)}>
-                                        {m === 'class' ? 'Sinf' : m === 'teacher' ? 'O‘qituvchi' : 'Xona'}
-                                    </button>
-                                ))}
-                        </div>
-                        <select className="select students-filter-select" value={selected} onChange={(e) => setSelected(e.target.value)} aria-label="Tanlash">
-                            {!options.length && <option value="">—</option>}
-                            {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-                        </select>
-                        {canManage && <button type="button" className="btn btn-secondary btn-sm" onClick={openBells}>Qo‘ng‘iroqlar</button>}
-                    </div>
-                </div>
-            </div>
+        <PageShell className="page-shell--timetable">
+            <PageHeader
+                title="Dars jadvali"
+                description={selectedLabel ? `${modeLabel}: ${selectedLabel} · haftalik jadval` : 'Sinf, o‘qituvchi yoki xona bo‘yicha haftalik jadval'}
+                actions={canManage ? (
+                    <>
+                    <a href="/jadval" target="_blank" rel="noopener" className="btn tt-monitor-btn" title="Kiosk ekranini yangi oynada ochish">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8" /><path d="M12 17v4" /></svg>
+                        <span>Monitor</span>
+                    </a>
+                    <button type="button" className="btn btn-primary" onClick={openBells}>
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 5v14" /><path d="M5 12h14" /></svg>
+                        <span>Dars qo‘shish</span>
+                    </button>
+                    </>
+                ) : undefined}
+                stats={selected ? stats : undefined}
+                tabs={(['class', 'teacher', 'room'] as ViewMode[])
+                    .filter((m) => role !== 'TEACHER' || m !== 'room')
+                    .map((m) => ({ value: m, label: m === 'class' ? 'Sinf bo‘yicha' : m === 'teacher' ? 'O‘qituvchi bo‘yicha' : 'Xona bo‘yicha' }))}
+                tab={mode}
+                onTab={(m) => changeMode(m as ViewMode)}
+            />
             <PageBody>
                 {error && !cell && !bells && <div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>}
                 {data && !data.academicYearId && (
                     <div className="alert" style={{ marginBottom: 12 }}>Joriy o‘quv yili yo‘q — <Link href="/academics">O‘quv jarayoni</Link> sahifasida kiriting.</div>
                 )}
-                {data && data.academicYearId && periods.length === 0 && (
-                    <div className="alert" style={{ marginBottom: 12 }}>Qo‘ng‘iroq vaqtlari kiritilmagan — «Qo‘ng‘iroqlar» tugmasini bosing.</div>
-                )}
 
-                {periods.length > 0 && (
-                    <section className="tt-card">
-                        <header className="tt-card__head">
-                            <div>
-                                <h2 className="tt-card__title">Haftalik jadval{selectedLabel ? ` — ${selectedLabel}` : ''}</h2>
-                                <p className="tt-card__sub">
-                                    {periods[0].startTime}–{periods[periods.length - 1].endTime} · {periods.length} ta dars kuniga
-                                    {editable ? ' · katakni bosib darsni qo‘shing yoki o‘zgartiring' : ''}
-                                </p>
+                <section className="panel panel--flush tt-panel">
+                    <Toolbar
+                        end={(
+                            <div className="tt-legend">
+                                <span className="tt-legend__item"><span className="tt-legend__sw is-today" />Bugun</span>
+                                {currentPeriod != null && today <= usedDays && <span className="tt-legend__item"><span className="tt-legend__sw is-now" />Hozirgi dars</span>}
                             </div>
-                            <div className="tt-card__meta">
-                                <span className="tt-pill">Darslar <strong>{data?.entries.length ?? 0}</strong></span>
-                                <span className="tt-pill">Bo‘sh <strong>{Math.max(0, periods.length * usedDays - (data?.entries.length ?? 0))}</strong></span>
-                            </div>
-                        </header>
-                        <div className="tt-scroll">
-                            <table className="tt-grid">
-                                <thead>
-                                    <tr>
-                                        <th style={{ width: 96 }}>Dars</th>
-                                        {DAYS.slice(0, usedDays).map((d, i) => (
-                                            <th key={d} className={i + 1 === today ? 'is-today' : undefined}>
-                                                {d}
-                                                {i + 1 === today && <span className="tt-today-dot">Bugun</span>}
-                                            </th>
-                                        ))}
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {periods.map((p) => (
-                                        <tr key={p.number}>
-                                            <td className="tt-period">
-                                                <span className="tt-period__num">{p.number}-dars</span>
-                                                <span className="tt-period__time">{p.startTime}–{p.endTime}</span>
-                                            </td>
-                                            {DAYS.slice(0, usedDays).map((_, i) => {
-                                                const day = i + 1;
-                                                const e = grid.get(`${day}:${p.number}`);
-                                                const noTeacher = mode === 'class' && e && !e.teacher;
-                                                return (
-                                                    <td key={day} className={day === today ? 'is-today' : undefined}>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => openCell(day, p.number)}
-                                                            disabled={!editable}
-                                                            aria-label={`${DAYS[i]}, ${p.number}-dars${e ? `: ${e.subject.name}` : ''}`}
-                                                            className={`tt-cell ${e ? 'is-filled' : 'is-empty'}`}
-                                                            style={e ? ({ '--subject': e.subject.color || '#64748b' } as React.CSSProperties) : undefined}
-                                                        >
-                                                            {e ? (
-                                                                <>
-                                                                    <div className="tt-cell__subject">{e.subject.name}</div>
-                                                                    <div className={`tt-cell__meta${noTeacher ? ' is-warn' : ''}`}>
-                                                                        {mode === 'class' ? (personName(e.teacher) || 'O‘qituvchisiz') : e.group.name}
-                                                                        {e.room && mode !== 'room' ? ` · ${e.room.name}` : ''}
-                                                                        {mode === 'room' && e.teacher ? ` · ${personName(e.teacher)}` : ''}
-                                                                    </div>
-                                                                </>
-                                                            ) : editable ? '+' : null}
-                                                        </button>
-                                                    </td>
-                                                );
-                                            })}
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                        {editable && classSubjects.length > 0 && (
-                            <footer className="tt-card__foot" title="Jadvalda / rejada (haftasiga)">
-                                <span className="tt-card__foot-label">Fan soatlari</span>
-                                {classSubjects.map((cs) => {
-                                    const used = scheduledBySubject.get(cs.subject.id) ?? 0;
-                                    const state = used === cs.hoursPerWeek ? 'is-ok' : used > cs.hoursPerWeek ? 'is-over' : 'is-under';
-                                    return (
-                                        <span key={cs.subject.id} className={`tt-hours ${state}`} style={{ '--subject': cs.subject.color || '#64748b' } as React.CSSProperties}>
-                                            <span className="tt-hours__dot" />
-                                            {cs.subject.name}
-                                            <span className="tt-hours__count">{used}/{cs.hoursPerWeek}</span>
-                                        </span>
-                                    );
-                                })}
-                            </footer>
                         )}
-                    </section>
-                )}
+                    >
+                        <div className="tt-picker">
+                            <button type="button" className="tt-picker__nav" aria-label="Oldingisi" title="Oldingisi" disabled={selectedIdx <= 0} onClick={() => setSelected(options[selectedIdx - 1].id)}>
+                                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="m15 18-6-6 6-6" /></svg>
+                            </button>
+                            <FilterSelect label={modeLabel} value={selected} onChange={setSelected}>
+                                {!options.length && <option value="">—</option>}
+                                {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+                            </FilterSelect>
+                            <button type="button" className="tt-picker__nav" aria-label="Keyingisi" title="Keyingisi" disabled={selectedIdx < 0 || selectedIdx >= options.length - 1} onClick={() => setSelected(options[selectedIdx + 1].id)}>
+                                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="m9 18 6-6-6-6" /></svg>
+                            </button>
+                        </div>
+                        {periods.length > 0 && (
+                            <span className="tt-span">
+                                {periods[0].startTime}–{periods[periods.length - 1].endTime}
+                                {editable ? ' · katakni bosib darsni qo‘shing yoki o‘zgartiring' : ''}
+                            </span>
+                        )}
+                    </Toolbar>
 
-                {editable && classSubjects.length === 0 && (
-                    <div className="alert" style={{ marginTop: 12 }}>Bu sinfga fan biriktirilmagan — <Link href="/groups">Sinflar</Link> sahifasida «Fanlar» tugmasini bosing.</div>
-                )}
+                    {!selected ? (
+                        <div className="tt-empty">
+                            <p>{mode === 'class' ? 'Faol sinflar yo‘q.' : mode === 'teacher' ? 'O‘qituvchilar topilmadi.' : 'Xonalar yo‘q.'}</p>
+                            {canManage && mode === 'class' && <Link href="/groups" className="btn btn-primary btn-sm"><span>Sinf qo‘shish</span></Link>}
+                            {canManage && mode === 'room' && <Link href="/rooms" className="btn btn-primary btn-sm"><span>Xona qo‘shish</span></Link>}
+                        </div>
+                    ) : periods.length === 0 ? (
+                        <div className="tt-empty">
+                            <p>{data && data.academicYearId ? 'Qo‘ng‘iroq vaqtlari kiritilmagan.' : 'Jadval yuklanmoqda…'}</p>
+                            {canManage && data && data.academicYearId && (
+                                <button type="button" className="btn btn-primary btn-sm" onClick={openBells}><span>Qo‘ng‘iroqlarni kiritish</span></button>
+                            )}
+                        </div>
+                    ) : (
+                        <>
+                            <div className="tt-scroll">
+                                <table className="tt-grid">
+                                    <thead>
+                                        <tr>
+                                            <th className="tt-grid__corner">Dars</th>
+                                            {DAYS.slice(0, usedDays).map((d, i) => (
+                                                <th key={d} className={i + 1 === today ? 'is-today' : undefined}>
+                                                    <span className="tt-day">{d}</span>
+                                                    {i + 1 === today && <span className="tt-today-dot">Bugun</span>}
+                                                </th>
+                                            ))}
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {periods.map((p) => (
+                                            <tr key={p.number} className={p.number === currentPeriod ? 'is-now' : undefined}>
+                                                <td className="tt-period">
+                                                    <span className="tt-period__num">{p.number}</span>
+                                                    <span className="tt-period__time"><b>{p.startTime}</b><span>{p.endTime}</span></span>
+                                                </td>
+                                                {DAYS.slice(0, usedDays).map((_, i) => {
+                                                    const day = i + 1;
+                                                    const e = grid.get(`${day}:${p.number}`);
+                                                    const noTeacher = mode === 'class' && e && !e.teacher;
+                                                    const isNow = day === today && p.number === currentPeriod;
+                                                    return (
+                                                        <td key={day} className={`${day === today ? 'is-today' : ''}${isNow ? ' is-now' : ''}`}>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openCell(day, p.number)}
+                                                                disabled={!editable}
+                                                                aria-label={`${DAYS[i]}, ${p.number}-dars${e ? `: ${e.subject.name}` : ''}`}
+                                                                className={`tt-cell ${e ? 'is-filled' : 'is-empty'}`}
+                                                                style={e ? ({ '--subject': e.subject.color || 'var(--text-muted)' } as React.CSSProperties) : undefined}
+                                                            >
+                                                                {e ? (
+                                                                    <>
+                                                                        <div className="tt-cell__subject">{e.subject.name}</div>
+                                                                        <div className={`tt-cell__meta${noTeacher ? ' is-warn' : ''}`}>{cellMeta(e)}</div>
+                                                                    </>
+                                                                ) : editable ? '+' : null}
+                                                            </button>
+                                                        </td>
+                                                    );
+                                                })}
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            {/* Telefon: kun bo‘yicha ro‘yxat */}
+                            <div className="tt-agenda">
+                                <Tabs
+                                    size="sm"
+                                    tabs={DAYS.slice(0, usedDays).map((d, i) => ({ value: String(i + 1), label: i + 1 === today ? `${d.slice(0, 3)} •` : d.slice(0, 3), count: entries.filter((x) => x.dayOfWeek === i + 1).length }))}
+                                    value={agendaDay}
+                                    onChange={setAgendaDay}
+                                />
+                                <div className="tt-agenda__list">
+                                    {periods.map((p) => {
+                                        const day = Number(agendaDay);
+                                        const e = grid.get(`${day}:${p.number}`);
+                                        return (
+                                            <button
+                                                key={p.number}
+                                                type="button"
+                                                disabled={!editable}
+                                                onClick={() => openCell(day, p.number)}
+                                                className={`tt-agenda__row${e ? ' is-filled' : ''}${day === today && p.number === currentPeriod ? ' is-now' : ''}`}
+                                                style={e ? ({ '--subject': e.subject.color || 'var(--text-muted)' } as React.CSSProperties) : undefined}
+                                            >
+                                                <span className="tt-agenda__time"><b>{p.number}</b>{p.startTime}</span>
+                                                {e ? (
+                                                    <span className="tt-agenda__body">
+                                                        <span className="tt-cell__subject">{e.subject.name}</span>
+                                                        <span className="tt-cell__meta">{cellMeta(e)}</span>
+                                                    </span>
+                                                ) : (
+                                                    <span className="tt-agenda__body is-empty">{editable ? '+ Dars qo‘shish' : 'Bo‘sh'}</span>
+                                                )}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        </>
+                    )}
+
+                </section>
+
             </PageBody>
 
             {cell && (
@@ -373,17 +424,13 @@ export default function TimetablePage() {
                     <FormSection>
                         <div>
                             <label className="field-label">Fan <span className="req">*</span></label>
-                            {classSubjects.length === 0 ? (
+                            {subjects.length === 0 ? (
                                 <div className="alert" style={{ marginTop: 6 }}>
-                                    Bu sinfga fan biriktirilmagan. <Link href="/groups">Sinflar</Link> sahifasida «Fanlar» tugmasi orqali fanlarni qo‘shing.
+                                    Fanlar yo‘q — avval <Link href="/academics?tab=fanlar">O‘quv jarayoni → Fanlar</Link> bo‘limida qo‘shing.
                                 </div>
                             ) : (
-                                <select className="select" value={cell.subjectId} onChange={(e) => pickSubject(e.target.value)}>
-                                    {classSubjects.map((cs) => (
-                                        <option key={cs.subject.id} value={cs.subject.id}>
-                                            {cs.subject.name} ({scheduledBySubject.get(cs.subject.id) ?? 0}/{cs.hoursPerWeek})
-                                        </option>
-                                    ))}
+                                <select className="select" value={cell.subjectId} onChange={(e) => setCell((c) => c && ({ ...c, subjectId: e.target.value }))}>
+                                    {subjects.filter((x) => x.isActive || x.id === cell.subjectId).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                                 </select>
                             )}
                         </div>

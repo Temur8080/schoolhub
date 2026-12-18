@@ -1,3 +1,5 @@
+const { PHASE_DEVELOPMENT_SERVER } = require('next/constants');
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
@@ -40,4 +42,10 @@ const nextConfig = {
   },
 };
 
-module.exports = nextConfig;
+// 3000 dan boshqa portdagi dev server o'z kesh papkasiga yozadi (.next-3011 ...):
+// ikki server bitta papkani bo'lishsa, bir-birining chunk'larini o'chiradi (ChunkLoadError).
+module.exports = (phase) => {
+  const port = process.env.PORT;
+  const ownDir = phase === PHASE_DEVELOPMENT_SERVER && port && port !== '3000';
+  return { ...nextConfig, distDir: ownDir ? `.next-${port}` : '.next' };
+};

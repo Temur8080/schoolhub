@@ -1,0 +1,218 @@
+/* =====================================================================
+ * Moliya sahifalari (Glass v2): To'lovlar, Xarajatlar, Ish haqi
+ * ===================================================================== */
+
+/* Pill ko'rinishidagi yoqib-o'chirish tugmasi (toolbar ichida) */
+.fin-toggle {
+  display: inline-flex;
+  align-items: center;
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.14s, background 0.14s, color 0.14s;
+}
+
+.fin-toggle:hover { border-color: var(--border-strong); background: var(--surface); color: var(--text); }
+.fin-toggle.is-active { border-color: var(--primary-border); background: var(--primary-soft); color: var(--primary-strong); }
+
+/* Bo'sh holat: matn + amal */
+.fin-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 8px;
+}
+
+.fin-empty strong { font-size: 14px; color: var(--text-2); font-weight: 600; }
+
+/* Qarzdorlar: ochiladigan sinf qatori */
+.fin-group-name { display: inline-flex; align-items: center; gap: 8px; }
+
+.fin-caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 15px;
+  line-height: 1;
+  transition: transform 0.16s ease;
+}
+
+.fin-caret.is-open { transform: rotate(90deg); background: var(--primary-soft); color: var(--primary-strong); }
+
+.pay-group-row { cursor: pointer; }
+.pay-group-sub td { background: color-mix(in srgb, var(--surface-2) 55%, transparent); }
+
+/* Toolbar ichidagi oy tanlagich balandligi pill'larga mos */
+.tb .report-month-picker-trigger { min-height: 38px; }
+
+/* Tahlil: ro'yxat statistikasi */
+.fin-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+
+.fin-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13.5px;
+}
+
+.fin-list li:last-child { border-bottom: 0; }
+.fin-list li span { color: var(--text-2); }
+.fin-list li em { font-style: normal; color: var(--text-muted); font-size: 12.5px; }
+.fin-list li b { color: var(--text); font-variant-numeric: tabular-nums; }
+
+.fin-stack { display: flex; flex-direction: column; gap: 16px; }
+
+@media (max-width: 720px) {
+  .fin-toggle { height: 36px; padding: 0 12px; }
+  .fin-list li { grid-template-columns: minmax(0, 1fr) auto; }
+  .fin-list li em { display: none; }
+}
+
+/* Xarajatlar: kategoriya nuqtasi */
+.fin-cat { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.fin-cat__dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+@media (max-width: 1100px) {
+  .fin-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 900px) {
+  .page-shell--expenses .grid-main-side { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 720px) {
+  .fin-grid-3 { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ===================== Moliya v3: umumiy qismlar ===================== */
+
+/* ‹ Oy › tanlagich */
+.month-sw {
+  display: inline-flex; align-items: center; gap: 2px; height: 40px; padding: 3px;
+  border: 1px solid var(--border); border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+}
+.month-sw__arrow {
+  display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 9px;
+  background: transparent; color: var(--text-muted); cursor: pointer;
+}
+.month-sw__arrow:hover:not(:disabled) { background: var(--surface-3); color: var(--text); }
+.month-sw__arrow:disabled { opacity: .35; cursor: not-allowed; }
+.month-sw__label {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  min-width: 124px; height: 32px; padding: 0 10px; border-radius: 9px;
+  font-size: 13.5px; font-weight: 650; color: var(--text); cursor: pointer; white-space: nowrap;
+}
+.month-sw__label:hover { background: var(--surface-3); }
+.month-sw__label input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; cursor: pointer; }
+.month-sw__label input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.month-sw__dash { color: var(--text-muted); padding: 0 2px; }
+.month-sw--range .month-sw__label { min-width: 112px; }
+
+/* Raqamli ustunlar o'ngga */
+.data-panel th.num, .data-panel td.num, .fin-table th.num, .fin-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Yig'ilish foizi chizig'i */
+.fin-progress { display: inline-flex; align-items: center; gap: 8px; min-width: 120px; }
+.fin-progress__bar { position: relative; flex: 1; height: 6px; min-width: 70px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+.fin-progress__bar span { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--success); }
+.fin-progress--mid .fin-progress__bar span { background: var(--warning); }
+.fin-progress--low .fin-progress__bar span { background: var(--danger); }
+.fin-progress b { min-width: 36px; font-size: 12.5px; font-weight: 650; color: var(--text-2); text-align: right; font-variant-numeric: tabular-nums; }
+
+/* To'liq / qisman / yo'q soni */
+.fin-counts { display: inline-flex; gap: 4px; }
+.fin-counts span {
+  min-width: 28px; padding: 2px 7px; border-radius: 7px; text-align: center;
+  font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums;
+}
+.fin-counts__ok { background: var(--success-soft); color: var(--success-text); }
+.fin-counts__mid { background: var(--warning-soft); color: var(--warning-text); }
+.fin-counts__bad { background: var(--danger-soft); color: var(--danger-text); }
+
+/* Segment tugmalar (to'lov usuli va h.k.) */
+.fin-seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.fin-seg__btn {
+  height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface); color: var(--text-2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.fin-seg__btn:hover { border-color: var(--border-strong); color: var(--text); }
+.fin-seg__btn.is-active { border-color: var(--primary-border); background: var(--primary-soft); color: var(--primary-strong); }
+
+@media (max-width: 720px) {
+  .month-sw__label { min-width: 104px; }
+}
+
+
+/* Kategoriya ulush chiziqlari (bosiladigan) */
+.fin-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.fin-bars button {
+  display: grid; grid-template-columns: minmax(110px, 160px) minmax(0, 1fr) 40px auto; align-items: center; gap: 12px;
+  width: 100%; padding: 9px 8px; border: 0; border-radius: 10px; background: transparent;
+  font: inherit; font-size: 13.5px; color: var(--text-2); text-align: left; cursor: pointer;
+}
+.fin-bars button:hover { background: var(--surface-2); }
+.fin-bars__name { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fin-bars__track { position: relative; height: 8px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+.fin-bars__track span { position: absolute; inset: 0 auto 0 0; border-radius: inherit; }
+.fin-bars__pct { color: var(--text-muted); font-size: 12.5px; text-align: right; font-variant-numeric: tabular-nums; }
+.fin-bars b { color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 720px) {
+  .fin-bars button { grid-template-columns: minmax(0, 1fr) auto; }
+  .fin-bars__track, .fin-bars__pct { display: none; }
+}
+
+/* Sinf ichidagi o'quvchi qatori: Batafsil + To'lov */
+.pay-row-actions { display: inline-flex; gap: 6px; align-items: center; justify-content: flex-end; }
+/* Batafsil oynasi */
+.pay-detail__sum {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 12px 14px; border-radius: 12px;
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+  color: var(--text-muted); font-weight: 600;
+}
+.pay-detail__sum strong { color: var(--text); font-size: 18px; }
+.pay-detail__list { max-height: min(55vh, 460px); overflow: auto; border: 1px solid var(--border); border-radius: 12px; }
+.pay-detail__list .table { margin: 0; }
+.pay-detail__list thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); }
+.fin-group-name, .pay-row-actions { white-space: nowrap; }
+/* Batafsil — tema rangining och tusi (To'lov tugmasidan ajralib tursin) */
+.btn.pay-detail-btn {
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--primary) 28%, var(--surface));
+}
+.btn.pay-detail-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 20%, var(--surface));
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--surface));
+}
+/* Qarzdorlar: Amallar ustuni o'ngda, Qarz summasidan ajralib tursin */
+.table th.pay-actions-col, .table td.pay-actions-col, .pay-actions-col { text-align: right !important; padding-left: 32px !important; width: 1%; white-space: nowrap; }
+.pay-actions-col .row-actions { display: inline-flex; justify-content: flex-end; gap: 10px; }
+/* SMS eslatma — ogohlantirish (sariq-to'q sariq) tusi */
+.btn.pay-sms-btn {
+  color: var(--warning-text, #b45309);
+  background: color-mix(in srgb, var(--warning) 16%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--warning) 40%, var(--surface));
+}
+.btn.pay-sms-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--warning) 26%, var(--surface));
+  border-color: color-mix(in srgb, var(--warning) 60%, var(--surface));
+}

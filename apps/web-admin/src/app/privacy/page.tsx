@@ -53,24 +53,24 @@ export default function PrivacyPage() {
     return (
         <main style={{
             minHeight: '100dvh',
-            background: 'var(--bg, #f4f6fb)',
-            color: 'var(--text, #0f172a)',
+            background: 'var(--bg, var(--surface-3))',
+            color: 'var(--text, var(--text))',
             fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
             padding: '32px 16px 48px',
         }}>
             <article style={{
                 maxWidth: 760,
                 margin: '0 auto',
-                background: '#fff',
+                background: 'var(--surface)',
                 borderRadius: 16,
                 padding: '32px 28px',
                 boxShadow: '0 8px 30px rgba(15, 23, 42, 0.08)',
             }}>
-                <p style={{ margin: '0 0 8px', color: '#64748b', fontSize: 14 }}>SchoolHub</p>
+                <p style={{ margin: '0 0 8px', color: 'var(--text-muted)', fontSize: 14 }}>SchoolHub</p>
                 <h1 style={{ margin: '0 0 8px', fontSize: 28, lineHeight: 1.2 }}>
                     Политика конфиденциальности
                 </h1>
-                <p style={{ margin: '0 0 28px', color: '#64748b', fontSize: 14 }}>
+                <p style={{ margin: '0 0 28px', color: 'var(--text-muted)', fontSize: 14 }}>
                     Последнее обновление: 31 августа 2026 г.
                 </p>
 
@@ -79,7 +79,7 @@ export default function PrivacyPage() {
                         <h2 style={{ margin: '0 0 8px', fontSize: 18 }}>{section.title}</h2>
                         <p style={{
                             margin: 0,
-                            color: '#334155',
+                            color: 'var(--text-2)',
                             fontSize: 15,
                             lineHeight: 1.65,
                             whiteSpace: 'pre-line',
@@ -90,7 +90,7 @@ export default function PrivacyPage() {
                 ))}
 
                 <p style={{ marginTop: 32, fontSize: 14 }}>
-                    <Link href="/" style={{ color: '#2563eb', textDecoration: 'none' }}>
+                    <Link href="/" style={{ color: 'var(--primary)', textDecoration: 'none' }}>
                         ← На главную
                     </Link>
                 </p>

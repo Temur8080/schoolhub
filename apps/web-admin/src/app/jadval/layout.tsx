@@ -7,7 +7,6 @@ export const viewport: Viewport = {
     width: 'device-width',
     initialScale: 1,
     maximumScale: 1,
-    themeColor: '#0c1a24',
 };
 export default function JadvalLayout({ children }: {
     children: React.ReactNode;

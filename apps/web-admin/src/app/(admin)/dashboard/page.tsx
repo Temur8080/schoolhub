@@ -1,11 +1,17 @@
 'use client';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { api, getUser } from '@/lib/api';
 import { isPlatformRole } from '@schoolhub/shared';
-import { AreaLineChart, DonutChart, formatMonthLabel } from '@/components/charts/Charts';
-import { formatLongDate, formatMoneyShort, formatNumber, TIME_ZONE } from '@/lib/format';
+import { AreaLineChart, formatMonthLabel } from '@/components/charts/Charts';
+import { formatLongDate, formatMoneyShort, formatNumber, TIME_ZONE, UZ_MONTHS } from '@/lib/format';
 import { formatPersonName } from '@/lib/format-text';
+import { PageHeader, Panel, StatRow } from '@/components/ui/PageHeader';
+import { providerLabel } from '@/lib/payment-providers';
+import './dashboard2.css';
+
+/* ================================================================ types */
 
 interface DashboardOps {
   vehiclesActive: number;
@@ -24,265 +30,199 @@ interface DashboardData {
   totalStudents: number;
   activeStudents: number;
   totalGroups: number;
-  /** null — foydalanuvchida moliya / hisobot huquqi yo'q */
   monthlyRevenue: number | null;
   recentEnrollments: number;
   ops?: DashboardOps;
 }
 
-interface PlatformKpi {
-  organizations: number;
-  students: number;
-  groups: number;
-  totalRevenue: number;
+interface Overview {
+  revenueTrend: Array<{ month: string; amount: number; count: number }>;
+  revenuePrevMonthSamePeriod: number;
+  debt: { total: number; debtors: number };
+  pendingPayments: number;
+  todayLessons: Array<{ id: string; periodNumber: number; startTime: string | null; endTime: string | null; groupName: string; subjectName: string; teacherName: string | null; roomName: string | null }>;
+  recentPayments: Array<{ id: string; amount: number; provider: string | null; paidAt: string | null; studentName: string | null }>;
+  attention: {
+    overdueGroups: number;
+    camerasNeedAuth: number;
+    staffWithoutRate: number;
+    gpsOffline: number;
+    gpsTotal: number;
+    studentsNoGroup: number;
+    pendingPayments: number;
+  };
 }
 
-interface Trend {
-  month: string;
-  enrollments: number;
+interface Pipeline {
+  leads: number;
+  enrolled: number;
+  active: number;
+  graduated: number;
+  leadsTotal: number;
+  leadsConverted: number;
+  conversionRate: number | null;
 }
+
+interface Trend { month: string; enrollments: number }
 
 interface Workload {
-  teachers: Array<{
-    firstName: string;
-    lastName: string;
-    todayLessons: number;
-    weekLessons: number;
-    utilizationPct: number;
-  }>;
-  vehicles: Array<{
-    plateNumber: string;
-  }>;
+  teachers: Array<{ firstName: string; lastName: string; todayLessons: number; weekLessons: number; utilizationPct: number }>;
 }
 
-interface AttendanceStats {
-  total: number;
-  atWork: number;
-  late: number;
-  left: number;
-  absent: number;
-  noSchedule?: number;
+interface AttendanceStats { total: number; atWork: number; late: number; left: number; absent: number; noSchedule?: number }
+
+interface PlatformKpi { organizations: number; students: number; groups: number; totalRevenue: number }
+
+/* ============================================================== helpers */
+
+function nowParts() {
+  const f = new Intl.DateTimeFormat('en-GB', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23', minute: '2-digit' });
+  const p = Object.fromEntries(f.formatToParts(new Date()).map((x) => [x.type, x.value]));
+  return { y: +p.year, m: +p.month, d: +p.day, h: +p.hour, min: +p.minute };
 }
 
-interface AttendanceDashboard {
-  date: string;
-  stats: AttendanceStats;
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+function greeting(h: number) {
+  if (h < 11) return 'Xayrli tong';
+  if (h < 18) return 'Xayrli kun';
+  return 'Xayrli kech';
 }
 
-type Period = '3' | '6' | '12';
-
-const EMPTY_OPS: DashboardOps = {
-  vehiclesActive: 0,
-  gpsOnline: 0,
-  camerasOnline: 0,
-  camerasTotal: 0,
-  openLeads: 0,
-  lessonsToday: 0,
-  presentToday: 0,
-  absentToday: 0,
-  attendanceRateToday: null,
-  alertsOpen: 0,
-};
-
-/* ---------------------------------------------------------------- icons */
-
-const ICONS = {
-  students: 'M22 10 12 5 2 10l10 5 10-5ZM6 12v5c3 2 9 2 12 0v-5',
-  enroll: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M19 8v6M22 11h-6',
-  money: 'M2 7h20v12H2zM2 11h20M6 15h4',
-  calendar: 'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z',
-  car: 'M5 17h14M6 17l1.5-6h9L18 17M7 17v2M17 17v2M8 11l1-4h6l1 4',
-  book: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5v14ZM20 17v4H6.5A2.5 2.5 0 0 1 4 18.5',
-  flag: 'M4 22V4M4 4h12l-2 4 2 4H4',
-  users: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
-  alert: 'M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0ZM12 9v4M12 17h.01',
-  chat: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',
-  camera: 'M23 7l-7 5 7 5V7ZM3 5h11a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z',
-  gps: 'M12 22s7-7.75 7-13a7 7 0 1 0-14 0c0 5.25 7 13 7 13ZM12 11.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5',
-  groups: 'M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z',
-  plus: 'M12 5v14M5 12h14',
-  arrow: 'M5 12h14M13 6l6 6-6 6',
-  report: 'M3 3v18h18M7 15l4-4 3 3 6-6',
-} as const;
-
-function Icon({ name, size = 18 }: { name: keyof typeof ICONS; size?: number }) {
+function Ico({ d, size = 16 }: { d: string; size?: number }) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      width={size}
-      height={size}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      <path d={ICONS[name]} />
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d={d} />
     </svg>
   );
 }
 
-/* -------------------------------------------------------------- helpers */
+const I = {
+  plus: 'M12 5v14M5 12h14',
+  money: 'M2 7h20v12H2zM2 11h20M6 15h4',
+  calendar: 'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z',
+  report: 'M3 3v18h18M7 15l4-4 3 3 6-6',
+  spark: 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3ZM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z',
+  arrow: 'M5 12h14M13 6l6 6-6 6',
+  group: 'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.87',
+  camera: 'M23 7l-7 5 7 5V7ZM3 5h11a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z',
+  wallet: 'M20 12V8H6a2 2 0 0 1 0-4h12v4M4 6v12a2 2 0 0 0 2 2h14v-4M18 12a2 2 0 0 0 0 4h4v-4Z',
+  gps: 'M12 22s7-7.75 7-13a7 7 0 1 0-14 0c0 5.25 7 13 7 13ZM12 11.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5',
+  student: 'M22 10 12 5 2 10l10 5 10-5ZM6 12v5c3 2 9 2 12 0v-5',
+  clock: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 6v6l4 2',
+  chat: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',
+  alert: 'M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0ZM12 9v4M12 17h.01',
+  user: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8',
+  check: 'M20 6 9 17l-5-5',
+};
 
-function greeting() {
-  const hour = Number(
-    new Intl.DateTimeFormat('en-GB', { timeZone: TIME_ZONE, hour: '2-digit', hourCycle: 'h23' }).format(new Date()),
-  );
-  if (hour < 11) return 'Xayrli tong';
-  if (hour < 18) return 'Xayrli kun';
-  return 'Xayrli kech';
-}
+/* ============================================================ pipeline */
 
-function pctOf(part: number, whole: number) {
-  return whole > 0 ? Math.round((part / whole) * 100) : 0;
-}
-
-function Skel({ w = 56 }: { w?: number }) {
-  return <span className="skeleton" style={{ minWidth: w }}>0</span>;
-}
-
-type Tone = 'blue' | 'green' | 'violet' | 'amber' | 'teal' | 'rose' | 'slate';
-
-function KpiCard({
-  icon,
-  tone,
-  label,
-  value,
-  foot,
-  href,
-  loading,
-}: {
-  icon: keyof typeof ICONS;
-  tone: Tone;
-  label: string;
-  value: ReactNode;
-  foot: ReactNode;
-  href: string;
-  loading: boolean;
-}) {
+/** Video'dagi "voronka": bosqichlar va ular orasida silliq tasma. */
+function PipelineFunnel({ stages }: { stages: Array<{ label: string; value: number; sub: string; href: string }> }) {
+  const max = Math.max(1, ...stages.map((s) => s.value));
+  const W = 1000;
+  const H = 150;
+  const col = W / stages.length;
+  const half = (v: number) => Math.max(6, (v / max) * (H / 2 - 6));
+  let top = `M 0 ${H / 2 - half(stages[0].value)}`;
+  let bottom = '';
+  stages.forEach((s, i) => {
+    const x0 = i * col;
+    const x1 = (i + 1) * col;
+    const h0 = half(s.value);
+    const h1 = half(stages[Math.min(i + 1, stages.length - 1)].value);
+    const flat = x0 + col * 0.55;
+    top += ` L ${flat} ${H / 2 - h0} C ${flat + col * 0.25} ${H / 2 - h0}, ${x1 - col * 0.2} ${H / 2 - h1}, ${x1} ${H / 2 - h1}`;
+  });
+  for (let i = stages.length - 1; i >= 0; i--) {
+    const x0 = i * col;
+    const x1 = (i + 1) * col;
+    const h0 = half(stages[i].value);
+    const h1 = half(stages[Math.min(i + 1, stages.length - 1)].value);
+    const flat = x0 + col * 0.55;
+    bottom += `${i === stages.length - 1 ? ` L ${x1} ${H / 2 + h1}` : ''} C ${x1 - col * 0.2} ${H / 2 + h1}, ${flat + col * 0.25} ${H / 2 + h0}, ${flat} ${H / 2 + h0} L ${x0} ${H / 2 + h0}`;
+  }
+  const path = `${top}${bottom} Z`;
   return (
-    <Link href={href} className={`dsh-kpi dsh-tone--${tone}`}>
-      <div className="dsh-kpi__head">
-        <span className="dsh-kpi__icon"><Icon name={icon} /></span>
-        <span className="dsh-kpi__label">{label}</span>
+    <div className="d2-funnel">
+      <div className="d2-funnel__stages" style={{ gridTemplateColumns: `repeat(${stages.length}, minmax(0, 1fr))` }}>
+        {stages.map((s, i) => (
+          <Link key={s.label} href={s.href} prefetch={false} className="d2-funnel__stage">
+            <span className="d2-funnel__label">{s.label}</span>
+            <span className="d2-funnel__value">{formatNumber(s.value)}</span>
+            <span className="d2-funnel__sub">{s.sub}</span>
+            {i > 0 && <span className="d2-funnel__divider" aria-hidden />}
+          </Link>
+        ))}
       </div>
-      <div className="dsh-kpi__value">{loading ? <Skel w={72} /> : value}</div>
-      <div className="dsh-kpi__foot">{loading ? ' ' : foot}</div>
-    </Link>
+      <svg key={path} className="d2-funnel__band" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden>
+        <defs>
+          <linearGradient id="d2-band" x1="0" x2="1" y1="0" y2="0">
+            <stop offset="0%" stopColor="var(--p)" stopOpacity="0.95" />
+            <stop offset="100%" stopColor="var(--p2)" stopOpacity="0.55" />
+          </linearGradient>
+        </defs>
+        {stages.slice(1).map((_, i) => (
+          <line key={i} x1={(i + 1) * col} x2={(i + 1) * col} y1="0" y2={H} className="d2-funnel__grid" />
+        ))}
+        <path d={path} fill="url(#d2-band)" />
+      </svg>
+    </div>
   );
 }
 
-function Delta({ value, suffix = 'o‘tgan oyga nisbatan' }: { value: number | null; suffix?: string }) {
-  if (value == null) return <span className="dsh-muted">O‘tgan oy bilan solishtirib bo‘lmaydi</span>;
-  const dir = value > 0 ? 'up' : value < 0 ? 'down' : 'flat';
-  return (
-    <span className="dsh-delta-row">
-      <span className={`dsh-delta dsh-delta--${dir}`}>
-        {dir === 'up' ? '↑' : dir === 'down' ? '↓' : '→'} {Math.abs(value)}%
-      </span>
-      <span className="dsh-muted">{suffix}</span>
-    </span>
-  );
-}
+/* ============================================================ calendar */
 
-function TodayRow({
-  icon,
-  tone,
-  label,
-  value,
-  sub,
-  href,
-}: {
-  icon: keyof typeof ICONS;
-  tone: Tone;
-  label: string;
-  value: ReactNode;
-  sub?: ReactNode;
-  href: string;
-}) {
+function MiniCalendar({ y, m, d, marks }: { y: number; m: number; d: number; marks?: Set<number> }) {
+  const first = new Date(y, m - 1, 1);
+  const days = new Date(y, m, 0).getDate();
+  const lead = (first.getDay() + 6) % 7; // dushanbadan
+  const cells: Array<number | null> = [...Array(lead).fill(null), ...Array.from({ length: days }, (_, i) => i + 1)];
+  while (cells.length % 7) cells.push(null);
   return (
-    <Link href={href} className={`dsh-today__row dsh-tone--${tone}`}>
-      <span className="dsh-today__icon"><Icon name={icon} size={16} /></span>
-      <span className="dsh-today__text">
-        <span className="dsh-today__label">{label}</span>
-        {sub ? <span className="dsh-today__sub">{sub}</span> : null}
-      </span>
-      <span className={`dsh-today__value${typeof value === 'string' && !/^[\d\s/]+$/.test(value) ? ' dsh-today__value--text' : ''}`}>{value}</span>
-    </Link>
-  );
-}
-
-function StatusCard({
-  icon,
-  tone,
-  title,
-  href,
-  linkLabel,
-  main,
-  mainLabel,
-  progress,
-  progressLabel,
-  extra,
-  loading,
-}: {
-  icon: keyof typeof ICONS;
-  tone: Tone;
-  title: string;
-  href: string;
-  linkLabel: string;
-  main: ReactNode;
-  mainLabel: string;
-  progress: number | null;
-  progressLabel: ReactNode;
-  extra?: ReactNode;
-  loading: boolean;
-}) {
-  return (
-    <section className={`dsh-card dsh-status dsh-tone--${tone}`}>
-      <header className="dsh-status__head">
-        <span className="dsh-status__icon"><Icon name={icon} /></span>
-        <h2 className="dsh-card__title">{title}</h2>
-        <Link href={href} className="dsh-link">{linkLabel} <Icon name="arrow" size={14} /></Link>
-      </header>
-      <div className="dsh-status__main">
-        <strong>{loading ? <Skel /> : main}</strong>
-        <span>{mainLabel}</span>
+    <div className="d2-cal">
+      <div className="d2-cal__head">{cap(UZ_MONTHS[m - 1])} {y}</div>
+      <div className="d2-cal__grid">
+        {['Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'].map((w) => <span key={w} className="d2-cal__dow">{w}</span>)}
+        {cells.map((c, i) => (
+          <span key={i} className={`d2-cal__day${c === d ? ' is-today' : ''}${c && c < d ? ' is-past' : ''}${c && marks?.has(c) ? ' is-mark' : ''}${i % 7 >= 5 ? ' is-weekend' : ''}`}>
+            {c ?? ''}
+          </span>
+        ))}
       </div>
-      {progress != null && (
-        <div className="dsh-progress" role="img" aria-label={`${progress}%`}>
-          <span style={{ width: `${Math.min(100, Math.max(0, progress))}%` }} />
-        </div>
-      )}
-      <div className="dsh-status__foot">{loading ? ' ' : progressLabel}</div>
-      {extra && !loading ? <div className="dsh-status__extra">{extra}</div> : null}
-    </section>
+    </div>
   );
 }
 
-/* ----------------------------------------------------------------- page */
+/* ================================================================ page */
+
+function Skel({ w = 60, h }: { w?: number; h?: number }) {
+  return <span className="skeleton" style={{ display: 'inline-block', width: w, height: h ?? '1em', borderRadius: 8 }} />;
+}
+
+type Attention = { key: string; icon: string; tone: 'danger' | 'warning' | 'primary' | 'info'; title: string; sub: string; count: number; href: string; cta: string };
 
 export default function DashboardPage() {
+  const router = useRouter();
   const [user, setUser] = useState<ReturnType<typeof getUser>>(null);
   const [data, setData] = useState<DashboardData | null>(null);
-  const [platformKpi, setPlatformKpi] = useState<PlatformKpi | null>(null);
+  const [overview, setOverview] = useState<Overview | null>(null);
+  const [pipeline, setPipeline] = useState<Pipeline | null>(null);
   const [trend, setTrend] = useState<Trend[]>([]);
   const [workload, setWorkload] = useState<Workload | null>(null);
   const [attendance, setAttendance] = useState<AttendanceStats | null>(null);
-  const [period, setPeriod] = useState<Period>('6');
+  const [platformKpi, setPlatformKpi] = useState<PlatformKpi | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [now] = useState(nowParts);
 
-  useEffect(() => {
-    setUser(getUser());
-  }, []);
-
+  useEffect(() => { setUser(getUser()); }, []);
   const isPlatformAdmin = user?.role ? isPlatformRole(user.role) : false;
 
   useEffect(() => {
     if (!user) return;
     if (isPlatformAdmin) {
-      setLoading(true);
       api<PlatformKpi>('/platform/kpi')
         .then(setPlatformKpi)
         .catch((e) => setError(e instanceof Error ? e.message : 'Yuklab bo‘lmadi'))
@@ -290,18 +230,21 @@ export default function DashboardPage() {
       return;
     }
     if (!user.organizationId) return;
-    const orgId = user.organizationId;
+    const o = user.organizationId;
     setLoading(true);
-    setError('');
     Promise.all([
-      api<DashboardData>(`/organizations/${orgId}/reports/dashboard`),
-      api<Trend[]>(`/organizations/${orgId}/reports/enrollment-trend?months=12`),
-      api<Workload>(`/organizations/${orgId}/reports/workload`).catch(() => null),
-      api<AttendanceDashboard>(`/organizations/${orgId}/staff-attendance/dashboard`).catch(() => null),
+      api<DashboardData>(`/organizations/${o}/reports/dashboard`),
+      api<Overview>(`/organizations/${o}/reports/dashboard/overview`).catch(() => null),
+      api<Pipeline>(`/organizations/${o}/crm/pipeline`).catch(() => null),
+      api<Trend[]>(`/organizations/${o}/reports/enrollment-trend?months=12`).catch(() => []),
+      api<Workload>(`/organizations/${o}/reports/workload`).catch(() => null),
+      api<{ stats: AttendanceStats }>(`/organizations/${o}/staff-attendance/dashboard`).catch(() => null),
     ])
-      .then(([dash, tr, wl, att]) => {
+      .then(([dash, ov, pl, tr, wl, att]) => {
         setData(dash);
-        setTrend(tr);
+        setOverview(ov);
+        setPipeline(pl);
+        setTrend(tr ?? []);
         setWorkload(wl);
         setAttendance(att?.stats ?? null);
       })
@@ -309,345 +252,352 @@ export default function DashboardPage() {
       .finally(() => setLoading(false));
   }, [user, isPlatformAdmin]);
 
-  // 12 oylik ma'lumot bir marta olinadi; davr tugmalari faqat ko'rinishni qisqartiradi.
-  const shownTrend = useMemo(() => trend.slice(-Number(period)), [trend, period]);
-  const trendPoints = useMemo(
-    () => shownTrend.map((t) => ({ label: formatMonthLabel(t.month), value: t.enrollments })),
-    [shownTrend],
-  );
-  const trendTotal = shownTrend.reduce((s, t) => s + t.enrollments, 0);
-  const trendAvg = shownTrend.length ? Math.round(trendTotal / shownTrend.length) : 0;
-  const trendBest = shownTrend.reduce<Trend | null>((b, t) => (!b || t.enrollments > b.enrollments ? t : b), null);
-
-  // Shu oy va o'tgan oy (to'liq oylar emas, lekin taqqoslash uchun yetarli).
-  const thisMonth = trend[trend.length - 1]?.enrollments ?? null;
-  const prevMonth = trend[trend.length - 2]?.enrollments ?? null;
-  const monthDelta =
-    thisMonth != null && prevMonth != null && prevMonth > 0
-      ? Math.round(((thisMonth - prevMonth) / prevMonth) * 100)
-      : null;
-
   const firstName = user?.firstName ?? '';
   const today = formatLongDate(new Date());
 
-  /* ---------- platform admin ---------- */
+  /* ---------- platforma ---------- */
   if (isPlatformAdmin) {
     const p = platformKpi;
-    const busy = loading && !p;
     return (
-      <div className="dsh">
-        <header className="dsh-head">
-          <div>
-            <p className="dsh-head__date">{today}</p>
-            <h1 className="dsh-head__title">{greeting()}{firstName ? `, ${firstName}` : ''}</h1>
-            <p className="dsh-head__sub">Platforma bo‘yicha umumiy ko‘rsatkichlar</p>
-          </div>
-          <div className="dsh-actions">
-            <Link href="/platform/organizations" className="dsh-btn dsh-btn--primary"><Icon name="groups" size={16} /> Maktablar</Link>
-          </div>
-        </header>
+      <div className="page-shell page-shell--flow d2">
+        <PageHeader
+          eyebrow={today}
+          title={`${greeting(now.h)}${firstName ? `, ${firstName}` : ''}`}
+          description="Platforma bo‘yicha umumiy ko‘rsatkichlar"
+          actions={<Link href="/platform/organizations" className="btn btn-primary"><Ico d={I.group} /><span>Maktablar</span></Link>}
+          stats={[
+            { label: 'Maktablar', value: p ? formatNumber(p.organizations) : <Skel />, tone: 'primary' },
+            { label: 'O‘quvchilar', value: p ? formatNumber(p.students) : <Skel />, tone: 'success' },
+            { label: 'Sinflar', value: p ? formatNumber(p.groups) : <Skel />, tone: 'warning' },
+            { label: 'Jami daromad', value: p ? <>{formatMoneyShort(p.totalRevenue, { currency: false })}<small>so‘m</small></> : <Skel />, tone: 'violet' },
+          ]}
+        />
         {error && <div className="alert alert-error">{error}</div>}
-        <section className="dsh-kpis">
-          <KpiCard icon="groups" tone="blue" label="Maktablar" value={formatNumber(p?.organizations ?? 0)} foot="ro‘yxatdan o‘tgan" href="/platform/organizations" loading={busy} />
-          <KpiCard icon="students" tone="green" label="O‘quvchilar" value={formatNumber(p?.students ?? 0)} foot="barcha maktablarda" href="/platform/organizations" loading={busy} />
-          <KpiCard icon="book" tone="amber" label="Sinflar" value={formatNumber(p?.groups ?? 0)} foot="faol sinflar" href="/platform/organizations" loading={busy} />
-          <KpiCard icon="money" tone="violet" label="Jami daromad" value={formatMoneyShort(p?.totalRevenue ?? 0, { currency: false })} foot="so‘m" href="/platform/organizations" loading={busy} />
-        </section>
       </div>
     );
   }
 
-  /* ---------- maktab ---------- */
-  const ops = data?.ops ?? EMPTY_OPS;
+  return <SchoolDashboard {...{ data, overview, pipeline, trend, workload, attendance, loading, error, firstName, today, now, router }} />;
+}
+
+function SchoolDashboard({ data, overview, pipeline, trend, workload, attendance, loading, error, firstName, today, now, router }: {
+  data: DashboardData | null;
+  overview: Overview | null;
+  pipeline: Pipeline | null;
+  trend: Trend[];
+  workload: Workload | null;
+  attendance: AttendanceStats | null;
+  loading: boolean;
+  error: string;
+  firstName: string;
+  today: string;
+  now: ReturnType<typeof nowParts>;
+  router: ReturnType<typeof useRouter>;
+}) {
   const busy = loading && !data;
-  const totalStudents = data?.totalStudents ?? 0;
-  const studying = data?.activeStudents ?? 0;
-  const otherStudents = Math.max(0, totalStudents - studying);
-  const lessonsToday = ops.lessonsToday;
+  const ops = data?.ops;
+  const [ask, setAsk] = useState('');
 
-  const att = attendance;
-  const attScheduled = att ? att.total - (att.noSchedule ?? 0) : 0;
-  const attLabel = !att
-    ? '—'
-    : attScheduled <= 0
-      ? 'Smena yo‘q'
-      : `${att.atWork} / ${attScheduled}`;
-  const attSub = !att
-    ? 'Ma’lumot yo‘q'
-    : attScheduled <= 0
-      ? `${att.total} xodim · dam olish kuni`
-      : [att.late ? `${att.late} kechikkan` : null, att.absent ? `${att.absent} kelmagan` : null].filter(Boolean).join(' · ') || 'Hammasi joyida';
+  /* ---- pipeline bosqichlari ---- */
+  const stages = useMemo(() => {
+    const total = data?.totalStudents ?? 0;
+    const active = pipeline?.active ?? data?.activeStudents ?? 0;
+    const enrolled = pipeline?.enrolled ?? Math.max(0, total - active);
+    const leads = pipeline?.leads ?? ops?.openLeads ?? 0;
+    const graduated = pipeline?.graduated ?? 0;
+    const pct = (a: number, b: number) => (b > 0 ? `${Math.round((a / b) * 100)}%` : '—');
+    return [
+      { label: 'Arizalar', value: leads, sub: pipeline?.conversionRate != null ? `${pipeline.conversionRate}% konversiya` : 'ochiq arizalar', href: '/crm' },
+      { label: 'Qabul qilingan', value: enrolled, sub: 'sinfga yozilgan', href: '/students' },
+      { label: 'O‘qimoqda', value: active, sub: `${pct(active, total)} jami o‘quvchidan`, href: '/students' },
+      { label: 'Bitirgan', value: graduated, sub: 'bitiruvchilar', href: '/students' },
+    ];
+  }, [data, pipeline, ops]);
 
-  const instructors = (workload?.teachers ?? [])
-    .slice()
-    .sort((a, b) => b.weekLessons - a.weekLessons || b.todayLessons - a.todayLessons);
-  const anyWorkload = instructors.some((i) => i.weekLessons > 0 || i.todayLessons > 0);
+  /* ---- moliya ---- */
+  const rev = overview?.revenueTrend ?? [];
+  const thisRev = rev[rev.length - 1]?.amount ?? data?.monthlyRevenue ?? 0;
+  const prevSame = overview?.revenuePrevMonthSamePeriod ?? 0;
+  const debtTotal = overview?.debt.total ?? 0;
+  const goal = Math.max(thisRev + debtTotal, 1);
+  const goalPct = Math.min(100, Math.round((thisRev / goal) * 100));
+  const daysInMonth = new Date(now.y, now.m, 0).getDate();
+  const expectedPct = Math.round((now.d / daysInMonth) * 100);
+  const forecast = now.d > 0 ? Math.round((thisRev / now.d) * daysInMonth) : thisRev;
+  const ahead = goalPct >= expectedPct;
+  const delta = prevSame > 0 ? Math.round(((thisRev - prevSame) / prevSame) * 100) : null;
+
+  /* ---- e'tibor talab qiladi ---- */
+  const attention: Attention[] = useMemo(() => {
+    const a = overview?.attention;
+    const list: Attention[] = [];
+    if (overview && overview.debt.debtors > 0) list.push({ key: 'debt', icon: I.wallet, tone: 'danger', title: `${formatNumber(overview.debt.debtors)} ta qarzdor o‘quvchi`, sub: `Jami qarz ${formatMoneyShort(overview.debt.total)}`, count: overview.debt.debtors, href: '/payments?tab=debtors', cta: 'Ko‘rish' });
+    if (a?.pendingPayments) list.push({ key: 'pending', icon: I.money, tone: 'warning', title: `${a.pendingPayments} ta to‘lov tasdiq kutmoqda`, sub: 'Kassa / onlayn to‘lovlar', count: a.pendingPayments, href: '/payments', cta: 'Tasdiqlash' });
+    if (ops?.openLeads) list.push({ key: 'leads', icon: I.chat, tone: 'primary', title: `${ops.openLeads} ta yangi ariza`, sub: 'CRM: javob kutilmoqda', count: ops.openLeads, href: '/crm', cta: 'Javob berish' });
+    if (a?.studentsNoGroup) list.push({ key: 'nogroup', icon: I.student, tone: 'warning', title: `${a.studentsNoGroup} ta o‘quvchi sinfsiz`, sub: 'Sinfga biriktirish kerak', count: a.studentsNoGroup, href: '/students', cta: 'Biriktirish' });
+    if (ops?.alertsOpen) list.push({ key: 'alerts', icon: I.alert, tone: 'danger', title: `${ops.alertsOpen} ta ochiq ogohlantirish`, sub: 'GPS: tezlik, geozona', count: ops.alertsOpen, href: '/notifications', cta: 'Ko‘rish' });
+    if (a?.overdueGroups) list.push({ key: 'groups', icon: I.group, tone: 'info', title: `${a.overdueGroups} ta sinf muddati o‘tgan`, sub: 'Yakunlash yoki uzaytirish', count: a.overdueGroups, href: '/groups', cta: 'Ochish' });
+    if (a?.staffWithoutRate) list.push({ key: 'rate', icon: I.user, tone: 'info', title: `${a.staffWithoutRate} ta xodimga stavka kiritilmagan`, sub: 'Ish haqi hisoblanmaydi', count: a.staffWithoutRate, href: '/payroll', cta: 'Kiritish' });
+    if (a?.camerasNeedAuth) list.push({ key: 'cam', icon: I.camera, tone: 'warning', title: `${a.camerasNeedAuth} ta kamera parolsiz`, sub: 'Ulanish ma’lumotlari kerak', count: a.camerasNeedAuth, href: '/cameras', cta: 'Sozlash' });
+    if (a?.gpsOffline) list.push({ key: 'gps', icon: I.gps, tone: 'warning', title: `${a.gpsOffline} / ${a.gpsTotal} GPS oflayn`, sub: '15 daqiqadan beri signal yo‘q', count: a.gpsOffline, href: '/fleet', cta: 'Xarita' });
+    return list;
+  }, [overview, ops]);
+
+  /* ---- davomat / yuklama ---- */
+  const attScheduled = attendance ? attendance.total - (attendance.noSchedule ?? 0) : 0;
+  const teachers = (workload?.teachers ?? []).slice().sort((a, b) => b.weekLessons - a.weekLessons).slice(0, 6);
+  const trendPoints = trend.slice(-6).map((t) => ({ label: formatMonthLabel(t.month), value: t.enrollments }));
+
+  const lessons = overview?.todayLessons ?? [];
+  const nowMin = now.h * 60 + now.min;
+  const toMin = (t: string | null) => (t ? +t.slice(0, 2) * 60 + +t.slice(3, 5) : -1);
+
+  const headline = busy
+    ? 'Ma’lumotlar yuklanmoqda…'
+    : overview
+      ? (ahead ? `${cap(UZ_MONTHS[now.m - 1])} tushumi rejadan oldinda` : `${cap(UZ_MONTHS[now.m - 1])} tushumi rejadan biroz ortda`)
+      : `Bugun ${ops?.lessonsToday ?? 0} ta dars`;
+
+  const suggestions = [
+    { label: 'Qarzdorlar ro‘yxati', href: '/payments?tab=debtors' },
+    { label: 'Bugungi davomat', href: '/attendance?view=day' },
+    { label: 'Xodimlar keldi-ketdi', href: '/staff-attendance' },
+    { label: 'Oylik hisobot', href: '/reports' },
+  ];
 
   return (
-    <div className="dsh">
-      {/* ---------- header ---------- */}
-      <header className="dsh-head">
-        <div>
-          <p className="dsh-head__date">{today}</p>
-          <h1 className="dsh-head__title">{greeting()}{firstName ? `, ${firstName}` : ''}</h1>
-          <p className="dsh-head__sub">
-            {busy
-              ? 'Ma’lumotlar yuklanmoqda…'
-              : lessonsToday > 0
-                ? `Bugun ${lessonsToday} ta dars rejalashtirilgan`
-                : 'Bugun rejalashtirilgan dars yo‘q'}
-            {!busy && ops.alertsOpen > 0 ? ` · ${ops.alertsOpen} ta ochiq ogohlantirish` : ''}
-          </p>
-        </div>
-        <div className="dsh-actions">
-          <Link href="/students" className="dsh-btn dsh-btn--primary"><Icon name="plus" size={16} /> O‘quvchi</Link>
-          <Link href="/payments" className="dsh-btn"><Icon name="money" size={16} /> To‘lovlar</Link>
-          <Link href="/timetable" className="dsh-btn"><Icon name="calendar" size={16} /> Jadval</Link>
-          <Link href="/reports" className="dsh-btn dsh-btn--ghost"><Icon name="report" size={16} /> Hisobotlar</Link>
-        </div>
-      </header>
-
-      {error && (
-        <div className="alert alert-error">
-          {error}
-        </div>
-      )}
-
-      {/* ---------- KPI ---------- */}
-      <section className="dsh-kpis">
-        <KpiCard
-          icon="students"
-          tone="blue"
-          label="O‘quvchilar"
-          value={formatNumber(totalStudents)}
-          foot={<span className="dsh-muted">{formatNumber(studying)} ta o‘qimoqda · {formatNumber(otherStudents)} boshqa</span>}
-          href="/students"
-          loading={busy}
-        />
-        <KpiCard
-          icon="enroll"
-          tone="green"
-          label="Yangi qabul · shu oy"
-          value={formatNumber(data?.recentEnrollments ?? 0)}
-          foot={<Delta value={monthDelta} />}
-          href="/students"
-          loading={busy}
-        />
-        {data && data.monthlyRevenue == null ? (
-          <KpiCard
-            icon="groups"
-            tone="violet"
-            label="Faol sinflar"
-            value={formatNumber(data.totalGroups)}
-            foot={<span className="dsh-muted">Sinflar va qayta tayyorlash</span>}
-            href="/groups"
-            loading={busy}
-          />
-        ) : (
-          <KpiCard
-            icon="money"
-            tone="violet"
-            label="Daromad · shu oy"
-            value={<>{formatMoneyShort(data?.monthlyRevenue ?? 0, { currency: false })}<small> so‘m</small></>}
-            foot={<span className="dsh-muted">To‘langan to‘lovlar bo‘yicha</span>}
-            href="/payments"
-            loading={busy}
-          />
+    <div className="page-shell page-shell--flow d2">
+      <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden>
+        <defs>
+          <linearGradient id="d2-line-grad" x1="0" x2="1" y1="0" y2="0">
+            <stop offset="0%" stopColor="var(--line-a)" />
+            <stop offset="100%" stopColor="var(--line-b)" />
+          </linearGradient>
+        </defs>
+      </svg>
+      <PageHeader
+        eyebrow={today}
+        title={<>{greeting(now.h)}{firstName ? `, ${firstName}` : ''}. <span className="d2-headline">{headline}</span></>}
+        description={busy ? ' ' : `${attention.length ? `${attention.length} ta masala qaroringizni kutmoqda` : 'Hammasi joyida'} · bugun ${ops?.lessonsToday ?? 0} ta dars${ops?.attendanceRateToday != null ? ` · davomat ${ops.attendanceRateToday}%` : ''}`}
+        actions={(
+          <>
+            <Link href="/students?new=1" className="btn btn-primary"><Ico d={I.plus} /><span>O‘quvchi</span></Link>
+            <Link href="/payments?new=1" className="btn btn-secondary"><Ico d={I.money} /><span>To‘lov</span></Link>
+            <Link href="/reports" className="btn btn-secondary"><Ico d={I.report} /><span>Hisobot</span></Link>
+          </>
         )}
-        <KpiCard
-          icon="calendar"
-          tone="amber"
-          label="Bugungi darslar"
-          value={formatNumber(lessonsToday)}
-          foot={<span className="dsh-muted">Dars jadvali bo‘yicha</span>}
-          href="/timetable"
-          loading={busy}
-        />
-      </section>
+      />
 
-      {/* ---------- trend + today ---------- */}
-      <section className="dsh-row dsh-row--main">
-        <section className="dsh-card dsh-trend">
-          <header className="dsh-card__head">
-            <div>
-              <h2 className="dsh-card__title">Qabul dinamikasi</h2>
-              <p className="dsh-card__sub">Har oyda sinflarga yozilgan o‘quvchilar</p>
-            </div>
-            <div className="dsh-seg" role="tablist" aria-label="Davr">
-              {(['3', '6', '12'] as Period[]).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  role="tab"
-                  aria-selected={period === p}
-                  className={period === p ? 'is-active' : undefined}
-                  onClick={() => setPeriod(p)}
-                >
-                  {p} oy
-                </button>
-              ))}
-            </div>
-          </header>
-          <div className="dsh-trend__stats">
-            <div>
-              <span>Jami</span>
-              <strong>{busy ? <Skel w={40} /> : formatNumber(trendTotal)}</strong>
-            </div>
-            <div>
-              <span>Oylik o‘rtacha</span>
-              <strong>{busy ? <Skel w={40} /> : formatNumber(trendAvg)}</strong>
-            </div>
-            <div>
-              <span>Eng yuqori oy</span>
-              <strong>
-                {busy ? <Skel w={56} /> : trendBest && trendBest.enrollments > 0
-                  ? `${formatMonthLabel(trendBest.month)} · ${trendBest.enrollments}`
-                  : '—'}
-              </strong>
-            </div>
-          </div>
-          <div className="dsh-trend__chart">
-            {busy ? <div className="dsh-chart-skel" /> : <AreaLineChart points={trendPoints} color="#2563eb" height={210} />}
-          </div>
-        </section>
+      {error && <div className="alert alert-error">{error}</div>}
 
-        <section className="dsh-card dsh-today">
-          <header className="dsh-card__head">
-            <div>
-              <h2 className="dsh-card__title">Bugun</h2>
-              <p className="dsh-card__sub">Kunlik operatsion holat</p>
-            </div>
-          </header>
-          <div className="dsh-today__list">
-            <TodayRow icon="book" tone="blue" label="Darslar" value={busy ? <Skel w={24} /> : ops.lessonsToday} sub="Bugungi jadval" href="/timetable" />
-            <TodayRow icon="students" tone="teal" label="O‘quvchilar davomati" value={busy ? <Skel w={24} /> : (ops.attendanceRateToday == null ? '—' : `${ops.attendanceRateToday}%`)} sub={ops.absentToday ? `${ops.absentToday} ta dars qoldirilgan` : 'Kelmaganlar yo‘q'} href="/attendance" />
-            <TodayRow icon="users" tone="green" label="Xodimlar ishda" value={busy ? <Skel w={24} /> : attLabel} sub={attSub} href="/staff-attendance" />
-            <TodayRow icon="alert" tone={ops.alertsOpen > 0 ? 'rose' : 'slate'} label="Ochiq ogohlantirishlar" value={busy ? <Skel w={24} /> : ops.alertsOpen} sub="GPS: tezlik, geozona" href="/notifications" />
-            <TodayRow icon="chat" tone="violet" label="Yangi arizalar (CRM)" value={busy ? <Skel w={24} /> : ops.openLeads} href="/crm" />
-          </div>
-        </section>
-      </section>
+      {/* ---------- O'quvchi oqimi ---------- */}
+      <Panel
+        className="d2-pipeline"
+        title="O‘quvchi oqimi"
+        sub="Arizadan bitiruvgacha — bosqichlar bo‘yicha"
+        actions={<Link href="/crm" className="btn btn-ghost btn-sm"><span>CRM</span><Ico d={I.arrow} size={14} /></Link>}
+      >
+        {busy ? <div className="d2-skel-block" /> : <PipelineFunnel stages={stages} />}
+      </Panel>
 
-      {/* ---------- system status ---------- */}
-      <section className="dsh-row dsh-row--three">
-        <StatusCard
-          icon="gps"
-          tone="teal"
-          title="Avtobuslar"
-          href="/avtopark"
-          linkLabel="Ochish"
-          main={formatNumber(ops.vehiclesActive)}
-          mainLabel="faol avtobus"
-          progress={ops.vehiclesActive ? pctOf(ops.gpsOnline, ops.vehiclesActive) : null}
-          progressLabel={<><b>{ops.gpsOnline}</b> tasida GPS jonli</>}
-          loading={busy}
-        />
-        <StatusCard
-          icon="camera"
-          tone="slate"
-          title="Kameralar"
-          href="/cameras"
-          linkLabel="Monitoring"
-          main={formatNumber(ops.camerasOnline)}
-          mainLabel={`jonli · jami ${formatNumber(ops.camerasTotal)}`}
-          progress={ops.camerasTotal ? pctOf(ops.camerasOnline, ops.camerasTotal) : null}
-          progressLabel={
-            ops.camerasTotal
-              ? <><b>{pctOf(ops.camerasOnline, ops.camerasTotal)}%</b> kamera ishlayapti</>
-              : 'Kamera ulanmagan'
-          }
-          loading={busy}
-        />
-        <StatusCard
-          icon="groups"
-          tone="violet"
-          title="Sinflar"
-          href="/groups"
-          linkLabel="Ro‘yxat"
-          main={formatNumber(data?.totalGroups ?? 0)}
-          mainLabel="faol sinf"
-          progress={ops.attendanceRateToday}
-          progressLabel={
-            ops.attendanceRateToday != null
-              ? <><b>{ops.attendanceRateToday}%</b> bugungi davomat</>
-              : 'Bugun davomat hali belgilanmagan'
-          }
-          loading={busy}
-        />
-      </section>
+      {/* ---------- Tezkor so'rov ---------- */}
+      <form
+        className="d2-ask"
+        onSubmit={(e) => {
+          e.preventDefault();
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, ctrlKey: true }));
+        }}
+      >
+        <span className="d2-ask__icon"><Ico d={I.spark} size={18} /></span>
+        <input value={ask} onChange={(e) => setAsk(e.target.value)} placeholder="Nima kerak? Masalan: “qarzdorlar”, “5-A sinf”, “Karimov”" onFocus={(e) => { e.currentTarget.blur(); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, ctrlKey: true })); }} aria-label="Tezkor qidiruv" />
+        <div className="d2-ask__chips">
+          {suggestions.map((s) => (
+            <button key={s.href} type="button" className="d2-chip" onClick={() => router.push(s.href)}>{s.label}</button>
+          ))}
+        </div>
+      </form>
 
-      {/* ---------- teachers + students ---------- */}
-      <section className="dsh-row dsh-row--main">
-        <section className="dsh-card dsh-instr">
-          <header className="dsh-card__head">
-            <div>
-              <h2 className="dsh-card__title">O‘qituvchilar yuklamasi</h2>
-              <p className="dsh-card__sub">Bugungi va haftalik darslar (jadval bo‘yicha)</p>
-            </div>
-            <Link href="/timetable" className="dsh-link">Jadval <Icon name="arrow" size={14} /></Link>
-          </header>
-          {busy ? (
-            <div className="dsh-instr__skel">
-              {Array.from({ length: 4 }, (_, i) => <div key={i} className="dsh-chart-skel" style={{ height: 36 }} />)}
-            </div>
-          ) : instructors.length === 0 ? (
-            <div className="dsh-empty">O‘qituvchilar topilmadi</div>
-          ) : (
+      {/* ---------- Moliya + kalendar ---------- */}
+      <div className="d2-grid">
+        <Panel
+          className="d2-goal"
+          title={`${cap(UZ_MONTHS[now.m - 1])} tushumi`}
+          sub={`${now.d}-${UZ_MONTHS[now.m - 1].toLowerCase()} holatiga`}
+          actions={<Link href="/payments" className="btn btn-ghost btn-sm"><span>To‘lovlar</span><Ico d={I.arrow} size={14} /></Link>}
+        >
+          {busy ? <Skel w={220} h={40} /> : (
             <>
-              {!anyWorkload && (
-                <p className="dsh-note">Dars jadvali hali tuzilmagan.</p>
+              <div className="d2-goal__top">
+                <div className="d2-goal__value">{formatMoneyShort(thisRev, { currency: false })}<small> so‘m</small></div>
+                {delta != null && <span className={`chip ${delta >= 0 ? 'chip--success' : 'chip--danger'}`}>{delta >= 0 ? '↑' : '↓'} {Math.abs(delta)}% o‘tgan oyga</span>}
+              </div>
+              <div className="d2-goal__meta">
+                Kutilgan jami {formatMoneyShort(goal, { currency: false })} so‘m · {goalPct}% yig‘ildi · oy {expectedPct}% o‘tdi
+              </div>
+              <div className="d2-progress" role="progressbar" aria-valuenow={goalPct} aria-valuemin={0} aria-valuemax={100}>
+                <span className="d2-progress__fill" style={{ width: `${goalPct}%` }} />
+                <span className="d2-progress__mark" style={{ left: `${expectedPct}%` }} title="Kutilgan holat" />
+              </div>
+              <div className="d2-progress__legend">
+                <span>Bugungacha kutilgan</span>
+                <span>Qarz qoldig‘i {formatMoneyShort(debtTotal, { currency: false })}</span>
+              </div>
+              <div className="d2-goal__foot">
+                <div>
+                  <span>Oy oxirigacha prognoz</span>
+                  <strong>{formatMoneyShort(forecast, { currency: false })} so‘m</strong>
+                </div>
+                <div>
+                  <span>Qarzdorlar</span>
+                  <strong>{formatNumber(overview?.debt.debtors ?? 0)} ta</strong>
+                </div>
+                <div>
+                  <span>Tasdiq kutmoqda</span>
+                  <strong>{formatNumber(overview?.pendingPayments ?? 0)} ta</strong>
+                </div>
+              </div>
+              {rev.length > 1 && (
+                <div className="d2-bars" aria-label="Oylik tushum">
+                  {(() => {
+                    const mx = Math.max(1, ...rev.map((r) => r.amount));
+                    return rev.map((r, i) => (
+                      <div key={r.month} className={`d2-bars__col${i === rev.length - 1 ? ' is-current' : ''}`} title={`${formatMonthLabel(r.month)}: ${formatMoneyShort(r.amount)}`}>
+                        <span className="d2-bars__bar" style={{ height: `${Math.max(4, (r.amount / mx) * 100)}%` }} />
+                        <span className="d2-bars__label">{formatMonthLabel(r.month)}</span>
+                      </div>
+                    ));
+                  })()}
+                </div>
               )}
-              <ul className="dsh-instr__list">
-                {instructors.slice(0, 8).map((i, idx) => {
-                  const name = formatPersonName(`${i.lastName ?? ''} ${i.firstName ?? ''}`);
-                  const initials = name.split(' ').map((w) => w[0]).slice(0, 2).join('');
-                  const pct = Math.min(100, i.utilizationPct);
-                  const tone = pct >= 80 ? 'busy' : pct >= 40 ? 'ok' : 'free';
-                  return (
-                    <li key={`${name}-${idx}`} className="dsh-instr__row">
-                      <span className="dsh-avatar">{initials}</span>
-                      <span className="dsh-instr__name">{name}</span>
-                      <span className="dsh-instr__nums">
-                        <b>{i.todayLessons}</b> bugun · <b>{i.weekLessons}</b> hafta
-                      </span>
-                      <span className={`dsh-instr__bar dsh-instr__bar--${tone}`}>
-                        <span style={{ width: `${pct}%` }} />
-                      </span>
-                      <span className="dsh-instr__pct">{pct}%</span>
-                    </li>
-                  );
-                })}
-              </ul>
             </>
           )}
-        </section>
+        </Panel>
 
-        <section className="dsh-card dsh-mix">
-          <header className="dsh-card__head">
-            <div>
-              <h2 className="dsh-card__title">O‘quvchilar tarkibi</h2>
-              <p className="dsh-card__sub">Holat bo‘yicha</p>
+        <Panel className="d2-calendar" title="Kalendar" sub={`Bugun ${lessons.length || ops?.lessonsToday || 0} ta dars`}>
+          <MiniCalendar y={now.y} m={now.m} d={now.d} />
+          <div className="d2-today">
+            <div className="d2-today__row">
+              <span className="d2-today__dot d2-today__dot--success" />
+              <span>Xodimlar ishda</span>
+              <strong>{attendance ? (attScheduled > 0 ? `${attendance.atWork} / ${attScheduled}` : 'Smena yo‘q') : '—'}</strong>
             </div>
-            <Link href="/students" className="dsh-link">Ro‘yxat <Icon name="arrow" size={14} /></Link>
-          </header>
-          {busy ? (
-            <div className="dsh-chart-skel" style={{ height: 168 }} />
-          ) : (
-            <DonutChart
-              size={156}
-              centerValue={formatNumber(totalStudents)}
-              centerLabel="jami"
-              slices={[
-                { label: 'O‘qimoqda', value: studying, color: '#2563eb' },
-                { label: 'Boshqa holat', value: otherStudents, color: '#cbd5e1' },
-              ]}
-            />
+            <div className="d2-today__row">
+              <span className="d2-today__dot d2-today__dot--warning" />
+              <span>Kechikkan</span>
+              <strong>{attendance?.late ?? 0}</strong>
+            </div>
+            <div className="d2-today__row">
+              <span className="d2-today__dot d2-today__dot--primary" />
+              <span>O‘quvchi davomati</span>
+              <strong>{ops?.attendanceRateToday != null ? `${ops.attendanceRateToday}%` : '—'}</strong>
+            </div>
+          </div>
+        </Panel>
+      </div>
+
+      {/* ---------- Qaroringizni kutmoqda ---------- */}
+      <Panel
+        title="Qaroringizni kutmoqda"
+        sub={attention.length ? `${attention.length} ta masala` : 'Hozircha hech narsa yo‘q'}
+        flush
+      >
+        {busy ? <div className="d2-skel-block" style={{ margin: '0 18px 18px' }} /> : attention.length === 0 ? (
+          <div className="d2-allgood"><span><Ico d={I.check} size={20} /></span>Hammasi joyida — e’tibor talab qiladigan masala yo‘q.</div>
+        ) : (
+          <div className="d2-decisions">
+            {attention.map((a) => (
+              <Link key={a.key} href={a.href} prefetch={false} className={`d2-decision d2-decision--${a.tone}`}>
+                <span className="d2-decision__icon"><Ico d={a.icon} size={17} /></span>
+                <span className="d2-decision__text">
+                  <strong>{a.title}</strong>
+                  <small>{a.sub}</small>
+                </span>
+                <span className="d2-decision__cta">{a.cta} <Ico d={I.arrow} size={14} /></span>
+              </Link>
+            ))}
+          </div>
+        )}
+      </Panel>
+
+      {/* ---------- Bugungi darslar + oxirgi to'lovlar ---------- */}
+      <div className="grid-2">
+        <Panel title="Bugungi darslar" sub={lessons.length ? `${lessons.length} ta dars` : 'Jadvalda dars yo‘q'} actions={<Link href="/timetable" className="btn btn-ghost btn-sm"><span>Jadval</span><Ico d={I.arrow} size={14} /></Link>} flush>
+          {lessons.length === 0 ? <div className="d2-empty">{busy ? 'Yuklanmoqda…' : 'Bugun dars rejalashtirilmagan'}</div> : (
+            <ol className="d2-timeline">
+              {lessons.map((l) => {
+                const s = toMin(l.startTime);
+                const e = toMin(l.endTime);
+                const state = s >= 0 && e >= 0 ? (nowMin >= e ? 'done' : nowMin >= s ? 'live' : 'next') : 'next';
+                return (
+                  <li key={l.id} className={`d2-lesson is-${state}`}>
+                    <span className="d2-lesson__time">{l.startTime ?? `${l.periodNumber}-dars`}<small>{l.endTime ?? ''}</small></span>
+                    <span className="d2-lesson__rail" aria-hidden />
+                    <span className="d2-lesson__body">
+                      <strong>{l.subjectName} <em>{l.groupName}</em></strong>
+                      <small>{[l.teacherName ? formatPersonName(l.teacherName) : 'O‘qituvchisiz', l.roomName].filter(Boolean).join(' · ')}</small>
+                    </span>
+                    {state === 'live' && <span className="chip chip--success">Hozir</span>}
+                  </li>
+                );
+              })}
+            </ol>
           )}
-          <p className="dsh-mix__hint">
-            “Boshqa holat” — ariza, tugatgan, to‘xtatilgan va chiqarilgan o‘quvchilar.
-          </p>
-        </section>
-      </section>
+        </Panel>
+
+        <Panel title="Oxirgi to‘lovlar" sub="Tasdiqlangan tushumlar" actions={<Link href="/payments" className="btn btn-ghost btn-sm"><span>Barchasi</span><Ico d={I.arrow} size={14} /></Link>} flush>
+          {(overview?.recentPayments ?? []).length === 0 ? <div className="d2-empty">{busy ? 'Yuklanmoqda…' : overview ? 'To‘lovlar yo‘q' : 'Moliya ma’lumotini ko‘rish huquqi yo‘q'}</div> : (
+            <ul className="d2-list">
+              {overview!.recentPayments.map((p) => {
+                const name = p.studentName ? formatPersonName(p.studentName) : 'O‘quvchi';
+                return (
+                  <li key={p.id} className="d2-list__row">
+                    <span className="d2-avatar">{name.split(/\s+/).map((w) => w.charAt(0)).slice(0, 2).join('')}</span>
+                    <span className="d2-list__text">
+                      <strong>{name}</strong>
+                      <small>{p.provider ? providerLabel(p.provider) : 'To‘lov'}{p.paidAt ? ` · ${new Date(p.paidAt).toLocaleDateString('uz-UZ', { day: '2-digit', month: '2-digit' })}` : ''}</small>
+                    </span>
+                    <span className="d2-list__amount">+{formatMoneyShort(p.amount, { currency: false })}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Panel>
+      </div>
+
+      {/* ---------- Qabul dinamikasi + yuklama ---------- */}
+      <div className="grid-main-side d2-pair">
+        <Panel title="Qabul dinamikasi" sub="Oxirgi 6 oyda sinflarga yozilganlar">
+          <StatRow stats={[
+            { label: 'Jami', value: busy ? <Skel /> : formatNumber(trend.slice(-6).reduce((s, t) => s + t.enrollments, 0)), tone: 'primary' },
+            { label: 'Shu oy', value: busy ? <Skel /> : formatNumber(data?.recentEnrollments ?? 0), tone: 'success' },
+            { label: 'Faol sinflar', value: busy ? <Skel /> : formatNumber(data?.totalGroups ?? 0), tone: 'violet' },
+          ]} />
+          <div className="d2-chart">
+            {busy ? <div className="d2-skel-block" /> : <AreaLineChart points={trendPoints} color="var(--line-a)" height={190} />}
+          </div>
+        </Panel>
+
+        <Panel title="O‘qituvchilar yuklamasi" sub="Haftalik darslar" actions={<Link href="/staff" className="btn btn-ghost btn-sm"><span>Xodimlar</span><Ico d={I.arrow} size={14} /></Link>}>
+          {teachers.length === 0 ? <div className="d2-empty">{busy ? 'Yuklanmoqda…' : 'Ma’lumot yo‘q'}</div> : (
+            <ul className="d2-load">
+              {teachers.map((t, i) => {
+                const name = formatPersonName(`${t.lastName} ${t.firstName}`);
+                const pct = Math.min(100, t.utilizationPct || 0);
+                return (
+                  <li key={i}>
+                    <span className="d2-avatar d2-avatar--sm">{name.split(/\s+/).map((w) => w.charAt(0)).slice(0, 2).join('')}</span>
+                    <span className="d2-load__name">{name}<small>{t.todayLessons} bugun · {t.weekLessons} hafta</small></span>
+                    <span className="d2-load__bar"><span style={{ width: `${pct}%` }} className={pct >= 80 ? 'is-busy' : ''} /></span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Panel>
+      </div>
     </div>
   );
 }
+
+export type { ReactNode };

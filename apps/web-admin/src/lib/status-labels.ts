@@ -6,18 +6,6 @@ export const STUDENT_STATUS_LABELS: Record<string, string> = {
     DROPPED: 'Chiqarilgan',
     SUSPENDED: 'To‘xtatilgan',
 };
-export const TRANSMISSION_LABELS: Record<string, string> = {
-    AUTOMATIC: 'Avtomat',
-    MANUAL: 'Mexanik',
-};
-export const FUEL_TYPE_LABELS: Record<string, string> = {
-    PETROL: 'Metan',
-    ELECTRIC: 'Elektr',
-};
-export const DRIVER_GENDER_LABELS: Record<string, string> = {
-    FEMALE: 'Ayol',
-    MALE: 'Erkak',
-};
 const PAYMENT_STATUS_LABELS: Record<string, string> = {
     PENDING: 'Kutilmoqda',
     COMPLETED: 'To‘langan',

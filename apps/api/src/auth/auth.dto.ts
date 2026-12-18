@@ -1,5 +1,12 @@
-import { IsString, MinLength, IsOptional, IsIn } from 'class-validator';
+import { IsString, MinLength, IsOptional, IsIn, IsBase64, MaxLength } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+export class UpdateAvatarDto {
+    @ApiPropertyOptional({ description: 'JPEG base64 (prefikssiz); null — o\'chirish' })
+    @IsOptional()
+    @IsBase64()
+    @MaxLength(300000)
+    avatarBase64?: string | null;
+}
 export class RequestOtpDto {
     @ApiProperty({ example: '+998901234567' })
     @IsString()

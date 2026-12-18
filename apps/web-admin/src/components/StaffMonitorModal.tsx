@@ -228,13 +228,13 @@ export default function StaffMonitorModal({ staff, onClose, }: {
                 }}>
                       {modeLabel}
                     </span>
-                    {data?.live?.fresh && (<span style={{ fontSize: 12, color: '#16A34A', fontWeight: 600 }}>
+                    {data?.live?.fresh && (<span style={{ fontSize: 12, color: 'var(--success-text)', fontWeight: 600 }}>
                         ● Jonli GPS
                       </span>)}
                     {data?.staff.vehicles?.length ? (<span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                         Avtobus:{' '}
                         {data.staff.vehicles.map((v) => v.plateNumber).join(', ')}
-                      </span>) : (<span style={{ fontSize: 12, color: '#DC2626' }}>
+                      </span>) : (<span style={{ fontSize: 12, color: 'var(--danger-text)' }}>
                         Avtobus biriktirilmagan — telefon GPS yig‘iladi
                       </span>)}
                   </div>
@@ -262,8 +262,8 @@ export default function StaffMonitorModal({ staff, onClose, }: {
                             fontWeight: 600,
                             padding: '4px 10px',
                             borderRadius: 8,
-                            background: '#FEF3C7',
-                            color: '#92400E',
+                            background: 'var(--warning-soft)',
+                            color: 'var(--warning-text)',
                         }}>
                             {r}
                           </span>))}

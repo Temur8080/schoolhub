@@ -23,7 +23,7 @@
 
 .modal-panel {
   border-radius: 18px;
-  border: 1px solid rgba(15, 23, 42, 0.06);
+  border: 1px solid color-mix(in srgb, var(--text) 6%, transparent);
   box-shadow:
     0 1px 2px rgba(15, 23, 42, 0.06),
     0 24px 64px -12px rgba(15, 23, 42, 0.35);
@@ -44,7 +44,7 @@
   align-items: center;
   gap: 12px;
   padding: 18px 20px 16px 24px;
-  border-bottom: 1px solid #eef2f7;
+  border-bottom: 1px solid var(--border);
   background: var(--surface);
 }
 
@@ -85,7 +85,7 @@
   border: 1px solid transparent;
   border-radius: 10px;
   background: transparent;
-  color: #64748b;
+  color: var(--text-muted);
   font-size: 16px;
   line-height: 1;
   box-shadow: none;
@@ -97,7 +97,7 @@
 .modal-header > button[aria-label="Yopish"]:hover,
 .modal-header .btn[aria-label="Yopish"]:hover,
 .org-modal__close:hover {
-  background: #f1f5f9;
+  background: var(--surface-3);
   color: var(--text);
 }
 
@@ -106,8 +106,8 @@
 /* Xavfli amal oynasi */
 .form-modal--danger .modal-header,
 .org-modal__header--danger {
-  background: #fff;
-  box-shadow: inset 0 3px 0 #ef4444;
+  background: var(--surface);
+  box-shadow: inset 0 3px 0 var(--danger);
 }
 
 /* ---------- body ---------- */
@@ -128,12 +128,12 @@
   margin-bottom: 6px;
   font-size: 12.5px;
   font-weight: 600;
-  color: #334155;
+  color: var(--text-2);
 }
 
 .field-label .req,
 .req {
-  color: #ef4444;
+  color: var(--danger);
   font-weight: 700;
   margin-left: 1px;
 }
@@ -147,8 +147,8 @@
   padding: 9px 12px;
   font-size: 14px;
   border-radius: 10px;
-  border-color: #dbe2ec;
-  background-color: #fff;
+  border-color: var(--border);
+  background-color: var(--surface);
 }
 
 .modal-panel textarea.input { min-height: 84px; line-height: 1.5; }
@@ -162,20 +162,20 @@
 .modal-panel .select:focus,
 .modal-panel textarea.input:focus {
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent);
 }
 
 .modal-panel .input:disabled,
 .modal-panel .select:disabled,
 .modal-panel .input[readonly] {
-  background: #f8fafc;
-  color: #64748b;
+  background: var(--surface-2);
+  color: var(--text-muted);
 }
 
 .modal-panel .input:user-invalid,
 .modal-panel .select:user-invalid {
   border-color: #f87171;
-  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.12);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 12%, transparent);
 }
 
 /* Bo'limlar: kartochka emas, sarlavhali sinf */
@@ -183,9 +183,9 @@
 .group-modal__section {
   gap: 12px;
   padding: 16px;
-  border: 1px solid #eef2f7;
+  border: 1px solid var(--border);
   border-radius: 14px;
-  background: #fbfcfe;
+  background: var(--surface-2);
 }
 
 .form-modal__section-title,
@@ -196,7 +196,7 @@
   font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.06em;
-  color: #64748b;
+  color: var(--text-muted);
 }
 
 .form-modal__section-title::before,
@@ -217,21 +217,21 @@
 .form-modal__check,
 .group-modal__check {
   padding: 8px 10px;
-  border: 1px solid #eef2f7;
+  border: 1px solid var(--border);
   border-radius: 10px;
-  background: #fff;
+  background: var(--surface);
   font-size: 13.5px;
   cursor: pointer;
   transition: border-color 0.12s, background 0.12s;
 }
 
 .form-modal__check:hover,
-.group-modal__check:hover { border-color: #c7d2fe; }
+.group-modal__check:hover { border-color: var(--primary-border); }
 
 .form-modal__check:has(input:checked),
 .group-modal__check:has(input:checked) {
-  border-color: #93c5fd;
-  background: #eff6ff;
+  border-color: var(--primary-border);
+  background: var(--primary-soft);
 }
 
 .modal-panel input[type='checkbox'],
@@ -258,8 +258,8 @@
   align-items: center;
   gap: 10px;
   padding: 14px 24px;
-  border-top: 1px solid #eef2f7;
-  background: #f8fafc;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
 }
 
 .form-modal__footer .btn,
@@ -289,16 +289,16 @@
 .form-modal__footer .btn-secondary,
 .sch-modal__footer .btn-secondary,
 .org-modal__footer .btn-secondary {
-  background: #fff;
-  border: 1px solid #dbe2ec;
-  color: #334155;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-2);
   box-shadow: none;
 }
 
 .form-modal__footer .btn-secondary:hover,
 .sch-modal__footer .btn-secondary:hover,
 .org-modal__footer .btn-secondary:hover {
-  background: #f1f5f9;
+  background: var(--surface-3);
 }
 
 /* Footer ichidagi xavfli tugma (O'chirish) — chap chetga */
@@ -323,8 +323,8 @@
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.45);
-  border-top-color: #fff;
+  border: 2px solid color-mix(in srgb, var(--surface) 45%, transparent);
+  border-top-color: var(--surface);
   animation: ui-spin 0.7s linear infinite;
 }
 
@@ -345,13 +345,13 @@
   height: 48px;
   margin-bottom: 14px;
   border-radius: 14px;
-  background: #eff6ff;
+  background: var(--primary-soft);
   color: var(--primary);
 }
 
 .confirm-dialog--danger .confirm-dialog__icon {
-  background: #fef2f2;
-  color: #dc2626;
+  background: var(--danger-soft);
+  color: var(--danger-text);
 }
 
 .confirm-dialog__title {
@@ -386,18 +386,18 @@
 }
 
 .confirm-dialog__actions .btn-secondary {
-  background: #fff;
-  border: 1px solid #dbe2ec;
-  color: #334155;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-2);
 }
 
 .confirm-dialog--danger .btn-danger {
-  background: #dc2626;
+  background: var(--danger-text);
   color: #fff;
-  border: 1px solid #dc2626;
+  border: 1px solid var(--danger-text);
 }
 
-.confirm-dialog--danger .btn-danger:hover { background: #b91c1c; }
+.confirm-dialog--danger .btn-danger:hover { background: var(--danger-text); }
 
 /* ---------- mobile: bottom sheet ---------- */
 @media (max-width: 640px) {
@@ -434,7 +434,7 @@
     height: 4px;
     margin-left: -18px;
     border-radius: 999px;
-    background: #d6dde8;
+    background: color-mix(in srgb, #d6dde8 var(--pastel-k), var(--surface));
   }
 
   .form-modal__body,
@@ -513,28 +513,28 @@
   align-items: center;
   gap: 8px;
   padding: 9px 10px;
-  border: 1px solid #e5eaf2;
+  border: 1px solid var(--border);
   border-radius: 10px;
-  background: #fff;
+  background: var(--surface);
   font-size: 13.5px;
   cursor: pointer;
   transition: border-color 0.12s, background 0.12s;
 }
-.staff-form-check.perm-item:hover { border-color: #c7d2fe; }
-.staff-form-check.perm-item.is-on { border-color: #93c5fd; background: #eff6ff; }
-.staff-form-check.perm-item.is-disabled { cursor: not-allowed; background: #f8fafc; color: #94a3b8; }
+.staff-form-check.perm-item:hover { border-color: var(--primary-border); }
+.staff-form-check.perm-item.is-on { border-color: var(--primary-border); background: var(--primary-soft); }
+.staff-form-check.perm-item.is-disabled { cursor: not-allowed; background: var(--surface-2); color: var(--text-faint); }
 .perm-item__label { flex: 1; min-width: 0; }
 .perm-tag { flex-shrink: 0; padding: 1px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 600; line-height: 16px; }
-.perm-tag--std { background: #eef2ff; color: #4338ca; }
-.perm-tag--locked { background: #fef2f2; color: #b91c1c; }
+.perm-tag--std { background: var(--primary-soft); color: var(--primary-strong); }
+.perm-tag--locked { background: var(--danger-soft); color: var(--danger-text); }
 .perm-tag--lock { padding: 0; background: none; font-size: 12px; }
 .perm-warn {
   margin: 0;
   padding: 8px 10px;
   border-radius: 10px;
-  background: #fffbeb;
-  border: 1px solid #fde68a;
-  color: #92400e;
+  background: var(--warning-soft);
+  border: 1px solid var(--warning-border);
+  color: var(--warning-text);
   font-size: 12.5px;
 }
 .perm-std-chip {
@@ -542,8 +542,8 @@
   margin-left: 6px;
   padding: 0 6px;
   border-radius: 999px;
-  background: #eef2ff;
-  color: #4338ca;
+  background: var(--primary-soft);
+  color: var(--primary-strong);
   font-size: 10.5px;
   font-weight: 600;
   line-height: 16px;
@@ -554,20 +554,20 @@
   justify-content: space-between;
   width: 100%;
   padding: 10px 12px;
-  border: 1px solid #e5eaf2;
+  border: 1px solid var(--border);
   border-radius: 10px;
-  background: #fff;
+  background: var(--surface);
   font-size: 13.5px;
   font-weight: 600;
   color: var(--text);
   cursor: pointer;
 }
 .perm-history__list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
-.perm-history__list li { padding: 10px 12px; border-radius: 10px; background: #f8fafc; font-size: 13px; }
+.perm-history__list li { padding: 10px 12px; border-radius: 10px; background: var(--surface-2); font-size: 13px; }
 .perm-history__head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
 .perm-history__line { margin-top: 4px; }
-.perm-history__line--add { color: #047857; }
-.perm-history__line--del { color: #b91c1c; }
+.perm-history__line--add { color: var(--success-text); }
+.perm-history__line--del { color: var(--danger-text); }
 .staff-form-perms.perm-grid { max-height: none; overflow: visible; }
 
 /* ── Jadval oynalari: avval vaqt, keyin bo‘sh resurslar ───────────────── */
@@ -580,7 +580,7 @@
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted, var(--text-muted));
 }
 .sch-step-label:first-of-type { margin-top: 2px; }
 .sch-step-num {
@@ -590,8 +590,8 @@
   width: 20px;
   height: 20px;
   border-radius: 999px;
-  background: var(--primary, #2563eb);
-  color: #fff;
+  background: var(--primary, var(--primary));
+  color: var(--on-primary);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0;
@@ -600,16 +600,16 @@
   margin: 0 0 10px;
   padding: 8px 12px;
   border-radius: 8px;
-  background: #fff7ed;
-  border: 1px solid #fed7aa;
-  color: #9a3412;
+  background: var(--warning-soft);
+  border: 1px solid var(--warning-border);
+  color: var(--warning-text);
   font-size: 12.5px;
   line-height: 1.45;
 }
 .sch-avail-note--ok {
-  background: #f0fdf4;
-  border-color: #bbf7d0;
-  color: #166534;
+  background: var(--success-soft);
+  border-color: var(--success-border);
+  color: var(--success-text);
 }
 .sch-avail-note summary {
   cursor: pointer;
@@ -653,7 +653,7 @@
 .assign-list__add {
   margin-top: 4px;
   padding: 10px;
-  border: 1px dashed #c7d2fe;
+  border: 1px dashed var(--primary-border);
   border-radius: var(--radius-sm);
   background: var(--primary-soft);
   color: var(--primary);
@@ -663,7 +663,7 @@
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s;
 }
-.assign-list__add:hover:not(:disabled) { background: #dbeafe; border-color: #93c5fd; }
+.assign-list__add:hover:not(:disabled) { background: var(--primary-soft); border-color: var(--primary-border); }
 .assign-list__add:disabled { opacity: 0.5; cursor: not-allowed; }
 @media (max-width: 640px) {
   .assign-list__head { display: none; }
@@ -695,10 +695,10 @@
 }
 
 /* Sinfni yopish / qayta ochish — o‘chirishdan farqli ikonka tugmalari */
-.icon-btn.icon-btn-archive { color: #b45309; background: #fffbeb; border-color: #fde68a; }
-.icon-btn.icon-btn-archive:hover { background: #fef3c7; border-color: #fcd34d; }
-.icon-btn.icon-btn-restore { color: #047857; background: #ecfdf5; border-color: #a7f3d0; }
-.icon-btn.icon-btn-restore:hover { background: #d1fae5; border-color: #6ee7b7; }
+.icon-btn.icon-btn-archive { color: var(--warning-text); background: var(--warning-soft); border-color: var(--warning-border); }
+.icon-btn.icon-btn-archive:hover { background: var(--warning-soft); border-color: var(--warning-border); }
+.icon-btn.icon-btn-restore { color: var(--success-text); background: var(--success-soft); border-color: var(--success-border); }
+.icon-btn.icon-btn-restore:hover { background: var(--success-soft); border-color: #6ee7b7; }
 
 .status-change__list {
   margin: 0 0 14px;

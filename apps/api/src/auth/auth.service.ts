@@ -379,6 +379,11 @@ export class AuthService {
             faceIdEnrolled: user.faceIdEnrolled,
             fingerprintEnrolled: user.fingerprintEnrolled,
             profilePhotoBase64: user.profilePhotoBase64,
+            avatarBase64: user.avatarBase64,
         };
+    }
+    async updateAvatar(userId: string, avatarBase64: string | null | undefined) {
+        await this.prisma.user.update({ where: { id: userId }, data: { avatarBase64: avatarBase64 || null } });
+        return { avatarBase64: avatarBase64 || null };
     }
 }

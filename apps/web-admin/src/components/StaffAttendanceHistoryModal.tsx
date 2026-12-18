@@ -1,4 +1,5 @@
 'use client';
+import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import { formatAttendanceDelta, checkInDeltaClass, checkOutDeltaClass, } from '@/lib/attendance-format';
@@ -114,7 +115,7 @@ export default function StaffAttendanceHistoryModal({ orgId, staffId, staffName,
             .catch((e) => setError(e.message))
             .finally(() => setLoading(false));
     }, [orgId, staffId, month]);
-    return (<div className="modal-overlay" onClick={onClose} role="presentation">
+    return (createPortal(<div className="modal-overlay" onClick={onClose} role="presentation">
       <div className="modal-panel attendance-history-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="attendance-history-title">
         <div className="modal-header">
           <div className="attendance-history-modal__head">
@@ -237,5 +238,5 @@ export default function StaffAttendanceHistoryModal({ orgId, staffId, staffName,
             <img src={preview.src} alt={preview.label} className="attendance-photo-lightbox__img"/>
           </div>
         </div>)}
-    </div>);
+    </div>, document.body));
 }

@@ -143,7 +143,8 @@ export class ExpensesService {
         if (!branch) throw new BadRequestException('Filial topilmadi');
     }
 
-    private async collectFeed(
+    /** Hisobotlar uchun: barcha manbalardan chiqimlar (filtrsiz, sahifalashsiz). */
+    async collectFeed(
         organizationId: string,
         opts: {
             from?: string;

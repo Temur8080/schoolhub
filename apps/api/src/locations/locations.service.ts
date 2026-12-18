@@ -41,7 +41,7 @@ export class LocationsService {
                             totalFee: true,
                             paidAmount: true,
                         },
-                        orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+                        orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
                     },
                 },
                 orderBy: { name: 'asc' },

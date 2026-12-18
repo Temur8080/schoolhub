@@ -418,7 +418,7 @@ export class AcademicsService {
         return this.prisma.user.findMany({
             where: { organizationId, role: { in: TEACHING_ROLES }, isActive: true },
             select: { id: true, firstName: true, lastName: true, role: true },
-            orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+            orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
         });
     }
 

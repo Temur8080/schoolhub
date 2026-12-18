@@ -4,16 +4,19 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
 import { DataTable, PageBody, PageShell, PersonCell } from '@/components/ui/DataTable';
-import { PageHeader } from '@/components/ui/PageHeader';
+import { PageHeader, SearchInput, Toolbar, type HeaderStat, type HeaderTab } from '@/components/ui/PageHeader';
 import { StaffPayrollDetailModal } from '@/components/StaffPayrollDetailModal';
 import { ROLE_LABELS } from '@/lib/permissions';
-import { formatLabel, normalizePosition } from '@/lib/format-text';
-import { downloadCsv, formatMonthUz, localMonthValue, monthRange } from '@/lib/csv';
+import { formatLabel, normalizePosition, formatPersonDisplay } from '@/lib/format-text';
+import { formatSom } from '@/components/charts/Charts';
+import { downloadXlsx, formatMonthUz, localMonthValue, monthRange } from '@/lib/csv';
 import { ReportMonthPicker, defaultMonthRange } from '@/components/ReportMonthPicker';
 import { ToolbarDownloadButton } from '@/components/ui/ToolbarIcons';
+import '../payments/payments2.css';
 
 type SalaryPeriod = 'HOUR' | 'DAY' | 'WEEK' | 'MONTH';
-type ReportSegment = 'all' | 'with_pay' | 'HOUR' | 'DAY' | 'WEEK' | 'MONTH' | 'finished';
+type ReportSegment = 'all' | 'with_pay' | 'finished';
+type PeriodFilter = '' | SalaryPeriod;
 
 interface PayrollRow {
   staffId: string;
@@ -74,18 +77,12 @@ const PERIOD_LABEL: Record<SalaryPeriod, string> = {
   MONTH: 'oy',
 };
 
-const SEGMENTS: Array<{
-  id: ReportSegment;
-  label: string;
-  total?: boolean;
-}> = [
-  { id: 'all', label: 'Jami', total: true },
-  { id: 'with_pay', label: 'To‘lovi bor' },
-  { id: 'HOUR', label: 'Soatlik' },
-  { id: 'DAY', label: 'Kunlik' },
-  { id: 'WEEK', label: 'Haftalik' },
-  { id: 'MONTH', label: 'Oylik' },
-  { id: 'finished', label: 'To‘langanlar' },
+const PERIOD_TABS: Array<{ value: PeriodFilter; label: string }> = [
+  { value: '', label: 'Barchasi' },
+  { value: 'HOUR', label: 'Soatlik' },
+  { value: 'DAY', label: 'Kunlik' },
+  { value: 'WEEK', label: 'Haftalik' },
+  { value: 'MONTH', label: 'Oylik' },
 ];
 
 function money(v: number) {
@@ -101,15 +98,8 @@ function fmtHours(minutes: number) {
 
 function rowMatchesSegment(r: PayrollRow, segment: ReportSegment) {
   switch (segment) {
-    case 'all':
-      return true;
     case 'with_pay':
       return (r.remainingAmount ?? 0) > 0;
-    case 'HOUR':
-    case 'DAY':
-    case 'WEEK':
-    case 'MONTH':
-      return r.salaryPeriod === segment;
     case 'finished':
       return (r.paidAmount ?? 0) > 0;
     default:
@@ -143,6 +133,7 @@ export default function PayrollPage() {
   const [rangeTo, setRangeTo] = useState(() => monthRange(localMonthValue()).to);
   const [search, setSearch] = useState('');
   const [segment, setSegment] = useState<ReportSegment>('all');
+  const [periodFilter, setPeriodFilter] = useState<PeriodFilter>('');
   const [data, setData] = useState<PayrollSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -190,41 +181,51 @@ export default function PayrollPage() {
     });
   }, [data, search]);
 
-  const breakdown = useMemo(() => {
-    const rows = searchedRows;
-    const agg = (
-      pred: (r: PayrollRow) => boolean,
-      amountFn: (r: PayrollRow) => number = (r) => r.remainingAmount ?? 0,
-    ) => {
-      const filtered = rows.filter(pred);
-      return {
-        n: filtered.length,
-        sum: filtered.reduce((s, r) => s + amountFn(r), 0),
-      };
-    };
-    return {
-      all: { n: rows.length, sum: rows.reduce((s, r) => s + (r.remainingAmount ?? 0), 0) },
-      with_pay: agg((r) => (r.remainingAmount ?? 0) > 0),
-      HOUR: agg((r) => r.salaryPeriod === 'HOUR'),
-      DAY: agg((r) => r.salaryPeriod === 'DAY'),
-      WEEK: agg((r) => r.salaryPeriod === 'WEEK'),
-      MONTH: agg((r) => r.salaryPeriod === 'MONTH'),
-      finished: agg((r) => (r.paidAmount ?? 0) > 0, (r) => r.paidAmount ?? 0),
-    } as Record<ReportSegment, { n: number; sum: number }>;
+  // Davr turi bo‘yicha sonlar (tablar uchun) — qidiruvdan keyin
+  const periodCounts = useMemo(() => {
+    const counts: Record<string, number> = { '': searchedRows.length };
+    for (const r of searchedRows) counts[r.salaryPeriod] = (counts[r.salaryPeriod] ?? 0) + 1;
+    return counts;
   }, [searchedRows]);
 
+  const periodRows = useMemo(
+    () => (periodFilter ? searchedRows.filter((r) => r.salaryPeriod === periodFilter) : searchedRows),
+    [searchedRows, periodFilter],
+  );
+
+  const breakdown = useMemo(() => {
+    const withPay = periodRows.filter((r) => (r.remainingAmount ?? 0) > 0);
+    const finished = periodRows.filter((r) => (r.paidAmount ?? 0) > 0);
+    return {
+      staff: periodRows.length,
+      netPay: periodRows.reduce((s, r) => s + (r.netPay ?? 0), 0),
+      remaining: withPay.reduce((s, r) => s + (r.remainingAmount ?? 0), 0),
+      withPayN: withPay.length,
+      paid: finished.reduce((s, r) => s + (r.paidAmount ?? 0), 0),
+      finishedN: finished.length,
+      noRate: periodRows.filter((r) => !(r.baseSalary > 0)).length,
+    };
+  }, [periodRows]);
+
   const rows = useMemo(
-    () => searchedRows.filter((r) => rowMatchesSegment(r, segment)),
-    [searchedRows, segment],
+    () => periodRows.filter((r) => rowMatchesSegment(r, segment)),
+    [periodRows, segment],
   );
 
   function toggleSegment(next: ReportSegment) {
     setSegment((prev) => (next === 'all' ? 'all' : prev === next ? 'all' : next));
   }
 
+  const filtersOn = Boolean(search.trim() || segment !== 'all' || periodFilter);
+  const clearFilters = () => {
+    setSearch('');
+    setSegment('all');
+    setPeriodFilter('');
+  };
+
   function exportCsv() {
     if (!data) return;
-    downloadCsv(
+    downloadXlsx(
       `ish-haqqi-${month}.csv`,
       [
         'Ism',
@@ -245,7 +246,7 @@ export default function PayrollPage() {
         'Status',
       ],
       rows.map((r) => [
-        `${r.firstName} ${r.lastName}`,
+        formatPersonDisplay(r),
         r.position ?? '',
         ROLE_LABELS[r.role as keyof typeof ROLE_LABELS] ?? r.role,
         r.branchName ?? '',
@@ -273,93 +274,121 @@ export default function PayrollPage() {
     );
   }
 
+  const isPartialRange = Boolean(rangeFrom && rangeTo && (rangeFrom !== monthRange(month).from || rangeTo !== monthRange(month).to));
+  const periodText = isPartialRange
+    ? `${formatMonthUz(month)} · ${rangeFrom.slice(8)}.${rangeFrom.slice(5, 7)}–${rangeTo.slice(8)}.${rangeTo.slice(5, 7)}`
+    : formatMonthUz(month);
+
+  const headerStats: HeaderStat[] = [
+    {
+      label: 'Jami hisoblangan',
+      value: formatSom(breakdown.netPay),
+      hint: `${breakdown.staff} xodim · ${periodText}`,
+      tone: 'primary',
+      active: segment === 'all',
+      onClick: () => setSegment('all'),
+    },
+    {
+      label: 'To‘langan',
+      value: formatSom(breakdown.paid),
+      hint: `${breakdown.finishedN} xodimga berilgan`,
+      tone: 'success',
+      active: segment === 'finished',
+      onClick: () => toggleSegment('finished'),
+    },
+    {
+      label: 'Qoldiq',
+      value: formatSom(breakdown.remaining),
+      hint: `${breakdown.withPayN} xodimga berilishi kerak`,
+      tone: 'warning',
+      active: segment === 'with_pay',
+      onClick: () => toggleSegment('with_pay'),
+    },
+    {
+      label: 'Xodimlar',
+      value: `${data?.totals.staffCount ?? breakdown.staff} ta`,
+      hint: breakdown.noRate > 0 ? `${breakdown.noRate} tasida stavka yo‘q` : 'hammasida stavka bor',
+      tone: breakdown.noRate > 0 ? 'danger' : 'neutral',
+    },
+  ];
+
+  const periodTabs: HeaderTab<PeriodFilter>[] = PERIOD_TABS
+    .map((t) => ({ value: t.value, label: t.label, count: data ? periodCounts[t.value] ?? 0 : null }))
+    .filter((t) => t.value === '' || t.value === periodFilter || (t.count ?? 0) > 0);
+
+  const segmentLabel = segment === 'with_pay' ? 'qoldig‘i bor' : segment === 'finished' ? 'to‘langan' : '';
+
   return (
-    <PageShell>
+    <PageShell className="page-shell--payroll">
       <PageHeader
         title="Ish haqqi"
-        description={
-          rangeFrom && rangeTo && (rangeFrom !== monthRange(month).from || rangeTo !== monthRange(month).to)
-            ? `${formatMonthUz(month)} · ${rangeFrom.slice(8)}.${rangeFrom.slice(5, 7)}–${rangeTo.slice(8)}.${rangeTo.slice(5, 7)}`
-            : formatMonthUz(month)
-        }
-        actions={
-          <div className="payroll-report-actions">
-            <label className="payroll-search-field">
-              <span className="sr-only">Qidiruv</span>
-              <input
-                className="input"
-                placeholder="Qidiruv..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </label>
-            <ReportMonthPicker
-              value={month}
-              rangeFrom={rangeFrom}
-              rangeTo={rangeTo}
-              dayAmounts={
-                data?.dailyTotals &&
-                Object.keys(data.dailyTotals).some((k) => k.startsWith(month))
-                  ? data.dailyTotals
-                  : undefined
-              }
-              onRangeCommit={({ month: nextMonth, from, to }) => {
-                setMonth(nextMonth);
-                setRangeFrom(from);
-                setRangeTo(to);
-              }}
-              onRangeClear={() => {
-                const full = defaultMonthRange(month);
-                setRangeFrom(full.from);
-                setRangeTo(full.to);
-              }}
-            />
-            <ToolbarDownloadButton
-              label="CSV yuklab olish"
-              onClick={exportCsv}
-              disabled={!rows.length || loading}
-            />
-          </div>
-        }
+        description={`${periodText} · xodimlar maoshi hisob-kitobi`}
+        actions={(
+          <ToolbarDownloadButton
+            label="Excelga yuklab olish"
+            onClick={exportCsv}
+            disabled={!rows.length || loading}
+          />
+        )}
+        stats={headerStats}
+        tabs={periodTabs}
+        tab={periodFilter}
+        onTab={setPeriodFilter}
       />
 
-      {error && <div className="alert alert-error" style={{ marginBottom: 16 }}>{error}</div>}
-
-      <div className="payroll-segment-cards">
-        {SEGMENTS.map((s) => {
-          const b = breakdown[s.id];
-          const active = segment === s.id;
-          return (
-            <button
-              key={s.id}
-              type="button"
-              className={[
-                'payroll-segment-card',
-                s.total ? 'is-total' : '',
-                active ? 'is-active' : '',
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              onClick={() => toggleSegment(s.id)}
-              aria-pressed={active}
-            >
-              <div className="payroll-segment-card__label">
-                {s.label} ({b.n})
-              </div>
-              <div className="payroll-segment-card__value">{money(b.sum)}</div>
-            </button>
-          );
-        })}
-      </div>
-
       <PageBody>
+        {error && <div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>}
         <DataTable
-          footer={
-            <span className="cell-muted">
-              {formatMonthUz(month)} · {rows.length} ta xodim
-              {loading ? ' · yuklanmoqda...' : ''}
-            </span>
-          }
+          toolbar={(
+            <Toolbar end={filtersOn ? <button type="button" className="tb__clear" onClick={clearFilters}>Filtrlarni tozalash</button> : undefined}>
+              <SearchInput value={search} onChange={setSearch} placeholder="Ism, telefon, lavozim, filial…" />
+              <ReportMonthPicker
+                value={month}
+                rangeFrom={rangeFrom}
+                rangeTo={rangeTo}
+                dayAmounts={
+                  data?.dailyTotals &&
+                  Object.keys(data.dailyTotals).some((k) => k.startsWith(month))
+                    ? data.dailyTotals
+                    : undefined
+                }
+                onRangeCommit={({ month: nextMonth, from, to }) => {
+                  setMonth(nextMonth);
+                  setRangeFrom(from);
+                  setRangeTo(to);
+                }}
+                onRangeClear={() => {
+                  const full = defaultMonthRange(month);
+                  setRangeFrom(full.from);
+                  setRangeTo(full.to);
+                }}
+              />
+              <button
+                type="button"
+                className={`fin-toggle${segment === 'with_pay' ? ' is-active' : ''}`}
+                aria-pressed={segment === 'with_pay'}
+                onClick={() => toggleSegment('with_pay')}
+              >
+                Qoldig‘i bor
+              </button>
+              <button
+                type="button"
+                className={`fin-toggle${segment === 'finished' ? ' is-active' : ''}`}
+                aria-pressed={segment === 'finished'}
+                onClick={() => toggleSegment('finished')}
+              >
+                To‘langanlar
+              </button>
+            </Toolbar>
+          )}
+          footer={(
+            <div className="pager">
+              <span className="pager__info">
+                {periodText} · {rows.length} ta xodim{segmentLabel ? ` (${segmentLabel})` : ''}
+                {loading ? ' · yuklanmoqda…' : ' · qatorni bosib batafsil ko‘ring'}
+              </span>
+            </div>
+          )}
         >
           <thead>
             <tr>
@@ -368,70 +397,81 @@ export default function PayrollPage() {
               <th>Lavozim</th>
               <th>Stavka</th>
               <th>Ishlagan soat</th>
-              <th>Hisoblangan maosh</th>
+              <th>{segment === 'finished' ? 'Berilgan summa' : 'Hisoblangan maosh'}</th>
               <th>To‘lovli kunlar</th>
               {showBranchColumn && <th>Filial</th>}
             </tr>
           </thead>
           <tbody>
             {rows.map((r, i) => (
-                <tr
-                  key={r.staffId}
-                  className="payroll-row--clickable"
-                  onClick={() => setDetailTarget(r)}
-                >
-                  <td className="col-no">{i + 1}</td>
-                  <td>
-                    <PersonCell
-                      name={`${r.firstName} ${r.lastName}`}
-                      photoBase64={r.profilePhotoBase64}
-                    />
-                  </td>
-                  <td>{normalizePosition(r.position || ROLE_LABELS[r.role as keyof typeof ROLE_LABELS]) || '—'}</td>
-                  <td>
-                    <div className="payroll-stavka">
-                      {(r.baseSalary ?? 0) > 0 ? (
-                        <span className="payroll-stavka__amount">
-                          {money(r.baseSalary)} / {PERIOD_LABEL[r.salaryPeriod]}
-                        </span>
-                      ) : (
-                        <span
-                          className="badge badge-amber"
-                          title="Stavka kiritilmagan — ish haqi hisoblanmaydi. Xodimlar → Lavozim va ish haqqi bo‘limida kiriting."
-                        >
-                          Stavka yo‘q
-                        </span>
-                      )}
-                      {r.hasCustomRate ? <span className="payroll-stavka__badge">ALOHIDA</span> : null}
+              <tr
+                key={r.staffId}
+                className="payroll-row--clickable"
+                onClick={() => setDetailTarget(r)}
+              >
+                <td className="col-no">{i + 1}</td>
+                <td>
+                  <PersonCell
+                    name={formatPersonDisplay(r)}
+                    sub={r.phone || undefined}
+                    photoBase64={r.profilePhotoBase64}
+                  />
+                </td>
+                <td>{normalizePosition(r.position || ROLE_LABELS[r.role as keyof typeof ROLE_LABELS]) || '—'}</td>
+                <td>
+                  <div className="payroll-stavka">
+                    {(r.baseSalary ?? 0) > 0 ? (
+                      <span className="payroll-stavka__amount">
+                        {money(r.baseSalary)} / {PERIOD_LABEL[r.salaryPeriod]}
+                      </span>
+                    ) : (
+                      <span
+                        className="badge badge-amber"
+                        title="Stavka kiritilmagan — ish haqi hisoblanmaydi. Xodimlar → Lavozim va ish haqqi bo‘limida kiriting."
+                      >
+                        Stavka yo‘q
+                      </span>
+                    )}
+                    {r.hasCustomRate ? <span className="payroll-stavka__badge">ALOHIDA</span> : null}
+                  </div>
+                </td>
+                <td>
+                  <span className="payroll-hours">{fmtHours(displayMinutes(r, segment))}</span>
+                </td>
+                <td>
+                  <strong className="payroll-pay-strong">{money(displayPay(r, segment))}</strong>
+                  {(r.bonuses ?? 0) > 0 || (r.fines ?? 0) + (r.latePenalty ?? 0) > 0 ? (
+                    <div className="cell-muted">
+                      asosiy {money(r.earnedBase)}
+                      {(r.bonuses ?? 0) > 0 ? ` · +${money(r.bonuses)} bonus` : ''}
+                      {(r.fines ?? 0) + (r.latePenalty ?? 0) > 0 ? ` · −${money((r.fines ?? 0) + (r.latePenalty ?? 0))} jarima` : ''}
                     </div>
-                  </td>
-                  <td>
-                    <span className="payroll-hours">{fmtHours(displayMinutes(r, segment))}</span>
-                  </td>
-                  <td>
-                    <strong className="payroll-pay-strong">{money(displayPay(r, segment))}</strong>
-                    {(r.bonuses ?? 0) > 0 || (r.fines ?? 0) + (r.latePenalty ?? 0) > 0 ? (
-                      <div className="cell-muted">
-                        asosiy {money(r.earnedBase)}
-                        {(r.bonuses ?? 0) > 0 ? ` · +${money(r.bonuses)} bonus` : ''}
-                        {(r.fines ?? 0) + (r.latePenalty ?? 0) > 0 ? ` · −${money((r.fines ?? 0) + (r.latePenalty ?? 0))} jarima` : ''}
-                      </div>
-                    ) : null}
-                    {segment !== 'finished' && (r.remainingAmount ?? 0) !== (r.netPay ?? 0) ? (
-                      <div className="cell-muted">
-                        qoldiq {money(r.remainingAmount ?? 0)}
-                        {(r.paidAmount ?? 0) > 0 ? ` · berilgan ${money(r.paidAmount)}` : ''}
-                      </div>
-                    ) : null}
-                  </td>
-                  <td className="cell-nowrap">{displayDays(r, segment)}</td>
-                  {showBranchColumn && <td>{r.branchName || '—'}</td>}
-                </tr>
+                  ) : null}
+                  {segment !== 'finished' && (r.remainingAmount ?? 0) !== (r.netPay ?? 0) ? (
+                    <div className="cell-muted">
+                      qoldiq {money(r.remainingAmount ?? 0)}
+                      {(r.paidAmount ?? 0) > 0 ? ` · berilgan ${money(r.paidAmount)}` : ''}
+                    </div>
+                  ) : null}
+                </td>
+                <td className="cell-nowrap">{displayDays(r, segment)}</td>
+                {showBranchColumn && <td>{r.branchName || '—'}</td>}
+              </tr>
             ))}
+            {loading && !rows.length && (
+              <tr>
+                <td colSpan={showBranchColumn ? 8 : 7} className="empty empty--loading">Yuklanmoqda…</td>
+              </tr>
+            )}
             {!loading && !rows.length && (
               <tr>
                 <td colSpan={showBranchColumn ? 8 : 7} className="empty empty--state">
-                  Xodimlar topilmadi
+                  <div className="fin-empty">
+                    <strong>{filtersOn ? 'Bu filtr bo‘yicha xodim topilmadi' : 'Bu davr uchun xodimlar topilmadi'}</strong>
+                    {filtersOn && (
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={clearFilters}>Filtrlarni tozalash</button>
+                    )}
+                  </div>
                 </td>
               </tr>
             )}
@@ -443,7 +483,7 @@ export default function PayrollPage() {
         <StaffPayrollDetailModal
           orgId={orgId}
           staffId={detailTarget.staffId}
-          staffName={`${detailTarget.firstName} ${detailTarget.lastName}`}
+          staffName={formatPersonDisplay(detailTarget)}
           year={year}
           month={monthNum}
           onClose={() => setDetailTarget(null)}

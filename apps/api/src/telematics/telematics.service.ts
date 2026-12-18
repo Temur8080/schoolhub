@@ -759,7 +759,7 @@ export class TelematicsService {
                 liveLocation: true,
                 assignedVehicles: { select: { id: true, plateNumber: true }, take: 1 },
             },
-            orderBy: { firstName: 'asc' },
+            orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
         });
         const photoUserIds = await this.usersWithPhotos(
             organizationId,
@@ -958,7 +958,7 @@ export class TelematicsService {
             this.prisma.user.findMany({
                 where: await this.instructorScopeWhere(organizationId, user),
                 select: { id: true, firstName: true, lastName: true, phone: true },
-                orderBy: { firstName: 'asc' },
+                orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
             }),
             this.prisma.trainingRoute.findMany({
                 where: { organizationId, isActive: true },

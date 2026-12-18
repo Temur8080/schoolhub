@@ -210,6 +210,22 @@ Dastlabki reja:
   (“7-A o‘quvchisi 5-A darsida, joylashtirish yo‘q”). Admin bir tugma bilan joylashtirish yaratadi yoki
   o‘quvchini qaytaradi — maktab hozir hujjatlashtirmagan aralashishlarni ham shu topib beradi.
 
+### 3.5-bosqich — Vaqt bo‘yicha joylashtirish (bajarildi, 2026-12-19)
+
+Holat: 5-A da ona tili, shu vaqtda 6-A da rus tili; 5-A ning 10 o‘quvchisi (spec fani rus tili) 6-A rus tili darsiga
+o‘tadi, qolganlari ona tilida. Boshqa kunlardagi 5-A ona tili va 5-A ning o‘z rus tili darslariga ular qatnashadi.
+
+- `StudentSubjectPlacement.replacesSubjectId` (migratsiya `20261219120000_placement_replaces_subject`):
+  bo‘sh — fan butunlay boshqa sinfda (avvalgi xulq); to‘ldirilgan — faqat o‘z sinfida shu fan darsi bo‘lgan va
+  shu vaqtda tanlangan sinfda o‘sha fan darsi bo‘lgan vaqtlarda.
+- Yagona qoida `lessonAt` (`roster.service.ts`): o‘quvchi har vaqtda bitta darsda. Joylashtirilgan dars bilan
+  bir vaqtdagi o‘z sinfi darsidan avtomatik chiqadi (avval ikki ro‘yxatda turardi → “kelmadi” SMS xavfi).
+- Dars ro‘yxati endi vaqtga bog‘liq: davomat varag‘i, kunlik sonlar, kamera `room-lesson`, o‘quvchi/ota-ona jadvali.
+  Chorak baholari — vaqt bo‘yicha borganlarni o‘z sinfi qo‘yadi.
+- UI: “Qachon” tanlovi — “Fanning hamma darslari” / “Faqat o‘z sinfida «Ona tili» vaqtida”; vaqtlar jadvalda mos
+  kelmasa ogohlantirish.
+- Sinov: lokal demo’da 17 ta tekshiruv (5-A/7-A), tozalandi.
+
 ### 4-bosqich — G‘ayrat ma’lumotlarini tozalash
 - Maktabdan ro‘yxat: qaysi o‘quvchi, qaysi fan, qaysi sinf bilan → joylashtirishlar (Excel import yoki
   ommaviy qo‘shish).

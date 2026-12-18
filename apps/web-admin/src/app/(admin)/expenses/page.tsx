@@ -1,23 +1,26 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { api, getUser } from '@/lib/api';
-import { PageHeader } from '@/components/ui/PageHeader';
-import { DataTable } from '@/components/ui/DataTable';
+import { FilterSelect, PageHeader, Panel, SearchInput, Toolbar, type HeaderStat, type HeaderTab } from '@/components/ui/PageHeader';
+import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
 import { RowActions } from '@/components/ui/RowActions';
 import { FormSection, FormRow, Modal } from '@/components/ui/Modal';
+import { PeriodRange } from '@/components/ui/MonthSwitcher';
+import { StaffPayPanel, type StaffPayRow, type StaffPayoutItem } from '@/components/StaffPayPanel';
 import { useBranchContext } from '@/lib/branch-context';
-import { AreaLineChart, DonutChart, HorizontalBars, formatSom } from '@/components/charts/Charts';
-import { downloadCsv, formatDateTime, formatMonthUz, localMonthValue, monthRange } from '@/lib/csv';
-import { ReportMonthPicker, defaultMonthRange } from '@/components/ReportMonthPicker';
+import { AreaLineChart, DonutChart, formatSom } from '@/components/charts/Charts';
+import { downloadXlsx, formatDate, formatDateTime, formatMonthUz, localMonthValue, monthRange } from '@/lib/csv';
 import { Permission, hasPermission } from '@/lib/permissions';
 import { MoneyInput } from '@/components/ui/FormattedInputs';
 import { formatMoney, formatPercentDelta } from '@/lib/format';
-import { formatPersonName } from '@/lib/format-text';
+import { formatPersonDisplay, formatPersonName } from '@/lib/format-text';
 import { ToolbarDownloadButton } from '@/components/ui/ToolbarIcons';
+import '../payments/payments2.css';
 
 type ExpenseSource = 'MANUAL' | 'VEHICLE_SERVICE' | 'PAYROLL';
-type Tab = 'list' | 'analysis';
+type Tab = 'list' | 'analysis' | 'payroll';
 
 interface ExpenseItem {
   id: string;
@@ -36,29 +39,15 @@ interface ExpenseItem {
   canEdit: boolean;
   quantityM3?: number | null;
   fuelLocationId?: string | null;
-  fuelLocationName?: string | null;
-  prepaidUsedM3?: number | null;
 }
 
-interface FuelPrepaidBalance {
-  purchasedM3: number;
-  usedM3: number;
-  remainingM3: number;
-  amount: number;
-  unitPrice: number;
-}
-
-interface FuelLocOption {
-  id: string;
-  name: string;
-}
+interface FuelPrepaidBalance { purchasedM3: number; usedM3: number; remainingM3: number }
+interface FuelLocOption { id: string; name: string }
 
 interface Summary {
   totalAmount: number;
   totalCount: number;
-  averageAmount: number;
   previousAmount: number;
-  previousCount: number;
   deltaPercent: number | null;
   byCategory: Array<{ category: string; count: number; amount: number }>;
   bySource: Array<{ source: string; count: number; amount: number }>;
@@ -67,216 +56,165 @@ interface Summary {
 }
 
 const CATEGORIES: Array<{ value: string; label: string; color: string }> = [
+  { value: 'SALARY', label: 'Ish haqi', color: 'var(--primary)' },
   { value: 'RENT', label: 'Ijara', color: '#6366f1' },
   { value: 'UTILITIES', label: 'Kommunal', color: '#0ea5e9' },
-  { value: 'OFFICE', label: 'Ofis', color: '#8b5cf6' },
-  { value: 'MARKETING', label: 'Reklama', color: '#f59e0b' },
-  { value: 'TAX', label: 'Soliq', color: '#ef4444' },
   { value: 'FUEL', label: 'Yoqilg‘i', color: '#f97316' },
   { value: 'MAINTENANCE', label: 'Ta’mir / xizmat', color: '#14b8a6' },
-  { value: 'SALARY', label: 'Ish haqi', color: '#2563eb' },
-  { value: 'OTHER', label: 'Boshqa', color: '#64748b' },
+  { value: 'OFFICE', label: 'Ofis', color: '#8b5cf6' },
+  { value: 'MARKETING', label: 'Reklama', color: 'var(--warning)' },
+  { value: 'TAX', label: 'Soliq', color: 'var(--danger)' },
+  { value: 'OTHER', label: 'Boshqa', color: 'var(--text-muted)' },
 ];
-
-const METHODS: Array<{ value: string; label: string }> = [
+const METHODS = [
   { value: 'CASH', label: 'Naqd' },
   { value: 'CARD', label: 'Karta' },
   { value: 'TRANSFER', label: 'O‘tkazma' },
   { value: 'OTHER', label: 'Boshqa' },
 ];
-
-const SOURCES: Array<{ value: string; label: string }> = [
-  { value: 'MANUAL', label: 'Qo‘lda' },
+const SOURCES = [
+  { value: 'MANUAL', label: 'Qo‘lda kiritilgan' },
   { value: 'VEHICLE_SERVICE', label: 'Avtoservis' },
   { value: 'PAYROLL', label: 'Ish haqi' },
 ];
+const CATEGORY_LABELS: Record<string, string> = Object.fromEntries(CATEGORIES.map((c) => [c.value, c.label]));
+const CATEGORY_COLORS: Record<string, string> = Object.fromEntries(CATEGORIES.map((c) => [c.value, c.color]));
+const METHOD_LABELS: Record<string, string> = { ...Object.fromEntries(METHODS.map((m) => [m.value, m.label])), UNKNOWN: 'Ko‘rsatilmagan' };
+const SOURCE_LABELS: Record<string, string> = Object.fromEntries(SOURCES.map((s) => [s.value, s.label]));
+const STAFF_PAY_ROLES = ['DIRECTOR', 'MODERATOR', 'ACCOUNTANT'];
 
-const CATEGORY_LABELS = Object.fromEntries(CATEGORIES.map((c) => [c.value, c.label]));
-const CATEGORY_COLORS = Object.fromEntries(CATEGORIES.map((c) => [c.value, c.color]));
-const METHOD_LABELS: Record<string, string> = {
-  ...Object.fromEntries(METHODS.map((m) => [m.value, m.label])),
-  UNKNOWN: 'Ko‘rsatilmagan',
-};
-const SOURCE_LABELS = Object.fromEntries(SOURCES.map((s) => [s.value, s.label]));
+const EMPTY_FORM = { category: 'OTHER', title: '', description: '', amount: '', paymentMethod: 'CASH', spentAt: '', branchId: '', quantityM3: '', fuelLocationId: '' };
 
-const EMPTY_FORM = {
-  category: 'OTHER',
-  title: '',
-  description: '',
-  amount: '',
-  paymentMethod: 'CASH',
-  spentAt: '',
-  branchId: '',
-  quantityM3: '',
-  fuelLocationId: '',
-};
-
-function exactSom(value: number) {
-  return formatMoney(value);
-}
-
-function periodLabel(month: string, from: string, to: string) {
-  const full = monthRange(month);
-  if (from === full.from && to === full.to) return formatMonthUz(month);
-  const fmt = (ymd: string) => `${ymd.slice(8, 10)}.${ymd.slice(5, 7)}.${ymd.slice(0, 4)}`;
-  if (from === to) return fmt(from);
-  return `${fmt(from)} – ${fmt(to)}`;
-}
-
-function personName(person?: { firstName: string; lastName: string } | null) {
-  if (!person) return '';
-  return formatPersonName(`${person.lastName} ${person.firstName}`.trim());
-}
+const m3 = (v: number) => Number(v).toLocaleString('ru-RU', { maximumFractionDigits: 1 });
+const personName = (p?: { firstName: string; lastName: string } | null) => (p ? formatPersonName(`${p.lastName} ${p.firstName}`.trim()) : '');
 
 export default function ExpensesPage() {
   const user = getUser();
   const orgId = user?.organizationId;
   const canSeeIncome = hasPermission(user?.permissions ?? [], Permission.PAYMENTS_MANAGE);
+  const canStaffPay = STAFF_PAY_ROLES.includes(user?.role ?? '');
   const { activeBranchId, branches, createBranchId, showBranchColumn } = useBranchContext();
+  const router = useRouter();
+  const searchParams = useSearchParams();
 
-  const [month, setMonth] = useState(localMonthValue);
-  const [rangeFrom, setRangeFrom] = useState(() => monthRange(localMonthValue()).from);
-  const [rangeTo, setRangeTo] = useState(() => monthRange(localMonthValue()).to);
+  const [tab, setTab] = useState<Tab>(() => (searchParams.get('tab') === 'payroll' && canStaffPay ? 'payroll' : 'list'));
+  /** Kunlar oralig'i (YYYY-MM-DD), standart — joriy oy. */
+  const [range, setRange] = useState(() => monthRange(localMonthValue()));
+  const { from, to } = range;
+  const periodLabel = `${formatDate(from)} – ${formatDate(to)}`;
+  // Ish haqi oylik: davr oxiridagi oy olinadi
+  const month = to.slice(0, 7);
   const [category, setCategory] = useState('');
   const [source, setSource] = useState('');
   const [method, setMethod] = useState('');
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
-  const [tab, setTab] = useState<Tab>('list');
-
-  const from = rangeFrom;
-  const to = rangeTo;
-  const period = useMemo(() => periodLabel(month, from, to), [month, from, to]);
-  const isFullMonth = from === monthRange(month).from && to === monthRange(month).to;
 
   const [items, setItems] = useState<ExpenseItem[]>([]);
   const [total, setTotal] = useState(0);
+  const [totalAmount, setTotalAmount] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [income, setIncome] = useState<number | null>(null);
+  const [metan, setMetan] = useState<FuelPrepaidBalance | null>(null);
+  const [fuelLocations, setFuelLocations] = useState<FuelLocOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
+
+  const [payMode, setPayMode] = useState<'balances' | 'payouts'>('balances');
+  const [staffRows, setStaffRows] = useState<StaffPayRow[]>([]);
+  const [staffPayouts, setStaffPayouts] = useState<StaffPayoutItem[]>([]);
+  const [staffRemaining, setStaffRemaining] = useState<number | null>(null);
+  const [staffLoading, setStaffLoading] = useState(false);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<ExpenseItem | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [modalError, setModalError] = useState('');
-  const [metanBalance, setMetanBalance] = useState<FuelPrepaidBalance | null>(null);
-  const [fuelLocations, setFuelLocations] = useState<FuelLocOption[]>([]);
 
-  const filtersOn = Boolean(category || source || method || debouncedSearch);
+  const branchParam = activeBranchId ? `&branchId=${encodeURIComponent(activeBranchId)}` : '';
 
   useEffect(() => {
     const t = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
     return () => window.clearTimeout(t);
   }, [search]);
 
-  const loadMetanBalance = useCallback(() => {
-    if (!orgId) return;
-    const params = new URLSearchParams();
-    if (activeBranchId) params.set('branchId', activeBranchId);
-    const q = params.toString() ? `?${params}` : '';
-    api<FuelPrepaidBalance>(`/organizations/${orgId}/fuel-prepaid/balance${q}`)
-      .then(setMetanBalance)
-      .catch(() => setMetanBalance(null));
-  }, [orgId, activeBranchId]);
-
   const loadSummary = useCallback(() => {
     if (!orgId) return;
-    const params = new URLSearchParams({ from, to });
-    if (activeBranchId) params.set('branchId', activeBranchId);
-    const summaryReq = api<Summary>(`/organizations/${orgId}/expenses/summary?${params}`);
-    const incomeReq = canSeeIncome
-      ? api<{ completedAmount: number }>(`/organizations/${orgId}/payments/summary?${params}`).catch(() => null)
-      : Promise.resolve(null);
-    Promise.all([summaryReq, incomeReq])
-      .then(([sum, pay]) => {
-        setSummary(sum);
+    const q = `from=${from}&to=${to}${branchParam}`;
+    Promise.all([
+      api<Summary>(`/organizations/${orgId}/expenses/summary?${q}`),
+      canSeeIncome ? api<{ completedAmount: number }>(`/organizations/${orgId}/payments/summary?${q}`).catch(() => null) : Promise.resolve(null),
+      api<FuelPrepaidBalance>(`/organizations/${orgId}/fuel-prepaid/balance${activeBranchId ? `?branchId=${encodeURIComponent(activeBranchId)}` : ''}`).catch(() => null),
+    ])
+      .then(([s, pay, fuel]) => {
+        setSummary(s);
         setIncome(pay ? Number(pay.completedAmount) || 0 : null);
+        setMetan(fuel);
       })
-      .catch((e) => {
-        console.error(e);
-        setError(e instanceof Error ? e.message : 'Maʼlumot yuklanmadi');
-      });
-    loadMetanBalance();
-  }, [orgId, from, to, activeBranchId, canSeeIncome, loadMetanBalance]);
+      .catch((e) => setError(e instanceof Error ? e.message : 'Maʼlumot yuklanmadi'));
+  }, [orgId, from, to, branchParam, activeBranchId, canSeeIncome]);
 
-  useEffect(() => {
-    if (!orgId) return;
-    const params = new URLSearchParams();
-    if (activeBranchId) params.set('branchId', activeBranchId);
-    const q = params.toString() ? `?${params}` : '';
-    api<FuelLocOption[]>(`/organizations/${orgId}/telematics/fuel-locations${q}`)
-      .then((rows) => setFuelLocations((rows ?? []).map((r) => ({ id: r.id, name: r.name }))))
-      .catch(() => setFuelLocations([]));
-  }, [orgId, activeBranchId]);
-
-  const listParams = useCallback(
-    (pageNo: number, limit: number) => {
-      const params = new URLSearchParams({
-        from,
-        to,
-        page: String(pageNo),
-        limit: String(limit),
-      });
-      if (activeBranchId) params.set('branchId', activeBranchId);
-      if (category) params.set('category', category);
-      if (source) params.set('source', source);
-      if (method) params.set('method', method);
-      if (debouncedSearch) params.set('q', debouncedSearch);
-      return params;
-    },
-    [from, to, activeBranchId, category, source, method, debouncedSearch],
-  );
+  const listParams = useCallback((pageNo: number, limit: number) => {
+    const p = new URLSearchParams({ from, to, page: String(pageNo), limit: String(limit) });
+    if (activeBranchId) p.set('branchId', activeBranchId);
+    if (category) p.set('category', category);
+    if (source) p.set('source', source);
+    if (method) p.set('method', method);
+    if (debouncedSearch) p.set('q', debouncedSearch);
+    return p;
+  }, [from, to, activeBranchId, category, source, method, debouncedSearch]);
 
   const loadList = useCallback(() => {
     if (!orgId) return;
     setLoading(true);
-    setError('');
-    api<{ data: ExpenseItem[]; total: number; totalAmount: number; totalPages: number }>(
-      `/organizations/${orgId}/expenses?${listParams(page, 30)}`,
-    )
-      .then((res) => {
-        setItems(res.data ?? []);
-        setTotal(res.total ?? 0);
-        setTotalPages(res.totalPages ?? 1);
+    api<{ data: ExpenseItem[]; total: number; totalAmount: number; totalPages: number }>(`/organizations/${orgId}/expenses?${listParams(page, 30)}`)
+      .then((r) => {
+        setItems(r.data ?? []);
+        setTotal(r.total ?? 0);
+        setTotalAmount(r.totalAmount ?? 0);
+        setTotalPages(r.totalPages ?? 1);
       })
-      .catch((e) => {
-        setError(e instanceof Error ? e.message : 'Ro‘yxat yuklanmadi');
-        setItems([]);
-      })
+      .catch((e) => { setError(e instanceof Error ? e.message : 'Ro‘yxat yuklanmadi'); setItems([]); })
       .finally(() => setLoading(false));
   }, [orgId, listParams, page]);
 
-  useEffect(() => {
-    loadSummary();
-  }, [loadSummary]);
+  const loadStaff = useCallback(() => {
+    if (!orgId || !canStaffPay) return;
+    setStaffLoading(true);
+    const q = `year=${month.slice(0, 4)}&month=${Number(month.slice(5, 7))}${branchParam}`;
+    Promise.all([
+      api<{ totals?: { remainingAmount?: number }; rows: StaffPayRow[] }>(`/organizations/${orgId}/payroll?${q}`),
+      api<{ items: StaffPayoutItem[] }>(`/organizations/${orgId}/payroll/payouts?${q}`).catch(() => ({ items: [] as StaffPayoutItem[] })),
+    ])
+      .then(([report, payouts]) => {
+        const rows = report.rows ?? [];
+        setStaffRows(rows);
+        setStaffRemaining(report.totals?.remainingAmount ?? rows.reduce((s, r) => s + (r.remainingAmount ?? 0), 0));
+        setStaffPayouts(payouts.items ?? []);
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : 'Ish haqi yuklanmadi'))
+      .finally(() => setStaffLoading(false));
+  }, [orgId, canStaffPay, month, branchParam]);
+
+  useEffect(() => { loadSummary(); }, [loadSummary]);
+  useEffect(() => { loadList(); }, [loadList]);
+  useEffect(() => { loadStaff(); }, [loadStaff]);
+  useEffect(() => { setPage(1); }, [from, to, category, source, method, debouncedSearch, activeBranchId]);
 
   useEffect(() => {
-    loadList();
-  }, [loadList]);
-
-  useEffect(() => {
-    setPage(1);
-  }, [month, rangeFrom, rangeTo, category, source, method, debouncedSearch, activeBranchId]);
-
-  function applyRange({ month: nextMonth, from: nextFrom, to: nextTo }: { month: string; from: string; to: string }) {
-    setMonth(nextMonth);
-    setRangeFrom(nextFrom);
-    setRangeTo(nextTo);
-    setPage(1);
-  }
+    if (!orgId) return;
+    api<FuelLocOption[]>(`/organizations/${orgId}/telematics/fuel-locations${activeBranchId ? `?branchId=${encodeURIComponent(activeBranchId)}` : ''}`)
+      .then((rows) => setFuelLocations((rows ?? []).map((r) => ({ id: r.id, name: r.name }))))
+      .catch(() => setFuelLocations([]));
+  }, [orgId, activeBranchId]);
 
   function openCreate() {
     setEditing(null);
-    setForm({
-      ...EMPTY_FORM,
-      spentAt: new Date().toISOString().slice(0, 10),
-      branchId: createBranchId || activeBranchId || '',
-    });
+    setForm({ ...EMPTY_FORM, spentAt: new Date().toISOString().slice(0, 10), branchId: createBranchId || activeBranchId || '', category: category && category !== 'SALARY' ? category : 'OTHER' });
     setModalError('');
     setModalOpen(true);
   }
@@ -299,22 +237,21 @@ export default function ExpensesPage() {
     setModalOpen(true);
   }
 
+  // "+ Yangi" menyusidan (`?new=1`) yoki `?tab=payroll` bilan kelganda
+  useEffect(() => {
+    if (searchParams.get('new') !== '1' && !searchParams.get('tab')) return;
+    if (searchParams.get('new') === '1') openCreate();
+    router.replace('/expenses');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, router]);
+
   async function submitForm() {
     if (!orgId) return;
     const amount = Number(form.amount);
-    if (!form.title.trim()) {
-      setModalError('Sarlavha kiriting');
-      return;
-    }
-    if (!amount || amount <= 0) {
-      setModalError('Summani kiriting');
-      return;
-    }
+    if (!form.title.trim()) { setModalError('Nima uchun sarflanganini yozing'); return; }
+    if (!amount || amount <= 0) { setModalError('Summani kiriting'); return; }
     const quantityM3 = form.quantityM3.trim() ? Number(form.quantityM3) : null;
-    if (form.category === 'FUEL' && form.quantityM3.trim() && (!quantityM3 || quantityM3 <= 0)) {
-      setModalError('Metan hajmini to‘g‘ri kiriting (m³)');
-      return;
-    }
+    if (form.category === 'FUEL' && form.quantityM3.trim() && (!quantityM3 || quantityM3 <= 0)) { setModalError('Metan hajmini to‘g‘ri kiriting (m³)'); return; }
     setSaving(true);
     setModalError('');
     try {
@@ -335,16 +272,10 @@ export default function ExpensesPage() {
       }
       if (editing) {
         body.branchId = form.branchId || null;
-        await api(`/organizations/${orgId}/expenses/${editing.sourceId}`, {
-          method: 'PATCH',
-          body: JSON.stringify(body),
-        });
+        await api(`/organizations/${orgId}/expenses/${editing.sourceId}`, { method: 'PATCH', body: JSON.stringify(body) });
       } else {
         if (form.branchId) body.branchId = form.branchId;
-        await api(`/organizations/${orgId}/expenses`, {
-          method: 'POST',
-          body: JSON.stringify(body),
-        });
+        await api(`/organizations/${orgId}/expenses`, { method: 'POST', body: JSON.stringify(body) });
       }
       setModalOpen(false);
       loadList();
@@ -369,35 +300,26 @@ export default function ExpensesPage() {
 
   async function exportCsv() {
     if (!orgId) return;
+    if (tab === 'payroll') {
+      if (payMode === 'balances') {
+        downloadXlsx(`ish-haqi-qoldiq_${month}`, ['Xodim', 'Lavozim', 'Hisoblangan', 'Berilgan', 'Qoldiq'],
+          staffRows.map((r) => [formatPersonDisplay(r), r.position || r.role, Math.round(r.netPay ?? 0), Math.round(r.paidAmount ?? 0), Math.round(r.remainingAmount ?? 0)]));
+      } else {
+        downloadXlsx(`berilgan-ish-haqi_${month}`, ['Sana', 'Xodim', 'Summa', 'Usul', 'Izoh'],
+          staffPayouts.map((p) => [formatDateTime(p.paidAt), formatPersonDisplay(p), Math.round(p.amount), p.method, p.note ?? '']));
+      }
+      return;
+    }
     setExporting(true);
     try {
       const all: ExpenseItem[] = [];
-      let pageNo = 1;
-      let pages = 1;
-      do {
-        const res = await api<{ data: ExpenseItem[]; totalPages: number }>(
-          `/organizations/${orgId}/expenses?${listParams(pageNo, 200)}`,
-        );
-        all.push(...(res.data ?? []));
-        pages = res.totalPages ?? 1;
-        pageNo += 1;
-      } while (pageNo <= pages && pageNo <= 5);
-      downloadCsv(
-        `xarajatlar_${month}`,
-        ['Sana', 'Manba', 'Kategoriya', 'Sarlavha', 'Izoh', 'Summa', 'Usul', 'Filial', 'Bog‘lanish', 'Kim'],
-        all.map((i) => [
-          formatDateTime(i.spentAt),
-          SOURCE_LABELS[i.source] ?? i.source,
-          CATEGORY_LABELS[i.category] ?? i.category,
-          i.title,
-          i.description ?? '',
-          i.amount,
-          i.paymentMethod ? METHOD_LABELS[i.paymentMethod] ?? i.paymentMethod : '',
-          i.branchName ?? '',
-          i.refLabel ?? '',
-          personName(i.createdBy),
-        ]),
-      );
+      for (let pageNo = 1, pages = 1; pageNo <= pages && pageNo <= 5; pageNo += 1) {
+        const r = await api<{ data: ExpenseItem[]; totalPages: number }>(`/organizations/${orgId}/expenses?${listParams(pageNo, 200)}`);
+        all.push(...(r.data ?? []));
+        pages = r.totalPages ?? 1;
+      }
+      downloadXlsx(`xarajatlar_${from}_${to}`, ['Sana', 'Kategoriya', 'Xarajat', 'Izoh', 'Summa', 'Usul', 'Manba', 'Filial', 'Kim kiritgan'],
+        all.map((i) => [formatDateTime(i.spentAt), CATEGORY_LABELS[i.category] ?? i.category, i.title, i.description ?? '', i.amount, i.paymentMethod ? METHOD_LABELS[i.paymentMethod] ?? i.paymentMethod : '', SOURCE_LABELS[i.source] ?? i.source, i.branchName ?? '', personName(i.createdBy)]));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'CSV yuklanmadi');
     } finally {
@@ -405,204 +327,152 @@ export default function ExpensesPage() {
     }
   }
 
-  const delta = summary?.deltaPercent ?? null;
-  const net = income != null && summary ? income - summary.totalAmount : null;
-  const dayPoints = (summary?.byDay ?? []).map((d) => ({
-    label: String(Number(d.date.slice(8, 10))),
-    value: d.amount,
-  }));
-  const dayAmounts = useMemo(() => {
-    const map: Record<string, number> = {};
-    for (const d of summary?.byDay ?? []) {
-      if (d.date) map[d.date.slice(0, 10)] = d.amount;
-    }
-    return map;
-  }, [summary]);
+  const dayPoints = useMemo(() => (summary?.byDay ?? []).map((d) => ({ label: from.slice(0, 7) === to.slice(0, 7) ? String(Number(d.date.slice(8, 10))) : `${d.date.slice(8, 10)}.${d.date.slice(5, 7)}`, value: d.amount })), [summary, from, to]);
 
   if (!orgId) {
-    return <div className="card card-pad">Tashkilot topilmadi</div>;
+    return <PageShell><PageHeader title="Xarajatlar" description="Tashkilot topilmadi" /></PageShell>;
   }
 
+  const delta = summary?.deltaPercent ?? null;
+  const net = income != null && summary ? income - summary.totalAmount : null;
+  const filtersOn = Boolean(category || source || method || debouncedSearch);
+  const clearFilters = () => { setCategory(''); setSource(''); setMethod(''); setSearch(''); };
+  const dueStaff = staffRows.filter((r) => (r.remainingAmount ?? 0) > 0).length;
+
+  const stats: HeaderStat[] = [
+    {
+      label: 'Davr xarajati',
+      value: formatSom(summary?.totalAmount ?? 0),
+      hint: summary ? `${summary.totalCount} ta yozuv` : '…',
+      tone: 'danger',
+      active: tab === 'list' && !filtersOn,
+      onClick: () => { setTab('list'); clearFilters(); },
+    },
+    {
+      label: 'Oldingi davrga nisbatan',
+      value: delta == null ? '—' : formatPercentDelta(delta),
+      hint: delta == null ? 'taqqoslash uchun maʼlumot yo‘q' : `oldingi davr: ${formatSom(summary?.previousAmount ?? 0)}`,
+      tone: delta == null ? 'neutral' : delta > 0 ? 'warning' : 'success',
+      onClick: () => setTab('analysis'),
+    },
+  ];
+  if (net != null) {
+    stats.push({ label: 'Kirim − chiqim', value: formatSom(net), hint: `kirim: ${formatSom(income ?? 0)}`, tone: net < 0 ? 'danger' : 'success' });
+  }
+  if (canStaffPay) {
+    stats.push({
+      label: 'Berilmagan ish haqi',
+      value: staffRemaining == null ? '…' : formatSom(staffRemaining),
+      hint: staffRemaining == null ? '' : `${dueStaff} xodimga`,
+      tone: 'violet',
+      active: tab === 'payroll',
+      onClick: () => { setTab('payroll'); setPayMode('balances'); },
+    });
+  }
+  stats.push({
+    label: 'Metan qoldig‘i',
+    value: metan ? `${m3(metan.remainingM3)} m³` : '—',
+    hint: metan ? `ishlatilgan ${m3(metan.usedM3)} / ${m3(metan.purchasedM3)} m³` : 'oldindan to‘langan yoqilg‘i',
+    tone: 'info',
+  });
+
+  const tabs: HeaderTab<Tab>[] = [
+    { value: 'list', label: 'Ro‘yxat', count: summary ? total : null },
+    { value: 'analysis', label: 'Tahlil' },
+  ];
+  if (canStaffPay) tabs.push({ value: 'payroll', label: 'Ish haqi berish', count: staffRows.length ? dueStaff : null });
+
+  const categoryChips = summary?.byCategory ?? [];
+  const sumOf = summary?.totalAmount ?? 0;
+
   return (
-    <div>
+    <PageShell className="page-shell--expenses">
       <PageHeader
         title="Xarajatlar"
+        description={`${periodLabel} · barcha chiqimlar: qo‘lda kiritilgan, avtoservis va ish haqi`}
         actions={(
           <>
-            <ToolbarDownloadButton label="CSV yuklab olish" onClick={() => void exportCsv()} disabled={exporting || loading || !total} />
-            <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>
-              + Xarajat
+            <PeriodRange value={range} onChange={setRange} />
+            <ToolbarDownloadButton label="Excelga yuklab olish" onClick={() => void exportCsv()} disabled={exporting} />
+            <button type="button" className="btn btn-primary" onClick={openCreate}>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>
+              <span>Xarajat qo‘shish</span>
             </button>
           </>
         )}
-      >
-        <div className="page-head__stats page-head__stats--row">
-          <div className="page-head__stat">
-            <strong>{formatSom(summary?.totalAmount ?? 0)} so‘m</strong>
-            <span>{isFullMonth ? 'Oy jami' : 'Davr jami'} · {summary?.totalCount ?? 0} ta</span>
-          </div>
-          <div className="page-head__stat">
-            <strong className={delta == null ? undefined : delta > 0 ? 'exp-delta--up' : delta < 0 ? 'exp-delta--down' : undefined}>
-              {delta == null ? '—' : formatPercentDelta(delta)}
-            </strong>
-            <span>
-              {delta == null
-                ? (isFullMonth ? 'Oldingi oyga nisbatan' : 'Oldingi davrga nisbatan')
-                : `Xarajat oldingi ${isFullMonth ? 'oyga' : 'davrga'} nisbatan ${delta > 0 ? 'ko‘p' : delta < 0 ? 'kam' : 'teng'}`}
-            </span>
-          </div>
-          {income != null ? (
-            <div className="page-head__stat">
-              <strong>{formatSom(income)} so‘m</strong>
-              <span>Daromad · {isFullMonth ? 'shu oy' : 'shu davr'}</span>
-            </div>
-          ) : (
-            <div className="page-head__stat">
-              <strong>
-                {summary?.byCategory[0]
-                  ? CATEGORY_LABELS[summary.byCategory[0].category] ?? summary.byCategory[0].category
-                  : '—'}
-              </strong>
-              <span>Eng katta kategoriya</span>
-            </div>
-          )}
-          {net != null ? (
-            <div className="page-head__stat">
-              <strong className={net < 0 ? 'exp-delta--up' : undefined}>{formatSom(net)} so‘m</strong>
-              <span>Sof (daromad − xarajat)</span>
-            </div>
-          ) : (
-            <div className="page-head__stat">
-              <strong>{period}</strong>
-              <span>Davr</span>
-            </div>
-          )}
-          <div className="page-head__stat">
-            <strong>
-              {metanBalance
-                ? `${Number(metanBalance.remainingM3).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} m³`
-                : '—'}
-            </strong>
-            <span>
-              Metan qoldiq
-              {metanBalance
-                ? ` · ${Number(metanBalance.usedM3).toLocaleString('ru-RU', { maximumFractionDigits: 1 })}/${Number(metanBalance.purchasedM3).toLocaleString('ru-RU', { maximumFractionDigits: 1 })}`
-                : ''}
-            </span>
-          </div>
-        </div>
-      </PageHeader>
+        stats={stats}
+        tabs={tabs}
+        tab={tab}
+        onTab={setTab}
+      />
 
-      <div className="sch-toolbar" style={{ marginBottom: 12 }}>
-        <div className="sch-tabs" role="tablist" aria-label="Xarajat bo‘limlari">
-          <button type="button" role="tab" className={`sch-tab${tab === 'list' ? ' is-active' : ''}`} onClick={() => setTab('list')}>
-            Ro‘yxat{total ? ` (${total})` : ''}
-          </button>
-          <button type="button" role="tab" className={`sch-tab${tab === 'analysis' ? ' is-active' : ''}`} onClick={() => setTab('analysis')}>
-            Tahlil
-          </button>
-        </div>
-        <div className="sch-actions">
-          <ReportMonthPicker
-            value={month}
-            rangeFrom={rangeFrom}
-            rangeTo={rangeTo}
-            dayAmounts={Object.keys(dayAmounts).length ? dayAmounts : undefined}
-            ariaLabel="Davr (oy / kun)"
-            onRangeCommit={applyRange}
-            onRangeClear={() => {
-              const full = defaultMonthRange(month);
-              applyRange({ month, from: full.from, to: full.to });
-            }}
-          />
-        </div>
-      </div>
+      <PageBody>
+        {error && <div className="alert alert-error" style={{ marginBottom: 12 }} onClick={() => setError('')}>{error}</div>}
 
-      {error && <div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>}
-
-      {tab === 'list' && (
-        <div className="attendance-top__filters students-filters exp-filters" style={{ marginBottom: 10 }}>
-          <select className="select students-filter-select" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Kategoriya">
-            <option value="">Barcha kategoriya</option>
-            {CATEGORIES.map((c) => (
-              <option key={c.value} value={c.value}>{c.label}</option>
-            ))}
-          </select>
-          <select className="select students-filter-select" value={source} onChange={(e) => setSource(e.target.value)} aria-label="Manba">
-            <option value="">Barcha manba</option>
-            {SOURCES.map((s) => (
-              <option key={s.value} value={s.value}>{s.label}</option>
-            ))}
-          </select>
-          <select className="select students-filter-select" value={method} onChange={(e) => setMethod(e.target.value)} aria-label="To‘lov usuli">
-            <option value="">Barcha usul</option>
-            {METHODS.map((m) => (
-              <option key={m.value} value={m.value}>{m.label}</option>
-            ))}
-          </select>
-          <input
-            className="input students-filter-select exp-search"
-            type="search"
-            placeholder="Sarlavha, izoh, avtobus, xodim"
-            aria-label="Qidiruv"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          {filtersOn && (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => {
-                setCategory('');
-                setSource('');
-                setMethod('');
-                setSearch('');
-              }}
-            >
-              Tozalash
-            </button>
-          )}
-        </div>
-      )}
-
-      {tab === 'list' && (
-        <DataTable
-          footer={totalPages > 1 ? (
-            <div className="pay-pager" style={{ margin: 0, border: 'none', padding: 0 }}>
-              <button type="button" className="btn btn-secondary btn-sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Oldingi</button>
-              <span>{page} / {totalPages}</span>
-              <button type="button" className="btn btn-secondary btn-sm" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>Keyingi</button>
-            </div>
-          ) : undefined}
-        >
-          <thead>
-            <tr>
-              <th className="col-no">№</th>
-              <th>Sana</th>
-              <th>Xarajat</th>
-              <th>Kategoriya</th>
-              <th>Summa</th>
-              <th>Usul</th>
-              {showBranchColumn && <th>Filial</th>}
-              <th>Kim</th>
-              <th style={{ width: 100 }}>Amallar</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
+        {tab === 'list' && (
+          <DataTable
+            toolbar={(
+              <>
+                <Toolbar end={filtersOn ? <button type="button" className="tb__clear" onClick={clearFilters}>Filtrlarni tozalash</button> : undefined}>
+                  <SearchInput value={search} onChange={setSearch} placeholder="Nima uchun, izoh, avtobus, xodim…" />
+                  <FilterSelect label="Kategoriya" value={category} onChange={setCategory}>
+                    <option value="">Barchasi · {formatSom(sumOf)}</option>
+                    {categoryChips.map((c) => <option key={c.category} value={c.category}>{CATEGORY_LABELS[c.category] ?? c.category} · {formatSom(c.amount)}</option>)}
+                  </FilterSelect>
+                  <FilterSelect label="Manba" value={source} onChange={setSource}>
+                    <option value="">Barchasi</option>
+                    {SOURCES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                  </FilterSelect>
+                  <FilterSelect label="Usul" value={method} onChange={setMethod}>
+                    <option value="">Barchasi</option>
+                    {METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+                  </FilterSelect>
+                </Toolbar>
+              </>
+            )}
+            footer={(
+              <div className="pager">
+                <span className="pager__info">
+                  {total} ta yozuv · jami {formatMoney(totalAmount)}{loading ? ' · yuklanmoqda…' : ''}
+                </span>
+                {totalPages > 1 && (
+                  <div className="pager__controls" role="navigation" aria-label="Sahifalar">
+                    <button type="button" className="pager__btn" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} aria-label="Oldingi sahifa">←</button>
+                    <span className="pager__info">{page} / {totalPages}</span>
+                    <button type="button" className="pager__btn" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)} aria-label="Keyingi sahifa">→</button>
+                  </div>
+                )}
+              </div>
+            )}
+          >
+            <thead>
               <tr>
-                <td colSpan={showBranchColumn ? 9 : 8} className="empty empty--loading">Yuklanmoqda...</td>
+                <th className="col-no">№</th>
+                <th>Sana</th>
+                <th>Xarajat</th>
+                <th>Kategoriya</th>
+                <th className="num">Summa</th>
+                <th>Usul</th>
+                {showBranchColumn && <th>Filial</th>}
+                <th>Kim kiritgan</th>
+                <th style={{ width: 100 }} aria-label="Amallar" />
               </tr>
-            ) : items.length === 0 ? (
-              <tr>
-                <td colSpan={showBranchColumn ? 9 : 8} className="empty empty--state">
-                  {filtersOn
-                    ? 'Bu filtr bo‘yicha xarajat topilmadi'
-                    : `${period} uchun xarajat yo‘q`}
-                </td>
-              </tr>
-            ) : (
-              items.map((item, i) => (
+            </thead>
+            <tbody>
+              {loading && !items.length ? (
+                <tr><td colSpan={showBranchColumn ? 9 : 8} className="empty empty--loading">Yuklanmoqda…</td></tr>
+              ) : items.length === 0 ? (
+                <tr>
+                  <td colSpan={showBranchColumn ? 9 : 8} className="empty empty--state">
+                    <div className="fin-empty">
+                      <strong>{filtersOn ? 'Bu filtr bo‘yicha xarajat topilmadi' : `${periodLabel} uchun xarajat yo‘q`}</strong>
+                      {filtersOn
+                        ? <button type="button" className="btn btn-secondary btn-sm" onClick={clearFilters}>Filtrlarni tozalash</button>
+                        : <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>Xarajat qo‘shish</button>}
+                    </div>
+                  </td>
+                </tr>
+              ) : items.map((item, i) => (
                 <tr key={item.id}>
                   <td className="col-no">{(page - 1) * 30 + i + 1}</td>
                   <td className="cell-muted cell-date">{formatDateTime(item.spentAt)}</td>
@@ -612,143 +482,140 @@ export default function ExpensesPage() {
                       {SOURCE_LABELS[item.source] ?? item.source}
                       {item.refLabel ? ` · ${item.refLabel}` : ''}
                       {item.description ? ` · ${item.description}` : ''}
-                      {item.source === 'VEHICLE_SERVICE' && (
-                        <> · <Link href="/avtopark">Avtobuslar</Link></>
-                      )}
-                      {item.source === 'PAYROLL' && (
-                        <> · <Link href="/payroll">Ish haqi</Link></>
-                      )}
                     </div>
                   </td>
-                  <td>{CATEGORY_LABELS[item.category] ?? item.category}</td>
-                  <td className="cell-money">{exactSom(item.amount)}</td>
+                  <td>
+                    <span className="fin-cat">
+                      <span className="fin-cat__dot" style={{ background: CATEGORY_COLORS[item.category] ?? 'var(--text-muted)' }} aria-hidden />
+                      {CATEGORY_LABELS[item.category] ?? item.category}
+                    </span>
+                  </td>
+                  <td className="num cell-money">{formatMoney(item.amount)}</td>
                   <td className="cell-muted">{item.paymentMethod ? METHOD_LABELS[item.paymentMethod] ?? item.paymentMethod : '—'}</td>
                   {showBranchColumn && <td className="cell-muted">{item.branchName || '—'}</td>}
                   <td className="cell-muted">{personName(item.createdBy) || '—'}</td>
                   <td>
                     {item.canEdit ? (
-                      <RowActions
-                        onEdit={() => openEdit(item)}
-                        onDelete={() => removeItem(item)}
-                        confirmMessage={`«${item.title}» o‘chirilsinmi?`}
-                      />
+                      <RowActions onEdit={() => openEdit(item)} onDelete={() => void removeItem(item)} confirmMessage={`«${item.title}» o‘chirilsinmi?`} />
+                    ) : item.source === 'PAYROLL' ? (
+                      <Link href="/payroll" prefetch={false} className="badge badge-gray" title="Ish haqi bo‘limidan avtomatik">Ish haqi →</Link>
                     ) : (
-                      <span
-                        className="badge badge-gray"
-                        title={item.source === 'PAYROLL' ? 'Ish haqi bo‘limidan avtomatik — o‘sha yerda tahrirlanadi' : 'Avtoparkdan avtomatik — o‘sha yerda tahrirlanadi'}
-                      >
-                        Avtomatik
-                      </span>
+                      <Link href="/avtopark" prefetch={false} className="badge badge-gray" title="Avtoparkdan avtomatik">Avtopark →</Link>
                     )}
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </DataTable>
-      )}
+              ))}
+            </tbody>
+          </DataTable>
+        )}
 
-      {tab === 'analysis' && (
-        <div className="pay-stack">
-          <section className="card card-pad">
-            <h2 style={{ margin: '0 0 16px', fontSize: 16 }}>Kunlik chiqim</h2>
-            {dayPoints.every((p) => p.value === 0) ? (
-              <div className="empty empty--state">Bu davrda xarajat yo‘q</div>
-            ) : (
-              <AreaLineChart points={dayPoints} color="#2563eb" height={200} />
-            )}
-          </section>
-          <section className="pay-grid pay-grid--2">
-            <div className="card card-pad">
-              <h2 style={{ margin: '0 0 16px', fontSize: 16 }}>Kategoriya</h2>
-              {(summary?.byCategory.length ?? 0) === 0 ? (
-                <div className="empty empty--state">Maʼlumot yo‘q</div>
-              ) : (
-                <>
+        {tab === 'analysis' && (
+          <div className="fin-stack">
+            <Panel title="Kunlik chiqim" sub={`${periodLabel} · kunlar kesimida`}>
+              {dayPoints.every((p) => p.value === 0)
+                ? <div className="fin-empty"><strong>Bu oyda xarajat yo‘q</strong></div>
+                : <AreaLineChart points={dayPoints} color="var(--danger)" height={200} />}
+            </Panel>
+            <div className="grid-main-side">
+              <Panel title="Kategoriyalar" sub="bosilsa — ro‘yxat shu kategoriya bo‘yicha ochiladi">
+                {categoryChips.length === 0 ? <div className="fin-empty"><strong>Maʼlumot yo‘q</strong></div> : (
+                  <ul className="fin-bars">
+                    {categoryChips.map((c) => {
+                      const share = sumOf ? Math.round((c.amount / sumOf) * 100) : 0;
+                      return (
+                        <li key={c.category}>
+                          <button type="button" onClick={() => { setCategory(c.category); setTab('list'); }}>
+                            <span className="fin-bars__name"><span className="fin-cat__dot" style={{ background: CATEGORY_COLORS[c.category] ?? 'var(--text-muted)' }} aria-hidden />{CATEGORY_LABELS[c.category] ?? c.category}</span>
+                            <span className="fin-bars__track"><span style={{ width: `${share}%`, background: CATEGORY_COLORS[c.category] ?? 'var(--text-muted)' }} /></span>
+                            <span className="fin-bars__pct">{share}%</span>
+                            <b>{formatMoney(c.amount)}</b>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </Panel>
+              <Panel title="Ulush" sub={`${categoryChips.length} ta kategoriya`}>
+                {categoryChips.length === 0 ? <div className="fin-empty"><strong>Maʼlumot yo‘q</strong></div> : (
                   <DonutChart
-                    centerValue={formatSom(summary?.totalAmount ?? 0)}
+                    centerValue={formatSom(sumOf)}
                     centerLabel="jami"
-                    slices={(summary?.byCategory ?? []).map((c) => ({
-                      label: CATEGORY_LABELS[c.category] ?? c.category,
-                      value: c.amount,
-                      color: CATEGORY_COLORS[c.category] ?? '#64748b',
-                    }))}
+                    slices={categoryChips.map((c) => ({ label: CATEGORY_LABELS[c.category] ?? c.category, value: c.amount, color: CATEGORY_COLORS[c.category] ?? 'var(--text-muted)' }))}
                   />
-                  <div style={{ marginTop: 16 }}>
-                    <HorizontalBars
-                      color="#2563eb"
-                      items={(summary?.byCategory ?? []).map((c) => ({
-                        label: CATEGORY_LABELS[c.category] ?? c.category,
-                        value: c.amount,
-                        hint: `${formatSom(c.amount)} · ${c.count}`,
-                      }))}
-                    />
-                  </div>
-                </>
-              )}
+                )}
+              </Panel>
             </div>
-            <div className="card card-pad">
-              <h2 style={{ margin: '0 0 16px', fontSize: 16 }}>Manba va usul</h2>
-              <ul className="pay-stat-list">
-                {(summary?.bySource ?? []).map((s) => (
-                  <li key={s.source}>
-                    <span>{SOURCE_LABELS[s.source] ?? s.source}</span>
-                    <em>{s.count} ta</em>
-                    <b>{exactSom(s.amount)}</b>
-                  </li>
-                ))}
-                {(summary?.byMethod ?? []).map((m) => (
-                  <li key={m.method}>
-                    <span>{METHOD_LABELS[m.method] ?? m.method}</span>
-                    <em>{m.count} ta</em>
-                    <b>{exactSom(m.amount)}</b>
-                  </li>
-                ))}
-                {(summary?.bySource.length ?? 0) === 0 && <li><span>Maʼlumot yo‘q</span></li>}
-              </ul>
+            <div className="grid-2">
+              <Panel title="Qayerdan kelgan" sub="manba bo‘yicha">
+                <ul className="fin-list">
+                  {(summary?.bySource ?? []).map((s) => (
+                    <li key={s.source}><span>{SOURCE_LABELS[s.source] ?? s.source}</span><em>{s.count} ta</em><b>{formatMoney(s.amount)}</b></li>
+                  ))}
+                  {(summary?.bySource.length ?? 0) === 0 && <li><span>Maʼlumot yo‘q</span></li>}
+                </ul>
+              </Panel>
+              <Panel title="To‘lov usuli" sub="naqd, karta, o‘tkazma">
+                <ul className="fin-list">
+                  {(summary?.byMethod ?? []).map((m) => (
+                    <li key={m.method}><span>{METHOD_LABELS[m.method] ?? m.method}</span><em>{m.count} ta</em><b>{formatMoney(m.amount)}</b></li>
+                  ))}
+                  {(summary?.byMethod.length ?? 0) === 0 && <li><span>Maʼlumot yo‘q</span></li>}
+                </ul>
+              </Panel>
             </div>
-          </section>
-        </div>
-      )}
+          </div>
+        )}
+
+        {tab === 'payroll' && canStaffPay && (
+          <StaffPayPanel
+            orgId={orgId}
+            year={Number(month.slice(0, 4))}
+            month={Number(month.slice(5, 7))}
+            monthLabel={formatMonthUz(month)}
+            branchId={activeBranchId || undefined}
+            rows={staffRows}
+            payouts={staffPayouts}
+            loading={staffLoading}
+            mode={payMode}
+            toolbarExtra={(
+              <div className="fin-seg" role="tablist" aria-label="Ish haqi ko‘rinishi">
+                <button type="button" role="tab" aria-selected={payMode === 'balances'} className={`fin-seg__btn${payMode === 'balances' ? ' is-active' : ''}`} onClick={() => setPayMode('balances')}>Qoldiqlar</button>
+                <button type="button" role="tab" aria-selected={payMode === 'payouts'} className={`fin-seg__btn${payMode === 'payouts' ? ' is-active' : ''}`} onClick={() => setPayMode('payouts')}>Berilganlar · {staffPayouts.length}</button>
+              </div>
+            )}
+            onChanged={() => { loadStaff(); loadSummary(); loadList(); }}
+          />
+        )}
+      </PageBody>
 
       {modalOpen && (
         <Modal
           title={editing ? 'Xarajatni tahrirlash' : 'Yangi xarajat'}
-          subtitle="Avtoservis va ish haqi o‘z bo‘limidan keladi. Bu yerda qo‘lda kiritilgan chiqim saqlanadi."
+          subtitle="Ish haqi va avtoservis xarajatlari o‘z bo‘limidan avtomatik keladi."
           onClose={() => setModalOpen(false)}
           footer={(
             <>
               <button type="button" className="btn btn-secondary" onClick={() => setModalOpen(false)} disabled={saving}>Bekor</button>
-              <button type="button" className="btn btn-primary" onClick={() => void submitForm()} disabled={saving}>
-                {saving ? 'Saqlanmoqda...' : 'Saqlash'}
-              </button>
+              <button type="button" className="btn btn-primary" onClick={() => void submitForm()} disabled={saving}>{saving ? 'Saqlanmoqda…' : 'Saqlash'}</button>
             </>
           )}
         >
           {modalError && <div className="alert alert-error">{modalError}</div>}
-          <FormSection title="Asosiy">
+          <FormSection title="Kategoriya">
+            <div className="fin-seg" role="radiogroup" aria-label="Kategoriya">
+              {CATEGORIES.filter((c) => c.value !== 'SALARY').map((c) => (
+                <button key={c.value} type="button" role="radio" aria-checked={form.category === c.value} className={`fin-seg__btn${form.category === c.value ? ' is-active' : ''}`} onClick={() => setForm((f) => ({ ...f, category: c.value }))}>
+                  {c.label}
+                </button>
+              ))}
+            </div>
+          </FormSection>
+          <FormSection title="Maʼlumot">
             <FormRow>
               <div>
-                <label className="field-label">Kategoriya</label>
-                <select className="select" value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}>
-                  {CATEGORIES.filter((c) => c.value !== 'SALARY').map((c) => (
-                    <option key={c.value} value={c.value}>{c.label}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="field-label">To‘lov usuli</label>
-                <select className="select" value={form.paymentMethod} onChange={(e) => setForm((f) => ({ ...f, paymentMethod: e.target.value }))}>
-                  {METHODS.map((m) => (
-                    <option key={m.value} value={m.value}>{m.label}</option>
-                  ))}
-                </select>
-              </div>
-            </FormRow>
-            <FormRow>
-              <div>
-                <label className="field-label">Sarlavha</label>
-                <input className="input" value={form.title} maxLength={200} onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} />
+                <label className="field-label">Nima uchun</label>
+                <input className="input" value={form.title} maxLength={200} placeholder="Masalan: dekabr ijarasi" onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} />
               </div>
               <div>
                 <label className="field-label">Summa (so‘m)</label>
@@ -759,28 +626,14 @@ export default function ExpensesPage() {
               <FormRow>
                 <div>
                   <label className="field-label">Metan hajmi (m³)</label>
-                  <input
-                    className="input"
-                    type="number"
-                    min={0}
-                    step="0.1"
-                    value={form.quantityM3}
-                    onChange={(e) => setForm((f) => ({ ...f, quantityM3: e.target.value }))}
-                    placeholder="Masalan: 100"
-                  />
+                  <input className="input" type="number" min={0} step="0.1" value={form.quantityM3} placeholder="Masalan: 100" onChange={(e) => setForm((f) => ({ ...f, quantityM3: e.target.value }))} />
                   <small className="field-hint">Oldindan to‘langan metan — keyin servisda avtobuslarga taqsimlanadi</small>
                 </div>
                 <div>
-                  <label className="field-label">Quyish shaxobchasi</label>
-                  <select
-                    className="select"
-                    value={form.fuelLocationId}
-                    onChange={(e) => setForm((f) => ({ ...f, fuelLocationId: e.target.value }))}
-                  >
+                  <label className="field-label">Quyish shoxobchasi</label>
+                  <select className="select" value={form.fuelLocationId} onChange={(e) => setForm((f) => ({ ...f, fuelLocationId: e.target.value }))}>
                     <option value="">Tanlanmagan</option>
-                    {fuelLocations.map((loc) => (
-                      <option key={loc.id} value={loc.id}>{loc.name}</option>
-                    ))}
+                    {fuelLocations.map((loc) => <option key={loc.id} value={loc.id}>{loc.name}</option>)}
                   </select>
                 </div>
               </FormRow>
@@ -790,32 +643,29 @@ export default function ExpensesPage() {
                 <label className="field-label">Sana</label>
                 <input className="input" type="date" value={form.spentAt} onChange={(e) => setForm((f) => ({ ...f, spentAt: e.target.value }))} />
               </div>
-              {branches.length > 1 ? (
-                <div>
-                  <label className="field-label">Filial</label>
-                  <select className="select" value={form.branchId} onChange={(e) => setForm((f) => ({ ...f, branchId: e.target.value }))}>
-                    <option value="">Butun tashkilot</option>
-                    {branches.map((b) => (
-                      <option key={b.id} value={b.id}>{b.name}</option>
-                    ))}
-                  </select>
-                </div>
-              ) : (
-                <div>
-                  <label className="field-label">Izoh</label>
-                  <input className="input" value={form.description} maxLength={2000} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
-                </div>
-              )}
+              <div>
+                <label className="field-label">To‘lov usuli</label>
+                <select className="select" value={form.paymentMethod} onChange={(e) => setForm((f) => ({ ...f, paymentMethod: e.target.value }))}>
+                  {METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+                </select>
+              </div>
             </FormRow>
             {branches.length > 1 && (
               <div>
-                <label className="field-label">Izoh</label>
-                <textarea className="input" rows={3} value={form.description} maxLength={2000} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
+                <label className="field-label">Filial</label>
+                <select className="select" value={form.branchId} onChange={(e) => setForm((f) => ({ ...f, branchId: e.target.value }))}>
+                  <option value="">Butun tashkilot</option>
+                  {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                </select>
               </div>
             )}
+            <div>
+              <label className="field-label">Izoh (ixtiyoriy)</label>
+              <textarea className="input" rows={2} value={form.description} maxLength={2000} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
+            </div>
           </FormSection>
         </Modal>
       )}
-    </div>
+    </PageShell>
   );
 }

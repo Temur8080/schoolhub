@@ -1,0 +1,87 @@
+/* Elektron jurnal — Glass v2 */
+
+.att-panel { overflow: hidden; }
+.att-panel > .tb { border-bottom: 1px solid var(--border); }
+
+.att-date {
+  display: inline-flex;
+  align-items: center;
+  height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  overflow: hidden;
+}
+.att-date__nav {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.att-date__nav:hover:not(:disabled) { color: var(--primary-strong); background: var(--primary-soft); }
+.att-date__nav:disabled { opacity: 0.35; cursor: default; }
+.att-date__input {
+  height: 100%;
+  padding: 0 8px;
+  border: 0;
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  outline: none;
+}
+
+.att-period { display: inline-flex; flex-direction: column; font-size: 11.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.att-period b { font-size: 14px; color: var(--text); }
+
+.att-subject { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; }
+.att-subject::before {
+  content: '';
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--subject);
+}
+
+.att-row--todo > td:first-child { box-shadow: inset 3px 0 0 var(--warning); }
+
+.att-mark { display: flex; flex-direction: column; gap: 6px; min-width: 170px; }
+.att-mark__bar { height: 6px; border-radius: 999px; background: var(--danger-soft); overflow: hidden; }
+.att-mark__bar > span { display: block; height: 100%; border-radius: inherit; background: var(--success); }
+.att-mark__chips { display: flex; gap: 5px; flex-wrap: wrap; }
+
+.att-scroll { overflow-x: auto; padding: 4px 0 0; }
+.att-scroll .table th,
+.att-scroll .table td { white-space: nowrap; }
+
+.att-empty {
+  padding: 48px 16px;
+  color: var(--text-muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+.att-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-2) 60%, transparent);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.att-legend b { color: var(--text); margin-right: 3px; }
+.att-legend__note { color: var(--text-faint); }
+
+@media (max-width: 720px) {
+  .att-mark { min-width: 0; }
+}

@@ -1,4 +1,5 @@
 'use client';
+import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
@@ -214,7 +215,7 @@ export default function StaffScheduleModal({ orgId, staffId, staffName, onClose,
             setSaving(null);
         }
     }
-    return (<div className="modal-overlay" onClick={onClose} role="presentation">
+    return (createPortal(<div className="modal-overlay" onClick={onClose} role="presentation">
       <div className="modal-panel work-schedule-modal work-schedule-modal--wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="work-schedule-title">
         <div className="modal-header">
           <div className="work-schedule-modal__title-row">
@@ -293,5 +294,5 @@ export default function StaffScheduleModal({ orgId, staffId, staffName, onClose,
           </button>
         </div>
       </div>
-    </div>);
+    </div>, document.body));
 }

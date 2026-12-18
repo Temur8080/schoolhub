@@ -1,8 +1,8 @@
-import { Controller, Post, Body, Get, UseGuards } from '@nestjs/common';
+import { Controller, Post, Body, Get, Patch, UseGuards } from '@nestjs/common';
 import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
-import { RequestOtpDto, VerifyOtpDto, OneIdCallbackDto, LoginDto } from './auth.dto';
+import { RequestOtpDto, VerifyOtpDto, OneIdCallbackDto, LoginDto, UpdateAvatarDto } from './auth.dto';
 import { Public } from '../common/decorators';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { CurrentUser, JwtPayload } from '../common/current-user.decorator';
@@ -59,5 +59,16 @@ export class AuthController {
     @CurrentUser()
     user: JwtPayload) {
         return this.authService.getProfile(user.sub);
+    }
+    @UseGuards(JwtAuthGuard)
+    @Patch('me/avatar')
+    @ApiBearerAuth()
+    @ApiOperation({ summary: 'Panel avatarini yangilash yoki o\'chirish (yuz shart emas)' })
+    updateAvatar(
+    @CurrentUser()
+    user: JwtPayload,
+    @Body()
+    dto: UpdateAvatarDto) {
+        return this.authService.updateAvatar(user.sub, dto.avatarBase64);
     }
 }

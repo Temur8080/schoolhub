@@ -1,0 +1,602 @@
+/* =====================================================================
+ * Sahifa tuzilmasi (Glass v2): sarlavha, ko'rsatkichlar, tablar, panel, toolbar
+ * ===================================================================== */
+
+.main-inner { padding-top: 22px; }
+
+.page-shell { gap: 18px; }
+
+/* ---------- PageHeader v2 ---------- */
+.ph { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+.ph__row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.ph__titles { min-width: 0; }
+
+.ph__eyebrow {
+  margin-bottom: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.ph__title {
+  margin: 0;
+  font-size: clamp(22px, 2.1vw, 28px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  color: var(--text);
+}
+
+.ph__desc { margin: 6px 0 0; font-size: 14px; color: var(--text-muted); }
+
+.ph__actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ph__extra:empty { display: none; }
+
+/* Eski sarlavha bloklari ham yangi ko'rinishda (karta emas, fon ustida) */
+.page-head.attendance-top,
+.attendance-top.page-head {
+  padding: 0 !important;
+  background: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  border-radius: 0 !important;
+}
+
+.attendance-top__title,
+.page-head__title h1 {
+  font-size: clamp(22px, 2.1vw, 28px) !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.03em !important;
+}
+
+.page-desc { font-size: 14px; color: var(--text-muted); }
+
+/* ---------- Ko'rsatkichlar qatori ---------- */
+.stat-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+
+.stat {
+  --tone: var(--text-muted);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 14px 16px 15px;
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  background: var(--card-bg);
+  -webkit-backdrop-filter: var(--card-blur);
+  backdrop-filter: var(--card-blur);
+  box-shadow: var(--shadow-sm), var(--glass-hi);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  overflow: hidden;
+}
+
+.stat--primary { --tone: var(--primary); }
+.stat--success { --tone: var(--success); }
+.stat--warning { --tone: var(--warning); }
+.stat--danger { --tone: var(--danger); }
+.stat--info { --tone: var(--info); }
+.stat--violet { --tone: #8b5cf6; }
+
+.stat.is-clickable { cursor: pointer; transition: transform 0.14s, border-color 0.14s, box-shadow 0.14s; }
+.stat.is-clickable:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--tone) 35%, var(--border)); }
+
+.stat.is-active {
+  border-color: color-mix(in srgb, var(--tone) 60%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 16%, transparent), var(--shadow-sm);
+}
+
+.stat__label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.stat__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 18%, transparent); }
+
+.stat__value {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stat__value small { font-size: 13px; font-weight: 600; color: var(--text-muted); margin-left: 3px; letter-spacing: 0; }
+.stat__hint { font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Raqam doim o'ng tomonda; nom/izoh bilan sig'masa, pastki qatorga (o'ngda) tushadi */
+.stat { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: 12px; }
+.stat__text { display: flex; flex-direction: column; gap: 4px; flex: 1 1 auto; min-width: 0; }
+.stat__value { margin-left: auto; text-align: right; }
+
+/* ---------- Tablar (pastki chiziqli) ---------- */
+.tabs2 {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+  scrollbar-width: none;
+}
+
+.tabs2::-webkit-scrollbar { display: none; }
+
+.tabs2__tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 12px;
+  flex-shrink: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.14s;
+}
+
+.tabs2__tab:hover { color: var(--text); }
+.tabs2__tab.is-active { color: var(--text); }
+
+.tabs2__tab.is-active::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--primary-grad);
+}
+
+.tabs2__count {
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  line-height: 20px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabs2__tab.is-active .tabs2__count { background: var(--primary-soft); color: var(--primary-strong); }
+.tabs2--sm .tabs2__tab { height: 34px; font-size: 13px; padding: 0 10px; }
+
+/* Eski tablar (sch-tabs, rpt-tabs, sc-tabs) — segment ko'rinishi */
+.sch-tabs,
+.rpt-tabs,
+.sc-tabs {
+  display: inline-flex !important;
+  gap: 3px !important;
+  padding: 3px !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 13px !important;
+  background: color-mix(in srgb, var(--surface-3) 80%, transparent) !important;
+  box-shadow: none !important;
+}
+
+.sch-tabs > *,
+.rpt-tabs > *,
+.sc-tabs > * {
+  border: 0 !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  color: var(--text-muted) !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+
+.sch-tabs > :is(.is-active, .active, [aria-selected='true']),
+.rpt-tabs > :is(.is-active, .active, [aria-selected='true']),
+.sc-tabs > :is(.is-active, .active, [aria-selected='true']) {
+  background: var(--surface) !important;
+  color: var(--text) !important;
+  box-shadow: var(--shadow-sm), 0 0 0 1px var(--border) !important;
+}
+
+/* ---------- Panel ---------- */
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  background: var(--card-bg);
+  -webkit-backdrop-filter: var(--card-blur);
+  backdrop-filter: var(--card-blur);
+  box-shadow: var(--shadow), var(--glass-hi);
+}
+
+.panel__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px 0;
+}
+
+.panel__title { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -0.015em; }
+.panel__sub { margin: 3px 0 0; font-size: 12.5px; color: var(--text-muted); }
+.panel__actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.panel__body { padding: 14px 18px 18px; min-width: 0; }
+.panel--flush .panel__body { padding: 12px 0 0; }
+
+/* ---------- Toolbar ---------- */
+.tb,
+.data-panel-toolbar {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 14px !important;
+  border-bottom: 1px solid var(--border);
+}
+
+.tb__main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1; min-width: 0; }
+.tb__end { display: flex; align-items: center; gap: 8px; }
+
+.search-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(320px, 100%);
+  height: 38px;
+  padding: 0 10px 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  color: var(--text-faint);
+  transition: border-color 0.14s, box-shadow 0.14s, background 0.14s;
+}
+
+.search-field:focus-within { border-color: var(--primary-border); box-shadow: var(--ring); background: var(--surface); }
+
+.search-field input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 !important;
+  border: 0 !important;
+  outline: none;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+}
+
+.search-field input::-webkit-search-cancel-button { display: none; }
+
+.search-field__clear {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--surface-3);
+  color: var(--text-muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* toolbar ichidagi eski qidiruv inputi ham shunday ko'rinsin */
+.data-panel-toolbar .toolbar-search,
+.toolbar-search {
+  height: 38px !important;
+  padding-left: 36px !important;
+  border-radius: 12px !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2398a2b3' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: 12px center !important;
+  max-width: 340px;
+}
+
+.filter-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 30px 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  color: var(--text-muted);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.14s, background 0.14s;
+}
+
+.filter-pill:hover { border-color: var(--border-strong); background: var(--surface); }
+.filter-pill.is-set { border-color: var(--primary-border); background: var(--primary-soft); color: var(--primary-strong); }
+.filter-pill__label { font-weight: 500; }
+.filter-pill__label::after { content: ':'; }
+
+.filter-pill select {
+  appearance: none;
+  -webkit-appearance: none;
+  max-width: 180px;
+  padding: 0 !important;
+  border: 0 !important;
+  outline: none;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.filter-pill.is-set select { color: var(--primary-strong); }
+.filter-pill > svg { position: absolute; right: 10px; pointer-events: none; color: var(--text-faint); }
+
+.tb__clear {
+  height: 38px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tb__clear:hover { color: var(--danger-text); background: var(--danger-soft); }
+
+/* ---------- Data panel (jadval) ---------- */
+.data-panel {
+  border-radius: var(--radius) !important;
+  overflow: hidden;
+}
+
+.data-panel-footer {
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-2) 60%, transparent);
+}
+
+.pager__btn {
+  min-width: 34px;
+  height: 34px;
+  border-radius: 10px !important;
+  border: 1px solid var(--border) !important;
+  background: color-mix(in srgb, var(--surface) 80%, transparent) !important;
+  color: var(--text-2) !important;
+  font-weight: 600;
+}
+
+.pager__btn.is-active { background: var(--primary-grad) !important; color: var(--on-primary) !important; border-color: transparent !important; }
+
+/* ---------- Avatar (shaxs katakchasi) ---------- */
+.cell-avatar {
+  border-radius: 11px !important;
+  background: color-mix(in srgb, var(--p) 14%, var(--surface)) !important;
+  color: var(--primary-strong) !important;
+  font-weight: 700 !important;
+}
+
+/* ---------- Grid yordamchilari ---------- */
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.grid-main-side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); gap: 16px; align-items: start; }
+
+@media (max-width: 1100px) {
+  .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid-main-side { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 720px) {
+  .grid-2, .grid-3 { grid-template-columns: 1fr; }
+  .stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ph__row { align-items: flex-start; }
+  .ph__actions { width: 100%; }
+  .search-field { width: 100%; }
+}
+
+/* DataTable toolbar ichida Toolbar komponenti */
+.data-panel-toolbar { background: transparent !important; }
+.data-panel-toolbar > .tb { flex: 1; min-width: 0; padding: 0 !important; border: 0; }
+.data-panel--compact .search-field { width: min(300px, 100%); }
+
+.ph__actions { flex-shrink: 0; }
+@media (max-width: 720px) { .ph__actions { flex-shrink: 1; } }
+
+/* =====================================================================
+ * Modallar — 2 rang: tekis fon (--surface) + tema rangi (--primary). Gradient yo'q.
+ * ===================================================================== */
+.modal-overlay .modal-panel,
+.modal-overlay .org-modal,
+.confirm-overlay .confirm-dialog {
+  background: var(--surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 1px solid color-mix(in srgb, var(--primary) 18%, var(--surface));
+  box-shadow: 0 24px 60px -20px rgba(15, 23, 42, .35);
+}
+
+/* Sarlavha: tema rangining och tekis tusi */
+.modal-overlay .modal-panel .modal-header,
+.modal-overlay .org-modal__header {
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+  border-bottom: 1px solid color-mix(in srgb, var(--primary) 18%, var(--surface));
+}
+.modal-overlay .modal-panel .modal-header h2,
+.modal-overlay .org-modal__header h3 { color: var(--text); }
+
+/* Yopish tugmasi */
+.modal-overlay .modal-header > .modal-close,
+.modal-overlay .org-modal__header .org-modal__close {
+  border-radius: 10px;
+  background: transparent;
+  color: var(--primary);
+}
+.modal-overlay .modal-header > .modal-close:hover:not(:disabled),
+.modal-overlay .org-modal__header .org-modal__close:hover {
+  background: color-mix(in srgb, var(--primary) 14%, var(--surface));
+  color: var(--primary);
+}
+
+/* Tana va pastki qism — fon bilan bir xil */
+.modal-overlay .form-modal__body,
+.modal-overlay .modal-body,
+.modal-overlay .org-modal__body,
+.modal-overlay .group-modal__body,
+.modal-overlay .student-modal__body,
+.modal-overlay .sch-modal__body { background: var(--surface); }
+.modal-overlay .form-modal__footer,
+.modal-overlay .org-modal__footer,
+.modal-overlay .group-modal__footer,
+.modal-overlay .student-modal__footer,
+.modal-overlay .sch-modal__footer {
+  background: var(--surface);
+  border-top: 1px solid color-mix(in srgb, var(--primary) 18%, var(--surface));
+}
+
+/* Maydonlar */
+.modal-overlay .input,
+.modal-overlay .select,
+.modal-overlay select,
+.modal-overlay textarea {
+  background-color: var(--surface);
+  border-color: color-mix(in srgb, var(--primary) 22%, var(--surface));
+}
+.modal-overlay .input:focus,
+.modal-overlay .select:focus,
+.modal-overlay select:focus,
+.modal-overlay textarea:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, var(--surface));
+  outline: none;
+}
+.modal-overlay input[type="checkbox"],
+.modal-overlay input[type="radio"] { accent-color: var(--primary); }
+
+/* Asosiy tugma — tekis tema rangi */
+.modal-overlay .btn-primary:not(.btn-danger) {
+  background: var(--primary);
+  border-color: var(--primary);
+  box-shadow: none;
+}
+
+/* =====================================================================
+ * Umumiy select va checkbox — yangi dizayn (barcha bo'limlarda).
+ * :where() — specificity 0, shuning uchun maxsus uslubli kontrollar o'zinikini saqlaydi.
+ * ===================================================================== */
+:where(select:not([multiple]):not([size]):not(.filter-pill select):not(.sidebar-branch__select)) {
+  -webkit-appearance: none;
+  appearance: none;
+  min-height: 40px;
+  padding: 8px 38px 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--primary) 18%, var(--border));
+  border-radius: 12px;
+  background-color: var(--surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 16px;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color .15s, box-shadow .15s;
+}
+:where(select:not([multiple]):not([size]):not(.filter-pill select):not(.sidebar-branch__select)):hover:not(:disabled):not(:focus) {
+  border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
+}
+:where(select):focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent);
+  outline: none;
+}
+:where(select):disabled { opacity: .55; cursor: not-allowed; }
+
+:where(input[type="checkbox"]) {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border: 1.5px solid color-mix(in srgb, var(--primary) 30%, var(--border-strong, var(--border)));
+  border-radius: 6px;
+  background: var(--surface) center / 12px no-repeat;
+  vertical-align: middle;
+  cursor: pointer;
+  transition: background-color .15s, border-color .15s, box-shadow .15s;
+}
+:where(input[type="checkbox"]):hover:not(:disabled) { border-color: var(--primary); }
+:where(input[type="checkbox"]):checked,
+:where(input[type="checkbox"]):indeterminate {
+  border-color: var(--primary);
+  background-color: var(--primary);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+}
+:where(input[type="checkbox"]):indeterminate {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round'%3E%3Cpath d='M6 12h12'/%3E%3C/svg%3E");
+}
+:where(input[type="checkbox"]):focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent); outline: none; }
+:where(input[type="checkbox"]):disabled { opacity: .5; cursor: not-allowed; }
+/* checkbox yonidagi yozuv bilan label */
+label:has(> :where(input[type="checkbox"])) { cursor: pointer; }
+/* .select klassi padding-right'ni 12px qilib qo'yadi — chevron uchun joy */
+select.select:not([multiple]):not([size]) {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 36px !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 16px;
+  cursor: pointer;
+}
+
+/* Excelga yuklab olish — Excel yashil rangi (#107C41) */
+.icon-btn.icon-btn-excel {
+  color: #107c41;
+  background: color-mix(in srgb, #107c41 10%, var(--surface));
+  border: 1px solid color-mix(in srgb, #107c41 32%, var(--surface));
+}
+.icon-btn.icon-btn-excel:hover:not(:disabled) {
+  color: #0b6b37;
+  background: color-mix(in srgb, #107c41 18%, var(--surface));
+  border-color: color-mix(in srgb, #107c41 55%, var(--surface));
+}
+.icon-btn.icon-btn-excel:disabled { opacity: .45; cursor: not-allowed; }
+[data-mode="dark"] .icon-btn.icon-btn-excel { color: #21a366; }
+.icon-btn.icon-btn-excel svg { width: 20px !important; height: 20px !important; }

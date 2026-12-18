@@ -1,8 +1,9 @@
 'use client';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { PageHeader } from '@/components/ui/PageHeader';
-import { DataTable } from '@/components/ui/DataTable';
+import { FilterSelect, PageHeader, SearchInput, Toolbar } from '@/components/ui/PageHeader';
+import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
+import './rooms2.css';
 import { RowActions } from '@/components/ui/RowActions';
 import { Spinner } from '@/components/ui/Spinner';
 import { FormSection, Modal } from '@/components/ui/Modal';
@@ -174,6 +175,14 @@ function CameraStatus({ online, needsAuth }: {
   );
 }
 
+function RoomIcon({ kind }: { kind: RoomKind }) {
+  const common = { viewBox: '0 0 24 24', width: 18, height: 18, fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+  if (kind === 'LAB') return <svg {...common}><path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3" /><path d="M7 15h10" /></svg>;
+  if (kind === 'GYM') return <svg {...common}><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12" /></svg>;
+  if (kind === 'OTHER') return <svg {...common}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 10h18" /></svg>;
+  return <svg {...common}><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></svg>;
+}
+
 export default function RoomsPage() {
   const user = getUser();
   const orgId = user?.organizationId;
@@ -190,6 +199,21 @@ export default function RoomsPage() {
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
+  const [kindFilter, setKindFilter] = useState<RoomKind | ''>('');
+  const [busyFilter, setBusyFilter] = useState<'' | 'busy' | 'free' | 'nocam'>('');
+  /** Ko‘rinish: kartalar yoki jadval (brauzerda eslab qolinadi) */
+  const [view, setView] = useState<'cards' | 'table'>('cards');
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem('rooms:view');
+      if (saved === 'table' || saved === 'cards') setView(saved);
+    } catch { /* localStorage yo‘q */ }
+  }, []);
+  const changeView = (v: 'cards' | 'table') => {
+    setView(v);
+    try { window.localStorage.setItem('rooms:view', v); } catch { /* localStorage yo‘q */ }
+  };
 
   const load = useCallback(async () => {
     if (!orgId) return;
@@ -330,55 +354,99 @@ export default function RoomsPage() {
   const withCamera = rooms.filter((r) => r.camera).length;
   const withGroup = rooms.filter((r) => r.classes.length > 0).length;
   const withEquipment = rooms.filter((r) => hasAnyEquipment(r.equipment)).length;
+  const totalCapacity = rooms.reduce((s, r) => s + (r.capacity ?? 0), 0);
+  const camerasOnline = rooms.filter((r) => r.camera?.isOnline).length;
+  const kindCounts = rooms.reduce<Record<string, number>>((acc, r) => { acc[r.kind] = (acc[r.kind] ?? 0) + 1; return acc; }, {});
+
+  const q = query.trim().toLowerCase();
+  const filtered = rooms.filter((r) => {
+    if (kindFilter && r.kind !== kindFilter) return false;
+    if (busyFilter === 'busy' && r.classes.length === 0) return false;
+    if (busyFilter === 'free' && r.classes.length > 0) return false;
+    if (busyFilter === 'nocam' && r.camera) return false;
+    if (!q) return true;
+    return [r.name, ...r.classes.map((c) => c.name), r.responsibleStaff ? staffLabel(r.responsibleStaff) : '', r.camera?.name ?? '']
+      .join(' ').toLowerCase().includes(q);
+  });
+  const hasFilters = !!q || !!busyFilter;
+  const clearFilters = () => { setQuery(''); setBusyFilter(''); };
 
   if (!orgId) {
     return <div className="card card-pad">Tashkilot topilmadi</div>;
   }
 
+  const toolbar = (
+    <Toolbar
+      end={(
+        <>
+          {hasFilters && <button type="button" className="tb__clear" onClick={clearFilters}>Filtrlarni tozalash</button>}
+          <div className="room-view" role="group" aria-label="Ko‘rinish">
+            <button type="button" className={`room-view__btn${view === 'cards' ? ' is-active' : ''}`} aria-pressed={view === 'cards'} title="Kartalar" onClick={() => changeView('cards')}>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>
+            </button>
+            <button type="button" className={`room-view__btn${view === 'table' ? ' is-active' : ''}`} aria-pressed={view === 'table'} title="Jadval" onClick={() => changeView('table')}>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" /></svg>
+            </button>
+          </div>
+        </>
+      )}
+    >
+      <SearchInput value={query} onChange={setQuery} placeholder="Xona, sinf, mas’ul yoki kamera…" />
+      <FilterSelect label="Bandlik" value={busyFilter} onChange={(v) => setBusyFilter(v as '' | 'busy' | 'free' | 'nocam')}>
+        <option value="">Barchasi</option>
+        <option value="busy">Sinf biriktirilgan</option>
+        <option value="free">Bo‘sh xonalar</option>
+        <option value="nocam">Kamerasiz</option>
+      </FilterSelect>
+    </Toolbar>
+  );
+
+  const emptyText = rooms.length === 0 ? 'Xona yo‘q' : 'Filtr bo‘yicha xona topilmadi';
+
   return (
-    <div>
+    <PageShell className="page-shell--rooms">
       <PageHeader
         title="Xonalar"
+        description="Sinf xonalari, laboratoriyalar va zallar: sig‘im, bandlik, jihoz va kamera"
         actions={canManage ? (
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => openModal()}>
-            Xona qo‘shish
+          <button type="button" className="btn btn-primary" onClick={() => openModal()}>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>
+            <span>Xona qo‘shish</span>
           </button>
         ) : undefined}
-      >
-        <div className="page-head__stats">
-          <div className="page-head__stat"><strong>{rooms.length}</strong><span>Jami xona</span></div>
-          <div className="page-head__stat"><strong>{withGroup}</strong><span>Sinf bog‘langan</span></div>
-          <div className="page-head__stat"><strong>{withCamera}</strong><span>Kamera bog‘langan</span></div>
-          <div className="page-head__stat"><strong>{withEquipment}</strong><span>Jihoz yozilgan</span></div>
-        </div>
-      </PageHeader>
+        stats={[
+          { label: 'Jami xona', value: rooms.length, hint: `${totalCapacity} o‘rin sig‘imi`, tone: 'primary' },
+          { label: 'Band', value: withGroup, hint: 'sinf biriktirilgan', tone: 'success', onClick: () => setBusyFilter(busyFilter === 'busy' ? '' : 'busy'), active: busyFilter === 'busy' },
+          { label: 'Bo‘sh', value: rooms.length - withGroup, hint: 'sinf biriktirilmagan', tone: 'warning', onClick: () => setBusyFilter(busyFilter === 'free' ? '' : 'free'), active: busyFilter === 'free' },
+          { label: 'Kamera', value: <>{camerasOnline}<small>/ {withCamera}</small></>, hint: 'jonli / bog‘langan', tone: 'info', onClick: () => setBusyFilter(busyFilter === 'nocam' ? '' : 'nocam'), active: busyFilter === 'nocam' },
+          { label: 'Jihoz yozilgan', value: withEquipment, hint: `${rooms.length - withEquipment} tasida yo‘q`, tone: 'violet' },
+        ]}
+        tabs={[
+          { value: '', label: 'Barchasi', count: rooms.length },
+          ...(Object.keys(ROOM_KIND_LABELS) as RoomKind[])
+            .filter((k) => kindCounts[k] || kindFilter === k)
+            .map((k) => ({ value: k, label: ROOM_KIND_LABELS[k], count: kindCounts[k] ?? 0 })),
+        ]}
+        tab={kindFilter}
+        onTab={(k) => setKindFilter(k as RoomKind | '')}
+      />
 
+      <PageBody>
       {loading ? (
-        <div className="card card-pad" style={{ display: 'flex', justifyContent: 'center', padding: 48 }}>
+        <div className="panel" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 48 }}>
           <Spinner size={36} label="Yuklanmoqda..." />
         </div>
       ) : rooms.length === 0 ? (
-        <div className="card">
-          <div className="camera-empty">
-            <div className="camera-empty__icon">🏫</div>
-            <div className="camera-empty__title">Xona yo&apos;q</div>
-            <p className="camera-empty__text">
-              Xona yarating. Sinfga xonani «Sinflar» bo‘limida biriktirasiz, kamerani esa shu yerda.
-            </p>
-            {canManage && (
-              <button type="button" className="btn btn-primary btn-sm" onClick={() => openModal()}>
-                Xona qo‘shish
-              </button>
-            )}
-          </div>
+        <div className="panel room-empty">
+          <span className="room-empty__icon" aria-hidden><RoomIcon kind="CLASSROOM" /></span>
+          <strong>Xona yo‘q</strong>
+          <p>Xona yarating. Sinfga xonani «Sinflar» bo‘limida biriktirasiz, kamerani esa shu yerda.</p>
+          {canManage && (
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => openModal()}><span>Xona qo‘shish</span></button>
+          )}
         </div>
-      ) : (
-        <DataTable toolbar={(
-          <div className="attendance-table-toolbar">
-            <span className="attendance-table-toolbar__meta">{rooms.length} ta xona</span>
-          </div>
-        )}
-        >
+      ) : view === 'table' ? (
+        <DataTable toolbar={toolbar} footer={`${filtered.length} / ${rooms.length} xona`}>
           <thead>
             <tr>
               <th className="col-no">№</th>
@@ -390,11 +458,11 @@ export default function RoomsPage() {
               <th>Jihozlar</th>
               <th>Kamera</th>
               <th>Holat</th>
-              {canManage && <th style={{ width: 100 }}>Amallar</th>}
+              {canManage && <th className="col-actions" style={{ width: 100 }}>Amallar</th>}
             </tr>
           </thead>
           <tbody>
-            {rooms.map((r, i) => {
+            {filtered.map((r, i) => {
               const typeCount = equipmentTypeCount(r.equipment);
               return (
               <tr
@@ -412,8 +480,8 @@ export default function RoomsPage() {
               >
                 <td className="col-no">{i + 1}</td>
                 <td>
-                  <div className="camera-room-name">
-                    <span className="camera-room-name__icon">🏫</span>
+                  <div className="room-name-cell">
+                    <span className={`room-kind-ico room-kind-ico--${r.kind.toLowerCase()}`} aria-hidden><RoomIcon kind={r.kind} /></span>
                     <span className="cell-primary">{r.name}</span>
                   </div>
                 </td>
@@ -422,7 +490,7 @@ export default function RoomsPage() {
                 <td>
                   {r.classes.length ? (
                     r.classes.map((c) => (
-                      <span key={c.id} className="camera-badge camera-badge--vendor" style={{ marginRight: 4 }}>{formatGroupName(c.name)}</span>
+                      <span key={c.id} className="chip chip--primary" style={{ marginRight: 4 }}>{formatGroupName(c.name)}</span>
                     ))
                   ) : (
                     <span className="text-muted">—</span>
@@ -462,7 +530,7 @@ export default function RoomsPage() {
                   )}
                 </td>
                 {canManage && (
-                  <td onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                  <td className="col-actions" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                     <RowActions
                       onEdit={() => openModal(r)}
                       onDelete={() => remove(r.id)}
@@ -473,9 +541,92 @@ export default function RoomsPage() {
               </tr>
               );
             })}
+            {!filtered.length && (
+              <tr><td colSpan={canManage ? 10 : 9} className="empty empty--state">{emptyText}</td></tr>
+            )}
           </tbody>
         </DataTable>
+      ) : (
+        <section className="panel panel--flush room-panel">
+          {toolbar}
+          {filtered.length === 0 ? (
+            <div className="room-empty room-empty--inline">
+              <p>{emptyText}</p>
+              {hasFilters && <button type="button" className="btn btn-secondary btn-sm" onClick={clearFilters}><span>Filtrlarni tozalash</span></button>}
+            </div>
+          ) : (
+            <div className="room-grid">
+              {filtered.map((r) => {
+                const typeCount = equipmentTypeCount(r.equipment);
+                const busy = r.classes.length > 0;
+                return (
+                  <article
+                    key={r.id}
+                    className={`room-card${busy ? ' is-busy' : ''}`}
+                    onClick={() => openView(r)}
+                    onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget) return;
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        openView(r);
+                      }
+                    }}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`${r.name} — batafsil`}
+                  >
+                    <header className="room-card__head">
+                      <span className={`room-kind-ico room-kind-ico--${r.kind.toLowerCase()}`} aria-hidden><RoomIcon kind={r.kind} /></span>
+                      <div className="room-card__titles">
+                        <span className="room-card__name">{r.name}</span>
+                        <span className="room-card__kind">{ROOM_KIND_LABELS[r.kind] ?? r.kind}</span>
+                      </div>
+                      <span className={`chip ${busy ? 'chip--success' : 'chip--warning'}`}>{busy ? 'Band' : 'Bo‘sh'}</span>
+                    </header>
+
+                    <div className="room-card__facts">
+                      <div><span>Sig‘im</span><strong>{r.capacity ?? '—'}</strong></div>
+                      <div><span>Jihoz turi</span><strong>{typeCount}</strong></div>
+                      <div><span>Sinflar</span><strong>{r.classes.length}</strong></div>
+                    </div>
+
+                    <div className="room-card__classes">
+                      {busy ? r.classes.map((c) => <span key={c.id} className="chip chip--primary">{formatGroupName(c.name)}</span>) : <span className="room-card__muted">Sinf biriktirilmagan</span>}
+                    </div>
+
+                    <div className="room-card__row">
+                      <span className="room-card__label">Mas’ul</span>
+                      <span className={r.responsibleStaff ? 'room-card__value' : 'room-card__muted'}>{r.responsibleStaff ? staffLabel(r.responsibleStaff) : 'Belgilanmagan'}</span>
+                    </div>
+                    <div className="room-card__row">
+                      <span className="room-card__label">Kamera</span>
+                      {r.camera ? (
+                        <span className="room-card__cam">
+                          <span className="room-card__value">{r.camera.name}</span>
+                          <CameraStatus online={r.camera.isOnline} needsAuth={!r.camera.credentialsSet} />
+                        </span>
+                      ) : <span className="room-card__muted">Tanlanmagan</span>}
+                    </div>
+
+                    {canManage && (
+                      <footer className="room-card__foot" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => openView(r)}><span>Batafsil</span></button>
+                        <RowActions
+                          onEdit={() => openModal(r)}
+                          onDelete={() => remove(r.id)}
+                          confirmMessage={`"${r.name}" xonasini o‘chirasizmi? Unga bog‘langan sinflar xonasiz qoladi.`}
+                        />
+                      </footer>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+          <div className="room-foot">{filtered.length} / {rooms.length} xona</div>
+        </section>
       )}
+      </PageBody>
 
       {viewing && !showModal && (
         <Modal
@@ -739,6 +890,6 @@ export default function RoomsPage() {
           </FormSection>
         </Modal>
       )}
-    </div>
+    </PageShell>
   );
 }

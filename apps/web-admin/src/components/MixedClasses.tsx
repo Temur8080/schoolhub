@@ -25,11 +25,13 @@ export interface Placement {
     homeGroup: Ref | null;
     subject: SubjectRef;
     group: Ref;
+    /** To‘ldirilgan — faqat o‘z sinfidagi shu fan darsi vaqtida boradi */
+    replacesSubject: SubjectRef | null;
     inactive: boolean;
     conflicts: PlacementConflict[];
 }
 export interface PlacementList { enabled: boolean; academicYearId: string; items: Placement[] }
-interface CreateResult { saved: number; conflicts: Array<{ studentId: string; name: string; items: PlacementConflict[] }> }
+interface CreateResult { saved: number; conflicts: Array<{ studentId: string; name: string; items: PlacementConflict[] }>; unmatched: string[] }
 interface ClassSubjectRow { subject: SubjectRef }
 interface ClassOpt { id: string; name: string; isActive?: boolean; academicYearId?: string | null }
 
@@ -38,7 +40,7 @@ export function GuestBadge({ group, title }: { group: Ref; title?: string }) {
         <span
             className="badge"
             title={title ?? `Boshqa sinf o‘quvchisi — ${group.name}`}
-            style={{ marginLeft: 6, background: '#ede9fe', color: '#6d28d9', fontWeight: 600, fontSize: 11 }}
+            style={{ marginLeft: 6, background: 'color-mix(in srgb, #ede9fe var(--pastel-k), var(--surface))', color: 'color-mix(in srgb, #6d28d9 var(--ink-k), #fff)', fontWeight: 600, fontSize: 11 }}
         >
             {group.name}
         </span>
@@ -55,6 +57,31 @@ function ConflictNote({ items }: { items: PlacementConflict[] }) {
         <span className="badge badge-amber" title={items.map(conflictText).join('\n')} style={{ marginLeft: 6 }}>
             ⚠ {items.length} ta to‘qnashuv
         </span>
+    );
+}
+
+/** Qachon boradi: fan butunlay yoki faqat o‘z sinfidagi boshqa fan darsi vaqtida. */
+function WhenSelect({ subjects, value, onChange }: { subjects: SubjectRef[]; value: string; onChange: (v: string) => void }) {
+    return (
+        <select className="select" aria-label="Qachon" value={value} onChange={(e) => onChange(e.target.value)} style={{ minWidth: 220 }}>
+            <option value="">Fanning hamma darslari</option>
+            {subjects.map((s) => <option key={s.id} value={s.id}>Faqat o‘z sinfida «{s.name}» vaqtida</option>)}
+        </select>
+    );
+}
+
+function WhenNote({ p }: { p: Placement }) {
+    if (!p.replacesSubject) return null;
+    return <span className="cell-muted" style={{ marginLeft: 6 }}>· {p.replacesSubject.name} o‘rniga</span>;
+}
+
+function UnmatchedNote({ groups, subject }: { groups: string[]; subject: string }) {
+    if (!groups.length) return null;
+    return (
+        <div className="alert" style={{ marginBottom: 12, background: 'var(--warning-soft)', color: 'var(--warning-text)' }}>
+            Saqlandi, lekin jadvalda vaqt mos kelmaydi: {groups.join(', ')} sinfida «{subject}» darsi bilan bir vaqtda tanlangan
+            sinf darsi yo‘q — o‘quvchi hozircha hech qaysi darsga bormaydi.
+        </div>
     );
 }
 
@@ -84,6 +111,8 @@ export function StudentPlacements({ orgId, studentId, homeGroup, canEdit }: {
     const [classes, setClasses] = useState<ClassOpt[]>([]);
     const [subjectId, setSubjectId] = useState('');
     const [groupId, setGroupId] = useState('');
+    const [replacesId, setReplacesId] = useState('');
+    const [unmatched, setUnmatched] = useState<{ groups: string[]; subject: string }>({ groups: [], subject: '' });
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [warn, setWarn] = useState<PlacementConflict[]>([]);
@@ -117,11 +146,13 @@ export function StudentPlacements({ orgId, studentId, homeGroup, canEdit }: {
         try {
             const res = await api<CreateResult>(`/organizations/${orgId}/placements`, {
                 method: 'POST',
-                body: JSON.stringify({ studentIds: [studentId], subjectId, groupId }),
+                body: JSON.stringify({ studentIds: [studentId], subjectId, groupId, replacesSubjectId: replacesId || undefined }),
             });
             setWarn(res.conflicts.flatMap((c) => c.items));
+            setUnmatched({ groups: res.unmatched ?? [], subject: subjects.find((x) => x.id === replacesId)?.name ?? '' });
             setSubjectId('');
             setGroupId('');
+            setReplacesId('');
             await load();
         }
         catch (e) {
@@ -160,11 +191,12 @@ export function StudentPlacements({ orgId, studentId, homeGroup, canEdit }: {
             {!data.enabled && <DisabledHint />}
             {error && <div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>}
             {warn.length > 0 && (
-                <div className="alert" style={{ marginBottom: 12, background: '#fef3c7', color: '#92400e' }}>
+                <div className="alert" style={{ marginBottom: 12, background: 'var(--warning-soft)', color: 'var(--warning-text)' }}>
                     <strong>Saqlandi, lekin vaqt to‘qnashuvi bor:</strong>
                     <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{warn.map((c, i) => <li key={i}>{conflictText(c)}</li>)}</ul>
                 </div>
             )}
+            <UnmatchedNote groups={unmatched.groups} subject={unmatched.subject} />
             {data.items.length === 0 ? (
                 <p className="cell-muted" style={{ marginTop: 0 }}>Barcha fanlarni o‘z sinfi{homeGroup ? ` (${homeGroup.name})` : ''} bilan o‘qiydi.</p>
             ) : (
@@ -176,6 +208,7 @@ export function StudentPlacements({ orgId, studentId, homeGroup, canEdit }: {
                                     <td className="cell-primary">{p.subject.name}</td>
                                     <td>
                                         <span className="cell-muted">bilan o‘qiydi:</span> <strong>{p.group.name}</strong>
+                                        <WhenNote p={p} />
                                         <ConflictNote items={p.conflicts} />
                                         {p.inactive && <span className="badge badge-gray" style={{ marginLeft: 6 }} title="O‘quvchi endi shu sinfda — yozuv ta’sirsiz">ta’sirsiz</span>}
                                     </td>
@@ -200,6 +233,7 @@ export function StudentPlacements({ orgId, studentId, homeGroup, canEdit }: {
                         <option value="">Qaysi sinf bilan</option>
                         {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                     </select>
+                    <WhenSelect subjects={subjects} value={replacesId} onChange={setReplacesId} />
                     <button type="button" className="btn btn-primary" disabled={busy || !subjectId || !groupId} onClick={() => void add()}>
                         {busy ? 'Saqlanmoqda...' : 'Qo‘shish'}
                     </button>
@@ -242,6 +276,8 @@ export function GroupPlacements({ orgId, group, canEdit, onChanged }: {
     const [picked, setPicked] = useState<Set<string>>(new Set());
     const [subjectId, setSubjectId] = useState('');
     const [targetId, setTargetId] = useState('');
+    const [replacesId, setReplacesId] = useState('');
+    const [unmatched, setUnmatched] = useState<{ groups: string[]; subject: string }>({ groups: [], subject: '' });
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [msg, setMsg] = useState('');
@@ -289,10 +325,11 @@ export function GroupPlacements({ orgId, group, canEdit, onChanged }: {
         try {
             const res = await api<CreateResult>(`/organizations/${orgId}/placements`, {
                 method: 'POST',
-                body: JSON.stringify({ studentIds: [...picked], subjectId, groupId: targetId }),
+                body: JSON.stringify({ studentIds: [...picked], subjectId, groupId: targetId, replacesSubjectId: replacesId || undefined }),
             });
             setMsg(`${res.saved} ta o‘quvchi saqlandi`);
             setWarn(res.conflicts);
+            setUnmatched({ groups: res.unmatched ?? [], subject: subjects.find((x) => x.id === replacesId)?.name ?? '' });
             setPicked(new Set());
             await load();
             onChanged?.();
@@ -360,6 +397,7 @@ export function GroupPlacements({ orgId, group, canEdit, onChanged }: {
                                 <td>{p.subject.name}</td>
                                 <td>
                                     {mode === 'out' ? <><span className="cell-muted">bilan:</span> <strong>{p.group.name}</strong></> : null}
+                                    <WhenNote p={p} />
                                     <ConflictNote items={p.conflicts} />
                                 </td>
                                 {canEdit && (
@@ -380,8 +418,9 @@ export function GroupPlacements({ orgId, group, canEdit, onChanged }: {
             {!data.enabled && <DisabledHint />}
             {error && <div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>}
             {msg && <div className="alert" style={{ marginBottom: 12 }}>{msg}</div>}
+            <UnmatchedNote groups={unmatched.groups} subject={unmatched.subject} />
             {warn.length > 0 && (
-                <div className="alert" style={{ marginBottom: 12, background: '#fef3c7', color: '#92400e' }}>
+                <div className="alert" style={{ marginBottom: 12, background: 'var(--warning-soft)', color: 'var(--warning-text)' }}>
                     <strong>Vaqt to‘qnashuvi bor (saqlandi):</strong>
                     <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
                         {warn.map((w) => <li key={w.studentId}>{w.name}: {w.items.map(conflictText).join('; ')}</li>)}
@@ -390,8 +429,8 @@ export function GroupPlacements({ orgId, group, canEdit, onChanged }: {
             )}
 
             {seen.length > 0 && (
-                <div style={{ border: '1px solid #fcd34d', background: '#fffbeb', borderRadius: 10, padding: 12, marginBottom: 14 }}>
-                    <h3 style={{ fontSize: 14, margin: '0 0 4px', color: '#92400e' }}>Kamera kuzatuvi: ro‘yxatda yo‘q o‘quvchilar ({seen.length})</h3>
+                <div style={{ border: '1px solid var(--warning-border)', background: 'var(--warning-soft)', borderRadius: 10, padding: 12, marginBottom: 14 }}>
+                    <h3 style={{ fontSize: 14, margin: '0 0 4px', color: 'var(--warning-text)' }}>Kamera kuzatuvi: ro‘yxatda yo‘q o‘quvchilar ({seen.length})</h3>
                     <p className="cell-muted" style={{ fontSize: 12, margin: '0 0 8px' }}>
                         So‘nggi 30 kunda yuz orqali tanilgan, jadval bo‘yicha boshqa sinf darsida ko‘ringan, lekin shu darsga biriktirilmagan.
                         {data.enabled ? ' Haqiqatan shu sinf bilan o‘qisa — biriktiring; bo‘lmasa o‘quvchini o‘z darsiga qaytaring.' : ' Aralash o‘qish o‘chiq — bu o‘quvchilar o‘z darsida bo‘lishi kerak.'}
@@ -430,7 +469,7 @@ export function GroupPlacements({ orgId, group, canEdit, onChanged }: {
             {list(incoming, 'in')}
 
             {canEdit && data.enabled && (
-                <div style={{ borderTop: '1px solid var(--border, #e5e7eb)', paddingTop: 12, marginTop: 4 }}>
+                <div style={{ borderTop: '1px solid var(--border, var(--border))', paddingTop: 12, marginTop: 4 }}>
                     <h3 style={{ fontSize: 14, margin: '0 0 8px' }}>Qo‘shish: {group.name} o‘quvchilarini fan bo‘yicha boshqa sinfga</h3>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
                         <select className="select" aria-label="Fan" value={subjectId} onChange={(e) => setSubjectId(e.target.value)} style={{ minWidth: 180 }}>
@@ -441,8 +480,9 @@ export function GroupPlacements({ orgId, group, canEdit, onChanged }: {
                             <option value="">Qaysi sinf bilan</option>
                             {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                         </select>
+                        <WhenSelect subjects={subjects} value={replacesId} onChange={setReplacesId} />
                     </div>
-                    <div style={{ maxHeight: 220, overflowY: 'auto', border: '1px solid var(--border, #e5e7eb)', borderRadius: 8, padding: 8, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 4 }}>
+                    <div style={{ maxHeight: 220, overflowY: 'auto', border: '1px solid var(--border, var(--border))', borderRadius: 8, padding: 8, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 4 }}>
                         {students.length === 0 && <span className="cell-muted">Sinfda o‘quvchi yo‘q</span>}
                         {students.map((s) => (
                             <label key={s.id} style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13, cursor: 'pointer' }}>

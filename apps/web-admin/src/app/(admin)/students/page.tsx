@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api, apiBlob, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
-import { StatusBadge } from '@/components/ui/PageHeader';
+import { FilterSelect, PageHeader, SearchInput, StatusBadge, Toolbar } from '@/components/ui/PageHeader';
 import { DataTable, PageBody, PageShell, PersonCell } from '@/components/ui/DataTable';
 import { comparePersonName, formatGroupName, formatLabel, formatPersonDisplay } from '@/lib/format-text';
 import { RowActions } from '@/components/ui/RowActions';
@@ -332,6 +332,34 @@ export default function StudentsPage() {
     }
 
     useEffect(() => { loadStudents(1); }, [orgId, activeBranchId, groupFilter, statusFilter, debouncedQuery]);
+
+    // Tablar uchun holatlar bo'yicha sonlar (har biri limit=1 so'rov, faqat `total` olinadi)
+    const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
+    useEffect(() => {
+        if (!orgId || !canAccessStudents)
+            return;
+        let cancelled = false;
+        const keys = ['', 'ACTIVE', 'ENROLLED', 'LEAD', 'SUSPENDED', 'GRADUATED', 'DROPPED'];
+        Promise.all(keys.map((k) => {
+            const p = new URLSearchParams({ limit: '1', page: '1' });
+            if (activeBranchId) p.set('branchId', activeBranchId);
+            if (k) p.set('status', k);
+            return api<{ total: number }>(`/organizations/${orgId}/students?${p}`).then((r) => [k, r.total ?? 0] as const).catch(() => [k, -1] as const);
+        })).then((rows) => {
+            if (!cancelled)
+                setStatusCounts(Object.fromEntries(rows.filter(([, v]) => v >= 0)));
+        });
+        return () => { cancelled = true; };
+    }, [orgId, activeBranchId, canAccessStudents, students.length]);
+
+    // "+ Yangi" menyusidan kelganda yaratish oynasini ochamiz
+    useEffect(() => {
+        if (searchParams.get('new') === '1' && canMutateStudents) {
+            setError('');
+            setCreating(true);
+            router.replace('/students');
+        }
+    }, [searchParams, canMutateStudents, router]);
     useEffect(() => { loadLookups(); }, [orgId, branchQuery, canAssignReferrer]);
 
     async function refreshDocumentStudent(studentId: string) {
@@ -659,51 +687,27 @@ export default function StudentsPage() {
         </div>
       </PageShell>);
     }
+    const statusTabs = [
+        { value: '', label: 'Barchasi', count: statusCounts[''] ?? null },
+        { value: 'ACTIVE', label: 'Faol', count: statusCounts.ACTIVE ?? null },
+        { value: 'ENROLLED', label: 'Sinfga yozilgan', count: statusCounts.ENROLLED ?? null },
+        { value: 'LEAD', label: 'Ariza', count: statusCounts.LEAD ?? null },
+        { value: 'SUSPENDED', label: 'To‘xtatilgan', count: statusCounts.SUSPENDED ?? null },
+        { value: 'GRADUATED', label: 'Tugatgan', count: statusCounts.GRADUATED ?? null },
+        { value: 'DROPPED', label: 'Chiqarilgan', count: statusCounts.DROPPED ?? null },
+    ].filter((t) => t.value === '' || t.value === statusFilter || (t.count ?? 0) > 0);
     return (<PageShell className="page-shell--students">
-      <div className="attendance-top attendance-top--compact page-head">
-        <div className="attendance-top__head">
-          <div className="page-head__title">
-            <h1 className="attendance-top__title">O&apos;quvchilar</h1>
-            <p className="page-desc">
-              Jami {studentsTotal} ta o‘quvchi{studentsTotalPages > 1 ? ` · ${studentsPage}-sahifa / ${studentsTotalPages}` : ''}
-            </p>
-          </div>
-          <div className="attendance-top__filters students-filters">
-            <select className="select students-filter-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Holat">
-              <option value="">Barcha holat</option>
-              {STATUSES.map((s) => (<option key={s} value={s}>{STUDENT_STATUS_LABELS[s] ?? s}</option>))}
-            </select>
-            <select className="select students-filter-select" value={groupFilter} onChange={(e) => setGroupFilter(e.target.value)} aria-label="Sinf">
-              <option value="">Barcha sinf</option>
-              <option value="__none__">Sinfsiz</option>
-              {groups.map((g) => (<option key={g.id} value={g.id}>{formatGroupName(g.name)}</option>))}
-            </select>
-            <select className="select students-filter-select" value={paymentFilter} onChange={(e) => setPaymentFilter(e.target.value as PaymentFilter)} aria-label="To‘lov">
-              <option value="">Barcha to‘lov</option>
-              <option value="PAID">To‘liq to‘langan</option>
-              <option value="PARTIAL">Qisman</option>
-              <option value="UNPAID">To‘lanmagan</option>
-            </select>
-            {hasActiveFilters && (
-              <button type="button" className="modal-close" onClick={clearFilters}>
-                Tozalash
-              </button>
-            )}
-            {canMutateStudents && (
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => {
-                  setError('');
-                  setCreating(true);
-                }}
-              >
-                O‘quvchi qo‘shish
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
+      <PageHeader
+        title="O‘quvchilar"
+        description={`Jami ${studentsTotal} ta o‘quvchi${studentsTotalPages > 1 ? ` · ${studentsPage}-sahifa / ${studentsTotalPages}` : ''}`}
+        actions={canMutateStudents ? (<button type="button" className="btn btn-primary" onClick={() => { setError(''); setCreating(true); }}>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14"/></svg>
+            <span>O‘quvchi qo‘shish</span>
+          </button>) : undefined}
+        tabs={statusTabs}
+        tab={statusFilter}
+        onTab={setStatusFilter}
+      />
       <PageBody>
         {loadError && (
           <div className="alert alert-error" style={{ marginBottom: 12 }}>
@@ -713,9 +717,20 @@ export default function StudentsPage() {
             </button>
           </div>
         )}
-        <DataTable compact toolbar={(<>
-              <input className="input toolbar-search" placeholder="Ism, telefon, login yoki sinf..." value={query} onChange={(e) => setQuery(e.target.value)}/>
-            </>)} footer={(
+        <DataTable compact toolbar={(<Toolbar end={hasActiveFilters ? <button type="button" className="tb__clear" onClick={clearFilters}>Filtrlarni tozalash</button> : undefined}>
+              <SearchInput value={query} onChange={setQuery} placeholder="Ism, telefon, login yoki sinf…"/>
+              <FilterSelect label="Sinf" value={groupFilter} onChange={setGroupFilter}>
+                <option value="">Barchasi</option>
+                <option value="__none__">Sinfsiz</option>
+                {groups.map((g) => (<option key={g.id} value={g.id}>{formatGroupName(g.name)}</option>))}
+              </FilterSelect>
+              <FilterSelect label="To‘lov" value={paymentFilter} onChange={(v) => setPaymentFilter(v as PaymentFilter)}>
+                <option value="">Barchasi</option>
+                <option value="PAID">To‘liq to‘langan</option>
+                <option value="PARTIAL">Qisman</option>
+                <option value="UNPAID">To‘lanmagan</option>
+              </FilterSelect>
+            </Toolbar>)} footer={(
               <div className="pager">
                 <span className="pager__info">
                   {filtered.length} ta ko‘rsatilmoqda · jami {studentsTotal} ta o‘quvchi
@@ -880,10 +895,6 @@ export default function StudentsPage() {
           autoFocus={false}
         >
           {error && <div className="alert alert-error" style={{ marginBottom: 12 }}>{error}</div>}
-          <div className="sdocs-progress" aria-hidden>
-            <span style={{ width: `${Math.round((uploaded.length / STUDENT_DOC_SLOTS.length) * 100)}%` }} />
-          </div>
-          <div className="sdocs-progress__label">{uploaded.length} / {STUDENT_DOC_SLOTS.length} ta hujjat yuklangan</div>
           <ul className="sdocs-list">
             {STUDENT_DOC_SLOTS.map((slot) => {
                 const document = documentStudent.documents

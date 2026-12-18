@@ -84,7 +84,7 @@ function moneyShort(n: number) {
     return `${s} mln`;
   }
   if (v >= 1000) {
-    return `${Math.round(v / 1000)} ming`;
+    return `${Math.round(v / 1000)} min`;
   }
   return `${v.toLocaleString('ru-RU')} so‘m`;
 }

@@ -18,11 +18,11 @@ export type ProviderBrand = {
   wordmark: string;
 };
 
-const NEUTRAL = { color: '#475569', soft: '#f1f5f9' };
+const NEUTRAL = { color: 'var(--text-2)', soft: 'var(--surface-3)' };
 
 export const PROVIDER_BRANDS: Record<string, ProviderBrand> = {
-  CLICK: { label: 'Click', color: '#0065FF', soft: '#e6f0ff', wordmark: 'click' },
-  PAYNET: { label: 'Paynet', color: '#1EB863', soft: '#e8f8ef', wordmark: 'paynet' },
+  CLICK: { label: 'Click', color: 'color-mix(in srgb, #0065FF var(--ink-k), #fff)', soft: 'color-mix(in srgb, #0065FF 14%, var(--surface))', wordmark: 'click' },
+  PAYNET: { label: 'Paynet', color: '#1EB863', soft: 'color-mix(in srgb, #1EB863 14%, var(--surface))', wordmark: 'paynet' },
   PAYME: { label: 'Payme', ...NEUTRAL, wordmark: 'payme' },
   UZUM: { label: 'Uzum', ...NEUTRAL, wordmark: 'uzum' },
   UZUM_NASIYA: { label: 'Uzum Nasiya', ...NEUTRAL, wordmark: 'uzum nasiya' },

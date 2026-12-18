@@ -13,11 +13,6 @@ export const UZ_MONTHS = [
   'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr',
 ] as const;
 
-export const UZ_MONTHS_SHORT = [
-  'yan', 'fev', 'mar', 'apr', 'may', 'iyn',
-  'iyl', 'avg', 'sen', 'okt', 'noy', 'dek',
-] as const;
-
 export const UZ_WEEKDAYS = [
   'yakshanba', 'dushanba', 'seshanba', 'chorshanba', 'payshanba', 'juma', 'shanba',
 ] as const;
@@ -83,23 +78,6 @@ export function formatTime(value: DateInput, fallback = '—'): string {
   return `${p.hour}:${p.minute}`;
 }
 
-/** 14-noyabr (yil joriy bo'lsa) yoki 14-noyabr 2025 */
-export function formatDayMonth(value: DateInput, fallback = '—', withYear: boolean | 'auto' = 'auto'): string {
-  const d = toDate(value);
-  if (!d) return fallback;
-  const p = parts(d);
-  const showYear = withYear === 'auto' ? p.year !== parts(new Date()).year : withYear;
-  return `${p.day}-${UZ_MONTHS[p.month - 1]}${showYear ? ` ${p.year}` : ''}`;
-}
-
-/** 14-noy */
-export function formatDayMonthShort(value: DateInput, fallback = '—'): string {
-  const d = toDate(value);
-  if (!d) return fallback;
-  const p = parts(d);
-  return `${p.day}-${UZ_MONTHS_SHORT[p.month - 1]}`;
-}
-
 /** Shanba, 14-noyabr 2026 */
 export function formatLongDate(value: DateInput = new Date(), fallback = '—'): string {
   const d = toDate(value);
@@ -116,29 +94,6 @@ export function formatMonthYear(value: DateInput, fallback = '—'): string {
   const p = parts(d);
   const m = UZ_MONTHS[p.month - 1] ?? '';
   return `${m.charAt(0).toUpperCase()}${m.slice(1)} ${p.year}`;
-}
-
-/** "2026-11" -> "Noy" (grafik o'qi uchun) */
-export function formatMonthKeyShort(yyyyMm: string): string {
-  const m = Number(yyyyMm.split('-')[1] ?? 1);
-  const s = UZ_MONTHS_SHORT[(m - 1 + 12) % 12] ?? yyyyMm;
-  return s.charAt(0).toUpperCase() + s.slice(1);
-}
-
-/** "5 daqiqa oldin", "3 soat oldin", "kecha" ... */
-export function formatRelative(value: DateInput, fallback = '—'): string {
-  const d = toDate(value);
-  if (!d) return fallback;
-  const diff = Date.now() - d.getTime();
-  const min = Math.round(diff / 60000);
-  if (min < 1) return 'hozirgina';
-  if (min < 60) return `${min} daqiqa oldin`;
-  const h = Math.round(min / 60);
-  if (h < 24) return `${h} soat oldin`;
-  const days = Math.round(h / 24);
-  if (days === 1) return 'kecha';
-  if (days < 7) return `${days} kun oldin`;
-  return formatDate(d);
 }
 
 /** 1 704 001 (probel bilan guruhlangan). */
@@ -167,7 +122,7 @@ export function formatMoneyShort(value: number | string | null | undefined, opts
   let s: string;
   if (abs >= 1e9) s = `${formatNumber(n / 1e9, 1)}${NBSP}mlrd`;
   else if (abs >= 1e6) s = `${formatNumber(n / 1e6, 1)}${NBSP}mln`;
-  else if (abs >= 1e4) s = `${formatNumber(n / 1e3, 0)}${NBSP}ming`;
+  else if (abs >= 1e4) s = `${formatNumber(n / 1e3, 0)}${NBSP}min`;
   else s = formatNumber(n);
   return opts.currency === false ? s : `${s}${NBSP}so‘m`;
 }

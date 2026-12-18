@@ -2,12 +2,13 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
-import { PageHeader } from '@/components/ui/PageHeader';
+import { FilterSelect, PageHeader, SearchInput, Toolbar } from '@/components/ui/PageHeader';
 import { DataTable, PageBody, PageShell } from '@/components/ui/DataTable';
 import { IconEdit, IconDelete } from '@/components/ui/ToolbarIcons';
 import { PhoneInput, phonePayload } from '@/components/ui/FormattedInputs';
 import { formatDate } from '@/lib/format';
 import { Modal } from '@/components/ui/Modal';
+import '../platform2.css';
 interface OrgRow {
     id: string;
     name: string;
@@ -55,6 +56,7 @@ function subStatus(org: OrgRow): {
         return { label: `${days} kun qoldi`, cls: 'sub--warning' };
     return { label: `${days} kun qoldi`, cls: 'sub--ok' };
 }
+type SubKind = 'ok' | 'warning' | 'expired' | 'none';
 type ModalType = 'create' | 'subscription' | 'edit' | 'block' | 'delete';
 interface ModalState {
     type: ModalType;
@@ -68,6 +70,9 @@ export default function OrganizationsListPage() {
     const [orgs, setOrgs] = useState<OrgRow[]>([]);
     const [error, setError] = useState('');
     const [modal, setModal] = useState<ModalState | null>(null);
+    const [query, setQuery] = useState('');
+    const [subFilter, setSubFilter] = useState<SubKind | ''>('');
+    const [regionFilter, setRegionFilter] = useState('');
     function load() {
         api<OrgRow[]>('/platform/organizations')
             .then(setOrgs)
@@ -84,22 +89,75 @@ export default function OrganizationsListPage() {
         catch {
         }
     }, []);
-    return (<PageShell className="page-shell--flow">
-      <PageHeader title="Tashkilotlar" actions={(
+    const subKind = (o: OrgRow): SubKind => {
+        const c = subStatus(o).cls;
+        return c === 'sub--ok' ? 'ok' : c === 'sub--warning' ? 'warning' : c === 'sub--expired' ? 'expired' : 'none';
+    };
+    const counts = orgs.reduce<Record<SubKind, number>>((acc, o) => { acc[subKind(o)] += 1; return acc; }, { ok: 0, warning: 0, expired: 0, none: 0 });
+    const totalStudents = orgs.reduce((sum, o) => sum + o._count.students, 0);
+    const totalStaff = orgs.reduce((sum, o) => sum + o._count.users, 0);
+    const blocked = orgs.filter((o) => o.users[0]?.isAccessLocked).length;
+    const regions = Array.from(new Set(orgs.map((o) => o.region?.name).filter((x): x is string => !!x))).sort((x, y) => x.localeCompare(y));
+    const q = query.trim().toLowerCase();
+    const shown = orgs.filter((o) => {
+        if (subFilter && subKind(o) !== subFilter)
+            return false;
+        if (regionFilter && o.region?.name !== regionFilter)
+            return false;
+        if (!q)
+            return true;
+        const d = o.users[0];
+        return [o.name, o.slug, o.phone, o.address, o.region?.name, o.district?.name, d?.firstName, d?.lastName, d?.login, d?.phone, ...(o.branches ?? []).map((b) => b.name)]
+            .filter(Boolean).join(' ').toLowerCase().includes(q);
+    });
+    const hasFilters = !!(q || subFilter || regionFilter);
+    const toggleSub = (k: SubKind) => setSubFilter((cur) => (cur === k ? '' : k));
+    return (<PageShell className="page-shell--flow plat2">
+      <PageHeader
+        eyebrow="Super admin"
+        title="Tashkilotlar"
+        description="Platformadagi barcha maktablar, obunalar va direktor kirishlari"
+        actions={(
           <>
             <Link href="/platform/settings" className="btn btn-secondary btn-sm">
-              Platform sozlamalari
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+              <span>Platform sozlamalari</span>
             </Link>
             <button type="button" className="btn btn-primary btn-sm" onClick={() => setModal({ type: 'create' })}>
-              Yangi tashkilot
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14"/></svg>
+              <span>Yangi tashkilot</span>
             </button>
           </>
-        )}/>
+        )}
+        stats={[
+          { label: 'Tashkilotlar', value: orgs.length, hint: `${totalStudents} o‘quvchi · ${totalStaff} xodim`, tone: 'primary', active: !subFilter, onClick: () => setSubFilter('') },
+          { label: 'Faol obuna', value: counts.ok, hint: '5 kundan ko‘p qolgan', tone: 'success', active: subFilter === 'ok', onClick: () => toggleSub('ok') },
+          { label: 'Tez tugaydi', value: counts.warning, hint: '≤ 5 kun qoldi', tone: 'warning', active: subFilter === 'warning', onClick: () => toggleSub('warning') },
+          { label: 'Tugagan', value: counts.expired, hint: counts.none ? `${counts.none} tasida belgilanmagan` : 'obunani uzaytiring', tone: 'danger', active: subFilter === 'expired', onClick: () => toggleSub('expired') },
+          { label: 'Bloklangan', value: blocked, hint: 'direktor kirishi yopiq', tone: 'neutral' },
+        ]}
+      />
 
-      {error && <div className="alert alert-error" style={{ marginBottom: 16 }}>{error}</div>}
+      {error && <div className="alert alert-error">{error}</div>}
 
       <PageBody>
-        <DataTable footer={`${orgs.length} ta tashkilot`}>
+        <DataTable
+          toolbar={(<Toolbar end={hasFilters ? <button type="button" className="tb__clear" onClick={() => { setQuery(''); setSubFilter(''); setRegionFilter(''); }}>Filtrlarni tozalash</button> : undefined}>
+              <SearchInput value={query} onChange={setQuery} placeholder="Nomi, slug, direktor, login…"/>
+              <FilterSelect label="Obuna" value={subFilter} onChange={(v) => setSubFilter(v as SubKind | '')}>
+                <option value="">Barchasi</option>
+                <option value="ok">Faol</option>
+                <option value="warning">Tez tugaydi</option>
+                <option value="expired">Tugagan</option>
+                <option value="none">Belgilanmagan</option>
+              </FilterSelect>
+              {regions.length > 0 && (<FilterSelect label="Viloyat" value={regionFilter} onChange={setRegionFilter}>
+                  <option value="">Barchasi</option>
+                  {regions.map((r) => <option key={r} value={r}>{r}</option>)}
+                </FilterSelect>)}
+            </Toolbar>)}
+          footer={(<div className="pager"><span className="pager__info">{shown.length} ta ko‘rsatilmoqda · jami {orgs.length} ta tashkilot</span></div>)}
+        >
           <thead>
             <tr>
               <th className="col-no">№</th>
@@ -108,58 +166,64 @@ export default function OrganizationsListPage() {
               <th>Obuna</th>
               <th>Filiallar</th>
               <th>Direktor</th>
-              <th style={{ textAlign: 'center' }}>Amallar</th>
+              <th className="col-actions" style={{ textAlign: 'center' }}>Amallar</th>
             </tr>
           </thead>
           <tbody>
-            {orgs.map((o, i) => {
+            {shown.map((o, i) => {
             const director = o.users[0];
+            const s = subStatus(o);
+            const branches = o.branches ?? [];
             return (<tr key={o.id}>
                   <td className="col-no">{i + 1}</td>
                   <td>
-                    <strong>{o.name}</strong>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      {o._count.students} o&apos;quvchi · {o._count.users} xodim
+                    <div className="plat2-org">
+                      <span className="plat2-org__avatar" aria-hidden>{o.name.trim().charAt(0).toUpperCase() || '?'}</span>
+                      <div className="plat2-org__text">
+                        <div className="cell-primary">{o.name}</div>
+                        <div className="plat2-org__sub">
+                          {o._count.students} o‘quvchi · {o._count.users} xodim
+                          {o.region?.name && <> · {o.region.name}</>}
+                        </div>
+                      </div>
                     </div>
                   </td>
                   <td>
-                    <code style={{ fontSize: 13, cursor: 'pointer' }} title="Nusxalash" onClick={() => { navigator.clipboard.writeText(o.slug); }}>
+                    <button type="button" className="plat2-slug" title="Nusxalash" onClick={() => { navigator.clipboard.writeText(o.slug); }}>
                       {o.slug}
-                    </code>
+                    </button>
                   </td>
                   <td>
-                    {(() => {
-                    const s = subStatus(o);
-                    return (<div>
-                          <span className={`sub-badge ${s.cls}`}>{s.label}</span>
-                          {o.subscriptionEndDate && (<div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
-                              {formatDate(o.subscriptionEndDate)}
-                            </div>)}
-                        </div>);
-                })()}
-                  </td>
-                  <td className="cell-muted" style={{ fontSize: 13, maxWidth: 200 }}>
-                    {(o.branches ?? []).length
-                    ? (o.branches ?? []).map((b) => b.name).join(', ')
-                    : '—'}
+                    <span className={`chip ${s.cls === 'sub--ok' ? 'chip--success' : s.cls === 'sub--warning' ? 'chip--warning' : s.cls === 'sub--expired' ? 'chip--danger' : ''}`}>{s.label}</span>
+                    {o.subscriptionEndDate && (<div className="plat2-muted">{formatDate(o.subscriptionEndDate)} gacha</div>)}
                   </td>
                   <td>
-                    {director ? (<>
-                        {director.firstName} {director.lastName}
-                        <div style={{ fontSize: 12 }}>Login: <code>{director.login ?? '—'}</code></div>
-                        <div style={{ fontSize: 12 }}>{director.phone}</div>
-                      </>) : '—'}
+                    {branches.length ? (<div className="plat2-branches" title={branches.map((b) => b.name).join(', ')}>
+                        {branches.slice(0, 2).map((b) => <span key={b.id} className="chip">{b.name}</span>)}
+                        {branches.length > 2 && <span className="chip">+{branches.length - 2}</span>}
+                      </div>) : <span className="plat2-muted">—</span>}
                   </td>
                   <td>
+                    {director ? (<div className="plat2-dir">
+                        <div className="cell-primary">
+                          {director.firstName} {director.lastName}
+                          {director.isAccessLocked && <span className="chip chip--danger plat2-locked">Bloklangan</span>}
+                        </div>
+                        <div className="plat2-muted"><code>{director.login ?? '—'}</code> · {director.phone}</div>
+                      </div>) : <span className="plat2-muted">—</span>}
+                  </td>
+                  <td className="col-actions">
                     <div className="org-actions">
                       <button type="button" className="org-action-btn org-action--sub" title="Obuna" aria-label="Obuna" onClick={() => setModal({ type: 'subscription', org: o })}>
-                        ★
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/></svg>
                       </button>
                       <button type="button" className="icon-btn icon-btn-edit" title="Tahrirlash" aria-label="Tahrirlash" onClick={() => setModal({ type: 'edit', org: o })}>
                         <IconEdit />
                       </button>
                       <button type="button" className={`org-action-btn ${director?.isAccessLocked ? 'org-action--unlock' : 'org-action--block'}`} title={director?.isAccessLocked ? 'Blokdan ochish' : 'Bloklash'} aria-label={director?.isAccessLocked ? 'Blokdan ochish' : 'Bloklash'} onClick={() => setModal({ type: 'block', org: o })}>
-                        {director?.isAccessLocked ? '🔓' : '🔒'}
+                        {director?.isAccessLocked
+                    ? (<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>)
+                    : (<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>)}
                       </button>
                       <button type="button" className="icon-btn icon-btn-delete" title="O'chirish" aria-label="O'chirish" onClick={() => setModal({ type: 'delete', org: o })}>
                         <IconDelete />
@@ -168,7 +232,9 @@ export default function OrganizationsListPage() {
                   </td>
                 </tr>);
         })}
-            {!orgs.length && (<tr><td colSpan={8} className="empty empty--state">Tashkilotlar yo&apos;q</td></tr>)}
+            {!shown.length && (<tr><td colSpan={7} className="empty empty--state">
+                {orgs.length ? 'Filtrga mos tashkilot topilmadi' : 'Hali tashkilot qo‘shilmagan — «Yangi tashkilot» tugmasini bosing'}
+              </td></tr>)}
           </tbody>
         </DataTable>
       </PageBody>

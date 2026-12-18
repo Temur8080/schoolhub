@@ -20,6 +20,7 @@ const ITEM_INCLUDE = {
     student: { select: { id: true, firstName: true, lastName: true, middleName: true, group: { select: { id: true, name: true } } } },
     subject: { select: { id: true, name: true, shortName: true, color: true } },
     group: { select: { id: true, name: true } },
+    replacesSubject: { select: { id: true, name: true, shortName: true, color: true } },
 } as const;
 
 /**
@@ -69,6 +70,8 @@ export class PlacementsService {
                 homeGroup: i.student.group,
                 subject: i.subject,
                 group: i.group,
+                /** To‘ldirilgan bo‘lsa — faqat o‘z sinfidagi shu fan darsi vaqtida boradi */
+                replacesSubject: i.replacesSubject,
                 /** Rasmiy sinfi o‘zgarib, joylashtirilgan sinf bilan bir xil bo‘lib qolgan — amalda ta’sirsiz */
                 inactive: i.student.group?.id === i.groupId,
                 conflicts: (conflictsBy.get(i.studentId) ?? []).filter((c) => c.placed.subject === i.subject.name),
@@ -111,11 +114,35 @@ export class PlacementsService {
         if (noClass.length)
             throw new BadRequestException(`${noClass.map((s) => `${s.lastName} ${s.firstName}`).join(', ')} — sinfga biriktirilmagan`);
 
+        // Vaqt bo‘yicha: «o‘z sinfidagi R darsi vaqtida» — R har bir o‘quvchining o‘z sinfida bo‘lishi kerak
+        const replacesSubjectId = dto.replacesSubjectId || null;
+        const homeIds = [...new Set(students.map((s) => s.groupId!))];
+        const unmatched: string[] = [];
+        if (replacesSubjectId) {
+            const homes = await this.prisma.group.findMany({
+                where: { id: { in: homeIds } },
+                select: { id: true, name: true, subjects: { where: { subjectId: replacesSubjectId }, select: { id: true } } },
+            });
+            const missing = homes.filter((h) => !h.subjects.length);
+            if (missing.length)
+                throw new BadRequestException(`${missing.map((h) => `«${h.name}»`).join(', ')} sinfida almashtiriladigan fan yo‘q`);
+            // Jadvalda vaqtlar mos kelmasa — hech qaysi darsga bormaydi (ogohlantirish: jadval keyin tuzilishi mumkin)
+            const [target, own] = await Promise.all([
+                this.prisma.timetableEntry.findMany({ where: { academicYearId, groupId: group.id, subjectId: dto.subjectId }, select: { dayOfWeek: true, periodNumber: true } }),
+                this.prisma.timetableEntry.findMany({ where: { academicYearId, groupId: { in: homeIds }, subjectId: replacesSubjectId }, select: { groupId: true, dayOfWeek: true, periodNumber: true } }),
+            ]);
+            const slots = new Set(target.map((t) => `${t.dayOfWeek}:${t.periodNumber}`));
+            for (const h of homes) {
+                if (!own.some((o) => o.groupId === h.id && slots.has(`${o.dayOfWeek}:${o.periodNumber}`)))
+                    unmatched.push(h.name);
+            }
+        }
+
         const note = dto.note?.trim() || null;
         await this.prisma.$transaction(students.map((s) => this.prisma.studentSubjectPlacement.upsert({
             where: { studentId_subjectId_academicYearId: { studentId: s.id, subjectId: dto.subjectId, academicYearId } },
-            create: { organizationId, academicYearId, studentId: s.id, subjectId: dto.subjectId, groupId: group.id, note, createdById: user.sub },
-            update: { groupId: group.id, note, createdById: user.sub },
+            create: { organizationId, academicYearId, studentId: s.id, subjectId: dto.subjectId, groupId: group.id, replacesSubjectId, note, createdById: user.sub },
+            update: { groupId: group.id, replacesSubjectId, note, createdById: user.sub },
         })));
 
         const conflicts: Array<{ studentId: string; name: string; items: PlacementConflict[] }> = [];
@@ -126,7 +153,7 @@ export class PlacementsService {
                 conflicts.push({ studentId: s.id, name: `${s.lastName} ${s.firstName}`, items });
         }
         const list = await this.list(organizationId, { groupId: group.id });
-        return { saved: students.length, conflicts, items: list.items.filter((i) => i.subject.id === dto.subjectId && i.group.id === group.id) };
+        return { saved: students.length, conflicts, unmatched, items: list.items.filter((i) => i.subject.id === dto.subjectId && i.group.id === group.id) };
     }
 
     /**
@@ -209,42 +236,27 @@ export class PlacementsService {
     }
 
     /**
-     * Vaqt to‘qnashuvi: boshqa sinfdagi fan darsi vaqtida o‘quvchining (o‘z sinfida yoki boshqa joylashtirishida)
-     * yana dars bor. Taqiqlanmaydi — faqat ogohlantirish (maktab ongli qaror qilsin).
+     * Vaqt to‘qnashuvi: boshqa sinfdagi fan darsi o‘quvchining o‘z sinfidagi BOSHQA fan darsi bilan bir vaqtda —
+     * o‘quvchi o‘sha darsni o‘tkazib yuboradi (ro‘yxatdan avtomatik chiqadi). Taqiqlanmaydi — ogohlantirish.
+     * Vaqt bo‘yicha joylashtirishda (`replacesSubjectId`) almashinuv kutilgan — to‘qnashuv emas.
      */
     async conflictsFor(organizationId: string, studentId: string, homeGroupId: string | null, academicYearId: string): Promise<PlacementConflict[]> {
-        const filter = await this.roster.studentEntryFilter(organizationId, studentId, homeGroupId, academicYearId);
-        if (!filter)
+        const { skipped } = await this.roster.studentWeek(organizationId, studentId, homeGroupId, academicYearId);
+        if (!skipped.length)
             return [];
-        const entries = await this.prisma.timetableEntry.findMany({
-            where: filter,
-            select: { groupId: true, dayOfWeek: true, periodNumber: true, subject: { select: { name: true } }, group: { select: { name: true } } },
-            orderBy: [{ dayOfWeek: 'asc' }, { periodNumber: 'asc' }],
-        });
-        const bySlot = new Map<string, typeof entries>();
-        for (const e of entries) {
-            const key = `${e.dayOfWeek}:${e.periodNumber}`;
-            bySlot.set(key, [...(bySlot.get(key) ?? []), e]);
-        }
-        const out: PlacementConflict[] = [];
-        for (const list of bySlot.values()) {
-            if (list.length < 2)
-                continue;
-            const placed = list.filter((e) => e.groupId !== homeGroupId);
-            for (const p of placed) {
-                for (const o of list) {
-                    if (o === p)
-                        continue;
-                    out.push({
-                        dayOfWeek: p.dayOfWeek,
-                        dayName: DAY_NAMES[p.dayOfWeek] ?? '',
-                        periodNumber: p.periodNumber,
-                        placed: { subject: p.subject.name, group: p.group.name },
-                        other: { subject: o.subject.name, group: o.group.name },
-                    });
-                }
-            }
-        }
-        return out;
+        const entries = new Map((await this.prisma.timetableEntry.findMany({
+            where: { id: { in: skipped.flatMap((x) => [x.home, x.placed]) } },
+            select: { id: true, dayOfWeek: true, periodNumber: true, subject: { select: { name: true } }, group: { select: { name: true } } },
+        })).map((e) => [e.id, e]));
+        return skipped
+            .map((x) => ({ p: entries.get(x.placed)!, o: entries.get(x.home)! }))
+            .sort((a, b) => a.p.dayOfWeek - b.p.dayOfWeek || a.p.periodNumber - b.p.periodNumber)
+            .map(({ p, o }) => ({
+                dayOfWeek: p.dayOfWeek,
+                dayName: DAY_NAMES[p.dayOfWeek] ?? '',
+                periodNumber: p.periodNumber,
+                placed: { subject: p.subject.name, group: p.group.name },
+                other: { subject: o.subject.name, group: o.group.name },
+            }));
     }
 }

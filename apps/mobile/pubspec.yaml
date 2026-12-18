@@ -44,10 +44,6 @@ flutter_launcher_icons:
   ios: true
   web:
     generate: true
-  windows:
-    generate: true
-  macos:
-    generate: true
   image_path: assets/brand/app_icon_light.png
   adaptive_icon_background: "#F4F6FB"
   adaptive_icon_foreground: assets/brand/logo.png

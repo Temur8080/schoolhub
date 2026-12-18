@@ -4,6 +4,8 @@ import { useRouter } from 'next/navigation';
 import { api, getToken, getUser } from '@/lib/api';
 import { APP_BRAND } from '@/lib/brand';
 import { formatLongDate } from '@/lib/format';
+import { THEME_BOOT_SCRIPT } from '@/lib/theme-boot';
+import './jadval.css';
 
 interface Period { number: number; startTime: string; endTime: string }
 interface Entry {
@@ -55,7 +57,7 @@ export default function JadvalBoardPage() {
     const [data, setData] = useState<TodayResponse | null>(null);
     const [error, setError] = useState('');
     const [page, setPage] = useState(0);
-    const [scale, setScale] = useState({ x: 1, y: 1 });
+    const [scale, setScale] = useState(1);
     const stageRef = useRef<HTMLDivElement>(null);
 
     const load = useCallback(async () => {
@@ -104,13 +106,21 @@ export default function JadvalBoardPage() {
         };
     }, [orgId, load, router]);
 
+    /** Admin panelda tema o‘zgarsa, ochiq turgan monitor ham darhol yangilanadi. */
+    useEffect(() => {
+        const sync = () => new Function(THEME_BOOT_SCRIPT)();
+        window.addEventListener('storage', sync);
+        return () => window.removeEventListener('storage', sync);
+    }, []);
+
     useEffect(() => {
         const id = window.setInterval(() => setNow(new Date()), 1000);
         return () => window.clearInterval(id);
     }, []);
 
     useEffect(() => {
-        const fit = () => setScale({ x: window.innerWidth / DESIGN_W, y: window.innerHeight / DESIGN_H });
+        // Bir xil masshtab — matn cho‘zilmasin; ortiqcha joy fon bilan to‘ladi.
+        const fit = () => setScale(Math.min(window.innerWidth / DESIGN_W, window.innerHeight / DESIGN_H));
         fit();
         window.addEventListener('resize', fit);
         return () => window.removeEventListener('resize', fit);
@@ -140,15 +150,22 @@ export default function JadvalBoardPage() {
 
     const periods = data?.periods ?? [];
     const nowMin = now.getHours() * 60 + now.getMinutes();
+    const nowSec = nowMin * 60 + now.getSeconds();
     const current = periods.find((p) => minutes(p.startTime) <= nowMin && nowMin < minutes(p.endTime)) ?? null;
     const next = periods.find((p) => minutes(p.startTime) > nowMin) ?? null;
-    const status = current
-        ? `Hozir ${current.number}-dars · ${current.startTime}–${current.endTime}`
-        : next
-            ? `Tanaffus · keyingi ${next.number}-dars ${next.startTime} da`
-            : periods.length ? 'Bugungi darslar tugadi' : '';
+    const prevEnd = next ? periods.filter((p) => minutes(p.endTime) <= minutes(next.startTime)).at(-1)?.endTime : undefined;
+    const left = (hhmm: string) => {
+        const m = Math.max(0, Math.ceil((minutes(hhmm) * 60 - nowSec) / 60));
+        return m >= 60 ? <><b>{Math.floor(m / 60)}</b> soat <b>{m % 60}</b> daq</> : <><b>{m}</b> daq</>;
+    };
+    const progress = current
+        ? (nowSec - minutes(current.startTime) * 60) / ((minutes(current.endTime) - minutes(current.startTime)) * 60)
+        : next && prevEnd
+            ? (nowSec - minutes(prevEnd) * 60) / ((minutes(next.startTime) - minutes(prevEnd)) * 60)
+            : 0;
+    const state: 'lesson' | 'break' | 'before' | 'done' | 'none' = current ? 'lesson' : !periods.length ? 'none' : next ? (prevEnd ? 'break' : 'before') : 'done';
     const visible = classes.slice(page * ROWS_PER_PAGE, (page + 1) * ROWS_PER_PAGE);
-    const clock = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+    const hhmm = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
 
     function toggleFullscreen() {
         const el = stageRef.current;
@@ -158,67 +175,82 @@ export default function JadvalBoardPage() {
     }
 
     return (
-        <div ref={stageRef} onDoubleClick={toggleFullscreen} style={{ position: 'fixed', inset: 0, background: '#0c1a24', overflow: 'hidden', color: '#e2e8f0' }}>
-            <div style={{ width: DESIGN_W, height: DESIGN_H, transform: `scale(${scale.x}, ${scale.y})`, transformOrigin: '0 0', padding: '36px 48px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 24, fontFamily: 'inherit' }}>
-                <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <div>
-                        <div style={{ fontSize: 22, color: '#94a3b8', letterSpacing: 1 }}>{APP_BRAND.name} · Dars jadvali</div>
-                        <div style={{ fontSize: 40, fontWeight: 800 }}>{formatLongDate(now)}</div>
+        <div ref={stageRef} className="jb" onDoubleClick={toggleFullscreen}>
+            <div className="jb__stage" style={{ width: DESIGN_W, height: DESIGN_H, transform: `translate(-50%, -50%) scale(${scale})` }}>
+                <header className="jb__head">
+                    <div className="jb__brand">
+                        <span className="jb__logo" aria-hidden>
+                            <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg>
+                        </span>
+                        <div>
+                            <div className="jb__eyebrow">{APP_BRAND.name} · Dars jadvali</div>
+                            <div className="jb__date">{formatLongDate(now)}</div>
+                        </div>
                     </div>
-                    <div style={{ textAlign: 'right' }}>
-                        <div style={{ fontSize: 72, fontWeight: 800, fontVariantNumeric: 'tabular-nums', lineHeight: 1 }}>{clock}</div>
-                        <div style={{ fontSize: 26, color: current ? '#34d399' : '#fbbf24', marginTop: 8 }}>{status}</div>
+
+                    {state !== 'none' && (
+                        <div className={`jb__status is-${state}`}>
+                            <span className="jb__status-dot" />
+                            <div className="jb__status-body">
+                                <div className="jb__status-title">
+                                    {state === 'lesson' && <>{current!.number}-dars davom etmoqda</>}
+                                    {state === 'break' && <>Tanaffus · keyingi {next!.number}-dars</>}
+                                    {state === 'before' && <>Darslar {next!.startTime} da boshlanadi</>}
+                                    {state === 'done' && <>Bugungi darslar tugadi</>}
+                                </div>
+                                {(state === 'lesson' || state === 'break') && (
+                                    <div className="jb__bar"><span style={{ width: `${Math.min(100, Math.max(0, progress * 100))}%` }} /></div>
+                                )}
+                            </div>
+                            {state === 'lesson' && <div className="jb__status-left">{left(current!.endTime)} qoldi</div>}
+                            {(state === 'break' || state === 'before') && <div className="jb__status-left">{left(next!.startTime)} qoldi</div>}
+                        </div>
+                    )}
+
+                    <div className="jb__clock">
+                        {hhmm}<span>{pad(now.getSeconds())}</span>
                     </div>
                 </header>
 
-                {error && <div style={{ fontSize: 28, color: '#fca5a5' }}>{error}</div>}
+                {error && <div className="jb__error">{error}</div>}
 
                 {!error && data && classes.length === 0 && (
-                    <div style={{ flex: 1, display: 'grid', placeItems: 'center', fontSize: 44, color: '#94a3b8' }}>
+                    <div className="jb__empty">
+                        <div className="jb__empty-icon" aria-hidden>☀</div>
                         {data.dayOfWeek === 0 ? 'Bugun dam olish kuni' : 'Bugun jadvalda dars yo‘q'}
                     </div>
                 )}
 
                 {classes.length > 0 && (
-                    <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: `160px repeat(${periods.length}, 1fr)`, gridAutoRows: `minmax(0, 1fr)`, gap: 10, gridTemplateRows: `64px repeat(${ROWS_PER_PAGE}, minmax(0, 1fr))` }}>
-                        <div />
+                    <div className="jb__grid" style={{ gridTemplateColumns: `150px repeat(${periods.length}, minmax(0, 1fr))`, gridTemplateRows: `92px repeat(${visible.length}, minmax(0, 132px))` }}>
+                        <div className="jb__corner">Sinf</div>
                         {periods.map((p) => {
                             const isNow = current?.number === p.number;
+                            const past = !isNow && minutes(p.endTime) <= nowMin;
                             return (
-                                <div key={p.number} style={{ borderRadius: 12, padding: '8px 14px', background: isNow ? '#059669' : '#13293a', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-                                    <div style={{ fontSize: 24, fontWeight: 800 }}>{p.number}-dars</div>
-                                    <div style={{ fontSize: 18, color: isNow ? '#d1fae5' : '#94a3b8' }}>{p.startTime}–{p.endTime}</div>
+                                <div key={p.number} className={`jb__period${isNow ? ' is-now' : ''}${past ? ' is-past' : ''}`}>
+                                    <span className="jb__period-num">{p.number}</span>
+                                    <div>
+                                        <div className="jb__period-label">{isNow ? 'Hozir' : `${p.number}-dars`}</div>
+                                        <div className="jb__period-time">{p.startTime} – {p.endTime}</div>
+                                    </div>
+                                    {isNow && <span className="jb__period-bar" style={{ width: `${Math.min(100, progress * 100)}%` }} />}
                                 </div>
                             );
                         })}
                         {visible.map((c) => (
                             <div key={c.id} style={{ display: 'contents' }}>
-                                <div style={{ borderRadius: 12, background: '#13293a', display: 'grid', placeItems: 'center', fontSize: 40, fontWeight: 800 }}>{c.name}</div>
+                                <div className="jb__class">{c.name}</div>
                                 {periods.map((p) => {
                                     const e = c.byPeriod.get(p.number);
                                     const isNow = current?.number === p.number;
                                     const past = !isNow && minutes(p.endTime) <= nowMin;
+                                    if (!e) return <div key={p.number} className={`jb__cell is-empty${isNow ? ' is-now' : ''}${past ? ' is-past' : ''}`} />;
                                     return (
-                                        <div key={p.number} style={{
-                                            borderRadius: 12,
-                                            padding: '8px 14px',
-                                            background: e ? `${e.subject.color || '#64748b'}33` : 'transparent',
-                                            borderLeft: e ? `6px solid ${e.subject.color || '#64748b'}` : '1px dashed #1e3a4f',
-                                            outline: isNow && e ? '3px solid #34d399' : undefined,
-                                            opacity: past ? 0.45 : 1,
-                                            overflow: 'hidden',
-                                            display: 'flex',
-                                            flexDirection: 'column',
-                                            justifyContent: 'center',
-                                        }}>
-                                            {e && (
-                                                <>
-                                                    <div style={{ fontSize: 26, fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{e.subject.name}</div>
-                                                    <div style={{ fontSize: 18, color: '#cbd5e1', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                                        {teacherShort(e.teacher)}{e.room ? `${e.teacher ? ' · ' : ''}${e.room.name}` : ''}
-                                                    </div>
-                                                </>
-                                            )}
+                                        <div key={p.number} className={`jb__cell${isNow ? ' is-now' : ''}${past ? ' is-past' : ''}`} style={{ '--c': e.subject.color || '#64748b' } as React.CSSProperties}>
+                                            <div className="jb__subject">{e.subject.name}</div>
+                                            {e.teacher && <div className="jb__meta">{teacherShort(e.teacher)}</div>}
+                                            {e.room && <div className="jb__room">{e.room.name}</div>}
                                         </div>
                                     );
                                 })}
@@ -227,10 +259,18 @@ export default function JadvalBoardPage() {
                     </div>
                 )}
 
-                <footer style={{ display: 'flex', justifyContent: 'space-between', fontSize: 18, color: '#64748b' }}>
-                    <span>{classes.length} ta sinf · {data?.entries.length ?? 0} ta dars</span>
-                    {pages > 1 && <span>{page + 1} / {pages}</span>}
-                    <span>To‘liq ekran: ikki marta bosing</span>
+                <footer className="jb__foot">
+                    <div className="jb__chips">
+                        <span className="jb__chip"><b>{classes.length}</b> ta sinf</span>
+                        <span className="jb__chip"><b>{data?.entries.length ?? 0}</b> ta dars</span>
+                        {periods.length > 0 && <span className="jb__chip">{periods[0].startTime} – {periods[periods.length - 1].endTime}</span>}
+                    </div>
+                    {pages > 1 && (
+                        <div className="jb__dots">
+                            {Array.from({ length: pages }, (_, i) => <span key={i} className={i === page ? 'is-active' : undefined} />)}
+                        </div>
+                    )}
+                    <span className="jb__hint">To‘liq ekran: ikki marta bosing</span>
                 </footer>
             </div>
         </div>

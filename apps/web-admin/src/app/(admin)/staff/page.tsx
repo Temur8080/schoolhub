@@ -1,19 +1,21 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api, getUser } from '@/lib/api';
 import { useBranchContext } from '@/lib/branch-context';
 import { soleBranchId } from '@/lib/branch-ui';
 import { DataTable, PageBody, PageShell, PersonCell } from '@/components/ui/DataTable';
-import { comparePersonName, formatLabel, normalizePosition } from '@/lib/format-text';
+import { comparePersonName, formatLabel, normalizePosition, formatPersonDisplay } from '@/lib/format-text';
 import { RowActions } from '@/components/ui/RowActions';
 import StaffScheduleModal from '@/components/StaffScheduleModal';
 import { StaffSalaryRatesModal } from '@/components/StaffSalaryRatesModal';
 import { StaffFormModal, type StaffFormValues } from '@/components/StaffEditModal';
 import { ROLE_LABELS, Permission, DIRECTOR_ONLY_PERMISSIONS, ROLE_DEFAULT_PERMISSIONS } from '@/lib/permissions';
-import { PageHeader } from '@/components/ui/PageHeader';
+import { FilterSelect, PageHeader, Panel, SearchInput, Toolbar, type HeaderStat } from '@/components/ui/PageHeader';
 import { phonePayload } from '@/components/ui/FormattedInputs';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
+import { localToday } from '@/lib/csv';
+import './staff2.css';
 
 interface StaffMember {
     id: string;
@@ -87,6 +89,10 @@ export default function StaffPage() {
     const [editing, setEditing] = useState<StaffMember | null>(null);
     const [scheduleStaff, setScheduleStaff] = useState<StaffMember | null>(null);
     const [showSalaryRates, setShowSalaryRates] = useState(false);
+    const [roleTab, setRoleTab] = useState('');
+    const [statusFilter, setStatusFilter] = useState<'' | StaffStatusKey>('');
+    const [query, setQuery] = useState('');
+    const [atWorkToday, setAtWorkToday] = useState<number | null>(null);
     const { branches, activeBranchId, showBranchColumn, createBranchId, } = useBranchContext();
     function load() {
         if (!orgId)
@@ -96,6 +102,19 @@ export default function StaffPage() {
         api<PendingStaff[]>(`/organizations/${orgId}/staff/pending-approval`).then(setPending).catch(console.error);
     }
     useEffect(() => { load(); }, [orgId, activeBranchId]);
+    // "Bugun ishda" ko'rsatkichi — mavjud keldi/ketdi dashboard'idan (huquq bo'lmasa ko'rsatilmaydi)
+    useEffect(() => {
+        if (!orgId)
+            return;
+        let cancelled = false;
+        const p = new URLSearchParams({ date: localToday() });
+        if (activeBranchId)
+            p.set('branchId', activeBranchId);
+        api<{ stats?: { atWork?: number } }>(`/organizations/${orgId}/staff-attendance/dashboard?${p}`)
+            .then((r) => { if (!cancelled) setAtWorkToday(typeof r?.stats?.atWork === 'number' ? r.stats.atWork : null); })
+            .catch(() => { if (!cancelled) setAtWorkToday(null); });
+        return () => { cancelled = true; };
+    }, [orgId, activeBranchId]);
     useEffect(() => {
         if (branches.length === 1) {
             setCreateForm((f) => ({ ...f, branchId: soleBranchId(branches) }));
@@ -145,6 +164,13 @@ export default function StaffPage() {
         openEdit(target);
         router.replace('/staff', { scroll: false });
     }, [searchParams, staff, editing, router]);
+    // "+ Yangi" menyusidan kelganda yaratish oynasini ochamiz
+    useEffect(() => {
+        if (searchParams.get('new') !== '1')
+            return;
+        openCreate();
+        router.replace('/staff', { scroll: false });
+    }, [searchParams, router]);
     async function handleCreate(e: React.FormEvent) {
         e.preventDefault();
         if (!orgId)
@@ -239,49 +265,103 @@ export default function StaffPage() {
             setError(err instanceof Error ? err.message : "O'chirishda xatolik");
         }
     }
-    const rows = staff.filter((s) => s.role !== 'DIRECTOR').sort(comparePersonName);
+    const rows = useMemo(() => staff.filter((s) => s.role !== 'DIRECTOR').sort(comparePersonName), [staff]);
+    const roleTabs = useMemo(() => {
+        const counts = new Map<string, number>();
+        for (const s of rows)
+            counts.set(s.role, (counts.get(s.role) ?? 0) + 1);
+        const list = [...counts.entries()]
+            .map(([role, count]) => ({ value: role, label: roleLabel(role), count }))
+            .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+        return [{ value: '', label: 'Barchasi', count: rows.length }, ...list];
+    }, [rows]);
+    useEffect(() => {
+        if (roleTab && !rows.some((s) => s.role === roleTab))
+            setRoleTab('');
+    }, [rows, roleTab]);
+    const filtered = useMemo(() => {
+        const q = query.trim().toLowerCase();
+        return rows.filter((s) => {
+            if (roleTab && s.role !== roleTab)
+                return false;
+            if (statusFilter && staffStatusKey(s) !== statusFilter)
+                return false;
+            if (!q)
+                return true;
+            const hay = [s.firstName, s.lastName, s.middleName, s.login, s.phone, s.position, roleLabel(s.role), s.branch?.name]
+                .filter(Boolean).join(' ').toLowerCase();
+            return hay.includes(q);
+        });
+    }, [rows, roleTab, statusFilter, query]);
+    const activeCount = rows.filter((s) => staffStatusKey(s) === 'ACTIVE').length;
+    const blockedCount = rows.filter((s) => { const k = staffStatusKey(s); return k === 'LOCKED' || k === 'INACTIVE'; }).length;
+    const hasFilters = !!(roleTab || statusFilter || query.trim());
+    function clearFilters() {
+        setRoleTab('');
+        setStatusFilter('');
+        setQuery('');
+    }
     if (!orgId) {
         return <div className="alert-error">Tashkilot topilmadi — direktor hisobi bilan kiring</div>;
     }
-    return (<PageShell className="page-shell--flow">
+    const headerStats: HeaderStat[] = [
+        { label: 'Jami xodimlar', value: rows.length, tone: 'primary', active: !statusFilter && !roleTab, onClick: () => { setStatusFilter(''); setRoleTab(''); } },
+        { label: 'Faol', value: activeCount, tone: 'success', hint: rows.length ? `${Math.round((activeCount / rows.length) * 100)}%` : undefined, active: statusFilter === 'ACTIVE', onClick: () => setStatusFilter(statusFilter === 'ACTIVE' ? '' : 'ACTIVE') },
+    ];
+    if (atWorkToday != null)
+        headerStats.push({ label: 'Bugun ishda', value: atWorkToday, tone: 'info', hint: 'Keldi / Ketdi bo‘yicha' });
+    headerStats.push({ label: 'Nofaol / bloklangan', value: blockedCount, tone: 'neutral' });
+    if (pending.length > 0)
+        headerStats.push({ label: 'Tasdiq kutmoqda', value: pending.length, tone: 'warning' });
+    return (<PageShell className="page-shell--staff">
       <PageHeader
         title="Xodimlar"
-        description={`${rows.length} ta xodim`}
+        description="Jamoa a’zolari, ularning lavozimi, kirish ma’lumotlari va huquqlari"
         actions={(
           <>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowSalaryRates(true)}>
-              Lavozim va ish haqqi
+            <button type="button" className="btn btn-secondary" onClick={() => setShowSalaryRates(true)}>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M7 12h.01M17 12h.01"/></svg>
+              <span>Lavozim va ish haqqi</span>
             </button>
-            <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>
-              Xodim qo‘shish
+            <button type="button" className="btn btn-primary" onClick={openCreate}>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14"/></svg>
+              <span>Xodim qo‘shish</span>
             </button>
           </>
         )}
+        stats={headerStats}
+        tabs={roleTabs.length > 2 ? roleTabs : undefined}
+        tab={roleTab}
+        onTab={setRoleTab}
       />
       {error && !showAdd && !editing && (<div className="alert alert-error" style={{ marginBottom: 16 }}>{error}</div>)}
 
-      {pending.length > 0 && (<div className="card card-pad" style={{ marginBottom: 24, borderColor: '#f59e0b' }}>
-          <h3 style={{ marginTop: 0 }}>Tasdiqlash kutilmoqda ({pending.length})</h3>
-          {[...pending].sort(comparePersonName).map((p) => (<div key={p.id} style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    padding: '12px 0',
-                    borderBottom: '1px solid var(--border)',
-                }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-                <PersonCell name={`${p.firstName} ${p.lastName}`} photoBase64={p.profilePhotoBase64}/>
-              </div>
-              <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+      {pending.length > 0 && (<Panel className="staff-pending" title={`Tasdiqlash kutilmoqda (${pending.length})`} sub="Ilova orqali ro‘yxatdan o‘tgan xodimlar — faollashtirilgach tizimga kira oladi">
+          <ul className="staff-pending__list">
+            {[...pending].sort(comparePersonName).map((p) => (<li key={p.id} className="staff-pending__item">
+                <PersonCell name={formatPersonDisplay(p)} photoBase64={p.profilePhotoBase64}/>
+                <span className="staff-pending__meta">
+                  {normalizePosition(p.position ?? roleLabel(p.role))}
+                  {p.faceIdEnrolled ? <span className="chip chip--success">Face ID</span> : null}
+                </span>
                 <button className="btn btn-primary btn-sm" type="button" onClick={() => approveStaff(p.id)}>
                   Faollashtirish
                 </button>
-              </div>
-            </div>))}
-        </div>)}
+              </li>))}
+          </ul>
+        </Panel>)}
 
       <PageBody>
-        <DataTable footer={`${rows.length} ta xodim`}>
+        <DataTable
+          toolbar={(<Toolbar end={hasFilters ? <button type="button" className="tb__clear" onClick={clearFilters}>Filtrlarni tozalash</button> : undefined}>
+              <SearchInput value={query} onChange={setQuery} placeholder="Ism, login, telefon yoki lavozim…"/>
+              <FilterSelect label="Holat" value={statusFilter} onChange={(v) => setStatusFilter(v as '' | StaffStatusKey)}>
+                <option value="">Barchasi</option>
+                {(Object.keys(STAFF_STATUS) as StaffStatusKey[]).map((k) => (<option key={k} value={k}>{STAFF_STATUS[k].label}</option>))}
+              </FilterSelect>
+            </Toolbar>)}
+          footer={hasFilters ? `${filtered.length} ta ko‘rsatilmoqda · jami ${rows.length} ta xodim` : `${rows.length} ta xodim`}
+        >
           <thead>
             <tr>
               <th className="col-no">№</th>
@@ -296,34 +376,38 @@ export default function StaffPage() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((s, i) => (<tr key={s.id} style={{ cursor: 'pointer' }} onClick={() => openEdit(s)}>
+            {filtered.map((s, i) => {
+                const st = STAFF_STATUS[staffStatusKey(s)];
+                return (<tr key={s.id} style={{ cursor: 'pointer' }} onClick={() => openEdit(s)}>
                 <td className="col-no">{i + 1}</td>
                 <td>
-                  <PersonCell name={`${s.firstName} ${s.lastName}`} photoBase64={s.profilePhotoBase64}/>
+                  <PersonCell name={formatPersonDisplay(s)} photoBase64={s.profilePhotoBase64}/>
                 </td>
                 <td><code>{s.login ?? '—'}</code></td>
                 <td><code>{s.appPasswordPlain ?? '—'}</code></td>
-                <td>{normalizePosition(s.position ?? ROLE_LABELS[s.role as keyof typeof ROLE_LABELS] ?? s.role)}</td>
+                <td>{normalizePosition(s.position ?? roleLabel(s.role))}</td>
                 {showBranchColumn && <td>{s.branch?.name ?? '—'}</td>}
                 <td className="cell-muted" style={{ fontSize: 13 }}>
                   {`${(s.effectivePermissions ?? s.permissions ?? []).length} ta huquq`}
                   {s.permissionsExplicit ? null : <span className="perm-std-chip" title="Rol standarti bo‘yicha">standart</span>}
                 </td>
                 <td>
-                  <span className={`badge ${s.onboardingStatus === 'PENDING_APPROVAL' ? 'badge-amber'
-                : s.isAccessLocked ? 'badge-gray'
-                    : s.isActive ? 'badge-green' : 'badge-amber'}`}>
-                    {s.onboardingStatus === 'PENDING_APPROVAL' ? 'Kutilmoqda'
-                : s.onboardingStatus === 'INVITED' ? "Ro'yxatdan o'tmagan"
-                    : s.isAccessLocked ? 'Bloklangan'
-                        : s.isActive ? 'Faol' : 'Nofaol'}
-                  </span>
+                  <span className={`chip ${st.chip}`}>{st.label}</span>
                 </td>
-                <td className="col-actions">
+                <td className="col-actions" onClick={(e) => e.stopPropagation()}>
                   <RowActions onEdit={() => openEdit(s)} showSchedule onSchedule={() => setScheduleStaff(s)} onDelete={() => deleteStaff(s.id)}/>
                 </td>
-              </tr>))}
-            {!rows.length && <tr><td colSpan={showBranchColumn ? 9 : 8} className="empty empty--state">Xodimlar yo&apos;q</td></tr>}
+              </tr>);
+            })}
+            {!filtered.length && (<tr><td colSpan={showBranchColumn ? 9 : 8} className="empty empty--state">
+                {rows.length ? (<>
+                    Filtrga mos xodim topilmadi.{' '}
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={clearFilters}>Filtrlarni tozalash</button>
+                  </>) : (<>
+                    Hali xodim qo‘shilmagan.{' '}
+                    <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>Birinchi xodimni qo‘shish</button>
+                  </>)}
+              </td></tr>)}
           </tbody>
         </DataTable>
       </PageBody>
@@ -340,7 +424,7 @@ export default function StaffPage() {
           branches={branches}
           showBranch={showBranchColumn}
           positionHints={rows
-            .map((s) => normalizePosition(s.position ?? ROLE_LABELS[s.role as keyof typeof ROLE_LABELS] ?? s.role))
+            .map((s) => normalizePosition(s.position ?? roleLabel(s.role)))
             .filter(Boolean)}
           canAssignPermission={canAssignPermission}
           lockedPermissions={user?.lockedPermissions ?? []}
@@ -360,7 +444,7 @@ export default function StaffPage() {
           branches={branches}
           showBranch={showBranchColumn}
           positionHints={rows
-            .map((s) => normalizePosition(s.position ?? ROLE_LABELS[s.role as keyof typeof ROLE_LABELS] ?? s.role))
+            .map((s) => normalizePosition(s.position ?? roleLabel(s.role)))
             .filter(Boolean)}
           canAssignPermission={canAssignPermission}
           lockedPermissions={user?.lockedPermissions ?? []}
@@ -380,7 +464,7 @@ export default function StaffPage() {
           orgId={orgId}
           branchId={activeBranchId}
           positionHints={rows
-            .map((s) => s.position ?? ROLE_LABELS[s.role as keyof typeof ROLE_LABELS] ?? s.role)
+            .map((s) => s.position ?? roleLabel(s.role))
             .filter(Boolean)}
           onClose={() => setShowSalaryRates(false)}
           onSaved={load}
@@ -394,4 +478,25 @@ function sameSet(a: readonly string[], b: readonly string[]) {
         return false;
     const set = new Set(a);
     return b.every((x) => set.has(x));
+}
+
+function roleLabel(role: string) {
+    return ROLE_LABELS[role as keyof typeof ROLE_LABELS] ?? formatLabel(role);
+}
+type StaffStatusKey = 'ACTIVE' | 'PENDING' | 'INVITED' | 'LOCKED' | 'INACTIVE';
+const STAFF_STATUS: Record<StaffStatusKey, { label: string; chip: string }> = {
+    ACTIVE: { label: 'Faol', chip: 'chip--success' },
+    PENDING: { label: 'Kutilmoqda', chip: 'chip--warning' },
+    INVITED: { label: "Ro'yxatdan o'tmagan", chip: 'chip--primary' },
+    LOCKED: { label: 'Bloklangan', chip: 'chip--danger' },
+    INACTIVE: { label: 'Nofaol', chip: 'chip--warning' },
+};
+function staffStatusKey(s: { onboardingStatus?: string; isAccessLocked: boolean; isActive: boolean }): StaffStatusKey {
+    if (s.onboardingStatus === 'PENDING_APPROVAL')
+        return 'PENDING';
+    if (s.onboardingStatus === 'INVITED')
+        return 'INVITED';
+    if (s.isAccessLocked)
+        return 'LOCKED';
+    return s.isActive ? 'ACTIVE' : 'INACTIVE';
 }

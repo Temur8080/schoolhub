@@ -163,8 +163,6 @@ export function parseTimeToMinutes(time: string): number {
     return h * 60 + (m || 0);
 }
 
-/** O‘zbekiston vaqti — DST yo‘q, doim UTC+5. */
-export const APP_TIME_ZONE = 'Asia/Tashkent';
 const APP_UTC_OFFSET_MS = 5 * 60 * 60 * 1000;
 
 function pad2(n: number): string {

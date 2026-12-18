@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { loginWithPassword, setAuth, type SubscriptionWarning } from '@/lib/api';
 import { APP_BRAND } from '@/lib/brand';
 import { formatDate, formatTime } from '@/lib/format';
+import { THEMES, useThemePrefs } from '@/lib/theme';
 import './login.css';
 
 function safeNextPath(raw: string | null): string {
@@ -83,8 +84,8 @@ export default function LoginPage() {
     const year = new Date().getFullYear();
 
     return (<div className="auth">
+      <div className="auth-glow" aria-hidden="true"/>
       <aside className="auth-brand">
-        <div className="auth-brand-road" aria-hidden="true"/>
         <div className="auth-brand-top">
           <span className="auth-brand-logo">
             <img src={APP_BRAND.logoSrc} alt="" width={40} height={40}/>
@@ -103,6 +104,22 @@ export default function LoginPage() {
                 </div>
               </li>))}
           </ul>
+        </div>
+
+        <div className="auth-preview" aria-hidden="true">
+          <div className="auth-preview__card auth-preview__card--a">
+            <span className="auth-preview__label">O‘qimoqda</span>
+            <span className="auth-preview__value">1 248</span>
+            <span className="auth-preview__trend">↑ 12% bu oy</span>
+          </div>
+          <div className="auth-preview__card auth-preview__card--b">
+            <span className="auth-preview__label">Oy tushumi</span>
+            <span className="auth-preview__value">86%</span>
+            <span className="auth-preview__bar"><span/></span>
+          </div>
+          <svg className="auth-preview__band" viewBox="0 0 400 90" preserveAspectRatio="none">
+            <path d="M0 18 L120 18 C170 18 190 30 230 30 L300 30 C340 30 360 40 400 40 L400 50 C360 50 340 60 300 60 L230 60 C190 60 170 72 120 72 L0 72 Z"/>
+          </svg>
         </div>
 
         <div className="auth-brand-foot">
@@ -173,6 +190,8 @@ export default function LoginPage() {
               </p>
             </>)}
 
+          <ThemeDots />
+
           <footer className="auth-foot">
             <a href="/privacy">Maxfiylik siyosati</a>
             <span aria-hidden="true">·</span>
@@ -180,5 +199,16 @@ export default function LoginPage() {
           </footer>
         </div>
       </main>
+    </div>);
+}
+
+function ThemeDots() {
+    const { theme, setTheme, mode, setMode } = useThemePrefs();
+    return (<div className="auth-themes" role="group" aria-label="Tema">
+      {THEMES.map((t) => (<button key={t.id} type="button" className={`auth-theme${theme === t.id ? ' is-active' : ''}`} style={{ background: t.swatch }} title={t.name} aria-label={t.name} aria-pressed={theme === t.id} onClick={() => setTheme(t.id)}/>))}
+      <span className="auth-themes__sep" aria-hidden="true"/>
+      <button type="button" className="auth-mode" onClick={() => setMode(mode === 'dark' ? 'light' : 'dark')} aria-label={mode === 'dark' ? 'Yorug‘ rejim' : 'Qorong‘i rejim'} title={mode === 'dark' ? 'Yorug‘ rejim' : 'Qorong‘i rejim'}>
+        {mode === 'dark' ? '☀' : '☾'}
+      </button>
     </div>);
 }
