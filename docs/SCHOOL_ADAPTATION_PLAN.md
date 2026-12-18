@@ -1,6 +1,6 @@
-# SchoolHub — MControl (avtomaktab) loyihasini xususiy maktablarga moslashtirish rejasi
+# SchoolHub — MControl loyihasini xususiy maktablarga moslashtirish rejasi
 
-> Manba: `/Users/temur/Downloads/schoolhub` — `avtomaktab` reposining to‘liq nusxasi
+> Manba: `/Users/temur/Downloads/schoolhub` — eski loyiha reposining to‘liq nusxasi
 > (commit `ebf919b`, branch `feature/ui-audit-fixes`, commit qilinmagan mobile o‘zgarishlari bilan).
 > Hajm: API 35 modul (~43 000 qator TS), Prisma 68 model + 40 enum, web-admin 85 `.tsx`, mobile 116 `.dart`.
 
@@ -74,7 +74,7 @@ Mobil: varaqda baho tugmalari va “Nazorat ishi”; o‘quvchi uchun “Baholar
 Qolgan: baholar ota-onaga yuborilmaydi (ota-ona kabineti bilan); tabel PDF; hisobotlarda o‘zlashtirish (sinf/fan
 bo‘yicha o‘rtacha) yo‘q; mobil ilovada xodim uchun chorak baholari ekrani yo‘q (web’da bor).
 
-## 4-bosqich, 5-qism: avtomaktab qoldiqlarini to‘liq olib tashlash (bajarildi)
+## 4-bosqich, 5-qism: eski loyiha qoldiqlarini to‘liq olib tashlash (bajarildi)
 
 Migratsiyalar `20261208120000_remove_driving_school`, `20261208130000_drop_practice_area_alert`.
 
@@ -206,16 +206,16 @@ mobil 8 ekran + o‘quvchi GPS servisi.
 ## 0. Ishni boshlashdan OLDIN (xavfsizlik — majburiy)
 
 Bu nusxa hali ham **ishlab turgan MControl** ga bog‘langan. Shularni birinchi navbatda uzish kerak,
-aks holda maktab loyihasidagi bitta buyruq avtomaktab mijozlarini buzadi.
+aks holda maktab loyihasidagi bitta buyruq eski loyiha mijozlarini buzadi.
 
 | # | Xavf | Hozirgi holat | Nima qilish kerak |
 |---|------|---------------|-------------------|
-| 1 | Git remote | `origin = github.com/Temur8080/avtomaktab.git` | Yangi repo (`schoolhub`) ochish, `git remote set-url origin …`. Tarixni saqlash yoki `git init` dan boshlashni tanlash |
+| 1 | Git remote | `origin` eski GitHub repoga ulangan | Yangi repo (`schoolhub`) ochish, `git remote set-url origin …`. Tarixni saqlash yoki `git init` dan boshlashni tanlash |
 | 2 | Deploy skripti | `infra/deploy/deploy.py` → `189.74.96.25:/opt/mcontrol` ni **o‘chirib, almashtiradi** | Host/papka/domen/DB nomini o‘zgartirmaguncha ishga tushirmaslik. Yangi server yoki alohida papka + alohida PM2 nomlari |
-| 3 | DB | Postgres user/db `mcontrol` / `avtomaktab`, parol `bootstrap.sh` da ochiq yozilgan | Yangi DB nomi (`schoolhub`), parol `.env` dan, skriptdan olib tashlash |
+| 3 | DB | Postgres user/db `mcontrol`, parol `bootstrap.sh` da ochiq yozilgan | Yangi DB nomi (`schoolhub`), parol `.env` dan, skriptdan olib tashlash |
 | 4 | Mobil ilova ID | `uz.mcontrol.mobile` (Android + iOS) | `uz.schoolhub.app` — aks holda Store’da MControl ilovasini ustidan yozib yuboradi |
 | 5 | Kamera agent / WireGuard | `10.66.0.x`, hub `10.66.0.1`, `mcontrol.uz/api/v1` | Kameralar qoldirilsa — alohida WG tarmoq (`10.67.0.0/24`) va yangi API URL |
-| 6 | Commit qilinmagan o‘zgarishlar | `apps/mobile/*` (24 fayl) avtomaktabdan ko‘chib kelgan | Yangi repoga birinchi commit sifatida qo‘shish yoki tashlab yuborish |
+| 6 | Commit qilinmagan o‘zgarishlar | `apps/mobile/*` (24 fayl) eski loyihadan ko‘chib kelgan | Yangi repoga birinchi commit sifatida qo‘shish yoki tashlab yuborish |
 | 7 | `.env` | `E_AVTOTALIM_MOCK`, `OTP_MOCK_CODE` va h.k. | Yangi `.env.example` |
 
 ---
@@ -226,7 +226,7 @@ Platformaning **~55–60 %** i maktab uchun ham to‘g‘ridan-to‘g‘ri foyda
 filiallar, o‘quvchilar, to‘lovlar va 6 ta to‘lov provayderi, shartnoma, CRM, xodimlar davomati,
 ish haqi, xarajatlar, kameralar, bildirishnomalar, Telegram, hisobotlar, platforma/SaaS boshqaruvi).
 
-**~30 %** i faqat avtomaktabga xos (avtopark, GPS/telematika, yoqilg‘i, amaliy darslar, poligon,
+**~30 %** i faqat haydovchilik maktabiga xos (avtopark, GPS/telematika, yoqilg‘i, amaliy darslar, poligon,
 instruktor/mexanik, GAI imtihonlari, e-avtotalim) — **to‘liq olib tashlanadi**.
 
 **~10–15 %** i moslashtiriladi (guruh → sinf, kurs → fan, jadval → dars jadvali, imtihon → baholash).
@@ -329,7 +329,7 @@ Sidebar (`components/AdminClientShell.tsx`): “Kuzatuv” guruhidan `Xarita`, `
 - `apps/camera-agent` — qoladi (maktablarda kamera talabi yuqori), brendi o‘zgaradi.
 - `.cursor/skills/mcontrol-agent-pc` — nomini o‘zgartirish.
 - `prisma/migrations_archive` va eski migratsiyalar — **yangi bitta baseline** bilan almashtiriladi (prod ma’lumoti yo‘q, tarix kerak emas).
-- `seed.ts` — avtomaktab demo ma’lumotlari o‘rniga maktab demo (sinflar, fanlar, o‘qituvchilar).
+- `seed.ts` — haydovchilik maktabi demo ma’lumotlari o‘rniga maktab demo (sinflar, fanlar, o‘qituvchilar).
 
 ---
 
@@ -339,22 +339,22 @@ Brend nomi tanlanmagan — quyida `SchoolHub` / `schoolhub.uz` deb yozilgan (bo�
 
 | Joy | Hozir | Yangi |
 |-----|-------|-------|
-| Root `package.json` | `avtomaktab`, “driving school…” | `schoolhub`, “Private school management platform” |
+| Root `package.json` | eski nom, “driving school…” | `schoolhub`, “Private school management platform” |
 | Workspace paketlar | `@schoolhub/api`, `@schoolhub/web-admin`, `@schoolhub/shared`, `@schoolhub/camera-agent` | `@schoolhub/*` (barcha importlar — ~127 fayl) |
-| Mobile `pubspec.yaml` | `avtomaktab_mobile` | `schoolhub_mobile` (barcha `package:` importlari) |
+| Mobile `pubspec.yaml` | `eski_mobile` | `schoolhub_mobile` (barcha `package:` importlari) |
 | Mobile ID | `uz.mcontrol.mobile` | `uz.schoolhub.app` (Android `build.gradle.kts`, iOS `pbxproj`, Firebase `google-services.json` / `GoogleService-Info.plist` — **yangi Firebase loyiha**) |
 | `app_brand.dart` | `MControl`, “Haydovchilik maktabi”, `mcontrol.uz` | `SchoolHub`, “Xususiy maktab boshqaruvi”, yangi domen |
 | Logo / ikonka | `assets/brand/*`, `web-admin/src/app/icon.png` | Yangi logo |
-| l10n (uz/ru/en) | “avtomaktab”, “instruktor”, “haydovchi”, “avtomobil”, “poligon” (≈100 fayl) | Maktab terminlari |
+| l10n (uz/ru/en) | “eski brend”, “instruktor”, “haydovchi”, “avtomobil”, “poligon” (≈100 fayl) | Maktab terminlari |
 | API | `main.ts` CORS/Swagger nomi, `public-org` domen | Yangi domen |
 | Deploy | `/opt/mcontrol`, `mcontrol-api`/`mcontrol-web` PM2, `nginx-mcontrol.conf`, `mcontrol.uz` | `/opt/schoolhub`, `schoolhub-api`/`schoolhub-web`, `nginx-schoolhub.conf` |
-| DB | `avtomaktab` / `mcontrol` | `schoolhub` |
+| DB | `mcontrol` | `schoolhub` |
 | Privacy sahifa | MControl | Yangi brend, yangi yuridik shaxs |
-| README | Avtomaktab | Yangi README |
+| README | Eski brend | Yangi README |
 
 **Atamalar lug‘ati (UI matnlari uchun):**
 
-| Avtomaktab | Maktab |
+| Eski brend | Maktab |
 |------------|--------|
 | Guruh | Sinf (masalan 5-“A”) |
 | Kurs / toifa (B, C…) | Fan / sinf darajasi (1–11) |
@@ -377,7 +377,7 @@ Brend nomi tanlanmagan — quyida `SchoolHub` / `schoolhub.uz` deb yozilgan (bo�
 | **Jadval** | `Schedule` — bitta voqea (start/end), mashina, marshrut | Haftalik takrorlanuvchi **dars jadvali**: kun × para × fan × o‘qituvchi × xona; ziddiyat tekshiruvi (o‘qituvchi/xona band). Qo‘ng‘iroq jadvali (para vaqtlari) sozlamada |
 | **Davomat** | Dars bo‘yicha, GPS bilan | Har bir para bo‘yicha (kelmadi / kechikdi / sababli). Kelmaganda ota-onaga avtomatik SMS/Telegram/push |
 | **To‘lovlar** | `Student.totalFee` / `paidAmount` (bir martalik), bo‘lib to‘lash | **Oylik hisob (invoice)**: har oy avtomatik hisob, aka-uka chegirmasi, imtiyoz, qarzdorlik, penya. Mavjud Click/Payme/Uzum/Paynet integratsiyalari qoladi |
-| **Shartnoma** | Avtomaktab shartnoma shabloni | Maktab shartnomasi (ota-ona bilan, o‘quv yili uchun); imzolash oqimi qoladi |
+| **Shartnoma** | Haydovchilik maktabi shartnoma shabloni | Maktab shartnomasi (ota-ona bilan, o‘quv yili uchun); imzolash oqimi qoladi |
 | **CRM** | Arizalar (lead) | Qabul arizalari: sinov darsi, suhbat/test, navbat (waitlist) |
 | **Imtihonlar → Baholash** | GAI natijasi, protokol | Nazorat ishi, chorak va yillik baho, tabel PDF |
 | **LMS / testlar** | GAI test savollari | Onlayn test + uy vazifasi biriktirish |
@@ -442,5 +442,5 @@ Har bosqich alohida branch + PR; 1- va 2-bosqichni aralashtirmaslik (diff o‘qi
 4. **Kamera va agent PC:** maktablarda ham kerakmi (hozirgi tizim tayyor, faqat brend va tarmoq o‘zgaradi)?
 5. **Mobil ilova:** bitta ilova (xodim + o‘quvchi + ota-ona) qoladimi, yoki ota-onalar uchun alohida ilova?
 6. **Server:** MControl bilan bir VPS da (alohida papka, port, DB) yoki alohida server?
-7. **Git tarixi:** avtomaktab tarixini saqlab qolamizmi yoki toza `git init`?
+7. **Git tarixi:** eski loyiha tarixini saqlab qolamizmi yoki toza `git init`?
 8. **Xodimlar davomati / ish haqi** (Face ID terminal, soatbay stavka) maktablarda ham kerakmi? (Tavsiya: ha — ayni o‘zi ishlaydi.)

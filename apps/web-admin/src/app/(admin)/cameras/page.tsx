@@ -195,6 +195,7 @@ export default function CamerasPage() {
     const [newAgentWgIp, setNewAgentWgIp] = useState('10.67.0.');
     const [creatingAgent, setCreatingAgent] = useState(false);
     const [busyAgentId, setBusyAgentId] = useState<string | null>(null);
+    const [tokenReveal, setTokenReveal] = useState<{ name: string; token: string } | null>(null);
     const [credCamera, setCredCamera] = useState<CameraItem | null>(null);
     const [expandedCamera, setExpandedCamera] = useState<CameraItem | null>(null);
     const [credForm, setCredForm] = useState({ username: 'admin', password: '', vendor: 'HIKVISION', channel: 1 });
@@ -226,7 +227,7 @@ export default function CamerasPage() {
             return;
         setCreatingAgent(true);
         try {
-            await api(`/organizations/${orgId}/cameras/agents`, {
+            const created = await api<{ name: string; token: string }>(`/organizations/${orgId}/cameras/agents`, {
                 method: 'POST',
                 body: JSON.stringify({
                     name: newAgentName.trim(),
@@ -235,12 +236,27 @@ export default function CamerasPage() {
                 }),
             });
             setShowAgentModal(false);
+            setTokenReveal({ name: created.name, token: created.token });
             setNewAgentName('');
             setNewAgentWgIp('10.67.0.');
             await load();
         }
         finally {
             setCreatingAgent(false);
+        }
+    };
+    const rotateAgentToken = async (agentId: string, name: string) => {
+        if (!orgId)
+            return;
+        if (!await confirmDialog(`“${name}” agenti uchun yangi token yaratilsinmi? Eski token darhol ishlamay qoladi — agent PC dagi config.json ni yangilash kerak bo‘ladi.`))
+            return;
+        setBusyAgentId(agentId);
+        try {
+            const res = await api<{ token: string }>(`/organizations/${orgId}/cameras/agents/${agentId}/rotate-token`, { method: 'POST' });
+            setTokenReveal({ name, token: res.token });
+        }
+        finally {
+            setBusyAgentId(null);
         }
     };
     const deleteAgent = async (agentId: string, name: string) => {
@@ -497,6 +513,14 @@ export default function CamerasPage() {
                           type="button"
                           className="btn btn-secondary"
                           disabled={busyAgentId === a.id}
+                          onClick={() => rotateAgentToken(a.id, a.name)}
+                        >
+                          Yangi token
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          disabled={busyAgentId === a.id}
                           onClick={() => deleteAgent(a.id, a.name)}
                         >
                           O‘chirish
@@ -515,7 +539,7 @@ export default function CamerasPage() {
       {showAgentModal && (
         <Modal
           title="Yangi PC agent"
-          subtitle="WireGuard IP orqali bog‘lanadi — token kerak emas."
+          subtitle="Yaratilgandan so‘ng agent tokeni ko‘rsatiladi — uni PC dagi config.json ga yozing."
           onClose={() => setShowAgentModal(false)}
           footer={(
             <>
@@ -553,6 +577,37 @@ export default function CamerasPage() {
               />
               <p className="form-modal__hint" style={{ marginTop: 8 }}>
                 Misol: 10.67.0.2 — VPS agentni shu IP dagi :9191 /health orqali tekshiradi.
+              </p>
+            </div>
+          </FormSection>
+        </Modal>
+      )}
+
+      {tokenReveal && (
+        <Modal
+          title={`Agent tokeni — ${tokenReveal.name}`}
+          subtitle="Token faqat hozir ko‘rsatiladi. Maxfiy saqlang va hech kimga yubormang."
+          onClose={() => setTokenReveal(null)}
+          footer={(
+            <>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => navigator.clipboard.writeText(tokenReveal.token)}
+              >
+                Nusxalash
+              </button>
+              <button type="button" className="btn btn-primary" onClick={() => setTokenReveal(null)}>Tayyor</button>
+            </>
+          )}
+        >
+          <FormSection title="config.json">
+            <div>
+              <label className="field-label">agentToken</label>
+              <input className="input" readOnly value={tokenReveal.token} onFocus={(e) => e.currentTarget.select()}/>
+              <p className="form-modal__hint" style={{ marginTop: 8 }}>
+                Agent PC da <code>/opt/schoolhub/camera-agent/config.json</code> ichidagi <code>&quot;agentToken&quot;</code> maydoniga yozing,
+                so‘ng <code>systemctl restart schoolhub-camera-agent</code>.
               </p>
             </div>
           </FormSection>

@@ -37,6 +37,18 @@ export class TimetableController {
         return this.service.setPeriods(organizationId, dto);
     }
 
+    @Get('timetable/room-lesson')
+    @Roles(UserRole.DIRECTOR)
+    @RequirePermissions(...READ_PERMS)
+    @ApiOperation({ summary: 'Kamera AI: xonadagi joriy (yoki `at` paytidagi) dars va dars ro‘yxati — kutilgan o‘quvchilar' })
+    roomLesson(
+        @Param('organizationId') organizationId: string,
+        @Query('roomId') roomId: string,
+        @Query('at') at?: string,
+    ) {
+        return this.service.roomLesson(organizationId, roomId, at);
+    }
+
     @Get('timetable')
     @Roles(UserRole.DIRECTOR)
     @RequirePermissions(...READ_PERMS)

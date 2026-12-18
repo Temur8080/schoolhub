@@ -11,6 +11,7 @@ import { STUDENT_STATUS_LABELS } from '@/lib/status-labels';
 import { StudentPaymentModal } from '@/components/StudentPaymentModal';
 import { StudentAttendanceHistory } from '@/components/StudentAttendanceHistoryModal';
 import { StudentGrades } from '@/components/StudentGrades';
+import { StudentPlacements } from '@/components/MixedClasses';
 import { StudentGuardians } from '@/components/StudentGuardians';
 import { Modal } from '@/components/ui/Modal';
 import { PhoneInput, phonePayload } from '@/components/ui/FormattedInputs';
@@ -395,6 +396,15 @@ export default function StudentCardPage() {
                             <p className="cell-muted">Sinfga biriktirilmagan</p>
                         )}
                     </section>
+
+                    {orgId && ['DIRECTOR', 'HEAD_TEACHER', 'MODERATOR', 'REGISTRAR', 'CLASS_TEACHER', 'SUPER_ADMIN'].includes(role) && (
+                        <StudentPlacements
+                            orgId={orgId}
+                            studentId={s.id}
+                            homeGroup={group ? { id: group.id, name: group.name } : null}
+                            canEdit={['DIRECTOR', 'HEAD_TEACHER', 'MODERATOR'].includes(role)}
+                        />
+                    )}
 
                     {orgId && ['DIRECTOR', 'MODERATOR', 'REGISTRAR', 'CLASS_TEACHER', 'SUPER_ADMIN'].includes(role) && (
                         <StudentGuardians orgId={orgId} studentId={s.id} canMutate={canMutate} />

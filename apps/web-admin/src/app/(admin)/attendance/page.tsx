@@ -7,6 +7,7 @@ import { Modal } from '@/components/ui/Modal';
 import { formatPersonName } from '@/lib/format-text';
 import { downloadCsv, formatMonthUz, localMonthValue, localToday, monthRange } from '@/lib/csv';
 import { ToolbarDownloadButton } from '@/components/ui/ToolbarIcons';
+import { GuestBadge } from '@/components/MixedClasses';
 
 type Status = 'PRESENT' | 'LATE' | 'ABSENT' | 'EXCUSED';
 type SlotState = 'upcoming' | 'open' | 'locked';
@@ -32,7 +33,7 @@ interface DayItem {
 }
 interface DayResponse { date: string; today: string; dayName: string; editDays: number; items: DayItem[] }
 type GradeKind = 'DAILY' | 'CONTROL';
-interface SheetStudent { id: string; firstName: string; lastName: string; status: Status | null; notes: string | null; grade: number | null; gradeKind: GradeKind | null }
+interface SheetStudent { id: string; firstName: string; lastName: string; guestFrom?: { id: string; name: string } | null; status: Status | null; notes: string | null; grade: number | null; gradeKind: GradeKind | null }
 interface SheetResponse {
     date: string;
     dayName: string;
@@ -53,8 +54,8 @@ interface ReportResponse {
     group: { id: string; name: string };
     from: string;
     to: string;
-    lessons: Array<{ id: string; date: string; periodNumber: number; topic: string | null; subject: SubjectRef }>;
-    students: Array<{ id: string; firstName: string; lastName: string; marks: Record<string, Status>; notes: Record<string, string>; grades: Record<string, { value: number; kind: GradeKind }>; totals: Counts; rate: number | null; gradeAvg: number | null }>;
+    lessons: Array<{ id: string; date: string; periodNumber: number; topic: string | null; subject: SubjectRef; group?: { id: string; name: string }; foreign?: boolean }>;
+    students: Array<{ id: string; firstName: string; lastName: string; guestFrom?: { id: string; name: string } | null; marks: Record<string, Status>; notes: Record<string, string>; grades: Record<string, { value: number; kind: GradeKind }>; totals: Counts; rate: number | null; gradeAvg: number | null }>;
     totals: Counts & { rate: number | null };
 }
 interface SchoolClass { id: string; name: string; isActive?: boolean }
@@ -66,7 +67,13 @@ interface FinalSheet {
     year: { id: string; name: string };
     terms: Array<{ number: number; name: string; startDate: string; endDate: string }>;
     canEdit: boolean;
-    students: Array<{ id: string; firstName: string; lastName: string; periods: Record<string, PeriodCell> }>;
+    students: Array<{
+        id: string; firstName: string; lastName: string; periods: Record<string, PeriodCell>;
+        /** Boshqa sinfdan shu fanga keladigan o‘quvchi */
+        guestFrom?: { id: string; name: string } | null;
+        /** Shu fanni boshqa sinf bilan o‘qiydi — faqat ko‘rish (bahoni o‘sha sinf o‘qituvchisi qo‘yadi) */
+        placedIn?: { id: string; name: string } | null;
+    }>;
 }
 
 const STATUS: Record<Status, { label: string; short: string; color: string; bg: string }> = {
@@ -214,6 +221,7 @@ export default function AttendancePage() {
             let changed = 0;
             for (const period of periods) {
                 const records = finals.students
+                    .filter((st) => !st.placedIn)
                     .filter((st) => (finalDraft[st.id]?.[period] ?? null) !== (st.periods[period]?.final ?? null))
                     .map((st) => ({ studentId: st.id, value: finalDraft[st.id]?.[period] ?? null }));
                 if (!records.length) continue;
@@ -317,10 +325,10 @@ export default function AttendancePage() {
 
     function exportJournal() {
         if (!report) return;
-        const headers = ['№', 'O‘quvchi', ...report.lessons.map((l) => `${shortDate(l.date)} ${l.periodNumber}-dars ${l.subject.shortName || l.subject.name}`), 'O‘rtacha baho', 'Kelmadi', 'Kechikdi', 'Sababli', 'Qatnashish %'];
+        const headers = ['№', 'O‘quvchi', ...report.lessons.map((l) => `${shortDate(l.date)} ${l.periodNumber}-dars ${l.subject.shortName || l.subject.name}${l.foreign && l.group ? ` (${l.group.name})` : ''}`), 'O‘rtacha baho', 'Kelmadi', 'Kechikdi', 'Sababli', 'Qatnashish %'];
         const rows = report.students.map((s, i) => [
             i + 1,
-            `${s.lastName} ${s.firstName}`,
+            `${s.lastName} ${s.firstName}${s.guestFrom ? ` (${s.guestFrom.name})` : ''}`,
             ...report.lessons.map((l) => (s.grades[l.id] ? String(s.grades[l.id].value) : s.marks[l.id] ? STATUS[s.marks[l.id]].short : '')),
             s.gradeAvg ?? '',
             s.totals.absent,
@@ -487,9 +495,10 @@ export default function AttendancePage() {
                                         <tr>
                                             <th style={{ position: 'sticky', left: 0, background: 'var(--surface, #fff)', minWidth: 200, zIndex: 1 }}>O‘quvchi</th>
                                             {report.lessons.map((l) => (
-                                                <th key={l.id} title={`${l.date}, ${l.periodNumber}-dars · ${l.subject.name}${l.topic ? ` · ${l.topic}` : ''}`} style={{ textAlign: 'center', padding: '6px 4px', minWidth: 34, borderBottom: `3px solid ${l.subject.color || '#cbd5e1'}` }}>
+                                                <th key={l.id} title={`${l.date}, ${l.periodNumber}-dars · ${l.subject.name}${l.foreign && l.group ? ` · ${l.group.name} sinfi bilan (shu sinf o‘quvchilari uchun)` : ''}${l.topic ? ` · ${l.topic}` : ''}`} style={{ textAlign: 'center', padding: '6px 4px', minWidth: 34, borderBottom: `3px ${l.foreign ? 'dashed' : 'solid'} ${l.subject.color || '#cbd5e1'}`, background: l.foreign ? '#f5f3ff' : undefined }}>
                                                     <div style={{ fontWeight: 600 }}>{shortDate(l.date)}</div>
                                                     <div className="cell-muted" style={{ fontSize: 11 }}>{(l.subject.shortName || l.subject.name).slice(0, 4)}</div>
+                                                    {l.foreign && l.group && <div style={{ fontSize: 10, color: '#6d28d9', fontWeight: 600 }}>{l.group.name}</div>}
                                                 </th>
                                             ))}
                                             <th style={{ textAlign: 'center' }} title="O‘rtacha baho">O‘rt.</th>
@@ -504,6 +513,7 @@ export default function AttendancePage() {
                                             <tr key={s.id}>
                                                 <td style={{ position: 'sticky', left: 0, background: 'var(--surface, #fff)', zIndex: 1 }}>
                                                     <Link href={`/students/${s.id}`} className="cell-primary">{s.lastName} {s.firstName}</Link>
+                                                    {s.guestFrom && <GuestBadge group={s.guestFrom} />}
                                                 </td>
                                                 {report.lessons.map((l) => {
                                                     const st = s.marks[l.id];
@@ -546,7 +556,11 @@ export default function AttendancePage() {
                                     <tbody>
                                         {finals.students.map((st) => (
                                             <tr key={st.id}>
-                                                <td><Link href={`/students/${st.id}`} className="cell-primary">{st.lastName} {st.firstName}</Link></td>
+                                                <td>
+                                                    <Link href={`/students/${st.id}`} className="cell-primary">{st.lastName} {st.firstName}</Link>
+                                                    {st.guestFrom && <GuestBadge group={st.guestFrom} />}
+                                                    {st.placedIn && <GuestBadge group={st.placedIn} title={`Bu fanni ${st.placedIn.name} bilan o‘qiydi — bahoni o‘sha sinf o‘qituvchisi qo‘yadi`} />}
+                                                </td>
                                                 {[...finals.terms.map((t) => t.number), 0].map((period) => {
                                                     const cell = st.periods[period];
                                                     const value = finalDraft[st.id]?.[period] ?? null;
@@ -556,7 +570,7 @@ export default function AttendancePage() {
                                                                 <span className="cell-muted" title={period === 0 ? 'Chorak baholari o‘rtachasi' : `${cell?.count ?? 0} ta baho${cell?.control ? `, ${cell.control} ta nazorat ishi` : ''}`} style={{ fontSize: 12, minWidth: 30 }}>
                                                                     {cell?.avg ?? '—'}
                                                                 </span>
-                                                                {finals.canEdit ? (
+                                                                {finals.canEdit && !st.placedIn ? (
                                                                     <select
                                                                         className="select"
                                                                         value={value ?? ''}
@@ -639,7 +653,7 @@ export default function AttendancePage() {
                                         return (
                                             <tr key={s.id}>
                                                 <td className="col-no" style={{ width: 36 }}>{i + 1}</td>
-                                                <td className="cell-primary">{s.lastName} {s.firstName}</td>
+                                                <td className="cell-primary">{s.lastName} {s.firstName}{s.guestFrom && <GuestBadge group={s.guestFrom} />}</td>
                                                 <td style={{ textAlign: 'right' }}>
                                                     {editable ? (
                                                         <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end', flexWrap: 'wrap' }}>

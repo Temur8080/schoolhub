@@ -8,6 +8,8 @@ type GradeKind = 'DAILY' | 'CONTROL';
 interface SubjectGrades {
   subject: { id: string; name: string; color?: string | null };
   teacher?: { id: string; firstName: string; lastName: string } | null;
+  /** Aralash o‘qish: shu fanni boshqa sinf bilan o‘qiydi */
+  withGroup?: { id: string; name: string } | null;
   average: number | null;
   grades: Array<{ lessonId: string; date: string; periodNumber: number; topic?: string | null; value: number; kind: GradeKind }>;
   finals: Record<string, number>;
@@ -77,6 +79,7 @@ export function StudentGrades({ studentId }: { studentId: string }) {
                   <td>
                     <div className="cell-primary">{row.subject.name}</div>
                     {row.teacher && <div className="cell-muted">{formatPersonDisplay(row.teacher)}</div>}
+                    {row.withGroup && <div style={{ fontSize: 11, color: '#6d28d9', fontWeight: 600 }}>{row.withGroup.name} bilan o‘qiydi</div>}
                   </td>
                   <td>
                     {row.grades.length === 0 ? <span className="cell-muted">—</span> : (

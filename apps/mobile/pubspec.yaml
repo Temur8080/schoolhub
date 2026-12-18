@@ -2,7 +2,7 @@ name: schoolhub_mobile
 description: "SchoolHub — xususiy maktab xodimlari, o'quvchilar va ota-onalar uchun mobil ilova"
 publish_to: 'none'
 
-version: 1.0.7+15
+version: 1.0.7+16
 
 environment:
   sdk: ^3.11.5

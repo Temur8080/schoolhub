@@ -10,6 +10,7 @@ import { JwtPayload } from '../common/current-user.decorator';
 import { InAppNotificationsService } from '../notifications/in-app-notifications.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ContractsService } from '../contracts/contracts.service';
+import { BillingService } from '../billing/billing.service';
 import { isGroupFinished } from '../common/student-access.service';
 import { v4 as uuidv4 } from 'uuid';
 import * as path from 'path';
@@ -72,6 +73,7 @@ export class StudentsService {
         private inAppNotifications: InAppNotificationsService,
         private notifications: NotificationsService,
         private contracts: ContractsService,
+        private billing: BillingService,
     ) { }
     private canAssignReferrer(role?: string | null): boolean {
         return !!role && REFERRAL_ASSIGN_ROLES.includes(role as UserRole);
@@ -910,6 +912,7 @@ export class StudentsService {
                     status: true,
                     totalFee: true,
                     paidAmount: true,
+                    monthlyFee: true,
                     groupId: true,
                     organizationId: true,
                     branchId: true,
@@ -1035,6 +1038,7 @@ export class StudentsService {
                 createdAt: true,
                 totalFee: true,
                 paidAmount: true,
+                monthlyFee: true,
                 disciplineScore: true,
                 notes: true,
                 branch: { select: { id: true, name: true } },
@@ -1254,6 +1258,8 @@ export class StudentsService {
             }
             catch { /* ignore */ }
         }
+        // Shaxsiy to‘lov/sinf/holat o‘zgarganda joriy oy hisobi darhol yaratiladi (6 soatlik avtomatik tekshiruvni kutmasdan)
+        await this.billing.ensureCurrentInvoice(current.organizationId, id).catch(() => undefined);
         if (!this.canSeeReferrer(user.role)) {
             const { referredBy: _r, referredByUserId: _id, ...rest } = updated.student as typeof updated.student & {
                 referredBy?: unknown;
@@ -1329,6 +1335,7 @@ export class StudentsService {
                 );
             }
         }
+        await this.billing.ensureCurrentInvoice(student.organizationId, id).catch(() => undefined);
         return updated;
     }
     async setCredentials(organizationId: string, studentId: string, dto: SetStudentCredentialsDto, user: JwtPayload) {

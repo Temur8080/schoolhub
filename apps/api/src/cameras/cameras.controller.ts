@@ -24,8 +24,7 @@ function agentAuthFromRequest(
 
 @ApiTags('cameras')
 @Public()
-@ApiHeader({ name: 'X-Camera-Agent-Wg-Ip', required: false, description: 'WireGuard IP (token o‘rniga)' })
-@ApiHeader({ name: 'X-Camera-Agent-Token', required: false, description: 'Legacy token (ixtiyoriy)' })
+@ApiHeader({ name: 'X-Camera-Agent-Token', required: true, description: 'Agent maxfiy tokeni (Admin → Kameralar → Agent → Token)' })
 @Controller('camera-agent')
 export class CamerasAgentController {
     constructor(private service: CamerasService) { }

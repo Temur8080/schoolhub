@@ -10,6 +10,7 @@ import { ROLE_LABELS } from '@/lib/permissions';
 import { formatPersonName } from '@/lib/format-text';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { CloseIcon, FormRow, FormSection, Modal } from '@/components/ui/Modal';
+import { GroupPlacements, type PlacementList } from '@/components/MixedClasses';
 
 function IconContract() {
     return (
@@ -39,6 +40,14 @@ function IconRestore() {
         </svg>
     );
 }
+function IconMix() {
+    return (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+            <path d="M16 3h5v5" /><path d="M4 20 21 3" /><path d="M21 16v5h-5" /><path d="M15 15l6 6" /><path d="M4 4l5 5" />
+        </svg>
+    );
+}
+
 function IconBook() {
     return (
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
@@ -122,6 +131,9 @@ export default function ClassesPage() {
     const [statusAck, setStatusAck] = useState(false);
 
     const [editing, setEditing] = useState<SchoolClass | 'new' | null>(null);
+    /** Aralash o‘qish: sozlama holati va sinf bo‘yicha (ketadigan + keladigan) soni */
+    const [mixed, setMixed] = useState<{ enabled: boolean; counts: Record<string, number> } | null>(null);
+    const [mixedFor, setMixedFor] = useState<SchoolClass | null>(null);
     const [form, setForm] = useState(EMPTY_FORM);
     const [saving, setSaving] = useState(false);
 
@@ -145,7 +157,22 @@ export default function ClassesPage() {
             api<Subject[]>(`/organizations/${orgId}/subjects`).then(setSubjects).catch(() => setSubjects([]));
             api<PersonRef[]>(`/organizations/${orgId}/groups/leader-candidates${branchQuery}`).then(setClassTeachers).catch(() => setClassTeachers([]));
             api<PersonRef[]>(`/organizations/${orgId}/teaching-staff`).then(setTeachingStaff).catch(() => setTeachingStaff([]));
+            loadMixed();
         }
+    }
+
+    function loadMixed() {
+        if (!orgId) return;
+        api<PlacementList>(`/organizations/${orgId}/placements`)
+            .then((res) => {
+                const counts: Record<string, number> = {};
+                for (const p of res.items) {
+                    counts[p.group.id] = (counts[p.group.id] ?? 0) + 1;
+                    if (p.homeGroup) counts[p.homeGroup.id] = (counts[p.homeGroup.id] ?? 0) + 1;
+                }
+                setMixed({ enabled: res.enabled, counts });
+            })
+            .catch(() => setMixed(null));
     }
 
     useEffect(() => { load(); }, [orgId, branchQuery]);
@@ -276,9 +303,14 @@ export default function ClassesPage() {
         setSubjectsLoading(true);
         setError('');
         try {
-            const rows = await api<Array<{ subject: { id: string }; teacher?: { id: string } | null; hoursPerWeek: number }>>(
-                `/organizations/${orgId}/groups/${c.id}/subjects`,
-            );
+            // Fanlar sahifa ochilgandan keyin qo‘shilgan bo‘lishi mumkin — ro‘yxatni har safar yangilaymiz.
+            const [fresh, rows] = await Promise.all([
+                api<Subject[]>(`/organizations/${orgId}/subjects`).catch(() => null),
+                api<Array<{ subject: { id: string }; teacher?: { id: string } | null; hoursPerWeek: number }>>(
+                    `/organizations/${orgId}/groups/${c.id}/subjects`,
+                ),
+            ]);
+            if (fresh) setSubjects(fresh);
             setSubjectRows(rows.map((r) => ({ subjectId: r.subject.id, teacherId: r.teacher?.id ?? '', hoursPerWeek: r.hoursPerWeek })));
         }
         catch (e) {
@@ -420,6 +452,23 @@ export default function ClassesPage() {
                                                     {sendingId === c.id ? <span className="icon-btn__spin" aria-hidden /> : <IconContract />}
                                                 </button>
                                             )}
+                                            {canManage && mixed && (mixed.enabled || mixed.counts[c.id]) ? (
+                                                <button
+                                                    type="button"
+                                                    className="icon-btn icon-btn-schedule"
+                                                    title={`Aralash o‘qish${mixed.counts[c.id] ? ` · ${mixed.counts[c.id]} ta o‘quvchi` : ''}`}
+                                                    aria-label={`${c.name} — aralash o‘qish`}
+                                                    onClick={() => setMixedFor(c)}
+                                                    style={{ position: 'relative' }}
+                                                >
+                                                    <IconMix />
+                                                    {mixed.counts[c.id] ? (
+                                                        <span style={{ position: 'absolute', top: -4, right: -4, background: '#6d28d9', color: '#fff', borderRadius: 999, fontSize: 10, minWidth: 16, height: 16, lineHeight: '16px', textAlign: 'center', padding: '0 4px' }}>
+                                                            {mixed.counts[c.id]}
+                                                        </span>
+                                                    ) : null}
+                                                </button>
+                                            ) : null}
                                             {canManage && (
                                                 <>
                                                     <RowActions onEdit={() => openEdit(c)} showDelete={false} />
@@ -571,6 +620,18 @@ export default function ClassesPage() {
                     </Modal>
                 );
             })()}
+
+            {mixedFor && orgId && (
+                <Modal
+                    title={`${mixedFor.name} — aralash o‘qish`}
+                    subtitle="O‘quvchi ayrim fanlarni boshqa sinf bilan o‘qiydi; rasmiy sinfi o‘zgarmaydi"
+                    onClose={() => setMixedFor(null)}
+                    size="lg"
+                    autoFocus={false}
+                >
+                    <GroupPlacements orgId={orgId} group={{ id: mixedFor.id, name: mixedFor.name }} canEdit={canManage} onChanged={loadMixed} />
+                </Modal>
+            )}
 
             {subjectsFor && (
                 <Modal

@@ -98,7 +98,12 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
      * Summa: o‘quvchining `monthlyFee`, bo‘lmasa sinfning `monthlyFee`; 0/bo‘sh bo‘lsa hisob yaratilmaydi.
      * Aka-uka chegirmasi: umumiy vasiysi bor faol o‘quvchilar ichida 2-farzanddan boshlab (qabul sanasi bo‘yicha).
      */
-    async generate(organizationId: string, period: string, groupId?: string) {
+    /** Bitta o‘quvchi uchun joriy oy hisobini darhol yaratadi (bor bo‘lsa o‘zgarmaydi). */
+    async ensureCurrentInvoice(organizationId: string, studentId: string) {
+        return this.generate(organizationId, currentPeriod(), undefined, studentId);
+    }
+
+    async generate(organizationId: string, period: string, groupId?: string, studentId?: string) {
         assertPeriod(period);
         const org = await this.prisma.organization.findUnique({
             where: { id: organizationId },
@@ -114,6 +119,7 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
                 organizationId,
                 status: { in: BILLABLE_STATUSES },
                 ...(groupId ? { groupId } : {}),
+                ...(studentId ? { id: studentId } : {}),
                 invoices: { none: { period } },
             },
             select: {

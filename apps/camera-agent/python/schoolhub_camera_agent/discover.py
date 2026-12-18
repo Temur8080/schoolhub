@@ -420,8 +420,10 @@ def _local_subnets_linux() -> list[str]:
         return []
     cidrs: list[str] = []
     for line in out.splitlines():
-        # Skip WireGuard / docker / loopback-like tunnels — only LAN cameras.
-        if re.search(r"\b(wg0|docker|br-|veth|tun|tailscale)\b", line, re.I):
+        # Faqat LAN: WireGuard (wg0, wg-agent, ...), docker, tunnel va virtual interfeyslar skanerlanmaydi
+        # (aks holda 10.x VPN tarmog'i maxScanIps limitini yeb, haqiqiy kameralar topilmay qoladi).
+        iface = line.split()[1] if len(line.split()) > 1 else ""
+        if re.match(r"^(wg|docker|br-|veth|tun|tap|tailscale|zt|virbr|vmnet|utun)", iface, re.I):
             continue
         # 2: eth0    inet 192.168.1.10/24 brd ...
         match = re.search(r"\binet\s+(\d{1,3}(?:\.\d{1,3}){3}/\d{1,2})\b", line)

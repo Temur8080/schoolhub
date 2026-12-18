@@ -373,13 +373,19 @@ export default function TimetablePage() {
                     <FormSection>
                         <div>
                             <label className="field-label">Fan <span className="req">*</span></label>
-                            <select className="select" value={cell.subjectId} onChange={(e) => pickSubject(e.target.value)}>
-                                {classSubjects.map((cs) => (
-                                    <option key={cs.subject.id} value={cs.subject.id}>
-                                        {cs.subject.name} ({scheduledBySubject.get(cs.subject.id) ?? 0}/{cs.hoursPerWeek})
-                                    </option>
-                                ))}
-                            </select>
+                            {classSubjects.length === 0 ? (
+                                <div className="alert" style={{ marginTop: 6 }}>
+                                    Bu sinfga fan biriktirilmagan. <Link href="/groups">Sinflar</Link> sahifasida «Fanlar» tugmasi orqali fanlarni qo‘shing.
+                                </div>
+                            ) : (
+                                <select className="select" value={cell.subjectId} onChange={(e) => pickSubject(e.target.value)}>
+                                    {classSubjects.map((cs) => (
+                                        <option key={cs.subject.id} value={cs.subject.id}>
+                                            {cs.subject.name} ({scheduledBySubject.get(cs.subject.id) ?? 0}/{cs.hoursPerWeek})
+                                        </option>
+                                    ))}
+                                </select>
+                            )}
                         </div>
                         <div>
                             <label className="field-label">O‘qituvchi</label>

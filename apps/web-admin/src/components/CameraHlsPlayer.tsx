@@ -6,15 +6,33 @@ import { Spinner } from '@/components/ui/Spinner';
 /** Shu vaqt ichida oqim boshlanmasa — "ulanib bo'lmadi" holati ko'rsatiladi. */
 const CONNECT_TIMEOUT_MS = 20000;
 
-export function CameraHlsPlayer({ orgId, cameraId, enabled, offline = false, className, }: {
+interface QualityLevel {
+    index: number;
+    label: string;
+}
+
+export function CameraHlsPlayer({ orgId, cameraId, enabled, offline = false, className, qualityMenu, sound, }: {
     orgId: string;
     cameraId: string;
     enabled: boolean;
     /** Kamera oflayn bo'lsa oqimga ulanmaymiz (serverga ortiqcha so'rov yubormaslik uchun). */
     offline?: boolean;
     className?: string;
+    /** Sifat menyusi (YouTube kabi: Avto / Yuqori / Past). Standart: faqat kattalashtirilgan ko'rinishda. */
+    qualityMenu?: boolean;
+    /** Ovoz bilan boshlash. Standart: faqat kattalashtirilgan ko'rinishda (grid'dagi ko'p katak birdan ovoz chiqarmasin). */
+    sound?: boolean;
 }) {
+    const isModal = Boolean(className?.includes('--modal'));
+    const showQualityMenu = qualityMenu ?? isModal;
+    const startWithSound = sound ?? isModal;
     const videoRef = useRef<HTMLVideoElement>(null);
+    const hlsRef = useRef<{
+        currentLevel: number;
+    } | null>(null);
+    const [levels, setLevels] = useState<QualityLevel[]>([]);
+    const [selectedLevel, setSelectedLevel] = useState(-1);
+    const [activeLevel, setActiveLevel] = useState(-1);
     const [error, setError] = useState(false);
     const [loading, setLoading] = useState(true);
     const [useMjpeg, setUseMjpeg] = useState(false);
@@ -42,6 +60,9 @@ export function CameraHlsPlayer({ orgId, cameraId, enabled, offline = false, cla
         }
         setLoading(true);
         setError(false);
+        setLevels([]);
+        setSelectedLevel(-1);
+        setActiveLevel(-1);
         let destroyed = false;
         let hls: {
             destroy: () => void;
@@ -72,23 +93,83 @@ export function CameraHlsPlayer({ orgId, cameraId, enabled, offline = false, cla
             const started = () => {
                 window.clearTimeout(timeout);
                 setLoading(false);
-                void video.play().catch(() => { });
+                video.muted = !startWithSound;
+                // Brauzer ovozli avto-ijroni to'sib qo'ysa — ovozsiz boshlaymiz; foydalanuvchi pleyerdagi tugma bilan yoqadi.
+                void video.play().catch(() => {
+                    video.muted = true;
+                    void video.play().catch(() => { });
+                });
             };
             if (Hls.isSupported()) {
                 const instance = new Hls({
                     enableWorker: true,
-                    lowLatencyMode: true,
-                    backBufferLength: 30,
+                    // Playlist oddiy HLS (LL-HLS emas) — lowLatencyMode pleyerni bo'sh bufer bilan qoldiradi.
+                    lowLatencyMode: false,
+                    // YouTube kabi moslashuvchan sifat: eng pastdan boshlaymiz (tez ochiladi),
+                    // internet yetsa yuqoriga ko'tariladi, sekinlashsa pastga tushadi (uzilmaydi).
+                    startLevel: 0,
+                    abrEwmaDefaultEstimate: 1000000,
+                    abrBandWidthFactor: 0.85,
+                    abrBandWidthUpFactor: 0.75,
+                    // Tezlik o'lchovi tez moslashsin: sekinlashsa tez tushadi, tiklansa tez ko'tariladi.
+                    abrEwmaFastLive: 2,
+                    abrEwmaSlowLive: 6,
+                    // Kichik katakda (grid) keraksiz yuqori sifat yuklamaymiz.
+                    capLevelToPlayerSize: true,
+                    // Jonli chekdan ~3 segment orqada o'ynaymiz: proksidagi kichik kechikish qotirmaydi.
+                    liveSyncDurationCount: 3,
+                    // Juda orqada qolsa (>8 segment) jonli chekka sakrab o'tadi.
+                    liveMaxLatencyDurationCount: 8,
+                    maxBufferLength: 12,
+                    maxMaxBufferLength: 24,
+                    backBufferLength: 10,
                     manifestLoadingMaxRetry: 4,
                     manifestLoadingRetryDelay: 1500,
+                    levelLoadingMaxRetry: 6,
+                    levelLoadingRetryDelay: 1000,
+                    fragLoadingMaxRetry: 6,
+                    fragLoadingRetryDelay: 500,
                 });
                 hls = instance;
+                hlsRef.current = instance;
+                let recoveries = 0;
                 instance.loadSource(url);
                 instance.attachMedia(video);
-                instance.on(Hls.Events.MANIFEST_PARSED, started);
+                instance.on(Hls.Events.MANIFEST_PARSED, () => {
+                    setLevels(instance.levels.map((level, index) => ({
+                        index,
+                        label: level.name || (level.height ? `${level.height}p` : `${index + 1}`),
+                    })));
+                    started();
+                });
+                instance.on(Hls.Events.LEVEL_SWITCHED, (_, data) => {
+                    setActiveLevel(data.level);
+                });
                 instance.on(Hls.Events.ERROR, (_, data) => {
-                    if (data.fatal)
+                    if (!data.fatal)
+                        return;
+                    // Birdaniga MJPEG ga o'tmaymiz: avval oqimni o'zini tiklashga urinamiz.
+                    recoveries += 1;
+                    if (recoveries > 5) {
                         fallbackMjpeg();
+                        return;
+                    }
+                    if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+                        window.setTimeout(() => {
+                            if (!destroyed)
+                                instance.startLoad();
+                        }, 1000);
+                    }
+                    else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+                        instance.recoverMediaError();
+                    }
+                    else {
+                        fallbackMjpeg();
+                    }
+                });
+                // Oqim yaxshi ketayotgan bo'lsa, hisoblagich nolga tushadi.
+                instance.on(Hls.Events.FRAG_BUFFERED, () => {
+                    recoveries = 0;
                 });
                 return;
             }
@@ -108,10 +189,11 @@ export function CameraHlsPlayer({ orgId, cameraId, enabled, offline = false, cla
             destroyed = true;
             window.clearTimeout(timeout);
             hls?.destroy();
+            hlsRef.current = null;
             video.removeAttribute('src');
             video.load();
         };
-    }, [orgId, cameraId, active, useMjpeg, attempt]);
+    }, [orgId, cameraId, active, useMjpeg, attempt, startWithSound]);
 
     if (!enabled) {
         return (<div className="camera-tile-placeholder">
@@ -149,6 +231,29 @@ export function CameraHlsPlayer({ orgId, cameraId, enabled, offline = false, cla
           <Spinner size={28}/>
           <span>Ulanmoqda…</span>
         </div>)}
-      <video ref={videoRef} className={className} controls autoPlay muted playsInline style={{ opacity: loading ? 0 : 1 }}/>
+      <video ref={videoRef} className={className} controls autoPlay muted={!startWithSound} playsInline style={{ opacity: loading ? 0 : 1 }}/>
+      {showQualityMenu && levels.length > 1 && (<select aria-label="Video sifati" title="Video sifati" value={selectedLevel} onClick={(e) => e.stopPropagation()} onChange={(e) => {
+            const next = Number(e.target.value);
+            setSelectedLevel(next);
+            // -1 = avto (internet tezligiga qarab), aks holda tanlangan sifat qotib turadi.
+            if (hlsRef.current)
+                hlsRef.current.currentLevel = next;
+        }} style={{
+            position: 'absolute',
+            top: 10,
+            right: 10,
+            zIndex: 5,
+            padding: '3px 6px',
+            borderRadius: 6,
+            border: '1px solid rgba(255,255,255,0.25)',
+            background: 'rgba(0,0,0,0.6)',
+            color: '#fff',
+            fontSize: 12,
+        }}>
+          <option value={-1}>
+            Avto{selectedLevel === -1 && levels[activeLevel] ? ` (${levels[activeLevel].label})` : ''}
+          </option>
+          {[...levels].reverse().map((level) => (<option key={level.index} value={level.index}>{level.label}</option>))}
+        </select>)}
     </>);
 }

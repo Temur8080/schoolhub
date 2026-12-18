@@ -164,6 +164,7 @@ export class OrgSettingsService {
         salaryPolicy: true,
         salaryPolicyEmployeeOverrides: true,
         terminalTimezoneOffsetHours: true,
+        mixedClassesEnabled: true,
     } as const;
 
     private buildResponse(org: {
@@ -189,6 +190,7 @@ export class OrgSettingsService {
         salaryPolicy: unknown;
         salaryPolicyEmployeeOverrides: unknown;
         terminalTimezoneOffsetHours: number;
+        mixedClassesEnabled: boolean;
     }) {
         const payrollDefaults = this.mapPayrollDefaults(org);
         const salaryCalcDefaultConfig = this.normalizeCalcConfig(
@@ -228,6 +230,9 @@ export class OrgSettingsService {
             salaryPolicy,
             salaryPolicyEmployeeOverrides: this.normalizeOverrides(org.salaryPolicyEmployeeOverrides),
             terminalTimezoneOffsetHours: this.asInt(org.terminalTimezoneOffsetHours, 5, -12, 14),
+            academics: {
+                mixedClassesEnabled: org.mixedClassesEnabled,
+            },
         };
     }
 
@@ -378,6 +383,7 @@ export class OrgSettingsService {
         if (dto.terminalTimezoneOffsetHours !== undefined) {
             data.terminalTimezoneOffsetHours = this.asInt(dto.terminalTimezoneOffsetHours, 5, -12, 14);
         }
+        if (dto.mixedClassesEnabled !== undefined) data.mixedClassesEnabled = dto.mixedClassesEnabled;
 
         if (dto.salaryCalcConfig) {
             const branchId = dto.salaryCalcBranchId?.trim() || null;

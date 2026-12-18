@@ -256,7 +256,7 @@ export class GuardiansService {
     async childTimetable(user: JwtPayload, studentId: string) {
         const student = await this.access.assertStudentAccess(user, studentId);
         const info = await this.prisma.student.findUnique({ where: { id: studentId }, select: { groupId: true, group: { select: { name: true } } } });
-        const week = await this.timetable.classWeek(student.organizationId, info?.groupId ?? null);
+        const week = await this.timetable.studentWeek(student.organizationId, studentId, info?.groupId ?? null);
         return { mode: 'class' as const, className: info?.group?.name ?? null, ...week };
     }
 

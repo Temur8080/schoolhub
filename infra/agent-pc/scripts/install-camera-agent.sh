@@ -10,8 +10,12 @@ SRC="${SRC:?SRC majburiy (camera-agent/python papkasi)}"
 DEST=/opt/schoolhub/camera-agent
 PORT="${STREAM_PORT:-9191}"
 API_URL="${API_URL:?API_URL kerak, masalan https://<domen>/api/v1}"
+# ALLOWED_CLIENTS (JSON ro‘yxat, masalan '["10.67.0.1","10.67.0.3"]') — agent HLS portiga faqat shu manzillar kira oladi.
+# AGENT_TOKEN ixtiyoriy: bo‘lmasa config.json da qo‘lda to‘ldiring (Admin → Kameralar → Agent).
 
 mkdir -p "$DEST"
+# Agent root bilan emas, cheklangan tizim foydalanuvchisi bilan ishlaydi.
+id schoolhub-agent >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin schoolhub-agent
 rsync -a --delete \
   --exclude '.venv' --exclude '__pycache__' --exclude 'config.json' --exclude 'release' \
   "$SRC"/ "$DEST"/
@@ -35,6 +39,7 @@ if [[ ! -f "$DEST/config.json" ]]; then
   cat > "$DEST/config.json" <<EOF
 {
   "apiUrl": "${API_URL}",
+  "agentToken": "${AGENT_TOKEN:-PASTE_TOKEN_FROM_ADMIN}",
   "wgIp": "${WG_IP}",
   "streamPort": ${PORT},
   "streamPublicHost": "${WG_IP}",
@@ -44,11 +49,14 @@ if [[ ! -f "$DEST/config.json" ]]; then
   "discoveryTimeoutMs": 4000,
   "maxScanIps": 128,
   "streamWidth": 1280,
-  "hlsSegmentSec": 1,
-  "hlsListSize": 4,
+  "hlsSegmentSec": 2,
+  "hlsListSize": 6,
   "enableThumbnails": true,
   "thumbnailIntervalSec": 15,
-  "ffmpegPath": "ffmpeg"
+  "ffmpegPath": "ffmpeg",
+  "hlsDir": "/run/schoolhub-agent/hls",
+  "allowedClients": ${ALLOWED_CLIENTS:-[]},
+  "verifyAllowedCallers": ${ALLOWED_CLIENTS:-["10.67.0.1"]}
 }
 EOF
 else
@@ -65,6 +73,10 @@ p.write_text(json.dumps(c, indent=2) + "\n")
 print("updated", p)
 PY
 fi
+
+chown -R root:root "$DEST"
+chown root:schoolhub-agent "$DEST/config.json"   # agentToken ichida — boshqalar o'qimasin
+chmod 640 "$DEST/config.json"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 UNIT_SRC="$SCRIPT_DIR/../templates/schoolhub-camera-agent.service"

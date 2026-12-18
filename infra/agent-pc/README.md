@@ -52,7 +52,7 @@ Cursor agent uchun skill: `.cursor/skills/schoolhub-agent-pc/SKILL.md`
 
 - VPN faqat hub–spoke: agent ↔ VPS (va laptop peer).
 - Internet odatda WiFi yoki LAN gateway orqali.
-- Agent identifikatsiya: `config.json` dagi **`wgIp`** (token ixtiyoriy/legacy).
+- Agent identifikatsiya: `config.json` dagi **`agentToken`** (Admin → Kameralar → Agent qo‘shish / «Yangi token»). `wgIp` faqat VPS agentga ulanadigan manzil — identifikatsiya uchun ishlatilmaydi (sarlavhani soxtalashtirish mumkin).
 
 ## Checklist (tartib)
 
@@ -154,6 +154,37 @@ ssh root@10.67.0.N
 | `scripts/install-*.sh` | Agent PC da root bilan ishga tushirish |
 | `scripts/verify-agent.sh` | Health check |
 | `scripts/vps-add-peer.sh` | VPS da yangi WG peer (qo‘lda kalitlar) |
+
+## Agentni haqiqiy saytga (schoolhub.uz) ulash
+
+Agent PC → sayt: `https://<domen>/api/v1` (internet orqali, token bilan). Sayt → agent: WireGuard hub orqali
+`http://<agent WG IP>:9191` (HLS). Shuning uchun ikkala yo‘nalish ham kerak.
+
+1. **Saytda kodni yangilang** (token bilan autentifikatsiya, sub-oqim, HLS himoyasi). Eski versiyada agent faqat
+   `X-Camera-Agent-Wg-Ip` sarlavhasi bilan taniladi — uni internetdan soxtalashtirish mumkin.
+   `infra/deploy/deploy.py` + `infra/deploy/nginx-schoolhub.conf` (jonli oqim uchun alohida `location`) ni qo‘llang.
+2. **Admin → Kameralar → PC agent → Yangi agent**: nom, **WireGuard IP** = agentning `wg` interfeysidagi manzil
+   (`ip -br addr show | grep wg`, masalan `10.8.0.19`). Chiqqan **tokenni** nusxalang (faqat bir marta ko‘rsatiladi;
+   yo‘qolsa «Yangi token»).
+3. **Agent PC da** `/etc/schoolhub-camera-agent/config.json` (yoki `/opt/schoolhub/camera-agent/config.json`):
+   ```json
+   "apiUrl": "https://schoolhub.uz/api/v1",
+   "agentToken": "<token>",
+   "wgIp": "10.8.0.19",
+   "streamPublicHost": "10.8.0.19",
+   "allowedClients": ["10.8.0.1"],
+   "verifyAllowedCallers": ["10.8.0.1"]
+   ```
+   `allowedClients` — agent HLS portiga faqat hub (sayt serveri) kira oladi. Sayt serveri agentga qaysi WG IP dan
+   murojaat qilishini PC da tekshiring: `ss -tn '( sport = :9191 )'` (hozirgi hub: `10.8.0.1`). Keyin
+   `systemctl restart schoolhub-camera-agent`.
+4. **Admin → Kameralar**: agent «Jonli» bo‘ladi, topilgan kameralar «Qurilmalar» ro‘yxatida chiqadi. Har bir kamera
+   uchun login/parol kiriting — saqlashdan oldin agent kameraga ulanib tekshiradi. Shundan keyin «Jonli ko‘rish»da
+   hammasi ko‘rinadi.
+5. Tekshiruv: PC dan `curl -s https://schoolhub.uz/api/v1/camera-agent/heartbeat -X POST -H 'X-Camera-Agent-Token: noto‘g‘ri'`
+   → `401` bo‘lishi kerak.
+
+> Eslatma: bitta agent bir vaqtda faqat bitta API ga hisobot yuboradi (`apiUrl`).
 
 ## Xavfsizlik
 

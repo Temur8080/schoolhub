@@ -3,6 +3,7 @@ import { Prisma, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { JwtPayload } from '../common/current-user.decorator';
 import { tashkentParts } from '../common/geo.util';
+import { RosterService } from '../common/roster.service';
 import { CreateTimetableEntryDto, SetLessonPeriodsDto, UpdateTimetableEntryDto } from './timetable.dto';
 
 const TEACHING_ROLES: UserRole[] = [UserRole.TEACHER, UserRole.CLASS_TEACHER, UserRole.HEAD_TEACHER, UserRole.DIRECTOR];
@@ -27,7 +28,7 @@ function personName(p?: { firstName: string; lastName: string } | null) {
 
 @Injectable()
 export class TimetableService {
-    constructor(private prisma: PrismaService) {}
+    constructor(private prisma: PrismaService, private roster: RosterService) {}
 
     // ───────────── Qo‘ng‘iroqlar ─────────────
 
@@ -284,20 +285,49 @@ export class TimetableService {
         };
     }
 
+    // ───────────── Kamera AI: xonadagi dars ─────────────
+
+    /**
+     * Xonada berilgan paytdagi jadval darsi va dars ro‘yxati (kutilgan o‘quvchilar soni shundan).
+     * `at` — ISO vaqt (standart: hozir), Toshkent vaqtiga o‘giriladi.
+     */
+    async roomLesson(organizationId: string, roomId: string, at?: string) {
+        const room = await this.prisma.room.findFirst({ where: { id: roomId, organizationId }, select: { id: true, name: true } });
+        if (!room)
+            throw new NotFoundException('Xona topilmadi');
+        const when = at ? new Date(at) : new Date();
+        if (Number.isNaN(when.getTime()))
+            throw new BadRequestException('at — ISO vaqt bo‘lsin');
+        const p = tashkentParts(when);
+        const dateKey = `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
+        const hhmm = `${String(p.hour).padStart(2, '0')}:${String(p.minute).padStart(2, '0')}`;
+        const lesson = await this.roster.lessonInRoom(organizationId, room.id, dateKey, hhmm);
+        return { room, date: dateKey, time: hhmm, lesson };
+    }
+
     // ───────────── Mobil: shaxsiy jadval ─────────────
 
-    /** Sinfning haftalik jadvali (ota-ona kabineti). */
-    async classWeek(organizationId: string, groupId: string | null) {
+    /**
+     * O‘quvchining haftalik jadvali (o‘quvchi va ota-ona kabineti): o‘z sinfi darslari, aralash o‘qishda —
+     * boshqa sinf bilan o‘qiydigan fanlari o‘sha sinf vaqti/o‘qituvchisi/xonasi bilan (`withGroup` belgisi).
+     */
+    async studentWeek(organizationId: string, studentId: string, groupId: string | null) {
         const yearId = await this.resolveYearId(organizationId);
         const periods = await this.listPeriods(organizationId);
-        if (!yearId || !groupId)
+        if (!yearId)
+            return { periods, entries: [] };
+        const filter = await this.roster.studentEntryFilter(organizationId, studentId, groupId, yearId);
+        if (!filter)
             return { periods, entries: [] };
         const entries = await this.prisma.timetableEntry.findMany({
-            where: { academicYearId: yearId, groupId },
+            where: filter,
             include: ENTRY_INCLUDE,
             orderBy: [{ dayOfWeek: 'asc' }, { periodNumber: 'asc' }],
         });
-        return { periods, entries };
+        return {
+            periods,
+            entries: entries.map((e) => ({ ...e, withGroup: groupId && e.groupId !== groupId ? e.group : null })),
+        };
     }
 
     async mine(user: JwtPayload) {
@@ -311,16 +341,12 @@ export class TimetableService {
         if (user.role === UserRole.STUDENT) {
             const student = await this.prisma.student.findFirst({
                 where: { userId: user.sub, organizationId },
-                select: { groupId: true, group: { select: { name: true } } },
+                select: { id: true, groupId: true, group: { select: { name: true } } },
             });
             if (!student?.groupId)
                 return { mode: 'class' as const, className: null, periods, entries: [] };
-            const entries = await this.prisma.timetableEntry.findMany({
-                where: { academicYearId: yearId, groupId: student.groupId },
-                include: ENTRY_INCLUDE,
-                orderBy: [{ dayOfWeek: 'asc' }, { periodNumber: 'asc' }],
-            });
-            return { mode: 'class' as const, className: student.group?.name ?? null, periods, entries };
+            const week = await this.studentWeek(organizationId, student.id, student.groupId);
+            return { mode: 'class' as const, className: student.group?.name ?? null, periods, entries: week.entries };
         }
         const entries = await this.prisma.timetableEntry.findMany({
             where: { academicYearId: yearId, teacherId: user.sub },

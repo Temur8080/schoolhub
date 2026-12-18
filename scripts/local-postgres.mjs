@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Lokal Postgres (Docker/Homebrew kerak emas).
- * Port 5435 — docker-compose.yml bilan bir xil (avtomaktab 5433 bilan to‘qnashmaydi).
+ * Port 5435 — docker-compose.yml bilan bir xil (eski loyiha 5433 bilan to‘qnashmaydi).
  *
  *   node scripts/local-postgres.mjs start
  *   node scripts/local-postgres.mjs stop

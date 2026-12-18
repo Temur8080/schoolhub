@@ -8,6 +8,7 @@ import { tashkentParts } from '../common/geo.util';
 import { PlatformSettingsService } from '../platform/platform-settings.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { InAppNotificationsService } from '../notifications/in-app-notifications.service';
+import { RosterService } from '../common/roster.service';
 import { DATE_RE, SaveAttendanceSheetDto } from './attendance.dto';
 
 /** Istalgan sinf davomatini belgilay oladiganlar. */
@@ -97,6 +98,7 @@ export class AttendanceService {
         private settings: PlatformSettingsService,
         private sms: NotificationsService,
         private inApp: InAppNotificationsService,
+        private roster: RosterService,
     ) {}
 
     // ───────────── Ruxsatlar ─────────────
@@ -183,6 +185,7 @@ export class AttendanceService {
 
         type Slot = {
             groupId: string;
+            academicYearId: string;
             group: { id: string; name: string };
             periodNumber: number;
             subject: { id: string; name: string; shortName: string | null; color: string | null };
@@ -194,7 +197,7 @@ export class AttendanceService {
         const slots = new Map<string, Slot>();
         for (const e of entries) {
             slots.set(`${e.groupId}:${e.periodNumber}`, {
-                groupId: e.groupId, group: e.group, periodNumber: e.periodNumber,
+                groupId: e.groupId, academicYearId: e.academicYearId, group: e.group, periodNumber: e.periodNumber,
                 subject: e.subject, teacher: e.teacher, room: e.room, lessonId: null, topic: null,
             });
         }
@@ -202,23 +205,23 @@ export class AttendanceService {
             const key = `${l.groupId}:${l.periodNumber}`;
             const prev = slots.get(key);
             slots.set(key, {
-                groupId: l.groupId, group: l.group, periodNumber: l.periodNumber,
+                groupId: l.groupId, academicYearId: l.academicYearId, group: l.group, periodNumber: l.periodNumber,
                 subject: l.subject, teacher: l.teacher, room: prev?.room ?? l.timetableEntry?.room ?? null,
                 lessonId: l.id, topic: l.topic,
             });
         }
 
-        const groupIds = [...new Set([...slots.values()].map((s) => s.groupId))];
         const lessonIds = lessons.map((l) => l.id);
+        // O‘quvchilar soni — dars ro‘yxati bo‘yicha (aralash o‘qishda mehmonlar qo‘shiladi, boshqa sinfga ketganlar ayriladi)
+        const rosterYear = year?.id ?? [...slots.values()][0]?.academicYearId;
         const [studentCounts, attCounts] = await Promise.all([
-            groupIds.length
-                ? this.prisma.student.groupBy({ by: ['groupId'], where: { groupId: { in: groupIds }, status: { in: IN_CLASS } }, _count: { _all: true } })
-                : Promise.resolve([] as Array<{ groupId: string | null; _count: { _all: number } }>),
+            rosterYear
+                ? this.roster.countsFor(organizationId, rosterYear, [...slots.values()].map((s) => ({ groupId: s.groupId, subjectId: s.subject.id })))
+                : Promise.resolve(new Map<string, number>()),
             lessonIds.length
                 ? this.prisma.lessonAttendance.groupBy({ by: ['lessonId', 'status'], where: { lessonId: { in: lessonIds } }, _count: { _all: true } })
                 : Promise.resolve([] as Array<{ lessonId: string; status: AttendanceStatus; _count: { _all: number } }>),
         ]);
-        const studentsBy = new Map(studentCounts.map((r) => [r.groupId, r._count._all]));
         const countsBy = new Map<string, Counts>();
         for (const r of attCounts) {
             const c = countsBy.get(r.lessonId) ?? emptyCounts();
@@ -236,7 +239,7 @@ export class AttendanceService {
                     ...s,
                     startTime: p?.startTime ?? null,
                     endTime: p?.endTime ?? null,
-                    studentCount: studentsBy.get(s.groupId) ?? 0,
+                    studentCount: studentCounts.get(`${s.groupId}:${s.subject.id}`) ?? 0,
                     marked: !!counts && counts.present + counts.late + counts.absent + counts.excused > 0,
                     counts: counts ?? emptyCounts(),
                     canMark: this.canMark(scope, { groupId: s.groupId, teacherId: s.teacher?.id ?? null }),
@@ -298,33 +301,48 @@ export class AttendanceService {
             lesson,
             entry,
             period,
+            academicYearId: lesson?.academicYearId ?? entry!.academicYearId,
             subject: lesson?.subject ?? entry!.subject,
             teacher: lesson ? lesson.teacher : entry!.teacher,
             room: lesson ? lesson.timetableEntry?.room ?? null : entry!.room,
         };
     }
 
-    /** Sinf o‘quvchilari + shu darsda yozuvi borlar (sinfdan ketgan bo‘lsa ham tarix ko‘rinsin). */
-    private async sheetStudents(groupId: string, lessonId: string | null) {
+    /**
+     * Dars ro‘yxati (sinf × fan, aralash o‘qishda mehmonlar bilan) + shu darsda yozuvi borlar
+     * (sinfdan ketgan yoki joylashtirish o‘zgargan bo‘lsa ham tarix ko‘rinsin).
+     */
+    private async sheetStudents(
+        organizationId: string,
+        slot: { groupId: string; subjectId: string; academicYearId: string },
+        lessonId: string | null,
+    ) {
         const [inClass, marked, grades] = await Promise.all([
-            this.prisma.student.findMany({
-                where: { groupId, status: { in: IN_CLASS } },
-                select: { id: true, firstName: true, lastName: true, middleName: true },
-            }),
+            this.roster.forClassSubject(organizationId, slot.groupId, slot.subjectId, slot.academicYearId),
             lessonId
                 ? this.prisma.lessonAttendance.findMany({
                     where: { lessonId },
-                    select: { status: true, notes: true, studentId: true, student: { select: { id: true, firstName: true, lastName: true, middleName: true } } },
+                    select: {
+                        status: true, notes: true, studentId: true,
+                        student: { select: { id: true, firstName: true, lastName: true, middleName: true, group: { select: { id: true, name: true } } } },
+                    },
                 })
                 : Promise.resolve([]),
             lessonId
                 ? this.prisma.lessonGrade.findMany({ where: { lessonId }, select: { studentId: true, value: true, kind: true } })
                 : Promise.resolve([] as Array<{ studentId: string; value: number; kind: GradeKind }>),
         ]);
-        type Row = { id: string; firstName: string; lastName: string; middleName: string | null; status: AttendanceStatus | null; notes: string | null; grade: number | null; gradeKind: GradeKind | null };
+        type Row = {
+            id: string; firstName: string; lastName: string; middleName: string | null;
+            /** Mehmon o‘quvchi — rasmiy sinfi (boshqa sinfdan shu fanga keladi) */
+            guestFrom: { id: string; name: string } | null;
+            status: AttendanceStatus | null; notes: string | null; grade: number | null; gradeKind: GradeKind | null;
+        };
         const byId = new Map<string, Row>(inClass.map((s) => [s.id, { ...s, status: null, notes: null, grade: null, gradeKind: null }]));
         for (const m of marked) {
-            byId.set(m.studentId, { ...m.student, status: m.status, notes: m.notes, grade: null, gradeKind: null });
+            const { group, ...student } = m.student;
+            const guestFrom = byId.get(m.studentId)?.guestFrom ?? (group && group.id !== slot.groupId ? group : null);
+            byId.set(m.studentId, { ...student, guestFrom, status: m.status, notes: m.notes, grade: null, gradeKind: null });
         }
         for (const g of grades) {
             const row = byId.get(g.studentId);
@@ -347,7 +365,7 @@ export class AttendanceService {
         const ref = { groupId: slot.group.id, teacherId: slot.teacher?.id ?? null };
         if (!this.canView(scope, ref))
             throw new ForbiddenException('Bu dars davomatini ko‘rishga ruxsat yo‘q');
-        const students = await this.sheetStudents(slot.group.id, slot.lesson?.id ?? null);
+        const students = await this.sheetStudents(organizationId, { groupId: slot.group.id, subjectId: slot.subject.id, academicYearId: slot.academicYearId }, slot.lesson?.id ?? null);
         const counts = emptyCounts();
         for (const s of students) if (s.status) bump(counts, s.status);
         return {
@@ -388,10 +406,10 @@ export class AttendanceService {
                 throw new BadRequestException('Bir o‘quvchi ikki marta yuborilgan');
             seen.add(r.studentId);
         }
-        const roster = await this.sheetStudents(slot.group.id, slot.lesson?.id ?? null);
+        const roster = await this.sheetStudents(organizationId, { groupId: slot.group.id, subjectId: slot.subject.id, academicYearId: slot.academicYearId }, slot.lesson?.id ?? null);
         const allowed = new Map(roster.map((s) => [s.id, s]));
         if (dto.records.some((r) => !allowed.has(r.studentId)))
-            throw new BadRequestException('Ro‘yxatda shu sinfga tegishli bo‘lmagan o‘quvchi bor');
+            throw new BadRequestException('Ro‘yxatda shu darsga tegishli bo‘lmagan o‘quvchi bor');
         for (const r of dto.records) {
             if (r.grade != null && (r.status === AttendanceStatus.ABSENT || r.status === AttendanceStatus.EXCUSED)) {
                 const s = allowed.get(r.studentId)!;
@@ -550,11 +568,14 @@ export class AttendanceService {
             },
             include: {
                 subject: SUBJECT,
+                group: { select: { id: true, name: true } },
                 attendances: { select: { studentId: true, status: true, notes: true } },
                 grades: { select: { studentId: true, value: true, kind: true } },
             },
             orderBy: [{ date: 'asc' }, { periodNumber: 'asc' }],
         });
+        // Aralash o‘qish: shu sinf o‘quvchilari boshqa sinf bilan o‘qiydigan fanlar darslari (faqat o‘sha o‘quvchilar yozuvlari)
+        const foreign = fullAccess ? await this.placedOutLessons(organizationId, group.id, from, to, q.subjectId) : [];
         if (!fullAccess && !lessons.length) {
             const teaches = await this.prisma.timetableEntry.count({ where: { groupId: group.id, teacherId: user.sub } });
             if (!teaches)
@@ -566,15 +587,20 @@ export class AttendanceService {
             select: { id: true, firstName: true, lastName: true },
         });
         const blank = () => ({ marks: {} as Record<string, AttendanceStatus>, notes: {} as Record<string, string>, grades: {} as Record<string, { value: number; kind: GradeKind }>, totals: emptyCounts() });
-        const students = new Map(inClass.map((s) => [s.id, { ...s, ...blank() }]));
+        const students = new Map(inClass.map((s) => [s.id, { ...s, guestFrom: null as { id: string; name: string } | null, ...blank() }]));
         const extraIds = new Set<string>();
         for (const l of lessons) for (const a of l.attendances) if (!students.has(a.studentId)) extraIds.add(a.studentId);
         if (extraIds.size) {
-            const extra = await this.prisma.student.findMany({ where: { id: { in: [...extraIds] } }, select: { id: true, firstName: true, lastName: true } });
-            for (const s of extra) students.set(s.id, { ...s, ...blank() });
+            const extra = await this.prisma.student.findMany({
+                where: { id: { in: [...extraIds] } },
+                select: { id: true, firstName: true, lastName: true, group: { select: { id: true, name: true } } },
+            });
+            for (const { group: g, ...s } of extra) students.set(s.id, { ...s, guestFrom: g && g.id !== group.id ? g : null, ...blank() });
         }
+        const allLessons = [...lessons, ...foreign]
+            .sort((a, b) => a.date.getTime() - b.date.getTime() || a.periodNumber - b.periodNumber);
         const totals = emptyCounts();
-        for (const l of lessons) {
+        for (const l of allLessons) {
             for (const a of l.attendances) {
                 const s = students.get(a.studentId);
                 if (!s) continue;
@@ -593,10 +619,68 @@ export class AttendanceService {
             group,
             from,
             to,
-            lessons: lessons.map((l) => ({ id: l.id, date: dayKey(l.date), periodNumber: l.periodNumber, topic: l.topic, subject: l.subject })),
+            lessons: allLessons.map((l) => ({
+                id: l.id, date: dayKey(l.date), periodNumber: l.periodNumber, topic: l.topic, subject: l.subject,
+                group: l.group,
+                /** Boshqa sinf darsi — faqat shu sinfning u yerda o‘qiydigan o‘quvchilari yozuvlari */
+                foreign: l.group.id !== group.id,
+            })),
             students: [...students.values()].sort(byName).map((s) => ({ ...s, rate: rate(s.totals), gradeAvg: avg(Object.values(s.grades).map((g) => g.value)) })),
             totals: { ...totals, rate: rate(totals) },
         };
+    }
+
+    /**
+     * Sinf o‘quvchilari boshqa sinf bilan o‘qiydigan fanlar (aralash o‘qish) darslari davr ichida.
+     * Davomat/baho yozuvlari faqat shu sinf o‘quvchilariga qisqartiriladi.
+     */
+    private async placedOutLessons(organizationId: string, groupId: string, from: string, to: string, subjectId?: string) {
+        if (!(await this.roster.mixedEnabled(organizationId)))
+            return [];
+        const year = await this.currentYear(organizationId);
+        if (!year)
+            return [];
+        const placements = await this.prisma.studentSubjectPlacement.findMany({
+            where: {
+                academicYearId: year.id,
+                groupId: { not: groupId },
+                student: { groupId, status: { in: IN_CLASS } },
+                ...(subjectId ? { subjectId } : {}),
+            },
+            select: { studentId: true, groupId: true, subjectId: true },
+        });
+        if (!placements.length)
+            return [];
+        const pairs = new Map<string, { groupId: string; subjectId: string; studentIds: Set<string> }>();
+        for (const p of placements) {
+            const key = `${p.groupId}:${p.subjectId}`;
+            const cur = pairs.get(key) ?? { groupId: p.groupId, subjectId: p.subjectId, studentIds: new Set<string>() };
+            cur.studentIds.add(p.studentId);
+            pairs.set(key, cur);
+        }
+        const studentIds = [...new Set(placements.map((p) => p.studentId))];
+        const lessons = await this.prisma.lesson.findMany({
+            where: {
+                organizationId,
+                date: { gte: new Date(`${from}T00:00:00.000Z`), lte: new Date(`${to}T00:00:00.000Z`) },
+                OR: [...pairs.values()].map((p) => ({ groupId: p.groupId, subjectId: p.subjectId })),
+            },
+            include: {
+                subject: SUBJECT,
+                group: { select: { id: true, name: true } },
+                attendances: { where: { studentId: { in: studentIds } }, select: { studentId: true, status: true, notes: true } },
+                grades: { where: { studentId: { in: studentIds } }, select: { studentId: true, value: true, kind: true } },
+            },
+        });
+        // Faqat aynan shu juftlikka joylashtirilgan o‘quvchilar yozuvlari
+        return lessons.map((l) => {
+            const allowed = pairs.get(`${l.groupId}:${l.subjectId}`)?.studentIds ?? new Set<string>();
+            return {
+                ...l,
+                attendances: l.attendances.filter((a) => allowed.has(a.studentId)),
+                grades: l.grades.filter((g) => allowed.has(g.studentId)),
+            };
+        });
     }
 
     // ───────────── O‘quvchi tarixi ─────────────

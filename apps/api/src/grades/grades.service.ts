@@ -4,6 +4,7 @@ import { isPlatformRole } from '@schoolhub/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { JwtPayload } from '../common/current-user.decorator';
 import { ResourceAccessService } from '../common/resource-access.service';
+import { RosterService } from '../common/roster.service';
 import { SaveFinalGradesDto } from './grades.dto';
 
 const ADMIN_ROLES: string[] = [UserRole.DIRECTOR, UserRole.HEAD_TEACHER, UserRole.MODERATOR];
@@ -26,7 +27,7 @@ function byName(a: { lastName: string; firstName: string }, b: { lastName: strin
 
 @Injectable()
 export class GradesService {
-    constructor(private prisma: PrismaService, private access: ResourceAccessService) {}
+    constructor(private prisma: PrismaService, private access: ResourceAccessService, private roster: RosterService) {}
 
     private isAdmin(user: JwtPayload) {
         return isPlatformRole(user.role) || ADMIN_ROLES.includes(user.role);
@@ -82,17 +83,25 @@ export class GradesService {
     async finalSheet(organizationId: string, user: JwtPayload, q: { groupId?: string; subjectId?: string }) {
         const ctx = await this.resolve(organizationId, user, q.groupId, q.subjectId);
         const year = await this.currentYear(organizationId);
-        const [inClass, lessonGrades, finals] = await Promise.all([
-            this.prisma.student.findMany({
-                where: { groupId: ctx.group.id, status: { in: IN_CLASS } },
-                select: { id: true, firstName: true, lastName: true },
-            }),
+        // Ro‘yxat: sinf × fan (aralash o‘qishda — mehmonlar bilan, boshqa sinfga ketganlarsiz).
+        // Boshqa sinfda o‘qiydigan o‘z o‘quvchilari — faqat ko‘rish uchun (`placedIn`): ularni o‘sha sinf o‘qituvchisi baholaydi.
+        const [rosterStudents, placedOut] = await Promise.all([
+            this.roster.forClassSubject(organizationId, ctx.group.id, ctx.subject.id, year.id),
+            this.placedOut(organizationId, ctx.group.id, ctx.subject.id, year.id),
+        ]);
+        const inClass = [
+            ...rosterStudents.map((s) => ({ id: s.id, firstName: s.firstName, lastName: s.lastName, guestFrom: s.guestFrom, placedIn: null as { id: string; name: string } | null })),
+            ...placedOut,
+        ];
+        const ids = inClass.map((s) => s.id);
+        const [lessonGrades, finals] = await Promise.all([
+            // O‘quvchining shu fandagi barcha baholari (qaysi sinf darsida qo‘yilganidan qat’i nazar)
             this.prisma.lessonGrade.findMany({
-                where: { lesson: { groupId: ctx.group.id, subjectId: ctx.subject.id, academicYearId: year.id } },
+                where: { studentId: { in: ids }, lesson: { subjectId: ctx.subject.id, academicYearId: year.id } },
                 select: { studentId: true, value: true, kind: true, lesson: { select: { date: true } } },
             }),
             this.prisma.finalGrade.findMany({
-                where: { academicYearId: year.id, subjectId: ctx.subject.id, student: { groupId: ctx.group.id } },
+                where: { academicYearId: year.id, subjectId: ctx.subject.id, studentId: { in: ids } },
                 select: { studentId: true, period: true, value: true },
             }),
         ]);
@@ -137,9 +146,10 @@ export class GradesService {
         const year = await this.currentYear(organizationId);
         if (dto.period > 0 && !year.terms.some((t) => t.number === dto.period))
             throw new BadRequestException(`${dto.period}-chorak o‘quv yilida yo‘q`);
-        const allowed = new Set((await this.prisma.student.findMany({ where: { groupId: ctx.group.id }, select: { id: true } })).map((s) => s.id));
+        const roster = await this.roster.forClassSubject(organizationId, ctx.group.id, ctx.subject.id, year.id);
+        const allowed = new Set(roster.map((s) => s.id));
         if (dto.records.some((r) => !allowed.has(r.studentId)))
-            throw new BadRequestException('Ro‘yxatda shu sinfga tegishli bo‘lmagan o‘quvchi bor');
+            throw new BadRequestException('Ro‘yxatda shu fanni bu sinf bilan o‘qimaydigan o‘quvchi bor');
         await this.prisma.$transaction(dto.records.map((r) => {
             const where = { studentId_subjectId_academicYearId_period: { studentId: r.studentId, subjectId: ctx.subject.id, academicYearId: year.id, period: dto.period } };
             if (r.value == null)
@@ -151,6 +161,17 @@ export class GradesService {
             });
         }));
         return this.finalSheet(organizationId, user, { groupId: dto.groupId, subjectId: dto.subjectId });
+    }
+
+    /** Sinf o‘quvchilari ichida shu fanni boshqa sinf bilan o‘qiydiganlar (aralash o‘qish). */
+    private async placedOut(organizationId: string, groupId: string, subjectId: string, academicYearId: string) {
+        if (!(await this.roster.mixedEnabled(organizationId)))
+            return [];
+        const rows = await this.prisma.studentSubjectPlacement.findMany({
+            where: { academicYearId, subjectId, groupId: { not: groupId }, student: { groupId, status: { in: IN_CLASS } } },
+            select: { group: { select: { id: true, name: true } }, student: { select: { id: true, firstName: true, lastName: true } } },
+        });
+        return rows.map((r) => ({ ...r.student, guestFrom: null as { id: string; name: string } | null, placedIn: r.group as { id: string; name: string } | null }));
     }
 
     /** O‘quvchining joriy o‘quv yili baholari: fan bo‘yicha dars baholari, o‘rtacha, chorak va yillik. */
@@ -174,6 +195,15 @@ export class GradesService {
         ]);
         const subjects = new Map<string, { subject: { id: string; name: string; shortName: string | null; color: string | null }; teacher: { id: string; firstName: string; lastName: string } | null }>();
         for (const cs of classSubjects) subjects.set(cs.subject.id, { subject: cs.subject, teacher: cs.teacher });
+        // Aralash o‘qish: boshqa sinf bilan o‘qiydigan fanlar — o‘qituvchi o‘sha sinfdan
+        const placed = await this.roster.placementsOf(student.organizationId, studentId, year.id);
+        if (placed.size) {
+            const other = await this.prisma.classSubject.findMany({
+                where: { OR: [...placed.entries()].map(([subjectId, p]) => ({ groupId: p.groupId, subjectId })) },
+                select: { subjectId: true, subject: SUBJECT, teacher: { select: { id: true, firstName: true, lastName: true } } },
+            });
+            for (const cs of other) subjects.set(cs.subjectId, { subject: cs.subject, teacher: cs.teacher });
+        }
         for (const g of grades) if (!subjects.has(g.lesson.subject.id)) subjects.set(g.lesson.subject.id, { subject: g.lesson.subject, teacher: null });
         const rows = [...subjects.values()]
             .sort((a, b) => a.subject.name.localeCompare(b.subject.name))
@@ -184,6 +214,8 @@ export class GradesService {
                 return {
                     subject,
                     teacher,
+                    /** Boshqa sinf bilan o‘qiydi (aralash o‘qish) */
+                    withGroup: placed.get(subject.id) ? { id: placed.get(subject.id)!.groupId, name: placed.get(subject.id)!.groupName } : null,
                     average: average(mine.map((g) => g.value)),
                     grades: mine.map((g) => ({
                         lessonId: g.lesson.id,

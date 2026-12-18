@@ -29,6 +29,7 @@ class CameraAgent:
         )
         self.cameras: list[dict[str, Any]] = []
         self._lock = threading.Lock()
+        self._discover_lock = threading.Lock()
         self._streaming_ids: set[str] = set()
         self._upload_queue: queue.Queue[tuple[str, bytes]] = queue.Queue(
             maxsize=cfg.get("uploadQueueSize", 12),
@@ -65,6 +66,15 @@ class CameraAgent:
         )
 
     def discover_and_sync(self) -> None:
+        # Boshlang'ich, davriy va qo'lda skanerlar bir-biriga to'qnashmasin.
+        if not self._discover_lock.acquire(blocking=False):
+            return
+        try:
+            self._discover_and_sync_locked()
+        finally:
+            self._discover_lock.release()
+
+    def _discover_and_sync_locked(self) -> None:
         print("Tarmoqda kameralar qidirilmoqda (ONVIF + SSDP + multi-vendor skaner)...")
         self._hls_server.set_discover_status(running=True, lastError=None)
         try:
@@ -151,19 +161,28 @@ class CameraAgent:
                 with self._lock:
                     self._streaming_ids.discard(external_id)
                 return
-            try:
-                for jpeg in iter_mjpeg_frames(
-                    current["rtspUrl"],
-                    {**self.cfg, "streamWidth": 640, "streamQuality": 8, "streamFps": 1},
-                    fps=1,
-                ):
-                    try:
-                        self._upload_queue.put_nowait((external_id, jpeg))
-                    except queue.Full:
-                        pass
+            # Thumbnail uchun sub oqim yetarli: asosiy 1080p oqimni dekodlash PC protsessorini qiynaydi.
+            sources = [current["rtspUrl"]]
+            if current.get("rtspSubUrl") and self.cfg.get("hlsUseSubstream", True):
+                sources.insert(0, current["rtspSubUrl"])
+            for source in sources:
+                got_frame = False
+                try:
+                    for jpeg in iter_mjpeg_frames(
+                        source,
+                        {**self.cfg, "streamWidth": 640, "streamQuality": 8, "streamFps": 1},
+                        fps=1,
+                    ):
+                        try:
+                            self._upload_queue.put_nowait((external_id, jpeg))
+                        except queue.Full:
+                            pass
+                        got_frame = True
+                        break
+                except Exception:
+                    pass
+                if got_frame:
                     break
-            except Exception:
-                pass
             time.sleep(interval)
 
     def _ensure_thumbnail_threads(self) -> None:
@@ -190,7 +209,9 @@ class CameraAgent:
             self._hls_manager.sync_cameras(cameras)
             self._ensure_thumbnail_threads()
             active = len(cameras)
-            if active:
+            # Har 15 soniyada emas, faqat o'zgarganda yozamiz (jurnal to'lib ketmasin).
+            if active != getattr(self, "_last_active_count", None):
+                self._last_active_count = active
                 print(f"RTSP → HLS: {active} ta kamera ({self.public_url})")
             # HLS ishlayotgan kameralarni API da ONLINE qilib turamiz.
             for camera in cameras:
@@ -203,8 +224,8 @@ class CameraAgent:
     def run(self) -> None:
         token = str(self.cfg.get("agentToken") or "").strip()
         wg_ip = str(self.cfg.get("wgIp") or self.cfg.get("streamPublicHost") or "").strip()
-        if (not token or "PASTE" in token) and not wg_ip:
-            print("config.json da wgIp (WireGuard IP, masalan 10.67.0.2) ni yozing")
+        if not token or "PASTE" in token:
+            print("config.json da agentToken yo‘q — Admin → Kameralar → Agent → Token orqali oling")
             sys.exit(1)
 
         print(f"SchoolHub kamera agenti v{__version__}")
@@ -224,18 +245,15 @@ class CameraAgent:
 
         # Boot race: WAN/DNS/VPN hali yo‘q bo‘lishi mumkin — crash o‘rniga kutamiz.
         self._wait_for_api()
-        try:
-            self.discover_and_sync()
-        except Exception as err:
-            print(f"Discovery: {err}")
-        self.refresh_config()
-        self._refresh_health()
 
+        # Heartbeat darhol boshlanadi: boshlang'ich skanerlash (254 IP + ONVIF/SSDP) daqiqalab
+        # davom etishi mumkin va shu vaqt ichida agent admin da offline bo'lib qolmasin.
         threading.Thread(
             target=self._periodic,
             args=(self.cfg.get("heartbeatIntervalMs", 30000) / 1000, self.heartbeat, "Heartbeat"),
             daemon=True,
         ).start()
+        threading.Thread(target=self._initial_sync, daemon=True, name="initial-sync").start()
         threading.Thread(
             target=self._periodic,
             args=(self.cfg.get("discoveryIntervalMs", 120000) / 1000, self.discover_and_sync, "Discovery"),
@@ -249,6 +267,14 @@ class CameraAgent:
 
         while True:
             time.sleep(3600)
+
+    def _initial_sync(self) -> None:
+        try:
+            self.discover_and_sync()
+        except Exception as err:
+            print(f"Discovery: {err}")
+        self.refresh_config()
+        self._refresh_health()
 
     def _wait_for_api(self) -> None:
         """heartbeat muvaffaqiyatli bo‘lguncha qayta urinadi (tarmoq ochilishini kutadi)."""

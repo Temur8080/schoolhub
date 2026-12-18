@@ -244,4 +244,9 @@ export class UpdateOrgSettingsDto {
     @Max(14)
     terminalTimezoneOffsetHours?: number;
 
+    @ApiPropertyOptional({ description: 'Aralash o‘qish: o‘quvchi ayrim fanlarni boshqa sinf bilan o‘qiy oladi' })
+    @IsOptional()
+    @IsBoolean()
+    mixedClassesEnabled?: boolean;
+
 }

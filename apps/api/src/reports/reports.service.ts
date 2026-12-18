@@ -13,13 +13,15 @@ export class ReportsService {
         const gpsOnlineSince = new Date(Date.now() - 15 * 60 * 1000);
         const lessonDay = this.lessonDate();
         const [totalStudents, activeStudents, totalGroups, monthlyRevenue, recentEnrollments, vehiclesActive, gpsOnline, camerasOnline, camerasTotal, openLeads, lessonsToday, attendanceToday, alertsOpen,] = await Promise.all([
-            this.prisma.student.count({ where: { organizationId } }),
+            // Ro‘yxatdagi qoida bilan bir xil: chiqib ketgan (DROPPED) o‘quvchilar hisobga olinmaydi
+            this.prisma.student.count({ where: { organizationId, status: { not: 'DROPPED' } } }),
             this.prisma.student.count({ where: { organizationId, status: { in: ['ENROLLED', 'ACTIVE'] } } }),
             this.prisma.group.count({ where: { organizationId, isActive: true } }),
             this.getMonthlyRevenue(organizationId),
             this.prisma.student.count({
                 where: {
                     organizationId,
+                    status: { not: 'DROPPED' },
                     enrolledAt: { gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1) },
                 },
             }),
@@ -219,7 +221,7 @@ export class ReportsService {
             const start = new Date(now.getFullYear(), now.getMonth() - i, 1);
             const end = new Date(now.getFullYear(), now.getMonth() - i + 1, 1);
             const count = await this.prisma.student.count({
-                where: { organizationId, enrolledAt: { gte: start, lt: end } },
+                where: { organizationId, status: { not: 'DROPPED' }, enrolledAt: { gte: start, lt: end } },
             });
             trends.push({
                 // toISOString() UTC ga o'tkazadi: Toshkentda 1-sana 00:00 = oldingi oy. Mahalliy yil/oyni olamiz.

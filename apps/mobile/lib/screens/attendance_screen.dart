@@ -614,6 +614,8 @@ class _AttendanceSheetScreenState extends State<AttendanceSheetScreen> {
   Widget _studentRow(AppLocalizations l10n, int no, Map<String, dynamic> s) {
     final id = s['id'].toString();
     final name = '${s['lastName'] ?? ''} ${s['firstName'] ?? ''}'.trim();
+    // Aralash o‘qish: boshqa sinfdan shu fanga keladigan o‘quvchi
+    final guestFrom = s['guestFrom'] is Map ? (s['guestFrom'] as Map)['name']?.toString() : null;
     final cur = _status[id];
     return PremiumCard(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
@@ -629,6 +631,20 @@ class _AttendanceSheetScreenState extends State<AttendanceSheetScreen> {
               Expanded(
                 child: Text(name, style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.text)),
               ),
+              if (guestFrom != null && guestFrom.isNotEmpty) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEDE9FE),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    guestFrom,
+                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF6D28D9)),
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
               if (!_editable && s['grade'] != null) ...[
                 _gradeBadge((s['grade'] as num).toInt(), s['gradeKind'] == 'CONTROL'),
                 const SizedBox(width: 6),

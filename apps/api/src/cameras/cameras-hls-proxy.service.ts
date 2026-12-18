@@ -1,5 +1,7 @@
-import { Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import type { Response } from 'express';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { PrismaService } from '../prisma/prisma.service';
 import { JwtPayload } from '../common/current-user.decorator';
 import { BranchScopeService } from '../common/branch-scope.service';
@@ -37,7 +39,7 @@ export class CamerasHlsProxyService {
         ].filter((v): v is string => Boolean(v));
         return [...new Set(candidates)];
     }
-    private async fetchFromAgent(bases: string[], path: string, retries = 4): Promise<globalThis.Response> {
+    private async fetchFromAgent(bases: string[], path: string, retries = 4, retryDelayMs = 1500): Promise<globalThis.Response> {
         let lastError: unknown;
         for (let attempt = 0; attempt < retries; attempt += 1) {
             for (const base of bases) {
@@ -53,7 +55,7 @@ export class CamerasHlsProxyService {
                 }
             }
             if (attempt < retries - 1) {
-                await new Promise((r) => setTimeout(r, 1500));
+                await new Promise((r) => setTimeout(r, retryDelayMs));
             }
         }
         throw new ServiceUnavailableException(`Agent HLS serveriga ulanib bo'lmadi (${String(lastError)})`);
@@ -74,11 +76,17 @@ export class CamerasHlsProxyService {
             .join('\n');
     }
     async proxySegment(organizationId: string, cameraId: string, user: JwtPayload, fileName: string, res: Response, token?: string) {
+        // Agent yo'li shu nomdan quriladi: "../" orqali agentning boshqa endpointlariga chiqib ketmasin.
+        if (!/^[A-Za-z0-9_-][A-Za-z0-9._-]{0,80}\.(m3u8|ts|m4s|mp4|aac)$/.test(fileName) || fileName.includes('..')) {
+            throw new BadRequestException('Noto‘g‘ri fayl nomi');
+        }
         const camera = await this.getCameraWithAgent(organizationId, cameraId, user);
         const safeId = camera.externalId!.replace(/[^a-zA-Z0-9._-]/g, '_');
         const bases = this.streamBases(camera.agent!.publicUrl);
         const path = `/hls/${safeId}/${fileName}`;
-        const upstream = await this.fetchFromAgent(bases, path, fileName.endsWith('.m3u8') ? 6 : 2);
+        const isPlaylist = fileName.endsWith('.m3u8');
+        // Segment qisqa umrli: ko'p kutsak, agent uni o'chirib yuboradi — tez qayta urinamiz.
+        const upstream = await this.fetchFromAgent(bases, path, isPlaylist ? 6 : 3, isPlaylist ? 1500 : 250);
         const contentType = fileName.endsWith('.m3u8')
             ? 'application/vnd.apple.mpegurl'
             : upstream.headers.get('content-type') || 'video/mp2t';
@@ -98,11 +106,23 @@ export class CamerasHlsProxyService {
             res.send(body);
             return;
         }
-        const buffer = Buffer.from(await upstream.arrayBuffer());
         res.setHeader('Content-Type', contentType);
         res.setHeader('Cache-Control', 'no-cache');
         res.setHeader('Access-Control-Allow-Origin', '*');
-        res.send(buffer);
+        const length = upstream.headers.get('content-length');
+        if (length)
+            res.setHeader('Content-Length', length);
+        if (!upstream.body) {
+            res.end();
+            return;
+        }
+        // Segmentni to'liq xotiraga yuklamasdan, kelgan zahoti pleyerga uzatamiz.
+        try {
+            await pipeline(Readable.fromWeb(upstream.body as never), res);
+        }
+        catch {
+            // Pleyer ulanishni uzgan (keyingi segmentga o'tgan) — xato emas.
+        }
     }
     async getPlaybackInfo(organizationId: string, cameraId: string, user: JwtPayload, token?: string) {
         await this.getCameraWithAgent(organizationId, cameraId, user);

@@ -7,10 +7,11 @@ import { OrgProfilePanel } from '@/components/settings/OrgProfilePanel';
 import { OrgPayrollDefaultsPanel } from '@/components/settings/OrgPayrollDefaultsPanel';
 import { OrgBranchesPanel } from '@/components/settings/OrgBranchesPanel';
 import { OrgNotifyStudentsPanel } from '@/components/settings/OrgNotifyStudentsPanel';
+import { OrgAcademicsPanel } from '@/components/settings/OrgAcademicsPanel';
 import { Spinner } from '@/components/ui/Spinner';
 import { PageHeader } from '@/components/ui/PageHeader';
 
-type SettingsTab = 'tashkilot' | 'ish-haqqi' | 'filiallar' | 'bildirishnoma' | 'sms';
+type SettingsTab = 'tashkilot' | 'oquv' | 'ish-haqqi' | 'filiallar' | 'bildirishnoma' | 'sms';
 
 const ORG_ADMIN_ROLES = ['DIRECTOR', 'MODERATOR'];
 const NOTIFY_ROLES = ['DIRECTOR', 'MODERATOR', 'HEAD_TEACHER', 'TEACHER', 'CLASS_TEACHER'];
@@ -24,6 +25,7 @@ const ALL_TABS: Array<{
   notifyOnly?: boolean;
 }> = [
   { id: 'tashkilot', label: 'Tashkilot', hint: 'Profil va rekvizitlar', orgAdminOnly: true },
+  { id: 'oquv', label: 'O‘quv jarayoni', hint: 'Aralash yoki alohida o‘qish', orgAdminOnly: true },
   { id: 'ish-haqqi', label: 'Ish haqqi', hint: 'Hisoblash qoidalari', orgAdminOnly: true },
   { id: 'filiallar', label: 'Filiallar', hint: 'Filiallar ro‘yxati', orgAdminOnly: true, multibranchOnly: true },
   { id: 'bildirishnoma', label: 'Bildirishnoma', hint: 'Ilova ichida xabar', notifyOnly: true },
@@ -34,6 +36,10 @@ const TAB_TITLES: Record<SettingsTab, { title: string; description: string }> = 
   tashkilot: {
     title: 'Tashkilot',
     description: 'Profil, telefon, manzil va litsenziya ma’lumotlari',
+  },
+  oquv: {
+    title: 'O‘quv jarayoni',
+    description: 'O‘quvchilar faqat o‘z sinfi bilan yoki boshqa sinflar bilan aralash o‘qishi',
   },
   'ish-haqqi': {
     title: 'Ish haqqi hisoblash',
@@ -172,6 +178,7 @@ function SettingsPageInner() {
 
       <div className="settings-content" key={tab}>
         {tab === 'tashkilot' && isOrgAdmin && <OrgProfilePanel orgId={orgId} />}
+        {tab === 'oquv' && isOrgAdmin && <OrgAcademicsPanel orgId={orgId} />}
         {tab === 'ish-haqqi' && isOrgAdmin && <OrgPayrollDefaultsPanel orgId={orgId} />}
         {tab === 'filiallar' && isOrgAdmin && isMultiBranch && <OrgBranchesPanel />}
         {tab === 'bildirishnoma' && canNotify && <OrgNotifyStudentsPanel channel="inApp" />}

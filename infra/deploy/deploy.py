@@ -1,5 +1,5 @@
 """Deploy SchoolHub to a VPS. Host, domain and DB password come from env — there are no defaults,
-so this script can never be pointed at the MControl (avtomaktab) server by accident."""
+so this script can never be pointed at the MControl server by accident."""
 from __future__ import annotations
 
 import os
@@ -23,6 +23,13 @@ WEB_PORT = 3100
 PM2_APPS = "schoolhub-api schoolhub-web"
 ROOT = Path(__file__).resolve().parents[2]
 EXCLUDE_DIRS = {
+    # Lokal ishlab chiqish: embedded Postgres ma'lumotlari, IDE/agent papkalari — serverga yuborilmaydi
+    ".local",
+    ".claude",
+    ".cursor",
+    ".playwright-mcp",
+    # Foydalanuvchi yuklagan fayllar va ko'chirilgan yuz suratlari serverda qoladi (deploy ularni saqlab qaytaradi)
+    "uploads",
     "node_modules",
     ".next",
     "dist",
@@ -75,7 +82,7 @@ def should_exclude(path: Path) -> bool:
     if "camera-agent" in path.parts and path.suffix in {".exe", ".zip"}:
         return True
     name = path.name
-    if name in {".env", ".env.local", "_release.tgz", "release.tgz"}:
+    if name in {".env", ".env.local", "_release.tgz", "release.tgz", ".DS_Store"}:
         return True
     if name.endswith((".log", ".tsbuildinfo", ".iml", ".apk", ".aab")):
         return True

@@ -1,5 +1,6 @@
 {
   "apiUrl": "https://DOMAIN/api/v1",
+  "agentToken": "PASTE_TOKEN_FROM_ADMIN",
   "wgIp": "10.67.0.N",
   "streamPort": 9191,
   "streamPublicHost": "10.67.0.N",
@@ -11,8 +12,8 @@
   "extraScanIps": [],
   "excludeScanIps": [],
   "streamWidth": 1280,
-  "hlsSegmentSec": 1,
-  "hlsListSize": 4,
+  "hlsSegmentSec": 2,
+  "hlsListSize": 6,
   "enableThumbnails": true,
   "thumbnailIntervalSec": 15,
   "ffmpegPath": "ffmpeg"

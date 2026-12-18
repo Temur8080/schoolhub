@@ -12,10 +12,27 @@ import { CamerasSnapshotStore } from './cameras-snapshot.store';
 import { CamerasRealtimeService } from './cameras-realtime.service';
 import { CamerasLiveStreamService } from './cameras-live-stream.service';
 import { encryptCameraPassword, decryptCameraPassword } from './camera-crypto.util';
-import { buildRtspUrl, vendorFromDiscoveryHint } from './camera-rtsp.util';
+import { buildRtspSubUrl, buildRtspUrl, vendorFromDiscoveryHint } from './camera-rtsp.util';
 import { AgentCameraStatusDto, AgentHeartbeatDto, AgentSyncCamerasDto, CreateCameraAgentDto, CreateSecurityCameraDto, UpdateCameraAgentDto, UpdateCameraCredentialsDto, UpdateSecurityCameraDto, } from './cameras.dto';
 const WG_IP_RE = /^(?:\d{1,3}\.){3}\d{1,3}$/;
 
+function isPrivateAgentIp(parts: number[]): boolean {
+    const [a, b] = parts;
+    if (a === 10)
+        return true; // WireGuard / korporativ
+    if (a === 172 && b >= 16 && b <= 31)
+        return true;
+    if (a === 192 && b === 168)
+        return true; // LAN
+    if (a === 100 && b >= 64 && b <= 127)
+        return true; // CGNAT / Tailscale
+    return false;
+}
+
+/**
+ * Agent manzili faqat xususiy tarmoqdan bo'lishi mumkin (WireGuard/LAN). Loopback, link-local (bulut metadata),
+ * ommaviy IP rad etiladi: aks holda admin serverni ichki/tashqi manzillarga so'rov yuborishga (SSRF) majbur qila oladi.
+ */
 function normalizeAgentIp(raw?: string | null): string | null {
     if (!raw)
         return null;
@@ -27,7 +44,15 @@ function normalizeAgentIp(raw?: string | null): string | null {
     const parts = ip.split('.').map(Number);
     if (parts.some((n) => n > 255))
         return null;
+    if (!isPrivateAgentIp(parts))
+        return null;
     return ip;
+}
+
+/** Admin API javoblarida parol/RTSP-URL (parol bilan) chiqmasligi uchun. */
+function toSafeCamera<T extends { passwordEnc?: unknown; rtspUrl?: unknown }>(camera: T) {
+    const { passwordEnc: _p, rtspUrl: _r, ...safe } = camera;
+    return safe;
 }
 
 function agentPublicUrl(wgIp: string, streamPort: number) {
@@ -64,9 +89,38 @@ export class CamerasService {
             channel: camera.channel,
         });
     }
+    /** Jonli ko'rish uchun past sifatli oqim (vendor qo'llamasa null — agent asosiysiga qaytadi). */
+    private resolveRtspSubUrl(camera: {
+        credentialsSet: boolean;
+        ipAddress: string | null;
+        port: number | null;
+        username: string | null;
+        passwordEnc: string | null;
+        vendor: CameraVendor;
+        channel: number;
+    }): string | null {
+        if (!camera.credentialsSet || !camera.ipAddress || !camera.username || !camera.passwordEnc)
+            return null;
+        const password = decryptCameraPassword(camera.passwordEnc, this.cryptoSecret());
+        if (!password)
+            return null;
+        return buildRtspSubUrl({
+            vendor: camera.vendor,
+            ipAddress: camera.ipAddress,
+            port: camera.port,
+            username: camera.username,
+            password,
+            channel: camera.channel,
+        });
+    }
     private generateToken() {
         return randomBytes(32).toString('hex');
     }
+    /**
+     * Agent identifikatsiyasi faqat per-agent maxfiy token orqali.
+     * WireGuard IP sarlavhasi (X-Camera-Agent-Wg-Ip) identifikatsiya uchun ishlatilmaydi:
+     * u soxtalashtirilishi mumkin va RTSP parollarini ochib qo'yardi.
+     */
     async resolveAgent(auth: {
         token?: string;
         wgIpHeader?: string;
@@ -78,18 +132,7 @@ export class CamerasService {
             if (byToken?.isActive)
                 return byToken;
         }
-        const candidates = [
-            normalizeAgentIp(auth.clientIp),
-            normalizeAgentIp(auth.wgIpHeader),
-        ].filter((v): v is string => Boolean(v));
-        for (const ip of candidates) {
-            const byWg = await this.prisma.cameraAgent.findFirst({
-                where: { wgIp: ip, isActive: true },
-            });
-            if (byWg)
-                return byWg;
-        }
-        throw new UnauthorizedException('Kamera agent aniqlanmadi (WireGuard IP)');
+        throw new UnauthorizedException('Kamera agent tokeni noto‘g‘ri yoki yo‘q');
     }
     private markAgentSeen(agentId: string, organizationId: string) {
         const now = new Date();
@@ -206,6 +249,8 @@ export class CamerasService {
                     externalId: c.externalId,
                     name: c.name,
                     rtspUrl,
+                    // Jonli ko'rish uchun past sifatli oqim (null bo'lsa agent asosiysiga qaytadi).
+                    rtspSubUrl: this.resolveRtspSubUrl(c),
                 };
             })
                 .filter(Boolean),
@@ -531,7 +576,7 @@ export class CamerasService {
         if (existing) {
             throw new BadRequestException('Bu WireGuard IP allaqachon band');
         }
-        const token = this.generateToken(); // internal only — UI/agent token ishlatmaydi
+        const token = this.generateToken(); // agent config.json ga yoziladi; faqat yaratilganda va rotate-token da qaytariladi
         const publicUrl = agentPublicUrl(wgIp, streamPort);
         const probe = await this.probeAgentOverWireGuard({ wgIp, streamPort, publicUrl });
         const agent = await this.prisma.cameraAgent.create({
@@ -558,6 +603,7 @@ export class CamerasService {
             publicUrl: agent.publicUrl,
             isOnline: probe.online,
             createdAt: agent.createdAt,
+            token: agent.token,
         };
     }
     async updateAgent(organizationId: string, agentId: string, user: JwtPayload, dto: UpdateCameraAgentDto) {
@@ -680,7 +726,8 @@ export class CamerasService {
         // Noto‘g‘ri login/parol saqlanmasin: avval kamera agenti orqali tekshiramiz.
         await this.verifyCredentialsViaAgent(camera.agentId, rtspUrl);
         const passwordEnc = encryptCameraPassword(dto.password, this.cryptoSecret());
-        return this.prisma.securityCamera.update({
+        // rtspUrl da parol ochiq turmasin: URL kerak bo'lganda shifrlangan paroldan qayta quriladi (resolveRtspUrl).
+        const updated = await this.prisma.securityCamera.update({
             where: { id: cameraId },
             data: {
                 username: dto.username,
@@ -689,9 +736,10 @@ export class CamerasService {
                 port,
                 channel,
                 credentialsSet: true,
-                rtspUrl,
+                rtspUrl: null,
             },
         });
+        return toSafeCamera(updated);
     }
     /**
      * Kamera login/parolini agent PC orqali tekshiradi (server kameraga to‘g‘ridan-to‘g‘ri yetmaydi).
@@ -747,7 +795,7 @@ export class CamerasService {
     }
     async createCamera(organizationId: string, user: JwtPayload, dto: CreateSecurityCameraDto) {
         this.access.assertOrgAccess(user, organizationId);
-        return this.prisma.securityCamera.create({
+        return toSafeCamera(await this.prisma.securityCamera.create({
             data: {
                 organizationId,
                 branchId: dto.branchId,
@@ -756,7 +804,7 @@ export class CamerasService {
                 rtspUrl: dto.rtspUrl,
                 sortOrder: dto.sortOrder ?? 0,
             },
-        });
+        }));
     }
     async updateCamera(organizationId: string, cameraId: string, user: JwtPayload, dto: UpdateSecurityCameraDto) {
         this.access.assertOrgAccess(user, organizationId);
@@ -765,10 +813,10 @@ export class CamerasService {
         });
         if (!camera)
             throw new NotFoundException('Kamera topilmadi');
-        return this.prisma.securityCamera.update({
+        return toSafeCamera(await this.prisma.securityCamera.update({
             where: { id: cameraId },
             data: dto,
-        });
+        }));
     }
     async deleteCamera(organizationId: string, cameraId: string, user: JwtPayload) {
         this.access.assertOrgAccess(user, organizationId);
